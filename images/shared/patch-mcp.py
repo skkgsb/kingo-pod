@@ -31,8 +31,9 @@ body: its handler sets that header for every answer. The MCP spec says 202
 Accepted with no body ("Streamable HTTP", sending messages to the server).
 Claude Code and OpenCode take the 200; Codex's client (rmcp) stops there,
 "expect accepted or json, got Sse(None)", and Codex gets none of Jupyter's
-tools. Patched: 202, without that header. The checks look for 202 among
-the constants of the loaded MCPSSEHandler.post."""
+tools. Patched: 202, without that header. The checks look for
+clear_header among the names that the loaded MCPSSEHandler.post uses (not
+for 202: Python 3.14 loads a small number without a constant)."""
 
 import importlib
 import importlib.metadata
@@ -136,6 +137,6 @@ if text.count(ok200) != 1 or "if request_id is None:" not in text:
 path.write_text(text.replace(ok200, ok202))
 py_compile.compile(str(path), doraise=True)
 handlers = importlib.reload(handlers)
-if 202 not in handlers.MCPSSEHandler.post.__code__.co_consts:
+if "clear_header" not in handlers.MCPSSEHandler.post.__code__.co_names:
     sys.exit("patch-mcp: the loaded MCPSSEHandler.post does not answer 202")
 print("patch-mcp: a notification gets 202 Accepted")

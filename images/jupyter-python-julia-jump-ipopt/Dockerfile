@@ -117,7 +117,7 @@ RUN --mount=type=bind,source=check.py,target=/mnt/kingo/check.py \
  && jupyter server extension list 2>&1 | tee /tmp/kingo-extensions.txt \
  && grep -q 'jupyter_mcp_server.*enabled' /tmp/kingo-extensions.txt \
  && python -c 'import jupyter_mcp_server.utils as u; assert u._kingo_ready.__name__ in u.execute_code_local.__code__.co_names' \
- && python -c 'import jupyter_mcp_server.jupyter_extension.handlers as h; assert 202 in h.MCPSSEHandler.post.__code__.co_consts' \
+ && python -c 'import jupyter_mcp_server.jupyter_extension.handlers as h; assert "clear_header" in h.MCPSSEHandler.post.__code__.co_names' \
  && { [ "$(stat -c %u:%g /opt/venv /opt/julia-depot /opt/julia-depot/packages | sort -u)" = 1000:100 ] \
       || { stat -c '%n %u:%g' /opt/venv /opt/julia-depot /opt/julia-depot/packages >&2; exit 1; }; } \
  && jupyter kernelspec list \
