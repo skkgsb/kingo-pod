@@ -28,7 +28,8 @@ import (
 type Entry struct{ Name, Title string }
 
 // Entries are the entries of step 2, in the order of the menu (Skizze,
-// Runde 29); the two for OpenCode with login come with `kpol`, after v2.0.0.
+// Runde 29); the two for OpenCode with login come with `kpol`, after v2.0.0;
+// the two for Codex since 8 Dec 2026.
 var Entries = []Entry{
 	{"kpc", "kingo-pod: Claude Code"},
 	{"kpcy", "kingo-pod: Claude Code, no questions"},
@@ -36,6 +37,8 @@ var Entries = []Entry{
 	{"kpcyl", "kingo-pod: Claude Code, with login, no questions"},
 	{"kpo", "kingo-pod: OpenCode"},
 	{"kpoy", "kingo-pod: OpenCode, no questions"},
+	{"kpx", "kingo-pod: Codex"},
+	{"kpxy", "kingo-pod: Codex, no questions"},
 }
 
 // Title is the entry's text in the menu.

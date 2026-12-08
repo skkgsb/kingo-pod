@@ -41,7 +41,7 @@ const skip = "KINGO2_PROBE"
 
 // Names are what the block defines, in its order: kingo itself (so that an
 // old alias or function named kingo does not hide it), and the shortcuts.
-var Names = []string{"kp", "kpc", "kpcy", "kpcl", "kpcyl", "kpo", "kpoy"}
+var Names = []string{"kp", "kpc", "kpcy", "kpcl", "kpcyl", "kpo", "kpoy", "kpx", "kpxy"}
 
 // UnknownShellError: kingo writes its lines for zsh and bash only.
 type UnknownShellError struct{ Shell string }

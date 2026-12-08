@@ -203,7 +203,7 @@ func TestStatusAll(t *testing.T) {
 		" · newest: 2.0.0-rc.1\n",
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
-		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
+		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
 		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcyl kpoy\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",

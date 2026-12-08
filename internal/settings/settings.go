@@ -19,7 +19,7 @@ import (
 // RightClickEntries are the right-click entries step 2 can offer, in menu
 // order. The two OpenCode entries with login come with `kpol`, after
 // v2.0.0 (Skizze, "kpol: P1 scheitert schon im Quellcode").
-var RightClickEntries = []string{"kpc", "kpcy", "kpcl", "kpcyl", "kpo", "kpoy"}
+var RightClickEntries = []string{"kpc", "kpcy", "kpcl", "kpcyl", "kpo", "kpoy", "kpx", "kpxy"}
 
 // Settings are the choices `kingo setup` changes (Skizze, Runden 29–34).
 type Settings struct {

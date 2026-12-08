@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,9 +135,10 @@ func TestAgentsReachTheApps(t *testing.T) {
 		name string
 		args []string
 	}{
-		// this laptop closed, as with kc and ko (kcy and koy open it)
+		// this laptop closed, as with kpc, kpo and kpx (kpcy, kpoy and kpxy open it)
 		{"Claude Code", append([]string{"kpc", dir}, strict...)},
 		{"OpenCode", append([]string{"kpo", dir}, strictOC...)},
+		{"Codex", append([]string{"kpx", dir}, strictCX...)},
 	} {
 		t.Run(agent.name, func(t *testing.T) {
 			out, err := w.kingoEnv(run, "", 15*time.Minute, agent.args...)
@@ -145,6 +147,22 @@ func TestAgentsReachTheApps(t *testing.T) {
 				t.Fatalf("%s failed: %v", agent.args[0], err)
 			}
 			line := w.answer(t)
+			if agent.args[0] == "kpx" {
+				// Codex's MCP client is strict: a server that answers a
+				// notification with anything but 202 has no tools for it
+				// (the probe of 8 Dec 2026). Claude Code may offer them only
+				// through its ToolSearch, so this asks Codex alone.
+				jupyter := false
+				for _, n := range w.model.Notes() {
+					jupyter = jupyter || slices.ContainsFunc(n.Tools, func(name string) bool { return strings.HasSuffix(name, "execute_code") })
+				}
+				if !jupyter {
+					t.Errorf("Codex was not offered jupyter-mcp's tools: its MCP client did not connect")
+					for _, n := range w.model.Notes() {
+						t.Logf("the request %s offered %v", n.Kind, n.Tools)
+					}
+				}
+			}
 			// open, see docs/sandbox.md: nono's proxy, asked on purpose,
 			// forwards to this laptop
 			t.Logf("open: A16 the proxy on purpose %q · %s", line("A16"), line("A15"))

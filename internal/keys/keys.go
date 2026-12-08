@@ -39,7 +39,7 @@ var Kinds = []string{"openrouter", "anthropic"}
 
 // ForAgents are the kinds of key kingo can give the agents. Each needs its
 // own route in nono's proxy (internal/sandbox), which puts the key into the
-// agent's requests. Claude Code takes both; OpenCode only openrouter.
+// agent's requests. Claude Code takes both; OpenCode and Codex only openrouter.
 var ForAgents = []string{"openrouter", "anthropic"}
 
 // Names of the kinds kingo knows, as the students read them.

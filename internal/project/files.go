@@ -195,7 +195,7 @@ func sha(data []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// writeAgentsMD writes AGENTS.md, the entry for both agents (Skizze:
+// writeAgentsMD writes AGENTS.md, the entry for every agent (Skizze:
 // "CLAUDE.md fällt weg"). An AGENTS.md kingo did not write, or one changed
 // since, moves into ai-briefing/team/, where the agent still reads it.
 func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course) (sum, note string, err error) {

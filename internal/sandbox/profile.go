@@ -26,7 +26,7 @@ const (
 // Spec says what one profile allows.
 type Spec struct {
 	Name       string // the profile's name, e.g. "kingo-claude-course-key"
-	Agent      string // "claude" or "opencode"
+	Agent      string // "claude", "opencode" or "codex"
 	Way        Way
 	ConfigDir  string   // the agent's own folder (CLAUDE_CONFIG_DIR …), read and write
 	Writable   []string // more folders the agent writes (its caches, locks)
@@ -158,7 +158,7 @@ func Profile(s Spec) map[string]any {
 		// <ROUTE>_BASE_URL (nono-proxy, server.rs). It also puts its own
 		// stand-in for the key into env_var; kingo must not set that
 		// variable, or nono's proxy refuses the request.
-		name := "openrouter" // OPENROUTER_BASE_URL, for OpenCode
+		name := "openrouter" // OPENROUTER_BASE_URL, for OpenCode and Codex
 		if s.Agent == "claude" {
 			name = "anthropic" // ANTHROPIC_BASE_URL, where Claude Code looks (kingo 1.4)
 			route["env_var"] = "ANTHROPIC_AUTH_TOKEN"

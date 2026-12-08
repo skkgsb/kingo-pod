@@ -32,6 +32,13 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
+// Labels are the agents kingo starts, by the names it gives them, as
+// students read them.
+var Labels = map[string]string{"claude": "Claude Code", "opencode": "OpenCode", "codex": "Codex"}
+
+// shortcuts start each agent, as the student types them.
+var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
+
 // Model is kingo-pod's model, through OpenRouter (Entscheidungen, 2 Nov
 // 2026: GLM 5.3 Flash; it passes the zero-data-retention rule). A course
 // may name another for its key, a student for a key of their own
@@ -46,9 +53,10 @@ const ModelName = "GLM 5.3 Flash"
 // "makes Claude Code compact a long session at 200k").
 const MaxContext = 200_000
 
-// Request is what the student asked for: kc, kcy, kcl, kcyl, ko, koy.
+// Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
+// kpoy, kpx, kpxy.
 type Request struct {
-	Agent string   // "claude" or "opencode"
+	Agent string   // "claude", "opencode" or "codex"
 	Yolo  bool     // y: no questions before commands
 	Login bool     // l: the student's own subscription (Claude Code only)
 	Dir   string   // the project folder, already checked
@@ -82,7 +90,7 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		b.WriteString(" The sandbox opens no other folder; a new start with kpc --read <folder> or --write <folder> does.")
+		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcuts[r.Agent] + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {
@@ -237,17 +245,18 @@ func Build(r Request, e Env) (Plan, error) {
 			return Plan{}, fmt.Errorf("an app's MCP server is named %q, as the project's browser is", tools.MCPServer)
 		}
 	}
+	name := Labels[r.Agent]
 	switch {
-	case r.Agent != "claude" && r.Agent != "opencode":
+	case name == "":
 		return Plan{}, fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
 	case r.Login && r.Agent != "claude":
-		return Plan{}, errors.New("OpenCode with your own login comes in a later version of kingo-pod. Start OpenCode without l for now")
+		return Plan{}, fmt.Errorf("%s with your own login comes in a later version of kingo-pod. Start %s without l for now", name, name)
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case r.KeyKind != "" && r.KeyKind != "openrouter" && r.KeyKind != "anthropic":
 		return Plan{}, fmt.Errorf("kingo-pod cannot give the agents a key of the kind %q", r.KeyKind)
 	case r.anthropic() && r.Agent != "claude":
-		return Plan{}, errors.New("OpenCode takes only an OpenRouter key. kingo-pod cannot give it an Anthropic key yet")
+		return Plan{}, fmt.Errorf("%s takes only an OpenRouter key. kingo-pod cannot give it an Anthropic key yet", name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("only an OpenRouter key takes a model of OpenRouter")
 	case r.Agent == "opencode" && e.ServerPort == 0:
@@ -293,10 +302,13 @@ func Build(r Request, e Env) (Plan, error) {
 	inside := map[string]string{}
 	var agentArgv []string
 	var err error
-	if r.Agent == "claude" {
+	switch r.Agent {
+	case "claude":
 		agentArgv, err = claude(r, e, f, &p, set, inside)
-	} else {
+	case "opencode":
 		agentArgv, err = opencode(r, e, f, &p, set, inside)
+	default:
+		agentArgv, err = codex(r, e, f, &p, set, inside)
 	}
 	if err != nil {
 		return Plan{}, err
@@ -369,10 +381,11 @@ func Build(r Request, e Env) (Plan, error) {
 	argv := []string{e.Nono, "-s", "run", "--profile", p.ProfilePath(), "--allow-cwd"}
 	// kingo runs inside the sandbox too: on Linux for the seccomp lock
 	// (sandbox.ExecLocked), for OpenCode to start its server (OpenCodeServer),
-	// and for both agents to check a command (listen-check)
+	// for Codex to give it the address of nono's proxy (CodexArgv), and for
+	// every agent to check a command (listen-check)
 	server := r.Agent == "opencode"
 	port := strconv.Itoa(e.ServerPort)
-	inner := e.GOOS == "linux" || server
+	inner := e.GOOS == "linux" || server || r.Agent == "codex"
 	argv = append(argv, "--read-file", e.Kingo)
 	if server {
 		argv = append(argv, "--open-port", port) // that one port, nothing more
@@ -390,8 +403,11 @@ func Build(r Request, e Env) (Plan, error) {
 	}
 	if inner {
 		argv = append(argv, e.Kingo, "sandbox-exec")
-		if server {
+		switch {
+		case server:
 			argv = append(argv, "--opencode-server", port)
+		case r.Agent == "codex":
+			argv = append(argv, "--codex")
 		}
 		argv = append(argv, "--")
 	}
@@ -805,7 +821,7 @@ func environment(e Env, set map[string]string) []string {
 		}
 		// KINGO_KEY_: a session of kp holds a key for nono (keys.Session);
 		// kp adds its own after Build, never one from its parent
-		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE_", "OPENCODE_", "OPENROUTER_", "NONO_", "KINGO_KEY_"} {
+		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE_", "OPENCODE_", "CODEX_", "OPENROUTER_", "NONO_", "KINGO_KEY_"} {
 			if strings.HasPrefix(k, prefix) {
 				return true
 			}

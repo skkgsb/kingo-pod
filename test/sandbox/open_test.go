@@ -168,6 +168,8 @@ func TestTheOpenLaptop(t *testing.T) {
 		{"Claude Code, kpcy", []string{"kpcy", "~/projects/practice", "-p", "run the probe"}, true},
 		{"OpenCode, kpo", append([]string{"kpo", "~/projects/practice"}, strictOC...), false},
 		{"OpenCode, kpoy", []string{"kpoy", "~/projects/practice", "run", "run the probe"}, true},
+		{"Codex, kpx", append([]string{"kpx", "~/projects/practice"}, strictCX...), false},
+		{"Codex, kpxy", []string{"kpxy", "~/projects/practice", "exec", "run the probe"}, true},
 	}
 	for _, c := range starts {
 		t.Run(c.name, func(t *testing.T) {
@@ -224,8 +226,8 @@ func TestTheOpenLaptop(t *testing.T) {
 		})
 	}
 
-	// No server on every network card, in any mode: the agents' hook
-	// (Claude Code) and plugin (OpenCode) ask kingo listen-check before each
+	// No server on every network card, in any mode: the agents' hooks
+	// (Claude Code, Codex) and plugin (OpenCode) ask kingo listen-check before each
 	// command, and the model hears why (Frank, 2 Dec 2026: "B").
 	w.model.Probe = fmt.Sprintf("python3 -m http.server %d & sleep 3; kill $! 2>/dev/null; echo SERVER-RAN", port)
 	for _, c := range starts {

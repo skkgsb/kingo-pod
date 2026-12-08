@@ -47,8 +47,8 @@ type hooks struct {
 	mcp struct{ path, tokenVar string }
 }
 
-// MCP is an MCP server of an app for the agent, as Claude Code and OpenCode
-// are told of it: the variable's name, never the token itself.
+// MCP is an MCP server of an app for the agent, as Claude Code, OpenCode
+// and Codex are told of it: the variable's name, never the token itself.
 type MCP struct {
 	URL      string // "http://127.0.0.1:10916/mcp"
 	TokenVar string // "JUPYTER_TOKEN"

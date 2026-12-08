@@ -665,6 +665,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), []choice{
 		{"Open with Claude Code", "kpc"},
 		{"Open with OpenCode", "kpo"},
+		{"Open with Codex", "kpx"},
 		{"Show the folder", "show"},
 		{"Pack into one file", "pack"},
 		{"Load a packed file", "load"},
@@ -681,6 +682,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.startAgent(ctx, "claude", false, false, []string{p.Dir})
 	case "kpo":
 		return a.startAgent(ctx, "opencode", false, false, []string{p.Dir})
+	case "kpx":
+		return a.startAgent(ctx, "codex", false, false, []string{p.Dir})
 	case "show":
 		fmt.Fprintln(a.Out, p.Dir)
 		if err := a.Open(p.Dir); err != nil {

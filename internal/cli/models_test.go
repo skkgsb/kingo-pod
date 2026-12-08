@@ -94,7 +94,7 @@ func TestKeysModelRefuses(t *testing.T) {
 	for _, c := range []struct{ id, models, want string }{
 		{"anthropic/claude-sonet-5.5", "", "OpenRouter has no model of this ID: anthropic/claude-sonet-5.5. Did you mean anthropic/claude-sonnet-5.5?"},
 		{"mistralai/pixtral-large-2502", "", "mistralai/pixtral-large-2502 cannot use tools, and the agents work with tools"},
-		{"anthropic/claude-sonnet-5.5:batch", "", "kpc and kpo both need /api/v1/messages and /api/v1/chat/completions, and it serves only /api/v1/batches"},
+		{"anthropic/claude-sonnet-5.5:batch", "", "kpc, kpo and kpx need /api/v1/messages and /api/v1/chat/completions and /api/v1/responses, and it serves only /api/v1/batches"},
 		{"tiny/small-8k", "", "tiny/small-8k holds only 8192 tokens, and the agents need at least 100000"},
 		{"mid/64k", "", "mid/64k holds only 65536 tokens, and the agents need at least 100000"},
 		{"openai/gpt-oss-20b", "http://127.0.0.1:1/none", "kingo-pod could not reach OpenRouter to look up the model openai/gpt-oss-20b. Try again when this laptop is online. Nothing changed"},

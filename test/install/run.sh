@@ -4,7 +4,7 @@
 # terminal, the right-click entries on a Mac, kingo status and doctor, a
 # damaged download, the line with a course and its next version, kingo
 # update to a newer build, and kingo uninstall.
-# kingo setup gets the real nono, Claude Code and OpenCode. Needs Go for
+# kingo setup gets the real nono, Claude Code, OpenCode and Codex. Needs Go for
 # the newer build.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -67,7 +67,7 @@ KINGO_INSTALL_FROM="file://$dist" sh "$work/install.sh" $next_flag </dev/null | 
 kingo=$HOME/.local/bin/kp
 [ "$("$kingo" --version)" = "kingo-pod $version" ] || fail "kp --version: $("$kingo" --version)"
 grep -q "✓ kingo-pod is set up" "$work/out" || fail "no setup"
-for name in nono claude opencode; do
+for name in nono claude opencode codex; do
 	ls "$HOME/.local/share/kingo-pod/programs/$name"/*/ >/dev/null || fail "kingo setup did not get $name"
 done
 project=$HOME/projects/practice
@@ -101,7 +101,7 @@ grep -q "^  kpc opens  practice, because it is the project you used last$" "$wor
 grep -q "You have no key for the model yet" "$work/status" || fail "status: the key"
 grep -q "^kingo-pod $version, the newest$" "$work/status" || fail "status: the newest"
 "$kingo" status --all | tee "$work/all"
-grep -q "^Programs     nono .* there · Claude Code .* there · OpenCode .* there$" "$work/all" || fail "status --all: the agents"
+grep -q "^Programs     nono .* there · Claude Code .* there · OpenCode .* there · Codex .* there · " "$work/all" || fail "status --all: the agents"
 # without a key, doctor says what to do and ends with 1
 if "$kingo" doctor >"$work/doctor"; then fail "doctor without a key"; fi
 cat "$work/doctor"
@@ -174,7 +174,7 @@ export KINGO_UPDATE_FROM="file://$next/install.sh"
 KINGO_INSTALL_FROM="file://$next" "$kingo" update | tee "$work/update"
 [ "$("$kingo" --version)" = "kingo-pod 99.0.0" ] || fail "kp update: $("$kingo" --version)"
 grep -q "^✓ kingo-pod is now version 99.0.0. Before, it was version $version.$" "$work/update" || fail "kingo update: the line"
-grep -q "^✓ OpenCode " "$work/update" || fail "kingo update: the new kingo did not get its agents"
+grep -q "^✓ Codex " "$work/update" || fail "kingo update: the new kingo did not get its agents"
 "$kingo" update | tee "$work/update"
 grep -q "^✓ kingo-pod 99.0.0 is the newest.$" "$work/update" || fail "kingo update again"
 if ls "$HOME/.local/bin"/kingo-pod-*.download >/dev/null 2>&1; then fail "a half update stayed"; fi

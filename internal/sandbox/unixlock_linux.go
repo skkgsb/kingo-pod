@@ -5,7 +5,6 @@ package sandbox
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"runtime"
 	"unsafe"
 
@@ -140,9 +139,5 @@ func ExecLocked(argv, env []string) error {
 	if err := LockUnixSockets(); err != nil {
 		return err
 	}
-	path, err := exec.LookPath(argv[0])
-	if err != nil {
-		return fmt.Errorf("kingo-pod cannot find %s: %w", argv[0], err)
-	}
-	return unix.Exec(path, argv, env)
+	return Exec(argv, env)
 }

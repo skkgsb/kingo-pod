@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
@@ -18,7 +19,7 @@ import (
 
 // agentKinds are the kinds of key the agent can use: Claude Code takes
 // OpenRouter's (the course's model, or the key's: models.of) and
-// Anthropic's (Claude's models); OpenCode only OpenRouter's.
+// Anthropic's (Claude's models); OpenCode and Codex only OpenRouter's.
 func agentKinds(agent string) []string {
 	if agent == "claude" {
 		return keys.ForAgents
@@ -224,7 +225,7 @@ func agentLabel(kind, name string, m keyModel) string {
 	case kind == "openrouter":
 		return fmt.Sprintf("OpenRouter's: %s (key %q)", m, name)
 	case kind == "anthropic":
-		return fmt.Sprintf("Anthropic's: Claude's models, for Claude Code; OpenCode takes OpenRouter's (key %q)", name)
+		return fmt.Sprintf("Anthropic's: Claude's models, for Claude Code; OpenCode and Codex take OpenRouter's (key %q)", name)
 	}
 	return fmt.Sprintf("%s (key %q)", keys.KindName(kind), name)
 }
@@ -286,5 +287,8 @@ func giveKey(p *project.Project, k keys.Key) {
 	p.Keys[k.Kind] = k.ID()
 }
 
-// errOnlyAnthropic: ko found only Anthropic keys, which OpenCode cannot take.
-var errOnlyAnthropic = errors.New("OpenCode takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + addCourseKey)
+// errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
+// and Codex cannot take.
+func errOnlyAnthropic(agentName string) error {
+	return errors.New(agent.Labels[agentName] + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + addCourseKey)
+}

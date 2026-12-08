@@ -34,8 +34,9 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
-// The shortcuts (Skizze, "Befehle"): kc Claude Code, ko OpenCode; y: no
-// questions before commands; l: with the student's own login.
+// The shortcuts (Skizze, "Befehle"): kpc Claude Code, kpo OpenCode, kpx
+// Codex (Frank, 8 Dec 2026); y: no questions before commands; l: with the
+// student's own login.
 var shortcuts = []struct {
 	name, agent string
 	yolo, login bool
@@ -46,6 +47,8 @@ var shortcuts = []struct {
 	{"kpcyl", "claude", true, true},
 	{"kpo", "opencode", false, false},
 	{"kpoy", "opencode", true, false},
+	{"kpx", "codex", false, false},
+	{"kpxy", "codex", true, false},
 }
 
 func (a *App) agentCmds() []*cobra.Command {
@@ -72,20 +75,33 @@ func (a *App) agentCmds() []*cobra.Command {
 		},
 	})
 	out = append(out, &cobra.Command{
-		Use:                "sandbox-exec [--opencode-server <port>] -- <program> …",
+		Use:                "sandbox-exec [--opencode-server <port> | --codex] -- <program> …",
 		Short:              "start the agent inside the sandbox (nono runs this)",
 		Hidden:             true,
 		DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			port := ""
-			if len(args) >= 2 && args[0] == "--opencode-server" {
+			port, codex := "", false
+			switch {
+			case len(args) >= 2 && args[0] == "--opencode-server":
 				port, args = args[1], args[2:]
+			case len(args) >= 1 && args[0] == "--codex":
+				codex, args = true, args[1:]
 			}
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
 			}
 			lockFailed := func(err error) error {
 				return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
+			}
+			if codex {
+				argv, err := agent.CodexArgv(args, os.Getenv("OPENROUTER_BASE_URL"))
+				if err != nil {
+					return fmt.Errorf("Codex did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
+				}
+				if a.GOOS != "linux" {
+					return fmt.Errorf("Codex did not start: %w", sandbox.Exec(argv, os.Environ()))
+				}
+				args = argv
 			}
 			if port == "" {
 				return lockFailed(sandbox.ExecLocked(args, os.Environ()))
@@ -320,8 +336,8 @@ func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.Fil
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err
-	case picked == nil && agentName == "opencode" && slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "anthropic" }):
-		return keys.Key{}, nil, nil, errOnlyAnthropic
+	case picked == nil && agentName != "claude" && slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "anthropic" }):
+		return keys.Key{}, nil, nil, errOnlyAnthropic(agentName)
 	case picked == nil:
 		return keys.Key{}, nil, nil, errors.New("you " + noKeyYet)
 	}
