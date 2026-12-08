@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -134,6 +135,9 @@ func (a *App) updatePrograms(ctx context.Context) error {
 		names = append(slices.Clone(names), "age-plugin-se")
 	}
 	for _, name := range names {
+		if versions.OnDemand(name) != "" && !a.hadProgram(name) {
+			continue // it comes at its first start
+		}
 		it, err := versions.Item(name, versions.Platform())
 		if err == nil && a.DryRun() && !it.Have(a.Places.Programs()) {
 			fmt.Fprintf(a.Out, "dry run: kingo-pod would get %s %s\n", versions.Label(name), it.Version)
@@ -156,6 +160,13 @@ func (a *App) updatePrograms(ctx context.Context) error {
 		return fmt.Errorf("kingo-pod could not download %s. Check the internet connection, then run kp update again", strings.Join(failed, " and "))
 	}
 	return nil
+}
+
+// hadProgram reports whether some version of the program is on this
+// laptop, this one or an older one.
+func (a *App) hadProgram(name string) bool {
+	sums, _ := filepath.Glob(filepath.Join(a.Places.Programs(), name, "*", ".sha256"))
+	return len(sums) > 0
 }
 
 // refresh writes kingo's lines and the right-click entries as this kingo

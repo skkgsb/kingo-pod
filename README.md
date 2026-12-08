@@ -62,7 +62,7 @@ Mac program itself, so macOS shows no warning.
   after a session
 - your course key, if you have none yet
 
-Then it gets nono, Claude Code, OpenCode and Codex, and Chrome without a window,
+Then it gets nono, Claude Code and OpenCode (Codex comes with the first `kpx`), and Chrome without a window,
 Node.js and playwright-core for look and clickthrough (about 180 MB; under
 Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), makes the project, and writes
@@ -640,7 +640,10 @@ ChatGPT account first.
 
 `kpx` starts Codex (OpenAI's coding agent, a fixed copy, 0.174.0) with
 your key's model through OpenRouter, as `kpo` starts OpenCode; `kpxy`
-without questions. Codex asks before each command that does more than
+without questions. kingo-pod gets Codex at the first `kpx` (about 115 MB
+to download, 300 MB on the disk), not in `kp setup`, so that a laptop
+where no one starts it does not carry it; `kp update` keeps it new once it
+is there. Codex asks before each command that does more than
 read, and before each change of a file. kingo-pod gives it, per project,
 its own folder (`agents/codex/<project ID>/`, Codex's `CODEX_HOME`), the
 conversations in `ai-sessions/codex/`, the project's skills, the apps

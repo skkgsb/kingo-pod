@@ -538,7 +538,11 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 			continue
 		}
 		state := "there"
-		if !it.Have(a.Places.Programs()) {
+		switch {
+		case it.Have(a.Places.Programs()):
+		case versions.OnDemand(name) != "":
+			state = "comes with the first " + versions.OnDemand(name)
+		default:
 			state = "not there yet"
 		}
 		progs = append(progs, fmt.Sprintf("%s %s %s", versions.Label(name), it.Version, state))

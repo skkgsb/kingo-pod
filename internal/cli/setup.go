@@ -171,8 +171,12 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 		}
 	}
 	// the agents and the browser now, so that the first kpc starts at once
-	// (Gesamtbild, 1; the browser: Frank, 30 Nov, "In setup")
+	// (Gesamtbild, 1; the browser: Frank, 30 Nov, "In setup"); Codex at the
+	// first kpx (versions.OnDemand)
 	for _, name := range versions.Names {
+		if versions.OnDemand(name) != "" {
+			continue
+		}
 		if _, err := a.program(ctx, name); err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod could not get %s now: %v. It tries again when you start kpc.\n", versions.Label(name), err)
 		}

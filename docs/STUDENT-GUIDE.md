@@ -136,7 +136,7 @@ this order:
 7. **Under Ubuntu, for a course with apps:** whether it may install Podman.
    Press Enter for yes, and type your Linux password if Ubuntu asks for it.
 
-**What it does.** kingo-pod gets Claude Code, OpenCode, Codex, the sandbox and a
+**What it does.** kingo-pod gets Claude Code, OpenCode, the sandbox and a
 browser for the agent. It makes your project, the folder for your work. For
 a course with apps, it downloads the apps: several GB, which takes a while
 the first time. At the end it says:
@@ -200,6 +200,9 @@ Eight short commands start an agent. `kp help` lists them too.
 | `kpxy` | Codex with your course key; it acts without asking ("yolo") |
 | `kpcl` | Claude Code with your Claude login (see [Your Claude subscription](#your-claude-subscription)) |
 | `kpcyl` | Claude Code with your Claude login; it acts without asking |
+
+The first time you start Codex, kingo-pod downloads it first (about 115
+MB), which takes a minute.
 
 **With y, the agent acts without asking.** Without y, Claude Code and Codex
 ask you before each command and each change of a file (Codex runs commands

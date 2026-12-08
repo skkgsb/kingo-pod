@@ -32,9 +32,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakemodel"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 const testKey = "sk-or-v1-kingotest-0123456789abcdef0123456789abcdef"
@@ -397,6 +399,18 @@ func (w *world) programs() {
 	sharedOnce.Do(func() {
 		if out, err := w.kingo("", 20*time.Minute, "update", "--programs"); err != nil {
 			sharedErr = fmt.Errorf("kp update --programs: %v\n%s", err, out)
+			return
+		}
+		// Codex too, which kp gets only at the first kpx (versions.OnDemand):
+		// once here, not in every test that starts it
+		it, err := versions.Item("codex", versions.Platform())
+		if err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			_, err = fetch.Get(ctx, http.DefaultClient, it, w.places.Programs(), w.places.Cache)
+			cancel()
+		}
+		if err != nil {
+			sharedErr = fmt.Errorf("Codex: %v", err)
 			return
 		}
 		// beside the test homes (in the real home), gone after the last test
@@ -978,6 +992,8 @@ func TestOpenCodeInTheSandbox(t *testing.T) {
 // the browser, which Codex starts as its own MCP server (Frank, 8 Dec 2026).
 func TestCodexInTheSandbox(t *testing.T) {
 	w := newWorld(t)
+	// kp gets Codex at the first kpx (Frank, 8 Dec 2026): this world has none
+	os.RemoveAll(filepath.Join(w.places.Programs(), "codex"))
 	w.addCourse()
 	os.WriteFile(w.places.SettingsFile(), []byte("nono-list = true\n"), 0o600)
 	w.browserOn()
@@ -997,6 +1013,9 @@ func TestCodexInTheSandbox(t *testing.T) {
 			t.Logf("%s:\n%.5000s", l, data)
 		}
 		t.Fatalf("kpx failed: %v", err)
+	}
+	if !strings.Contains(out, "kingo-pod is downloading Codex "+versions.Version("codex")) {
+		t.Errorf("kpx did not get Codex at its first start")
 	}
 	line := w.check(out)
 	w.checkCourse(line)

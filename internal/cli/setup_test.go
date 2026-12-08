@@ -363,3 +363,22 @@ func TestSetupNamesThePackagesOfTheBrowser(t *testing.T) {
 		t.Errorf("a Mac:\n%s", r.out)
 	}
 }
+
+// kp setup leaves Codex out, and kp update too where it is not there yet;
+// kp status says when it comes (Frank, 8 Dec 2026: "Erst beim ersten kpx").
+func TestCodexComesWithTheFirstKpx(t *testing.T) {
+	l := setupLaptop(t)
+	os.RemoveAll(filepath.Join(l.places.Programs(), "codex"))
+	practice(t, l)
+	if r := l.run("", "setup"); r.code != 0 || strings.Contains(r.out+r.err, "Codex") {
+		t.Fatalf("setup: %d %q %q", r.code, r.out, r.err)
+	}
+	if _, err := os.Stat(filepath.Join(l.places.Programs(), "codex")); err == nil {
+		t.Error("kp setup got Codex")
+	}
+	r := l.run("", "status", "--all")
+	contains(t, "status --all", r.out, " · Codex "+versions.Version("codex")+" comes with the first kpx · ")
+	if r := l.run("", "update", "--programs"); r.code != 0 || strings.Contains(r.out+r.err, "Codex") {
+		t.Errorf("update --programs: %d %q %q", r.code, r.out, r.err)
+	}
+}
