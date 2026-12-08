@@ -97,7 +97,8 @@ RUN compiled() { find /opt/julia-depot/compiled -type f | wc -l; } \
  && mv /home/jovyan/.local/share/jupyter/kernels/julia* /opt/venv/share/jupyter/kernels/ \
  && rm -rf /home/jovyan/.local
 
-# jupyter-mcp-server 2.2.6 loses the output of code it sends to a kernel;
+# jupyter-mcp-server 2.2.6 loses the output of code it sends to a kernel,
+# and answers a notification with 200, which Codex refuses;
 # patched as jovyan, in a layer of its own near the end, so that a change to
 # the patch costs a laptop this small layer (images/shared/patch-mcp.py says
 # why).
@@ -116,6 +117,7 @@ RUN --mount=type=bind,source=check.py,target=/mnt/kingo/check.py \
  && jupyter server extension list 2>&1 | tee /tmp/kingo-extensions.txt \
  && grep -q 'jupyter_mcp_server.*enabled' /tmp/kingo-extensions.txt \
  && python -c 'import jupyter_mcp_server.utils as u; assert u._kingo_ready.__name__ in u.execute_code_local.__code__.co_names' \
+ && python -c 'import jupyter_mcp_server.jupyter_extension.handlers as h; assert 202 in h.MCPSSEHandler.post.__code__.co_consts' \
  && { [ "$(stat -c %u:%g /opt/venv /opt/julia-depot /opt/julia-depot/packages | sort -u)" = 1000:100 ] \
       || { stat -c '%n %u:%g' /opt/venv /opt/julia-depot /opt/julia-depot/packages >&2; exit 1; }; } \
  && jupyter kernelspec list \

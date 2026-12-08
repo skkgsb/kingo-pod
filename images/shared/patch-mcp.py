@@ -22,7 +22,17 @@ is mounted from images/shared (the build context "shared"). Any other
 version, or a source that has moved, stops the build, so that a new pin
 checks again whether the race is still there. The checks in the images and
 in kingo-pod's tests look for the helper _kingo_ready among the names that
-execute_code_local itself uses."""
+execute_code_local itself uses.
+
+A second patch (8 Dec 2026, for Codex, part 8a): jupyter-mcp answers a
+notification (a message without an id, such as notifications/initialized
+right after initialize) with 200 and Content-Type text/event-stream, but no
+body: its handler sets that header for every answer. The MCP spec says 202
+Accepted with no body ("Streamable HTTP", sending messages to the server).
+Claude Code and OpenCode take the 200; Codex's client (rmcp) stops there,
+"expect accepted or json, got Sse(None)", and Codex gets none of Jupyter's
+tools. Patched: 202, without that header. The checks look for 202 among
+the constants of the loaded MCPSSEHandler.post."""
 
 import importlib
 import importlib.metadata
@@ -104,3 +114,28 @@ utils = importlib.reload(utils)
 if "_kingo_ready" not in utils.execute_code_local.__code__.co_names:
     sys.exit("patch-mcp: the loaded execute_code_local does not wait")
 print("patch-mcp: execute_code_local waits until the kernel answers")
+
+# the second patch: a notification gets 202 Accepted, no body, no type
+import jupyter_mcp_server.jupyter_extension.handlers as handlers
+
+path = pathlib.Path(handlers.__file__)
+text = path.read_text()
+ok200 = (
+    "                self.set_status(200)\n"
+    "                self.finish()\n"
+    "                return\n"
+)
+ok202 = (
+    "                self.set_status(202)\n"
+    "                self.clear_header(\"Content-Type\")\n"
+    "                self.finish()\n"
+    "                return\n"
+)
+if text.count(ok200) != 1 or "if request_id is None:" not in text:
+    sys.exit("patch-mcp: MCPSSEHandler.post does not answer a notification as in 2.2.6")
+path.write_text(text.replace(ok200, ok202))
+py_compile.compile(str(path), doraise=True)
+handlers = importlib.reload(handlers)
+if 202 not in handlers.MCPSSEHandler.post.__code__.co_consts:
+    sys.exit("patch-mcp: the loaded MCPSSEHandler.post does not answer 202")
+print("patch-mcp: a notification gets 202 Accepted")
