@@ -425,6 +425,11 @@ In the course, Claude Code, OpenCode and Codex use the course's model through
 Flash**, unless your teacher chose another one. Your course key always
 takes the course's model.
 
+**A long session costs more.** At each step, the agent sends the whole
+session so far to the model, and your key pays for all of it. So start a
+new session for a new task, or type `/compact`: the agent then sums up the
+session so far and goes on with the short version.
+
 With an OpenRouter key of your own, you can choose another model. Copy its
 ID from <https://openrouter.ai/models>, such as
 `anthropic/claude-sonnet-5.5`, and add the key with it:

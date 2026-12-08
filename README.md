@@ -594,7 +594,8 @@ changed since the last build (`.kingo-pod-built` remembers them). It
 refuses a model that no provider at OpenRouter serves with zero data
 retention (OpenRouter's list `/api/v1/endpoints/zdr`, without Safety
 Retention): the course's key must not send students' work to a provider
-that keeps it, as GLM does not.
+that keeps it, as GLM does not. And `context` must fit one of these
+providers too, since the agents compact only at `context`.
 
 Every other OpenRouter key is the student's own. A model chosen for it
 counts in every project, also in a course's: `kp keys add <name> --model
@@ -612,7 +613,10 @@ takes it: the key is the student's. The choices live in
 `~/.config/kingo-pod/models.toml`, by the key's name, with the model's
 name and context, so a start needs no network; `keys.toml` stays as an
 older kp reads it, and no agent reaches either file. A session compacts at
-what the model holds, at 200000 tokens at most, as with GLM.
+what the model holds, with no cap of kp's own (GLM 5.3 Flash: 1048576
+tokens). Each step of the agent sends the whole session, so a long session
+costs more with each step; `/compact` or a new session makes it cheap
+again.
 
 ## Your Claude login
 

@@ -203,34 +203,37 @@ func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Mode
 // KeepsNothing reports whether OpenRouter has an endpoint for the model
 // id that keeps nothing of what it gets, without Safety Retention, and
 // takes tools: there a key that enforces zero data retention (a course's)
-// can send the agents' requests. At most 30 seconds.
-func KeepsNothing(ctx context.Context, client *http.Client, url, id string) (bool, error) {
+// can send the agents' requests. holds is the most tokens such an endpoint
+// holds, 0 where OpenRouter does not say: a session of such a key outgrows
+// a smaller one (code review of 8b). At most 30 seconds.
+func KeepsNothing(ctx context.Context, client *http.Client, url, id string) (keeps bool, holds int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	resp, err := get(ctx, client, url)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("OpenRouter answered with the error %d", resp.StatusCode)
+		return false, 0, fmt.Errorf("OpenRouter answered with the error %d", resp.StatusCode)
 	}
 	var list struct {
 		Data []struct {
 			Model      string   `json:"model_id"`
 			Safety     bool     `json:"safety_retention"`
 			Parameters []string `json:"supported_parameters"`
+			Context    int      `json:"context_length"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&list); err != nil {
-		return false, fmt.Errorf("OpenRouter's list of endpoints without data retention is not what kingo-pod expects: %w", err)
+		return false, 0, fmt.Errorf("OpenRouter's list of endpoints without data retention is not what kingo-pod expects: %w", err)
 	}
 	for _, e := range list.Data {
 		if e.Model == id && !e.Safety && slices.Contains(e.Parameters, "tools") {
-			return true, nil
+			keeps, holds = true, max(holds, e.Context)
 		}
 	}
-	return false, nil
+	return keeps, holds, nil
 }
 
 // closest are up to n of ids that differ least from id, by the letters to

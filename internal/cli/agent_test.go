@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
@@ -341,6 +342,80 @@ func TestKcStarts(t *testing.T) {
 	}
 	if checks, _ := os.ReadFile(filepath.Join(l.places.State, "checks.toml")); !strings.Contains(string(checks), "course-key") {
 		t.Errorf("the key was not checked at the start:\n%s", checks)
+	}
+}
+
+// kpo starts OpenCode once more, on a new port, when another program took
+// the port of its server (agent.PortTaken), and only once. For another
+// agent, the exit code is its own.
+func TestKoWhenThePortIsTaken(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	installed(t, l, "nono", "opencode", "claude")
+	server := regexp.MustCompile(`sandbox-exec --opencode-server (\d+) `)
+	var ports []string
+	l.during = func() {
+		m := server.FindStringSubmatch(strings.Join(l.exec, " "))
+		if m == nil {
+			m = []string{"", "none"}
+		}
+		if ports = append(ports, m[1]); len(ports) == 2 {
+			l.exitCode = 0
+		}
+	}
+	l.exitCode = agent.PortTaken
+	if r := l.run("", "kpo", dir); r.code != 0 || len(ports) != 2 || slices.Contains(ports, "none") || ports[0] == ports[1] ||
+		!strings.Contains(r.err, "Another program took the port of OpenCode's server just now. kingo-pod starts OpenCode once more, on another port.") {
+		t.Fatalf("%d %v %q", r.code, ports, r.err)
+	}
+	ports, l.during, l.exitCode = nil, func() { ports = append(ports, "start") }, agent.PortTaken
+	if r := l.run("", "kpo", dir); r.code != 1 || len(ports) != 2 || !strings.Contains(r.err, "another program took the port of its server twice") {
+		t.Errorf("taken twice: %d %v %q", r.code, ports, r.err)
+	}
+	ports = nil
+	if r := l.run("", "kpc", dir); r.code != agent.PortTaken || len(ports) != 1 || strings.Contains(r.err, "once more") {
+		t.Errorf("kpc: %d %v %q", r.code, ports, r.err)
+	}
+}
+
+// kp sandbox-exec ends with agent.PortTaken only when another program
+// holds the port of OpenCode's server: one that listens there, on
+// 127.0.0.1 or on every address. What the server said stays.
+func TestSandboxExecPortTaken(t *testing.T) {
+	l := newLaptop(t)
+	fake := filepath.Join(t.TempDir(), "opencode")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(held.Addr().(*net.TCPAddr).Port)
+	said := "kp: OpenCode did not start: the server of " + fake + " ended before it was ready"
+	if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != agent.PortTaken || !strings.Contains(r.err, said) {
+		t.Errorf("port held: %d %q", r.code, r.err)
+	}
+	held.Close()
+	if every, err := net.Listen("tcp", ":"+port); err == nil {
+		if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != agent.PortTaken {
+			t.Errorf("port held on every address: %d %q", r.code, r.err)
+		}
+		every.Close()
+	}
+	if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != 1 || !strings.Contains(r.err, "OpenCode did not start: the server of "+fake+" ended before it was ready") {
+		t.Errorf("port free: %d %q", r.code, r.err)
+	}
+}
+
+// freePort takes a port below the systems' ranges for "any port", never
+// one of those to avoid.
+func TestFreePort(t *testing.T) {
+	for range 20 {
+		port, err := freePort([]int{20000, 20001})
+		if err != nil || port < 20000 || port >= 32768 || port == 20000 || port == 20001 {
+			t.Fatalf("%d %v", port, err)
+		}
 	}
 }
 

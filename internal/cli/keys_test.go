@@ -42,6 +42,7 @@ const fakeModels = `{"data":[
 {"id":"mistralai/pixtral-large-2502","name":"Mistral: Pixtral Large","context_length":131072,"supported_parameters":["max_tokens"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
 {"id":"tiny/small-8k","name":"Tiny 8k","context_length":8192,"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
 {"id":"mid/64k","name":"Mid 64k","context_length":65536,"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
+{"id":"short/zdr","name":"Short ZDR","context_length":1000000,"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
 {"id":"keeps/everything","name":"Keeps Everything","context_length":200000,"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]}
 ]}`
 
@@ -51,7 +52,9 @@ const fakeZDR = `{"data":[
 {"model_id":"z-ai/glm-5.3-flash","safety_retention":false,"supported_parameters":["tools"]},
 {"model_id":"openai/gpt-oss-20b","safety_retention":false,"supported_parameters":["tools"]},
 {"model_id":"anthropic/claude-sonnet-5.5","safety_retention":false,"supported_parameters":["tools"]},
-{"model_id":"keeps/everything","safety_retention":true,"supported_parameters":["tools"]}
+{"model_id":"keeps/everything","safety_retention":true,"supported_parameters":["tools"]},
+{"model_id":"short/zdr","safety_retention":false,"supported_parameters":["tools"],"context_length":262144},
+{"model_id":"short/zdr","safety_retention":true,"supported_parameters":["tools"],"context_length":1000000}
 ]}`
 
 // laptop is one fake laptop: a home folder that lasts across commands,
