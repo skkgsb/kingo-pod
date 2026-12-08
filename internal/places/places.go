@@ -97,8 +97,8 @@ func (p Places) Preview(name string) string { return filepath.Join(p.Home, "king
 // Program is the path of the kingo program itself.
 func (p Places) Program() string { return filepath.Join(p.Bin, "kp") }
 
-// Programs holds the fixed copies of nono, Claude Code and OpenCode, one
-// folder per version. Not straight in Share: kingo 1.x keeps its own nono in
+// Programs holds the fixed copies of nono, Claude Code, OpenCode and Codex,
+// one folder per version. Not straight in Share: kingo 1.x keeps its own nono in
 // ~/.local/share/kingo/nono/ and deletes every other version it finds there.
 func (p Places) Programs() string { return filepath.Join(p.Share, "programs") }
 

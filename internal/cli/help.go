@@ -56,13 +56,15 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 			{"kpo", "start OpenCode with your API key"},
 			{"kpcy", "start Claude Code with your API key; it acts without asking (yolo)"},
 			{"kpoy", "start OpenCode with your API key; it acts without asking (yolo)"},
+			{"kpx", "start Codex with your API key"},
+			{"kpxy", "start Codex with your API key; it acts without asking (yolo)"},
 			{"kpcl", "start Claude Code with your Claude login"},
 			{"kpcyl", "start Claude Code with your login; it acts without asking (yolo)"},
 		} {
 			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
 		}
-		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc or kpo)")
-		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc or kpo)")
+		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc, kpo, kpx)")
+		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "\nCommands:")
 	}
 	for _, c := range student {

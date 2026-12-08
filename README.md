@@ -55,19 +55,20 @@ Mac program itself, so macOS shows no warning.
 - on a Mac, the right-click entries for a folder in the Finder, under
   Quick Actions: "kingo-pod: Claude Code" (`kpc`), "…, no questions" (`kpcy`),
   "…, with login" (`kpcl`), "…, with login, no questions" (`kpcyl`),
-  "kingo-pod: OpenCode" (`kpo`), "…, no questions" (`kpoy`); ticked at first:
+  "kingo-pod: OpenCode" (`kpo`), "…, no questions" (`kpoy`),
+  "kingo-pod: Codex" (`kpx`), "…, no questions" (`kpxy`); ticked at first:
   `kpc`, `kpcyl`, `kpoy`
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 - your course key, if you have none yet
 
-Then it gets nono, Claude Code and OpenCode, and Chrome without a window,
+Then it gets nono, Claude Code and OpenCode (Codex comes with the first `kpx`), and Chrome without a window,
 Node.js and playwright-core for look and clickthrough (about 180 MB; under
 Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), makes the project, and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts `kpc kpcy kpcl kpcyl kpo kpoy`, and Tab completion. It keeps a copy of
+shortcuts `kpc kpcy kpcl kpcyl kpo kpoy kpx kpxy`, and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 `kp setup` asks it all again later.
@@ -250,7 +251,7 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   agent could run code.
 - The agent reaches each app on its port with a key of its own: n8n with
   fewer rights than yours, Langflow, Qdrant, and Jupyter, whose notebooks
-  it uses through jupyter-mcp (Claude Code and OpenCode are told of it by
+  it uses through jupyter-mcp (the agents are told of it by
   the name of the variable, never the token). Jupyter reads PostgreSQL as
   the agent's role. `notebooks/` in the project is Jupyter's folder.
 - With Jupyter beside n8n, a workflow runs code in Jupyter's kernel: an
@@ -468,7 +469,7 @@ from the log.
 
 `kp doctor` checks more, and slower: GitHub and the laptop's clock
 (certificates fail when it is off by more than 5 minutes), the terminal's
-lines, the sandbox (`nono setup --check-only`), Claude Code and OpenCode,
+lines, the sandbox (`nono setup --check-only`), Claude Code, OpenCode, Codex,
 the key at OpenRouter now, free room, disk encryption, the projects'
 folders, the right-click entries, and for courses with apps: Podman (4.9.3
 or newer, as Ubuntu 24.04 has it), under Linux the IDs that rootless
@@ -528,7 +529,7 @@ reads it here.
 |---|---|
 | `~/.local/bin/kp` | the program |
 | `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop |
-| `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
+| `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, Codex, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
 | `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project`; `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
 | `~/.cache/kingo-pod/` | downloads; `agents/<agent>/<project ID>/`: the agents' temp files and caches (delete them between sessions only); `right-click/`: the file Terminal opens for a right-click entry, which removes itself |
 
@@ -561,7 +562,7 @@ kingo-pod puts this into the folder:
 | `ai-briefing/from-kingo-pod/`, `ai-skills/from-kingo-pod/` | kingo-pod; the skill `/write-notes-for-next-session` | no |
 | `ai-briefing/team/`, `ai-skills/team/` | you and your team: what the agent should know, your skills | yes |
 | `ai-memory/` | the agent: what it keeps, and `notes-for-next-session.md` | no |
-| `ai-sessions/` | the agents: the conversations of Claude Code and OpenCode | no |
+| `ai-sessions/` | the agents: the conversations of Claude Code, OpenCode and Codex | no |
 | `.claude/skills/` | kingo-pod: links to the skills in `ai-skills/`, for Claude Code | no |
 | `.gitignore` | kingo-pod, between `# kingo-pod: start` and `# kingo-pod: end`; the rest is yours | yes |
 
@@ -602,7 +603,7 @@ counts in every project, also in a course's: `kp keys add <name> --model
 course's model in a course's project and GLM 5.3 Flash elsewhere. kp looks
 the ID up in OpenRouter's list of models, which anyone may read (the
 request carries no key), and refuses a model without tools, one that
-kpc or kpo cannot reach (one key serves both), one that holds fewer than
+kpc, kpo or kpx cannot reach (one key serves all three), one that holds fewer than
 100000 tokens (so that Claude Code always takes kp's window for
 compacting), and one that writes fewer than 32000 in one answer (OpenCode
 asks for that many). For a model that no provider serves with zero data
@@ -631,7 +632,27 @@ would write the tokens back. Your Claude account stays as it is.
 
 OpenCode with a ChatGPT login (`kpol`) comes after v2.0.0. At the login
 OpenCode checks the signature of OpenAI's ID token, and nono replaces that
-token or refuses the answer, in every version so far.
+token or refuses the answer, in every version so far. Codex with a ChatGPT
+login (`kpxl`) is not there yet either: it needs a test by hand with a
+ChatGPT account first.
+
+## Codex
+
+`kpx` starts Codex (OpenAI's coding agent, a fixed copy, 0.174.0) with
+your key's model through OpenRouter, as `kpo` starts OpenCode; `kpxy`
+without questions. kingo-pod gets Codex at the first `kpx` (about 115 MB
+to download, 300 MB on the disk), not in `kp setup`, so that a laptop
+where no one starts it does not carry it; `kp update` keeps it new once it
+is there. Codex asks before each command that does more than
+read, and before each change of a file. kingo-pod gives it, per project,
+its own folder (`agents/codex/<project ID>/`, Codex's `CODEX_HOME`), the
+conversations in `ai-sessions/codex/`, the project's skills, the apps
+and the browser, and in `agents/codex/<project ID>/AGENTS.md` the text of
+the briefing and of the notes of the last session, as Codex does not
+follow the `@` of the project's `AGENTS.md`. kingo-pod writes Codex's
+`config.toml` at each start. Codex's own web search is off: it runs at
+OpenAI, which an OpenRouter key does not reach; the agent reads pages
+with curl, as the others do. Only an OpenRouter key works with Codex.
 
 ## Touch ID for your keys
 
@@ -672,8 +693,8 @@ opens it; a copy of the file is useless on any other Mac.
 
 ## The sandbox
 
-What an agent started with `kpc` or `kpo` can and cannot reach, and what stays
+What an agent started with `kpc`, `kpo` or `kpx` can and cannot reach, and what stays
 shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With y (`kpcy`,
-`kpcyl`, `kpoy`) the agent asks nothing, and this laptop is open to it: every
+`kpcyl`, `kpoy`, `kpxy`) the agent asks nothing, and this laptop is open to it: every
 port, to connect and to listen, and look and clickthrough without their
 locks ("The open laptop" there).

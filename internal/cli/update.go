@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -134,6 +135,9 @@ func (a *App) updatePrograms(ctx context.Context) error {
 		names = append(slices.Clone(names), "age-plugin-se")
 	}
 	for _, name := range names {
+		if versions.OnDemand(name) != "" && !a.hadProgram(name) {
+			continue // it comes at its first start
+		}
 		it, err := versions.Item(name, versions.Platform())
 		if err == nil && a.DryRun() && !it.Have(a.Places.Programs()) {
 			fmt.Fprintf(a.Out, "dry run: kingo-pod would get %s %s\n", versions.Label(name), it.Version)
@@ -150,7 +154,7 @@ func (a *App) updatePrograms(ctx context.Context) error {
 		fmt.Fprintf(a.Out, "✓ %s %s is ready.\n", versions.Label(name), it.Version)
 	}
 	if !a.DryRun() {
-		a.refresh()
+		a.refresh(ctx)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("kingo-pod could not download %s. Check the internet connection, then run kp update again", strings.Join(failed, " and "))
@@ -158,10 +162,17 @@ func (a *App) updatePrograms(ctx context.Context) error {
 	return nil
 }
 
+// hadProgram reports whether some version of the program is on this
+// laptop, this one or an older one.
+func (a *App) hadProgram(name string) bool {
+	sums, _ := filepath.Glob(filepath.Join(a.Places.Programs(), name, "*", ".sha256"))
+	return len(sums) > 0
+}
+
 // refresh writes kingo's lines and the right-click entries as this kingo
 // writes them, with the names and entries the student chose in kingo
 // setup; before kingo setup there are none to refresh.
-func (a *App) refresh() {
+func (a *App) refresh(ctx context.Context) {
 	if _, err := os.Stat(a.Places.SettingsFile()); err != nil {
 		return
 	}
@@ -170,7 +181,7 @@ func (a *App) refresh() {
 		fmt.Fprintf(a.Err, "! %v\n", err)
 		return
 	}
-	a.refreshBlock(s)
+	a.refreshBlock(ctx, s)
 	if a.GOOS != "darwin" {
 		return
 	}
@@ -182,17 +193,35 @@ func (a *App) refresh() {
 	}
 }
 
-// refreshBlock writes kingo's block again, with the names in it now. A file
-// without the block, or with one kingo cannot read, stays as it is:
-// kingo setup and kingo status say what to do.
-func (a *App) refreshBlock(s settings.Settings) {
-	rc, kind, err := shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
+// refreshBlock writes kingo's block again, with the names in it now, and a
+// shortcut this kingo brings that is not there yet (kpx and kpxy came on 8
+// Dec 2026), when it means nothing in the student's terminal: one that
+// does waits for kp setup, which asks. A file without the block, or with
+// one kingo cannot read, stays as it is: kingo setup and kingo status say
+// what to do.
+func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
+	sh := a.Getenv("SHELL")
+	rc, kind, err := shell.RC(sh, a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if err != nil {
 		return
 	}
 	names, found, err := shell.Block(rc)
 	if err != nil || !found {
 		return
+	}
+	if missing := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool { return slices.Contains(names, n) }); len(missing) > 0 {
+		p := shell.Probe{Shell: sh, Kind: kind, Home: a.Places.Home, Env: a.Environ(), GOOS: a.GOOS, RC: rc, Own: a.Places.Program()}
+		taken, _ := p.Taken(ctx, missing)
+		var added []string
+		for _, n := range missing {
+			if _, isTaken := taken[n]; !isTaken {
+				added = append(added, n)
+			}
+		}
+		// in shell.Names' order
+		names = slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
+			return !slices.Contains(names, n) && !slices.Contains(added, n)
+		})
 	}
 	res, err := a.writeBlock(rc, kind, names, s)
 	switch {

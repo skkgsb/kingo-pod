@@ -10,6 +10,3 @@ import "errors"
 
 // LockUnixSockets is for Linux only.
 func LockUnixSockets() error { return errors.New("the Unix socket lock is for Linux only") }
-
-// ExecLocked is for Linux only.
-func ExecLocked(argv, env []string) error { return LockUnixSockets() }

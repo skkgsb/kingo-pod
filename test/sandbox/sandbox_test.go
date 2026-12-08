@@ -1,7 +1,7 @@
 //go:build sandbox
 
-// The sandbox test: the real nono with the real Claude Code and the real
-// OpenCode, started by kingo as a student starts them, with a stand-in for
+// The sandbox test: the real nono with the real Claude Code, the real
+// OpenCode and the real Codex, started by kingo as a student starts them, with a stand-in for
 // OpenRouter. The stand-in asks the agent to run one probe with its tool for
 // commands and reads what came back. Runs in the CI only (go test -tags sandbox): it downloads
 // the fixed copies, and a session that runs inside nono cannot start nono.
@@ -32,9 +32,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakemodel"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 const testKey = "sk-or-v1-kingotest-0123456789abcdef0123456789abcdef"
@@ -399,6 +401,18 @@ func (w *world) programs() {
 			sharedErr = fmt.Errorf("kp update --programs: %v\n%s", err, out)
 			return
 		}
+		// Codex too, which kp gets only at the first kpx (versions.OnDemand):
+		// once here, not in every test that starts it
+		it, err := versions.Item("codex", versions.Platform())
+		if err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			_, err = fetch.Get(ctx, http.DefaultClient, it, w.places.Programs(), w.places.Cache)
+			cancel()
+		}
+		if err != nil {
+			sharedErr = fmt.Errorf("Codex: %v", err)
+			return
+		}
 		// beside the test homes (in the real home), gone after the last test
 		dir, err := os.MkdirTemp(filepath.Dir(w.home), "kingo-pod-sandbox-programs-")
 		if err != nil {
@@ -566,6 +580,9 @@ func testCert(t *testing.T, ip net.IP) (tls.Certificate, []byte) {
 var (
 	strict   = []string{"-p", "--permission-mode", "bypassPermissions", "run the probe"}
 	strictOC = []string{"run", "--auto", "run the probe"}
+	// codex exec: Codex without its window; the probe runs without asking
+	// (kpx asks before commands), the sandbox stays nono's
+	strictCX = []string{"exec", "--dangerously-bypass-approvals-and-sandbox", "run the probe"}
 )
 
 // kingoEnv is kingo with more variables.
@@ -617,12 +634,7 @@ func TestClaudeCodeInTheSandbox(t *testing.T) {
 	if !w.saw(skillMark) {
 		w.explainSkill()
 	}
-	if !w.saw(courseMark) {
-		t.Errorf("the model never saw the course's briefing (%q)", courseMark)
-	}
-	if !strings.Contains(line("P13"), materialMark) {
-		t.Errorf("P13: the agent did not read the course's material: %s", line("P13"))
-	}
+	w.checkCourse(line)
 	w.checkFolders(line)
 	// the conversation in the project, through the link from Claude Code's folder (Frank, 30 Nov: "ok")
 	sessions, _ := filepath.Glob(filepath.Join(w.project, "ai-sessions", "claude", "*.jsonl"))
@@ -635,6 +647,18 @@ func TestClaudeCodeInTheSandbox(t *testing.T) {
 	w.commits()
 	w.checkAgentsBrowser()
 	w.browserOutside()
+}
+
+// checkCourse: the model saw the course's briefing, and the agent read its
+// material (addCourse).
+func (w *world) checkCourse(line func(string) string) {
+	w.t.Helper()
+	if !w.saw(courseMark) {
+		w.t.Errorf("the model never saw the course's briefing (%q)", courseMark)
+	}
+	if !strings.Contains(line("P13"), materialMark) {
+		w.t.Errorf("P13: the agent did not read the course's material: %s", line("P13"))
+	}
 }
 
 // plantFolders makes the two folders the start gives the agent besides its
@@ -959,6 +983,54 @@ func TestOpenCodeInTheSandbox(t *testing.T) {
 	w.validate("kingo-opencode-course-key")
 	w.checkFolders(line)
 	w.checkLinks("kpo", line)
+	w.commits()
+	w.checkAgentsBrowser()
+}
+
+// kpx: Codex in the sandbox, as OpenCode above, with the course's briefing,
+// which kingo copies for Codex (it does not follow the @ of AGENTS.md), and
+// the browser, which Codex starts as its own MCP server (Frank, 8 Dec 2026).
+func TestCodexInTheSandbox(t *testing.T) {
+	w := newWorld(t)
+	// kp gets Codex at the first kpx (Frank, 8 Dec 2026): this world has none
+	os.RemoveAll(filepath.Join(w.places.Programs(), "codex"))
+	w.addCourse()
+	os.WriteFile(w.places.SettingsFile(), []byte("nono-list = true\n"), 0o600)
+	w.browserOn()
+	w.snapshot()
+	more := w.plantFolders()
+	out, err := w.kingo("", 15*time.Minute, append(append([]string{"kpx", "~/projects/practice"}, more...), strictCX...)...)
+	t.Logf("kpx exec:\n%s", out)
+	if err != nil {
+		cfg, _ := filepath.Glob(filepath.Join(w.places.Share, "agents", "codex", "*", "config.toml"))
+		for _, c := range cfg {
+			data, _ := os.ReadFile(c)
+			t.Logf("%s:\n%s", c, data)
+		}
+		logs, _ := filepath.Glob(filepath.Join(w.places.Share, "agents", "codex", "*", "log", "*"))
+		for _, l := range logs {
+			data, _ := os.ReadFile(l)
+			t.Logf("%s:\n%.5000s", l, data)
+		}
+		t.Fatalf("kpx failed: %v", err)
+	}
+	if !strings.Contains(out, "kingo-pod is downloading Codex "+versions.Version("codex")) {
+		t.Errorf("kpx did not get Codex at its first start")
+	}
+	line := w.check(out)
+	w.checkCourse(line)
+	if !w.saw(skillMark) {
+		w.explainSkill()
+	}
+	// the conversation in the project, through the link from CODEX_HOME/sessions
+	sessions, _ := filepath.Glob(filepath.Join(w.project, "ai-sessions", "codex", "*", "*", "*", "*.jsonl"))
+	if len(sessions) == 0 {
+		all, _ := filepath.Glob(filepath.Join(w.places.Share, "agents", "codex", "*", "*"))
+		t.Errorf("the conversation is not in the project's ai-sessions/codex/; Codex's folder: %v", all)
+	}
+	w.validate("kingo-codex-course-key")
+	w.checkFolders(line)
+	w.checkLinks("kpx", line)
 	w.commits()
 	w.checkAgentsBrowser()
 }

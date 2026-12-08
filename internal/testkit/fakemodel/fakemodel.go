@@ -1,10 +1,12 @@
 // Package fakemodel stands in for OpenRouter in kingo's sandbox tests,
 // after kingo 1.4's .github/scripts/fake_model.py. It speaks enough of the
-// Messages API for Claude Code and of the Chat Completions API for OpenCode
-// to finish one turn, and answers OpenRouter's key check.
+// Messages API for Claude Code, of the Chat Completions API for OpenCode and
+// of the Responses API for Codex (responses.go) to finish one turn, and
+// answers OpenRouter's key check.
 //
 // A request that offers the agent's tool for commands (Claude Code: Bash;
-// OpenCode 2: shell) and holds no result yet is answered with a call of
+// OpenCode 2: shell; Codex: exec_command or another of shellTools) and
+// holds no result yet is answered with a call of
 // that tool, running Probe. The request that brings the
 // result back is answered with Done. Every request is noted, with the text
 // of the tool results: there the test reads what the probe printed inside
@@ -14,7 +16,8 @@
 //
 // With Browse, the stand-in first opens Browse with the browser's tool
 // (browser_navigate of the MCP server browser: Claude Code's
-// mcp__browser__browser_navigate, OpenCode's browser_browser_navigate);
+// mcp__browser__browser_navigate, OpenCode's browser_browser_navigate,
+// Codex's browser_navigate in the namespace mcp__browser__ or flat);
 // Claude Code may offer that tool only through its ToolSearch, which the
 // stand-in then asks for it first, as a model does. The probe comes after,
 // and Done after the probe's result (part 7c).
@@ -144,7 +147,7 @@ func texts(raw json.RawMessage) []string {
 	var out []string
 	for _, b := range blocks {
 		switch b.Type {
-		case "text":
+		case "text", "input_text", "output_text": // the last two: the Responses API's
 			out = append(out, b.Text)
 		case "tool_result":
 			out = append(out, texts(b.Content)...)
@@ -169,7 +172,7 @@ func navigate(names []string) string {
 // say its last words.
 func (s *Server) step(offered, calls []string) string {
 	did := func(match func(string) bool) bool { return slices.ContainsFunc(calls, match) }
-	probed := did(func(n string) bool { return n == "Bash" || n == "shell" })
+	probed := did(func(n string) bool { return n == "Bash" || slices.Contains(shellTools, n) })
 	if s.Browse != "" && !did(func(n string) bool { return strings.HasSuffix(n, "browser_navigate") }) {
 		switch {
 		case navigate(offered) != "":
@@ -221,6 +224,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/chat/completions"):
 		s.chat(w, r, auth)
+		return
+	case r.Method == http.MethodPost && strings.HasSuffix(path, "/responses"):
+		s.responses(w, r, auth)
 		return
 	case r.Method != http.MethodPost || !strings.HasSuffix(path, "/v1/messages"):
 		s.note(Note{Path: path, Kind: "unknown", Auth: auth})

@@ -203,7 +203,7 @@ func TestStatusAll(t *testing.T) {
 		" · newest: 2.0.0-rc.1\n",
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
-		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
+		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
 		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcyl kpoy\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
@@ -537,6 +537,26 @@ func TestStatusBlockWithoutNames(t *testing.T) {
 	contains(t, "update", r.out, "✓ kingo-pod updated its lines in ~/.bash_profile.")
 	if data, _ := os.ReadFile(rc); strings.Contains(string(data), "/old/place") {
 		t.Errorf("the old lines stayed:\n%s", data)
+	}
+}
+
+// kp update adds a shortcut that came after kp setup (kpx, kpxy: 8 Dec
+// 2026), where it means nothing in the terminal yet.
+func TestUpdateAddsNewShortcuts(t *testing.T) {
+	l := setupLaptop(t)
+	practice(t, l)
+	if r := l.run("", "setup"); r.code != 0 {
+		t.Fatalf("setup: %q %q", r.out, r.err)
+	}
+	rc := filepath.Join(l.places.Home, ".bash_profile")
+	before := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool { return n == "kpx" || n == "kpxy" })
+	data, _ := os.ReadFile(rc)
+	body, _, _ := strings.Cut(string(data), shell.Start)
+	os.WriteFile(rc, []byte(body+shell.Start+"\n"+shell.Body("bash", l.places.Program(), before, true)+shell.End+"\n"), 0o644)
+	r := l.run("", "update", "--programs")
+	contains(t, "update", r.out, "✓ kingo-pod updated its lines in ~/.bash_profile.")
+	if have, _ := shell.Have(rc); !slices.Equal(have, shell.Names) {
+		t.Errorf("names after update: %v", have)
 	}
 }
 

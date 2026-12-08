@@ -331,8 +331,8 @@ func TestLookUpModel(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		default:
 			fmt.Fprint(w, `{"data":[
-{"id":"openai/gpt-oss-20b","name":"OpenAI: gpt-oss-20b","context_length":131072,"top_provider":{"context_length":120000,"max_completion_tokens":32000},"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages"]},
-{"id":"short/answers","name":"Short","context_length":131072,"top_provider":{"context_length":131072,"max_completion_tokens":16384},"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages"]},
+{"id":"openai/gpt-oss-20b","name":"OpenAI: gpt-oss-20b","context_length":131072,"top_provider":{"context_length":120000,"max_completion_tokens":32000},"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
+{"id":"short/answers","name":"Short","context_length":131072,"top_provider":{"context_length":131072,"max_completion_tokens":16384},"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions","/api/v1/messages","/api/v1/responses"]},
 {"id":"openai/gpt-oss-120b","context_length":131072,"supported_parameters":["tools"]},
 {"id":"openai/gpt-oss-20b:batch","name":"batch","context_length":131072,"supported_parameters":["tools"],"endpoints":["/api/v1/batches"]},
 {"id":"openai/gpt-oss-20b-chat","name":"chat","context_length":131072,"supported_parameters":["tools"],"endpoints":["/api/v1/chat/completions"]},
@@ -353,7 +353,7 @@ func TestLookUpModel(t *testing.T) {
 		t.Errorf("%+v %v", m, err)
 	}
 	for id, want := range map[string]string{
-		"openai/gpt-oss-20b:batch": "the agents cannot talk with openai/gpt-oss-20b:batch through OpenRouter: kpc and kpo both need /api/v1/messages and /api/v1/chat/completions, and it serves only /api/v1/batches",
+		"openai/gpt-oss-20b:batch": "the agents cannot talk with openai/gpt-oss-20b:batch through OpenRouter: kpc, kpo and kpx need /api/v1/messages and /api/v1/chat/completions and /api/v1/responses, and it serves only /api/v1/batches",
 		"openai/gpt-oss-20b-chat":  "and it serves only /api/v1/chat/completions",
 		"short/answers":            "short/answers writes at most 16384 tokens in one answer, and the agents may ask for 32000",
 		"openai/gpt-oss-21b":       "openai/gpt-oss-21b cannot use tools",

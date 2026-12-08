@@ -453,7 +453,7 @@ func fileSize(n int64) string {
 
 // checkCourseModel asks OpenRouter about the model the course's key names
 // for its agents (part 7q), as kp keys does for a student's key: it must
-// be there, both agents must reach it, it must hold the context its line
+// be there, every agent must reach it, it must hold the context its line
 // says, at most, and a provider of it must keep nothing of what it gets. Not again when the last build (last, or nil)
 // checked the same model and context: an unchanged course builds offline.
 func (a *App) checkCourseModel(ctx context.Context, want keys.Model, last *course.Built) error {

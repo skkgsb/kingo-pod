@@ -1,22 +1,22 @@
 # What the sandbox keeps apart
 
-`kpc` and `kpo` start the coding agent (Claude Code or OpenCode) inside
+`kpc`, `kpo` and `kpx` start the coding agent (Claude Code, OpenCode or Codex) inside
 [nono](https://github.com/nolabs-ai/nono). This page says what the agent can
 reach there, what it cannot, and what stays shared. Every line under
 "cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
 and S1, L1 to D1 for look and clickthrough, and M1 to M7 for a project's
 browser), on Ubuntu (x86-64 and arm64) and on macOS, with
-the real nono, Claude Code and OpenCode; A1 to A14, with the course's apps
+the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
-closed, as `kpc` and `kpo` do; O1 to O4 show what `kpcy`, `kpcyl` and `kpoy` open,
+closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpcyl`, `kpoy` and `kpxy` open,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop").
 
 ## What the agent can reach
 
 - its project folder, to read and write; the conversations live there too,
-  in `ai-sessions/` (Claude Code's folder links there)
+  in `ai-sessions/` (Claude Code's and Codex's folders link there)
 - its own folders for this project, named after the project's ID:
   - `~/.local/share/kingo-pod/agents/<agent>/<project ID>/`: its settings,
     login and data (OpenCode's logs)
@@ -162,10 +162,11 @@ it, and kingo-pod writes it again at every start. kingo-pod gives nono its path,
 it needs no place in nono's own folder (`~/.config/nono/profiles/`), which
 stays for profiles you write yourself.
 
-## The open laptop: kpcy, kpcyl, kpoy
+## The open laptop: kpcy, kpcyl, kpoy, kpxy
 
 With y the agent asks nothing before a command (Claude Code's
-`--dangerously-skip-permissions`, OpenCode's `--auto`), and kingo-pod opens this
+`--dangerously-skip-permissions`, OpenCode's `--auto`, Codex's approval
+policy `never`), and kingo-pod opens this
 laptop to it (Frank, 2 Dec 2026). Without y it asks first, and the laptop
 stays closed as above. Why: a web app has a frontend and a backend on two
 ports, and the agent tests it as a developer would, with curl and its own
@@ -195,14 +196,18 @@ What y opens:
   the CI, 2 Dec 2026, CI run 46822211756) tried six Seatbelt rules on kpcy's profile:
   each let 0.0.0.0 listen as well, or stopped 127.0.0.1 too. So kingo-pod checks each command
   first, in every mode: Claude Code's hook (PreToolUse, in kingo-pod's
-  settings) and an OpenCode plugin (`config/opencode/plugins/
-  kingo-listen.js` in the agent's folder) run `kingo-pod listen-check`, which
+  settings), Codex's hook (PreToolUse, in its `config.toml`, which kingo-pod
+  writes with the hash under which Codex trusts it) and an OpenCode plugin
+  (`config/opencode/plugins/kingo-listen.js` in the agent's folder) run
+  `kingo-pod listen-check`, which
   refuses `python3 -m http.server` without `--bind`, vite's bare `--host`,
   an address flag or `HOST` set to 0.0.0.0 or `::`, and `0.0.0.0:<port>`,
   and tells the model the command to use instead (Frank, 2 Dec 2026: "B").
   It sees the command line only, not a script or a config file (`npm run
-  dev` with `host` in vite.config). The CI has each of kpc, kpcy, kpo and kpoy
-  try `python3 -m http.server`.
+  dev` with `host` in vite.config), nor what Codex types into a shell that
+  already runs (its tool `write_stdin`, which Codex hands no hook; only a
+  managed Codex can turn that tool off). The CI has each of kpc, kpcy, kpo, kpoy,
+  kpx and kpxy try `python3 -m http.server`.
 - a note at the agent's start says so, and kingo-pod says so at each start
   with y.
 
@@ -211,14 +216,14 @@ the apps' secrets, the Unix sockets (Podman, Docker; O6, O7): the rule for
 the open laptop is for tcp only (`localhost:*`). What it costs: the
 agent, and every page it opens, reaches every service on this laptop:
 another project's dev server, Langflow (which asks no login), programs such
-as Ollama or Jupyter. The CI shows both ways with both agents (O1 to O4,
+as Ollama or Jupyter. The CI shows both ways with all three agents (O1 to O4,
 Ubuntu and macOS): another service, a server of the agent's own, the
 service in clickthrough's browser, `KINGO_OPEN_LAPTOP`.
 
 ## look and clickthrough: a browser in the sandbox
 
 `look page.html` makes pictures of a page; `clickthrough script.cjs` runs a
-script that clicks through one (kingo 1.4, now for both agents). Both run
+script that clicks through one (kingo 1.4, now for every agent). Both run
 inside the sandbox, with kingo-pod's Chrome without a window, Node.js and
 playwright-core, and with two locks from kingo 1.4 (`internal/tools/assets/
 setup.js`, reviewed on 15 Nov 2026): Chrome sends https through nono's proxy

@@ -663,8 +663,9 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		browser.label = "Take the browser from its agents"
 	}
 	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), []choice{
-		{"Open with Claude Code", "kpc"},
-		{"Open with OpenCode", "kpo"},
+		{"Open with Claude Code", "claude"},
+		{"Open with OpenCode", "opencode"},
+		{"Open with Codex", "codex"},
 		{"Show the folder", "show"},
 		{"Pack into one file", "pack"},
 		{"Load a packed file", "load"},
@@ -677,10 +678,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return err
 	}
 	switch what {
-	case "kpc":
-		return a.startAgent(ctx, "claude", false, false, []string{p.Dir})
-	case "kpo":
-		return a.startAgent(ctx, "opencode", false, false, []string{p.Dir})
+	case "claude", "opencode", "codex":
+		return a.startAgent(ctx, what, false, false, []string{p.Dir})
 	case "show":
 		fmt.Fprintln(a.Out, p.Dir)
 		if err := a.Open(p.Dir); err != nil {

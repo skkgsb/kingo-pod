@@ -126,7 +126,7 @@ func Write(programs string, p Paths) (string, error) {
 	return dir, nil
 }
 
-// Briefing is what kingo tells both agents about look and clickthrough
+// Briefing is what kingo tells the agents about look and clickthrough
 // (kingo 1.4: CLAUDE_PAGE_HINT, CLAUDE_LOOK_HINT, claude_look_hint_in), in
 // ai-briefing/from-kingo/.
 const Briefing = `# Look at the pages you write

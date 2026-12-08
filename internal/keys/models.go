@@ -99,8 +99,11 @@ func CheckModel(id string) error {
 // agentEndpoints are the ways the agents reach a model through OpenRouter,
 // as its entry names them ("endpoints"): Claude Code takes Anthropic's
 // Messages API, OpenCode the chat API (OpenCode 2.4.3,
-// packages/ai/src/providers/openrouter.ts: /chat/completions).
-var agentEndpoints = []string{"/api/v1/messages", "/api/v1/chat/completions"}
+// packages/ai/src/providers/openrouter.ts: /chat/completions), Codex
+// OpenAI's Responses API (Codex 0.174: wire_api "responses"). On 8 Dec
+// 2026 OpenRouter named all three for each of its 379 models with the chat
+// API.
+var agentEndpoints = []string{"/api/v1/messages", "/api/v1/chat/completions", "/api/v1/responses"}
 
 // errUnknownModel means OpenRouter lists no model of that ID.
 var errUnknownModel = errors.New("OpenRouter has no model of this ID")
@@ -128,7 +131,7 @@ func (m listedModel) context() int {
 	return m.Context
 }
 
-// reachable reports whether both agents reach m; an entry that names no
+// reachable reports whether every agent reaches m; an entry that names no
 // endpoints counts as reachable.
 func (m listedModel) reachable() bool {
 	return len(m.Endpoints) == 0 || !slices.ContainsFunc(agentEndpoints, func(e string) bool { return !slices.Contains(m.Endpoints, e) })
@@ -147,7 +150,7 @@ func (m listedModel) fits() bool {
 
 // LookUpModel asks OpenRouter about the model id, for at most 30 seconds
 // (the whole list, about 1 MB), and says whether the agents can work with
-// it: OpenRouter lists it, it can use tools, both agents can reach it, it
+// it: OpenRouter lists it, it can use tools, every agent can reach it, it
 // holds MinContext tokens and writes MinOutput in one answer.
 func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Model, error) {
 	if err := CheckModel(id); err != nil {
@@ -186,8 +189,8 @@ func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Mode
 	switch {
 	case !slices.Contains(m.Parameters, "tools"):
 		return Model{}, fmt.Errorf("%s cannot use tools, and the agents work with tools. Choose another model", id)
-	case !m.reachable(): // one key serves both agents
-		return Model{}, fmt.Errorf("the agents cannot talk with %s through OpenRouter: kpc and kpo both need %s, and it serves only %s. Choose another model",
+	case !m.reachable(): // one key serves every agent
+		return Model{}, fmt.Errorf("the agents cannot talk with %s through OpenRouter: kpc, kpo and kpx need %s, and it serves only %s. Choose another model",
 			id, strings.Join(agentEndpoints, " and "), strings.Join(m.Endpoints, ", "))
 	case m.context() < MinContext:
 		return Model{}, fmt.Errorf("%s holds only %d tokens, and the agents need at least %d. Choose another model", id, m.context(), MinContext)

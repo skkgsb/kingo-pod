@@ -18,8 +18,11 @@ import (
 var table []byte
 
 type program struct {
-	Version     string     `toml:"version"`
-	Label       string     `toml:"label"` // the name kingo shows
+	Version string `toml:"version"`
+	Label   string `toml:"label"` // the name kingo shows
+	// OnDemand is the command that gets the program at its first start;
+	// kp setup leaves it out, kp update keeps it new where it is
+	OnDemand    string     `toml:"on-demand"`
 	DarwinArm64 fetch.Item `toml:"darwin-arm64"`
 	DarwinAmd64 fetch.Item `toml:"darwin-amd64"`
 	LinuxArm64  fetch.Item `toml:"linux-arm64"`
@@ -58,12 +61,12 @@ var Tools = []string{"browser", "node", "playwright"}
 
 // Names are the programs kingo gets, in the order it names them: the
 // sandbox, the agents, and the Tools.
-var Names = slices.Concat([]string{"nono", "claude", "opencode"}, Tools)
+var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools)
 
 // Platform is this laptop's platform, as versions.toml names it.
 func Platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
-// Item returns the download of a program ("nono", "claude", "opencode")
+// Item returns the download of a program ("nono", "claude", "opencode", "codex")
 // for a platform.
 func Item(name, platform string) (fetch.Item, error) {
 	p, ok := programs[name]
@@ -80,6 +83,11 @@ func Item(name, platform string) (fetch.Item, error) {
 
 // Version returns the fixed version of a program.
 func Version(name string) string { return programs[name].Version }
+
+// OnDemand is the command that gets a program at its first start ("kpx"),
+// "" for one that kp setup gets (Frank, 8 Dec 2026, for Codex: "Erst beim
+// ersten kpx": about 300 MB on every laptop, also where no one starts it).
+func OnDemand(name string) string { return programs[name].OnDemand }
 
 // Label is the name kingo shows for a program ("Claude Code").
 func Label(name string) string { return cmp.Or(programs[name].Label, name) }

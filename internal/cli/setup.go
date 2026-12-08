@@ -170,9 +170,13 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 			return err
 		}
 	}
-	// both agents and the browser now, so that the first kc starts at once
-	// (Gesamtbild, 1; the browser: Frank, 30 Nov, "In setup")
+	// the agents and the browser now, so that the first kpc starts at once
+	// (Gesamtbild, 1; the browser: Frank, 30 Nov, "In setup"); Codex at the
+	// first kpx (versions.OnDemand)
 	for _, name := range versions.Names {
+		if versions.OnDemand(name) != "" {
+			continue
+		}
 		if _, err := a.program(ctx, name); err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod could not get %s now: %v. It tries again when you start kpc.\n", versions.Label(name), err)
 		}
@@ -416,7 +420,7 @@ func (a *App) uninstall(yes, all bool) error {
 			return errors.New("kp uninstall asks before it takes kingo-pod off this laptop. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
 		}
 		ok, err := a.confirmWith("Take kingo-pod off this laptop?",
-			"kingo-pod takes out itself, nono, Claude Code and OpenCode as kingo-pod got them, its lines for your terminal and its right-click entries. Your projects stay.")
+			"kingo-pod takes out itself, nono, Claude Code, OpenCode and Codex as kingo-pod got them, its lines for your terminal and its right-click entries. Your projects stay.")
 		if err != nil {
 			return err
 		}

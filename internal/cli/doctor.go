@@ -208,7 +208,11 @@ func (a *App) programFinding(name string) finding {
 	if err != nil {
 		return finding{bad, err.Error()}
 	}
-	if !it.Have(a.Places.Programs()) {
+	switch {
+	case it.Have(a.Places.Programs()):
+	case versions.OnDemand(name) != "":
+		return finding{good, fmt.Sprintf("%s %s comes with the first %s", versions.Label(name), it.Version, versions.OnDemand(name))}
+	default:
 		return finding{warn, fmt.Sprintf("%s %s is not there yet. Get it: kp update", versions.Label(name), it.Version)}
 	}
 	return finding{good, fmt.Sprintf("%s %s", versions.Label(name), it.Version)}

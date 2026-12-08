@@ -4,8 +4,8 @@
 # terminal, the right-click entries on a Mac, kingo status and doctor, a
 # damaged download, the line with a course and its next version, kingo
 # update to a newer build, and kingo uninstall.
-# kingo setup gets the real nono, Claude Code and OpenCode. Needs Go for
-# the newer build.
+# kingo setup gets the real nono, Claude Code and OpenCode (Codex comes with
+# the first kpx). Needs Go for the newer build.
 set -eu
 cd "$(dirname "$0")/../.."
 root=$PWD
@@ -70,6 +70,7 @@ grep -q "✓ kingo-pod is set up" "$work/out" || fail "no setup"
 for name in nono claude opencode; do
 	ls "$HOME/.local/share/kingo-pod/programs/$name"/*/ >/dev/null || fail "kingo setup did not get $name"
 done
+[ ! -e "$HOME/.local/share/kingo-pod/programs/codex" ] || fail "kingo setup got Codex, which comes with the first kpx"
 project=$HOME/projects/practice
 [ -f "$project/AGENTS.md" ] || fail "no project"
 git -C "$project" log --format=%s | grep -qx "kingo-pod: new project" || fail "no first commit"
@@ -101,7 +102,7 @@ grep -q "^  kpc opens  practice, because it is the project you used last$" "$wor
 grep -q "You have no key for the model yet" "$work/status" || fail "status: the key"
 grep -q "^kingo-pod $version, the newest$" "$work/status" || fail "status: the newest"
 "$kingo" status --all | tee "$work/all"
-grep -q "^Programs     nono .* there · Claude Code .* there · OpenCode .* there$" "$work/all" || fail "status --all: the agents"
+grep -q "^Programs     nono .* there · Claude Code .* there · OpenCode .* there · Codex .* comes with the first kpx · " "$work/all" || fail "status --all: the agents"
 # without a key, doctor says what to do and ends with 1
 if "$kingo" doctor >"$work/doctor"; then fail "doctor without a key"; fi
 cat "$work/doctor"

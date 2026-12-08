@@ -5,7 +5,6 @@ package sandbox
 import (
 	"errors"
 	"fmt"
-	"os/exec"
 	"runtime"
 	"unsafe"
 
@@ -128,21 +127,4 @@ func LockUnixSockets() error {
 		return fmt.Errorf("a Unix socket fails, but not as the lock says: %w", err)
 	}
 	return nil
-}
-
-// ExecLocked locks the Unix sockets and replaces kingo with the program.
-// It returns only when something failed: then the agent does not start,
-// because the sandbox would not hold without the lock.
-func ExecLocked(argv, env []string) error {
-	if len(argv) == 0 {
-		return errors.New("there is no program to start")
-	}
-	if err := LockUnixSockets(); err != nil {
-		return err
-	}
-	path, err := exec.LookPath(argv[0])
-	if err != nil {
-		return fmt.Errorf("kingo-pod cannot find %s: %w", argv[0], err)
-	}
-	return unix.Exec(path, argv, env)
 }

@@ -1,7 +1,7 @@
 # kingo-pod — the guide for students
 
 kingo-pod puts a coding agent and the apps of your course on your own laptop.
-The agent is Claude Code or OpenCode. It writes and changes files with you,
+The agent is Claude Code, OpenCode or Codex. It writes and changes files with you,
 and it can build workflows in n8n and flows in Langflow. It works inside a
 sandbox: it can change the files of your project, and little else on your
 laptop. The apps of your course, such as n8n, Langflow and a database, run on
@@ -188,7 +188,7 @@ pick a look for its text: press Enter. It asks whether you trust this
 folder: press Enter for yes. To end a session with Claude Code, type
 `/exit`.
 
-Six short commands start an agent. `kp help` lists them too.
+Eight short commands start an agent. `kp help` lists them too.
 
 | Command | What it starts |
 |---|---|
@@ -196,12 +196,17 @@ Six short commands start an agent. `kp help` lists them too.
 | `kpo` | OpenCode with your course key (OpenRouter) |
 | `kpcy` | Claude Code with your course key; it acts without asking ("yolo") |
 | `kpoy` | OpenCode with your course key; it acts without asking ("yolo") |
+| `kpx` | Codex with your course key (OpenRouter) |
+| `kpxy` | Codex with your course key; it acts without asking ("yolo") |
 | `kpcl` | Claude Code with your Claude login (see [Your Claude subscription](#your-claude-subscription)) |
 | `kpcyl` | Claude Code with your Claude login; it acts without asking |
 
-**With y, the agent acts without asking.** Without y, Claude Code asks you
-before each command and each change of a file, and OpenCode before each
-command. With y, they do the work and show you what they did. The sandbox
+The first time you start Codex, kingo-pod downloads it first (about 115
+MB), which takes a minute.
+
+**With y, the agent acts without asking.** Without y, Claude Code and Codex
+ask you before each command and each change of a file (Codex runs commands
+that only read without asking), and OpenCode before each command. With y, they do the work and show you what they did. The sandbox
 holds either way. With y, the agent may also reach every port on your
 laptop, so that it can test a web app the way a developer does. kingo-pod
 saves your project before each session, so `kp undo` can bring it back.
@@ -257,8 +262,8 @@ A project folder must be inside your home folder, and it must not be your
 home folder itself. Under Ubuntu, take a folder in Ubuntu, not a Windows
 folder (`/mnt/c/…`).
 
-`kp projects` shows all your projects. Pick one to open it with Claude Code
-or OpenCode, to show its folder, to pack it into one file, to choose its
+`kp projects` shows all your projects. Pick one to open it with Claude Code,
+OpenCode or Codex, to show its folder, to pack it into one file, to choose its
 keys, or to remove it from the list (its folder and your files stay).
 
 ### Right-click on a Mac
@@ -415,7 +420,7 @@ see how much it may still spend), to replace it or to remove it.
 **+ Add a key** adds one. kingo-pod checks each new key with its provider
 first.
 
-In the course, Claude Code and OpenCode use the course's model through
+In the course, Claude Code, OpenCode and Codex use the course's model through
 **OpenRouter**, and your **course key** pays. The model is **GLM 5.3
 Flash**, unless your teacher chose another one. Your course key always
 takes the course's model.
@@ -439,7 +444,7 @@ takes the course's model in the course's project, and GLM 5.3 Flash
 elsewhere.
 
 For Claude's models, there are two ways. Both work only for Claude Code;
-OpenCode stays with OpenRouter.
+OpenCode and Codex stay with OpenRouter.
 
 ### Your Claude subscription
 
@@ -547,8 +552,8 @@ in Ubuntu.
 kp uninstall
 ```
 
-`kp uninstall` takes out kingo-pod, its sandbox, the Claude Code and
-OpenCode that it got, its lines in your terminal and its right-click
+`kp uninstall` takes out kingo-pod, its sandbox, the Claude Code,
+OpenCode and Codex that it got, its lines in your terminal and its right-click
 entries. It stops the apps. **Your projects stay.** Then it asks whether to
 delete your keys and kingo-pod's data too. The data in the apps (your
 workflows, flows and the course's database) goes only when you type the
