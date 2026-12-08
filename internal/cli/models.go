@@ -351,7 +351,7 @@ func (a *App) keysModel(ctx context.Context, name, id string) error {
 // providers (Entscheidungen, 2 Nov 2026), as a course's key requires.
 func (a *App) retentionNote(ctx context.Context, chosen keys.Model) {
 	m := keyModel{Model: chosen, From: fromChoice}
-	switch none, err := a.keepsNothing(ctx, m.ID); {
+	switch none, _, err := a.keepsNothing(ctx, m.ID); {
 	case err != nil:
 		fmt.Fprintf(a.Out, "  kingo-pod could not ask OpenRouter whether the providers of %s keep what your agent sends: %v. They may.\n", m, err)
 	case !none:
@@ -360,7 +360,8 @@ func (a *App) retentionNote(ctx context.Context, chosen keys.Model) {
 }
 
 // keepsNothing asks OpenRouter whether a provider of the model id keeps
-// nothing of what it gets (keys.KeepsNothing).
-func (a *App) keepsNothing(ctx context.Context, id string) (bool, error) {
+// nothing of what it gets, and how much such a provider holds
+// (keys.KeepsNothing).
+func (a *App) keepsNothing(ctx context.Context, id string) (bool, int, error) {
 	return keys.KeepsNothing(ctx, a.HTTP, a.ZDRURL, id)
 }

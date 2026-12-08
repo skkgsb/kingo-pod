@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	mathrand "math/rand/v2"
 	"net"
 	"net/url"
 	"os"
@@ -114,7 +115,10 @@ func (a *App) agentCmds() []*cobra.Command {
 			code, err := sandbox.RunWithServer(agent.OpenCodeServer(args[0], port), args, env)
 			if err != nil {
 				if portTaken(port) {
-					return exitCode(agent.PortTaken) // the kp outside starts it once more
+					// the kp outside starts it once more; what the server
+					// said stays on the screen, for a second failure
+					fmt.Fprintf(a.Err, "kp: OpenCode did not start: %v\n", err)
+					return exitCode(agent.PortTaken)
 				}
 				return fmt.Errorf("OpenCode did not start: %w", err)
 			}
@@ -246,35 +250,8 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	case p.Browser:
 		fmt.Fprintln(a.Err, "! The agent starts without its browser this time: kingo-pod could not set it up (see above).")
 	}
-	appPorts := appPorts(onLaptop)
-	up, upCA := modelUpstream(a.Getenv)
-	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's
-	// the key's session, once it is open
+	// the key's session first, so that every plan has its variables
 	var sessEnv []string
-	build := func() (agent.Plan, error) {
-		port := 0
-		if name == "opencode" {
-			// as late as can be: until the server takes it, another
-			// program could (agent.PortTaken)
-			var err error
-			if port, err = freePort(); err != nil {
-				return agent.Plan{}, fmt.Errorf("kingo-pod found no free port for OpenCode's server: %w", err)
-			}
-		}
-		plan, err := agent.Build(req, agent.Env{
-			Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
-			NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-			ServerPort: port, Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
-			KeyCache:   max(cache, 0),
-			BrowserMCP: browserMCP,
-		})
-		plan.Env = append(plan.Env, sessEnv...)
-		return plan, err
-	}
-	plan, err := build()
-	if err != nil {
-		return err
-	}
 	if key.IsSealed() && !a.DryRun() {
 		// Touch ID asked once, in keyFor; kp holds the opened file key for
 		// nono until the session ends (part 7d)
@@ -294,7 +271,39 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 			a.Log.Info("key session", "answers", sess.Served())
 		}()
 		sessEnv = sess.Env()
+	}
+	appPorts := appPorts(onLaptop)
+	up, upCA := modelUpstream(a.Getenv)
+	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's
+	env := agent.Env{
+		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
+		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
+		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
+		KeyCache:   max(cache, 0),
+		BrowserMCP: browserMCP,
+	}
+	// build makes the plan; OpenCode's server gets a port each time, never
+	// the one before (agent.PortTaken)
+	build := func() (agent.Plan, error) {
+		if name == "opencode" {
+			// as late as can be: until the server takes it, another
+			// program could
+			port, err := freePort(append([]int{env.ServerPort, env.DevPort}, env.AppPorts...))
+			if err != nil {
+				return agent.Plan{}, fmt.Errorf("kingo-pod found no free port for OpenCode's server: %w", err)
+			}
+			env.ServerPort = port
+		}
+		plan, err := agent.Build(req, env)
+		if err != nil {
+			return plan, err
+		}
 		plan.Env = append(plan.Env, sessEnv...)
+		return plan, nil
+	}
+	plan, err := build()
+	if err != nil {
+		return err
 	}
 	// before Prepare, which writes the login's folder that a running
 	// session uses (code review of 6o)
@@ -326,10 +335,12 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	if err == nil && code == agent.PortTaken && name == "opencode" {
 		// once more, with another port (Frank, 8 Dec: "Beheben")
 		fmt.Fprintln(a.Err, "  Another program took the port of OpenCode's server just now. kingo-pod starts OpenCode once more, on another port.")
+		a.Log.Info("start again", "agent", name, "why", "port taken")
 		if plan, err = build(); err == nil {
-			if err = plan.Prepare(); err == nil {
-				code, err = a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
-			}
+			err = plan.Prepare()
+		}
+		if err == nil {
+			code, err = a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
 		}
 	}
 	if s.Commits {
@@ -558,27 +569,47 @@ func lacksPackages(pkgs []string) string {
 	return "look and clickthrough need a few packages of your Linux. Install them once: " + browser.InstallLine(pkgs)
 }
 
-// freePort asks the system for a port no program uses now; OpenCode's
-// server takes it a moment later, inside the sandbox.
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+// freePort is a port for OpenCode's server that no program uses now, and
+// none of avoid (the port before, the dev server's, the apps'). It comes
+// from below every system's range of ports for "any port" (Linux
+// 32768-60999, macOS 49152-65535): from there nono's proxy, which starts in
+// between, and every outgoing connection take theirs, and one of them took
+// the port once (agent.PortTaken; the simplify of 8b).
+func freePort(avoid []int) (int, error) {
+	const low, high = 20000, 32768
+	err := errors.New("every port kingo-pod tried is taken")
+	for range 50 {
+		port := low + mathrand.IntN(high-low)
+		if slices.Contains(avoid, port) {
+			continue
+		}
+		var l net.Listener
+		if l, err = net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			l.Close()
+			return port, nil
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	return 0, err
 }
 
 // portTaken says whether another program holds the port now: after
 // OpenCode's server did not start, inside the sandbox, which lets kp listen
-// on that port.
+// on that port and connect to it. Taken means a listen that fails for that
+// reason (not apps.portFree's any error: the sandbox may refuse a listen
+// for its own reasons), or a program that answers there: on a Mac, Go's
+// listen on 127.0.0.1 can succeed beside one on every address.
 func portTaken(port string) bool {
 	l, err := net.Listen("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		return errors.Is(err, syscall.EADDRINUSE)
 	}
 	l.Close()
-	return false
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
 }
 
 // listenCheck reads a command the agent is about to run, as JSON on stdin:

@@ -47,11 +47,11 @@ const Model = "z-ai/glm-5.3-flash"
 // ModelName is the model as students read it (kingo status).
 const ModelName = "GLM 5.3 Flash"
 
-// ModelContext is how many tokens Model holds (OpenRouter, /api/v1/models,
+// modelContext is how many tokens Model holds (OpenRouter, /api/v1/models,
 // context_length of z-ai/glm-5.3-flash, 8 Dec 2026). A session compacts at
 // what its model holds, with no cap of kp's own (Frank, 8 Dec: "Deckel
 // 200.000 aufheben"; until then 200000, as in kingo 1.4).
-const ModelContext = 1_048_576
+const modelContext = 1_048_576
 
 // claudeWindowMax is the most that Claude Code takes as
 // CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
@@ -147,7 +147,7 @@ func (r Request) model() string { return cmp.Or(r.Model.ID, Model) }
 
 // compactAt is how many tokens a session may hold before the agent
 // compacts it: what the model holds.
-func (r Request) compactAt() int { return cmp.Or(r.Model.Context, ModelContext) }
+func (r Request) compactAt() int { return cmp.Or(r.Model.Context, modelContext) }
 
 // Env is the laptop.
 type Env struct {
@@ -468,17 +468,17 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	if !r.Login && !r.anthropic() {
 		// Where Claude Code compacts a session (compactAt): it takes this
 		// only for a model it does not know, such as GLM.
-		n := strconv.Itoa(r.compactAt())
-		set["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = n
-		if r.Model.ID != "" && r.compactAt() <= claudeWindowMax {
+		n := r.compactAt()
+		set["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = strconv.Itoa(n)
+		if r.Model.ID != "" {
 			// and this for one it knows, such as anthropic/claude-sonnet-5.5
 			// through OpenRouter (code.claude.com/docs, model configuration,
 			// "Context window behind an LLM gateway"), from 100000 to
 			// 1000000 (kingo 1.4, claude_key_window): a chosen model holds
-			// keys.MinContext, 100000; one that holds more is one Claude Code
-			// does not know. Only for a model the student or the course
-			// chose: kingo-pod's own keeps what it had.
-			set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = n
+			// keys.MinContext, 100000, and one that holds more compacts at
+			// 1000000 (code review of 8b). Only for a model the student or
+			// the course chose: kingo-pod's own keeps what it had.
+			set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = strconv.Itoa(min(n, claudeWindowMax))
 		}
 	}
 

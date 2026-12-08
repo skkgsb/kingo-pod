@@ -216,10 +216,10 @@ func TestKcTakesTheKeysModel(t *testing.T) {
 		t.Errorf("where it compacts:\n%s", env)
 	}
 	// one that holds more compacts at what it holds, with no cap (Frank,
-	// 8 Dec: "Deckel 200.000 aufheben"); above 1000000, Claude Code's
-	// window for a model it knows, only the first variable
+	// 8 Dec: "Deckel 200.000 aufheben"); Claude Code's window for a model
+	// it knows at 1000000 at most
 	l.run("", "keys", "model", "mine", "z-ai/glm-5.3-flash")
-	if env, _ = startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576\n") || strings.Contains(env, "AUTO_COMPACT") {
+	if env, _ = startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000\n") {
 		t.Errorf("where it compacts:\n%s", env)
 	}
 	l.run("", "keys", "model", "mine", "anthropic/claude-sonnet-5.5")
@@ -389,6 +389,7 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 		{`openrouter = { for = ["agents"], model = "anthropic/claude-sonet-5.5", context = 131072 }`, "Did you mean anthropic/claude-sonnet-5.5?"},
 		{`openrouter = { for = ["agents"], model = "tiny/small-8k", context = 100000 }`, "tiny/small-8k holds only 8192 tokens"},
 		{`openrouter = { for = ["agents"], model = "keeps/everything", context = 200000 }`, "no provider of keeps/everything at OpenRouter promises to keep nothing of what it gets (zero data retention). The course's key must not send your students' work to a provider that keeps it"},
+		{`openrouter = { for = ["agents"], model = "short/zdr", context = 1000000 }`, "says that short/zdr holds 1000000 tokens, but its providers that keep nothing hold at most 262144. Write context = 262144"},
 	} {
 		setKeyLine(t, dir, line, c.line)
 		line = c.line

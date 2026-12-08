@@ -594,7 +594,8 @@ changed since the last build (`.kingo-pod-built` remembers them). It
 refuses a model that no provider at OpenRouter serves with zero data
 retention (OpenRouter's list `/api/v1/endpoints/zdr`, without Safety
 Retention): the course's key must not send students' work to a provider
-that keeps it, as GLM does not.
+that keeps it, as GLM does not. And `context` must fit one of these
+providers too, since the agents compact only at `context`.
 
 Every other OpenRouter key is the student's own. A model chosen for it
 counts in every project, also in a course's: `kp keys add <name> --model

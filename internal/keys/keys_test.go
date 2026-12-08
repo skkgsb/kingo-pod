@@ -453,28 +453,32 @@ func TestChoices(t *testing.T) {
 }
 
 // A model keeps nothing where an endpoint without Safety Retention takes
-// tools; the request carries no key.
+// tools, and holds as much as the largest of these; the request carries no
+// key.
 func TestKeepsNothing(t *testing.T) {
 	var auth []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = append(auth, r.Header.Get("Authorization"))
 		fmt.Fprint(w, `{"data":[
-{"model_id":"a/zdr","safety_retention":false,"supported_parameters":["tools"]},
+{"model_id":"a/zdr","safety_retention":false,"supported_parameters":["tools"],"context_length":131072},
+{"model_id":"a/zdr","safety_retention":false,"supported_parameters":["tools"],"context_length":262144},
+{"model_id":"a/zdr","safety_retention":true,"supported_parameters":["tools"],"context_length":1000000},
 {"model_id":"a/safety","safety_retention":true,"supported_parameters":["tools"]},
 {"model_id":"a/notools","safety_retention":false,"supported_parameters":["max_tokens"]}
 ]}`)
 	}))
 	defer srv.Close()
-	for id, want := range map[string]bool{"a/zdr": true, "a/safety": false, "a/notools": false, "a/other": false} {
-		if got, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, id); err != nil || got != want {
-			t.Errorf("%s: %v %v", id, got, err)
+	for id, want := range map[string]int{"a/zdr": 262144, "a/safety": -1, "a/notools": -1, "a/other": -1} {
+		keeps, holds, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, id)
+		if err != nil || keeps != (want >= 0) || want >= 0 && holds != want {
+			t.Errorf("%s: %v %d %v", id, keeps, holds, err)
 		}
 	}
 	if slices.ContainsFunc(auth, func(a string) bool { return a != "" }) {
 		t.Errorf("a key in the request: %v", auth)
 	}
 	srv.Close()
-	if _, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, "a/zdr"); !errors.Is(err, ErrOffline) {
+	if _, _, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, "a/zdr"); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
 }

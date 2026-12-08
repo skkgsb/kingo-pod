@@ -364,7 +364,7 @@ func TestKoWhenThePortIsTaken(t *testing.T) {
 		}
 	}
 	l.exitCode = agent.PortTaken
-	if r := l.run("", "kpo", dir); r.code != 0 || len(ports) != 2 || ports[0] == "none" || ports[1] == "none" ||
+	if r := l.run("", "kpo", dir); r.code != 0 || len(ports) != 2 || slices.Contains(ports, "none") || ports[0] == ports[1] ||
 		!strings.Contains(r.err, "Another program took the port of OpenCode's server just now. kingo-pod starts OpenCode once more, on another port.") {
 		t.Fatalf("%d %v %q", r.code, ports, r.err)
 	}
@@ -378,8 +378,9 @@ func TestKoWhenThePortIsTaken(t *testing.T) {
 	}
 }
 
-// kp sandbox-exec ends with agent.PortTaken, and says nothing, only when
-// another program holds the port of OpenCode's server.
+// kp sandbox-exec ends with agent.PortTaken only when another program
+// holds the port of OpenCode's server: one that listens there, on
+// 127.0.0.1 or on every address. What the server said stays.
 func TestSandboxExecPortTaken(t *testing.T) {
 	l := newLaptop(t)
 	fake := filepath.Join(t.TempDir(), "opencode")
@@ -391,12 +392,30 @@ func TestSandboxExecPortTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := strconv.Itoa(held.Addr().(*net.TCPAddr).Port)
-	if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != agent.PortTaken || r.err != "" {
+	said := "kp: OpenCode did not start: the server of " + fake + " ended before it was ready"
+	if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != agent.PortTaken || !strings.Contains(r.err, said) {
 		t.Errorf("port held: %d %q", r.code, r.err)
 	}
 	held.Close()
+	if every, err := net.Listen("tcp", ":"+port); err == nil {
+		if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != agent.PortTaken {
+			t.Errorf("port held on every address: %d %q", r.code, r.err)
+		}
+		every.Close()
+	}
 	if r := l.run("", "sandbox-exec", "--opencode-server", port, "--", fake); r.code != 1 || !strings.Contains(r.err, "OpenCode did not start: the server of "+fake+" ended before it was ready") {
 		t.Errorf("port free: %d %q", r.code, r.err)
+	}
+}
+
+// freePort takes a port below the systems' ranges for "any port", never
+// one of those to avoid.
+func TestFreePort(t *testing.T) {
+	for range 20 {
+		port, err := freePort([]int{20000, 20001})
+		if err != nil || port < 20000 || port >= 32768 || port == 20000 || port == 20001 {
+			t.Fatalf("%d %v", port, err)
+		}
 	}
 }
 

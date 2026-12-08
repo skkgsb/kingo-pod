@@ -75,7 +75,7 @@ func TestCodexStart(t *testing.T) {
 	}
 	for k, want := range map[string]any{"model": Model, "model_provider": "openrouter",
 		"sandbox_mode": "danger-full-access", "allow_login_shell": false, "web_search": "disabled", "check_for_update_on_startup": false,
-		"model_context_window": int64(ModelContext)} {
+		"model_context_window": int64(modelContext)} {
 		if conf[k] != want {
 			t.Errorf("config %s = %v, want %v", k, conf[k], want)
 		}
