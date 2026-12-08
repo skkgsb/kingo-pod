@@ -13,11 +13,8 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 )
-
-// The starter names kingo-pod's model, GLM 5.3 Flash, as agent.ModelName
-// does; the course package does not import agent, and a test in cli keeps
-// the two the same.
 
 // starter is what kingo course new writes: a kingo-course.toml whose notes
 // explain each part, and one example in each folder (plan of step 3, 3a).
@@ -53,10 +50,14 @@ changes = "First version."
 # variable named like the kind of the key, for example "openrouter", and
 # n8n as a credential named like its provider, "OpenRouter (your key)". A
 # flow or a workflow can read the key there.
-# With the OpenRouter key, the agents take GLM 5.3 Flash. To give them
+# With the OpenRouter key, the agents take KINGOMODEL. To give them
 # another model, name it by its ID on openrouter.ai/models, with how many
 # tokens it holds (its context there); kp course build checks both:
 #   openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
+# A smaller context makes the agents compact a session there, as soon as
+# it holds that many tokens; a session costs less then. Alone, it is for
+# KINGOMODEL, which holds KINGOCONTEXT tokens:
+#   openrouter = { for = ["agents"], context = 200000 }
 [keys]
 openrouter = { for = ["agents"] }
 
@@ -179,7 +180,8 @@ func Starter(name string, year int) map[string]string {
 	offset := apps.OffsetFor(name, year)
 	langflow, _ := apps.Lookup("langflow")
 	fill := strings.NewReplacer("NAME", name, "LANGFLOWPORT", strconv.Itoa(langflow.Port+offset),
-		"OFFSET", strconv.Itoa(offset), "SET", apps.Latest(), "APPLIST", appList(), "VARIANTLIST", variantList())
+		"OFFSET", strconv.Itoa(offset), "SET", apps.Latest(), "APPLIST", appList(), "VARIANTLIST", variantList(),
+		"KINGOMODEL", keys.KingoModelName, "KINGOCONTEXT", strconv.Itoa(keys.KingoContext))
 	out := make(map[string]string, len(starter))
 	for file, text := range starter {
 		out[file] = fill.Replace(text)

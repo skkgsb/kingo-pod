@@ -38,21 +38,6 @@ import (
 // the programs' labels (versions.Label).
 var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
 
-// Model is kingo-pod's model, through OpenRouter (Entscheidungen, 2 Nov
-// 2026: GLM 5.3 Flash; it passes the zero-data-retention rule). A course
-// may name another for its key, a student for a key of their own
-// (Request.Model).
-const Model = "z-ai/glm-5.3-flash"
-
-// ModelName is the model as students read it (kingo status).
-const ModelName = "GLM 5.3 Flash"
-
-// modelContext is how many tokens Model holds (OpenRouter, /api/v1/models,
-// context_length of z-ai/glm-5.3-flash, 8 Dec 2026). A session compacts at
-// what its model holds, with no cap of kp's own (Frank, 8 Dec: "Deckel
-// 200.000 aufheben"; until then 200000, as in kingo 1.4).
-const modelContext = 1_048_576
-
 // claudeWindowMax is the most that Claude Code takes as
 // CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
 // 100000 to 1000000).
@@ -71,8 +56,9 @@ type Request struct {
 	// or the key's: Model) or "anthropic" (Claude's models, through
 	// Anthropic's API; Claude Code only). "" is openrouter.
 	KeyKind string
-	// Model is the OpenRouter model of the key (part 7q), with how many
-	// tokens it holds; the zero Model for kingo-pod's own (Model).
+	// Model is the OpenRouter model of the key (part 7q), with where to
+	// compact (keys.Model.Context); the zero Model for kingo-pod's own
+	// (keys.KingoModel).
 	Model keys.Model
 	ID    string // the project's ID: it names the agent's own folders
 	// Read and Write are more folders for this start, checked, full paths:
@@ -143,11 +129,11 @@ const openNote = "The student started you without questions, and this laptop is 
 func (r Request) anthropic() bool { return !r.Login && r.KeyKind == "anthropic" }
 
 // model is the OpenRouter model the agent takes.
-func (r Request) model() string { return cmp.Or(r.Model.ID, Model) }
+func (r Request) model() string { return cmp.Or(r.Model.ID, keys.KingoModel) }
 
 // compactAt is how many tokens a session may hold before the agent
-// compacts it: what the model holds.
-func (r Request) compactAt() int { return cmp.Or(r.Model.Context, modelContext) }
+// compacts it: what the model holds, or fewer (keys.Model.Context).
+func (r Request) compactAt() int { return cmp.Or(r.Model.Context, keys.KingoContext) }
 
 // Env is the laptop.
 type Env struct {
@@ -477,7 +463,9 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 			// 1000000 (kingo 1.4, claude_key_window): a chosen model holds
 			// keys.MinContext, 100000, and one that holds more compacts at
 			// 1000000 (code review of 8b). Only for a model the student or
-			// the course chose: kingo-pod's own keeps what it had.
+			// the course named, also GLM with a course's context alone
+			// (part 8c), where it changes nothing: the zero Model, kingo-pod's
+			// own, keeps what it had.
 			set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = strconv.Itoa(min(n, claudeWindowMax))
 		}
 	}

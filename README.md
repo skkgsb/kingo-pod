@@ -595,12 +595,17 @@ refuses a model that no provider at OpenRouter serves with zero data
 retention (OpenRouter's list `/api/v1/endpoints/zdr`, without Safety
 Retention): the course's key must not send students' work to a provider
 that keeps it, as GLM does not. And `context` must fit one of these
-providers too, since the agents compact only at `context`.
+providers too, since the agents compact only at `context`. A smaller
+`context` than the model holds makes the agents compact a session there,
+which costs less; alone, it is for GLM 5.3 Flash:
+`openrouter = { for = ["agents"], context = 200000 }`.
 
 Every other OpenRouter key is the student's own. A model chosen for it
 counts in every project, also in a course's: `kp keys add <name> --model
 <ID>`, `kp keys model <name> <ID>` (`default` takes the choice back), or
-`kp keys` → the key → "Choose its model". Without a choice it takes the
+`kp keys` → the key → "Choose its model". `--context <tokens>` beside the
+ID makes the agents compact a session there, from 100000 tokens to what
+the model holds. Without a choice it takes the
 course's model in a course's project and GLM 5.3 Flash elsewhere. kp looks
 the ID up in OpenRouter's list of models, which anyone may read (the
 request carries no key), and refuses a model without tools, one that
@@ -614,9 +619,9 @@ takes it: the key is the student's. The choices live in
 name and context, so a start needs no network; `keys.toml` stays as an
 older kp reads it, and no agent reaches either file. A session compacts at
 what the model holds, with no cap of kp's own (GLM 5.3 Flash: 1048576
-tokens). Each step of the agent sends the whole session, so a long session
-costs more with each step; `/compact` or a new session makes it cheap
-again.
+tokens), unless the course or the student set a smaller `context`. Each
+step of the agent sends the whole session, so a long session costs more
+with each step; `/compact` or a new session makes it cheap again.
 
 ## Your Claude login
 

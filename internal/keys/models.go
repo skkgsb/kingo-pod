@@ -58,12 +58,33 @@ const ZDREndpointsURL = "https://openrouter.ai/api/v1/endpoints/zdr"
 // gives OpenCode no limit of its own for the answer.
 const MinOutput = 32000
 
+// KingoModel is kingo-pod's model, through OpenRouter (Entscheidungen,
+// 2 Nov 2026: GLM 5.3 Flash; it passes the zero-data-retention rule), and
+// KingoModelName the model as students read it (kingo status). A course
+// may name another for its key, a student for a key of their own. Here,
+// not in package agent, so that a course can name it (part 8c).
+//
+// KingoContext is how many tokens it holds (OpenRouter, /api/v1/models,
+// context_length of z-ai/glm-5.3-flash, 8 Dec 2026; all its providers
+// that keep nothing too). A session compacts there, with no cap of kp's
+// own (Frank, 8 Dec: "Deckel 200.000 aufheben"; until then 200000, as in
+// kingo 1.4), unless the course or the student set a smaller context. A
+// course's context alone was checked against it by kp course build.
+const (
+	KingoModel     = "z-ai/glm-5.3-flash"
+	KingoModelName = "GLM 5.3 Flash"
+	KingoContext   = 1_048_576
+)
+
 // Model is a model as OpenRouter lists it, with what kp keeps of it; the
-// zero Model is kingo-pod's own.
+// zero Model is kingo-pod's own, as is one with the ID KingoModel (a
+// course's context alone).
 type Model struct {
-	ID      string `toml:"model"`   // "openai/gpt-oss-20b"
-	Name    string `toml:"name"`    // "OpenAI: gpt-oss-20b"
-	Context int    `toml:"context"` // how many tokens it holds
+	ID   string `toml:"model"` // "openai/gpt-oss-20b"
+	Name string `toml:"name"`  // "OpenAI: gpt-oss-20b"
+	// Context is where the agents compact a session: what the model
+	// holds, or fewer, as the course or the student chose (part 8c)
+	Context int `toml:"context"`
 }
 
 // Check says whether m can be a model of the agents: an ID as OpenRouter
