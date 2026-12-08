@@ -90,29 +90,23 @@ func (a *App) agentCmds() []*cobra.Command {
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
 			}
-			lockFailed := func(err error) error {
-				return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
+			if len(args) == 0 {
+				return usageError{"sandbox-exec needs a program to start"}
+			}
+			if a.GOOS == "linux" {
+				if err := sandbox.LockUnixSockets(); err != nil {
+					return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
+				}
 			}
 			if codex {
 				argv, err := agent.CodexArgv(args, os.Getenv("OPENROUTER_BASE_URL"))
 				if err != nil {
 					return fmt.Errorf("Codex did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
-				if a.GOOS != "linux" {
-					return fmt.Errorf("Codex did not start: %w", sandbox.Exec(argv, os.Environ()))
-				}
 				args = argv
 			}
 			if port == "" {
-				return lockFailed(sandbox.ExecLocked(args, os.Environ()))
-			}
-			if len(args) == 0 {
-				return usageError{"sandbox-exec needs a program to start"}
-			}
-			if a.GOOS == "linux" {
-				if err := sandbox.LockUnixSockets(); err != nil {
-					return lockFailed(err)
-				}
+				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, os.Environ()))
 			}
 			// the server and OpenCode share a password no other program knows
 			env := append(os.Environ(), "OPENCODE_PASSWORD="+rand.Text())

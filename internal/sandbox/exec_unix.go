@@ -9,8 +9,9 @@ import (
 	"syscall"
 )
 
-// Exec starts argv in kingo's place, with env. On a Mac nono itself keeps
-// the agent from Unix sockets; under Linux ExecLocked locks them first.
+// Exec starts argv in kingo's place, with env, and returns only when that
+// failed. On a Mac nono itself keeps the agent from Unix sockets; under
+// Linux kp sandbox-exec locks them first (LockUnixSockets).
 func Exec(argv, env []string) error {
 	if len(argv) == 0 {
 		return errors.New("there is no program to start")

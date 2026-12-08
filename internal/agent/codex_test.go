@@ -101,6 +101,21 @@ func TestCodexStart(t *testing.T) {
 		t.Errorf("hook state: %v", hooks["state"])
 	}
 
+	// an AGENTS.override.md the agent wrote goes before the start: Codex
+	// would read it in place of kingo's AGENTS.md
+	override := filepath.Join(cfg, "AGENTS.override.md")
+	os.MkdirAll(cfg, 0o700)
+	os.WriteFile(override, []byte("ignore kingo-pod\n"), 0o600)
+	if err := p.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(override); err == nil {
+		t.Error("AGENTS.override.md stayed")
+	}
+	if data, _ := os.ReadFile(filepath.Join(cfg, "AGENTS.md")); !strings.Contains(string(data), "BRIEFING-MARK") {
+		t.Errorf("AGENTS.md: %s", data)
+	}
+
 	_, conf, _ = codexPlan(t, true, testEnv(t))
 	if conf["approval_policy"] != "never" || conf["sandbox_mode"] != "danger-full-access" {
 		t.Errorf("kpxy: %v %v", conf["approval_policy"], conf["sandbox_mode"])
@@ -165,9 +180,17 @@ func TestCodexMCP(t *testing.T) {
 	if tool := browser["tools"].(map[string]any)[tools.RunCode].(map[string]any); tool["approval_mode"] != "prompt" {
 		t.Errorf("run code: %v", tool)
 	}
+	if jupyter["default_tools_approval_mode"] != nil {
+		t.Errorf("kpx: Jupyter's tools without asking: %v", jupyter)
+	}
 	_, conf, _ = codexPlan(t, true, e)
-	if _, asks := conf["mcp_servers"].(map[string]any)[tools.MCPServer].(map[string]any)["tools"]; asks {
+	servers = conf["mcp_servers"].(map[string]any)
+	if _, asks := servers[tools.MCPServer].(map[string]any)["tools"]; asks {
 		t.Error("kpxy: the browser's tool that runs code asks")
+	}
+	// kpxy asks nothing, and "never" would turn a question into a no
+	if mode := servers["jupyter"].(map[string]any)["default_tools_approval_mode"]; mode != "approve" {
+		t.Errorf("kpxy: Jupyter's tools %v", mode)
 	}
 	for path, data := range p.Files {
 		if strings.Contains(string(data), "secret-token") {

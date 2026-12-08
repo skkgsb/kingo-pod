@@ -19,11 +19,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
-	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
@@ -39,9 +39,9 @@ const codexProvider = "openrouter"
 // kp listen-check reads.
 const codexMatcher = "Bash"
 
-// codexBriefingMax is the most of the briefing and the notes that kingo
-// copies for Codex, per file and in all: a file that is longer ends with a
-// line that says where the rest is.
+// codexFileMax and codexTotalMax are the most of the project's files that
+// kingo copies for Codex, per file and in all: a file that is longer ends
+// with a line that says where the rest is.
 const (
 	codexFileMax  = 64 << 10
 	codexTotalMax = 256 << 10
@@ -73,25 +73,23 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	// the text of the project's AGENTS.md and of those files, as they are
 	// at this start.
 	p.Files[filepath.Join(f.cfg, "AGENTS.md")] = []byte(codexBriefing(r, e))
+	// Codex reads CODEX_HOME/AGENTS.override.md in place of AGENTS.md
+	// (codex-home/src/instructions): one the agent wrote would hide
+	// kingo's at every later start.
+	p.Remove = append(p.Remove, filepath.Join(f.cfg, "AGENTS.override.md"))
 
-	conf, err := codexConfig(r, e, f)
-	if err != nil {
-		return nil, err
-	}
-	data, err := toml.Marshal(conf)
+	data, err := toml.Marshal(codexConfig(r, e, f))
 	if err != nil {
 		return nil, err
 	}
 	p.Files[filepath.Join(f.cfg, "config.toml")] = append([]byte("# kingo-pod writes this file at each start of Codex; what you change here goes then.\n"), data...)
-	p.Profile = sandbox.Spec{
-		Name: "kingo-codex-" + r.KeyID, Agent: "codex", Writable: []string{f.cache},
-		Upstream: upstream(e, "https://openrouter.ai/api/v1"), UpstreamCA: e.UpstreamCA,
-	}
+	p.Profile = openRouterProfile("codex", r, e, f)
+	p.inner = []string{"--codex"}
 	return r.Args, nil
 }
 
 // codexConfig is Codex's config.toml (config/src/config_toml.rs).
-func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
+func codexConfig(r Request, e Env, f folders) map[string]any {
 	// nono is the sandbox: Codex's own (Seatbelt on a Mac, bubblewrap under
 	// Linux) cannot start inside it. kpx asks before each command that is
 	// not only reading and before each change of a file, as kpc does:
@@ -101,6 +99,7 @@ func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 	// Untrusted, Codex also reads no config of the project's own
 	// (.codex/), where the agent could ease its next session. kpxy asks
 	// nothing ("never").
+	untrusted := map[string]any{"trust_level": "untrusted"}
 	conf := map[string]any{
 		"model":          r.model(),
 		"model_provider": codexProvider,
@@ -128,8 +127,10 @@ func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 		"feedback":  map[string]any{"enabled": false},
 		"otel":      map[string]any{"metrics_exporter": "none"},
 		// A decision about the folder: else Codex asks at its start
-		// whether to trust it (tui/src/lib.rs: is_first_run).
-		"projects": map[string]any{r.Dir: map[string]any{"trust_level": "untrusted"}},
+		// whether to trust it (tui/src/lib.rs: is_first_run). Under its
+		// real path too, which Codex may look it up by
+		// (config/src/loader: normalized_project_trust_keys).
+		"projects": map[string]any{r.Dir: untrusted, realPath(r.Dir): untrusted},
 		// Wait for each MCP server at the start (up to its
 		// startup_timeout_sec): else a first prompt goes out before
 		// Jupyter's or the browser's tools are there (the probe saw it).
@@ -143,8 +144,13 @@ func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 		// the apps' MCP servers by the name of the variable that holds the
 		// token (config/src/mcp_types.rs: bearer_token_env_var)
 		for name, m := range e.Apps.MCP {
-			servers[name] = map[string]any{"url": m.URL, "bearer_token_env_var": m.TokenVar,
+			server := map[string]any{"url": m.URL, "bearer_token_env_var": m.TokenVar,
 				"startup_timeout_sec": 30, "tool_timeout_sec": 600}
+			if r.Yolo {
+				// kpxy asks nothing, and "never" turns a question into a no
+				server["default_tools_approval_mode"] = "approve"
+			}
+			servers[name] = server
 		}
 	}
 	if e.BrowserMCP != "" {
@@ -170,14 +176,14 @@ func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 	// (hooks/src/events/pre_tool_use.rs). Codex runs a hook of a config
 	// file only once someone trusted it: kingo writes the hash Codex
 	// expects (codexHookHash), for this file.
-	command := quote(e.Kingo) + " listen-check"
+	command := listenHook(e)
 	conf["hooks"] = map[string]any{
 		"PreToolUse": []any{map[string]any{"matcher": codexMatcher, "hooks": []any{map[string]any{"type": "command", "command": command}}}},
 		"state": map[string]any{
 			filepath.Join(realPath(f.cfg), "config.toml") + ":pre_tool_use:0:0": map[string]any{"trusted_hash": codexHookHash(codexMatcher, command)},
 		},
 	}
-	return conf, nil
+	return conf
 }
 
 // codexHookHash is the hash under which Codex trusts a hook before tools
@@ -217,31 +223,43 @@ func realPath(p string) string {
 
 // codexBriefing is CODEX_HOME/AGENTS.md: the project's AGENTS.md, the
 // files it names with @ (the briefing, the notes of the last session), and
-// what holds for this start only (startNote).
+// what holds for this start only (startNote). kingo reads the project's
+// files outside the sandbox, so never through a link (project.ReadOwn).
 func codexBriefing(r Request, e Env) string {
 	var b strings.Builder
 	b.WriteString("<!-- kingo-pod writes this file at each start of Codex. -->\n")
-	if text, err := readInProject(r.Dir, "AGENTS.md"); err == nil {
-		b.WriteString("# The project's AGENTS.md\n\n" + strings.TrimRight(text, "\n") + "\n\n")
+	root, err := os.OpenRoot(r.Dir)
+	if err == nil {
+		defer root.Close()
+		if data, err := project.ReadOwn(root, "AGENTS.md", codexFileMax); err == nil {
+			b.WriteString("# The project's AGENTS.md\n\n" + strings.TrimRight(string(data), "\n") + "\n\n")
+		}
 	}
 	b.WriteString("# The files that AGENTS.md names\n\n")
 	b.WriteString("The project's AGENTS.md names files with @. Here is their text, as it was when this session started; the paths are in the project.\n")
+	var names []string
+	if root != nil {
+		names = append(project.BriefingIn(root), project.NotesFile)
+	}
 	total := 0
-	for _, name := range append(project.Briefing(r.Dir), project.NotesFile) {
-		text, err := readInProject(r.Dir, name)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
+	for _, name := range names {
+		if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
 			continue
-		case err != nil:
-			text = "(kingo-pod did not read this file: " + err.Error() + ". Read it yourself.)"
-		case total >= codexTotalMax:
+		}
+		limit := min(codexFileMax, codexTotalMax-total)
+		var text string
+		if limit <= 0 {
 			text = "(kingo-pod gave you enough text already. Read this file yourself.)"
-		case len(text) > min(codexFileMax, codexTotalMax-total):
-			n := min(codexFileMax, codexTotalMax-total)
-			for n > 0 && !isRuneStart(text[n]) {
+		} else if data, err := project.ReadOwn(root, name, int64(limit)+1); err != nil {
+			text = "(kingo-pod did not read this file: " + err.Error() + ". Read it yourself.)"
+		} else if len(data) > limit {
+			n := limit
+			for n > 0 && !utf8.RuneStart(data[n]) {
 				n--
 			}
-			text = text[:n] + "\n\n(kingo-pod stopped here. Read the rest of the file yourself.)"
+			text = string(data[:n]) + "\n\n(kingo-pod stopped here. Read the rest of the file yourself.)"
+		} else {
+			text = string(data)
 		}
 		total += len(text)
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", name, strings.TrimRight(text, "\n"))
@@ -250,30 +268,6 @@ func codexBriefing(r Request, e Env) string {
 		b.WriteString("\n# This start\n\n" + note + "\n")
 	}
 	return b.String()
-}
-
-func isRuneStart(c byte) bool { return c&0xC0 != 0x80 }
-
-// readInProject reads a file of the project, never through a link: the
-// agent may have put one there, so that kingo, outside the sandbox, copies
-// for it what lies elsewhere into a file it reads.
-func readInProject(dir, name string) (string, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return "", err
-	}
-	defer root.Close()
-	fi, err := root.Lstat(name)
-	switch {
-	case err != nil:
-		return "", err
-	case fi.Mode()&fs.ModeSymlink != 0:
-		return "", errors.New("it is a link")
-	case !fi.Mode().IsRegular():
-		return "", errors.New("it is not a file")
-	}
-	data, err := root.ReadFile(name)
-	return string(data), err
 }
 
 // CodexArgv is Codex's command line inside the sandbox, with the address of

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // A project has at most one key of each kind (Skizze, "Keys pro Projekt":
@@ -290,5 +290,5 @@ func giveKey(p *project.Project, k keys.Key) {
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
 // and Codex cannot take.
 func errOnlyAnthropic(agentName string) error {
-	return errors.New(agent.Labels[agentName] + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + addCourseKey)
+	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + addCourseKey)
 }

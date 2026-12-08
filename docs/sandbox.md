@@ -204,7 +204,9 @@ What y opens:
   an address flag or `HOST` set to 0.0.0.0 or `::`, and `0.0.0.0:<port>`,
   and tells the model the command to use instead (Frank, 2 Dec 2026: "B").
   It sees the command line only, not a script or a config file (`npm run
-  dev` with `host` in vite.config). The CI has each of kpc, kpcy, kpo, kpoy,
+  dev` with `host` in vite.config), nor what Codex types into a shell that
+  already runs (its tool `write_stdin`, which Codex hands no hook; only a
+  managed Codex can turn that tool off). The CI has each of kpc, kpcy, kpo, kpoy,
   kpx and kpxy try `python3 -m http.server`.
 - a note at the agent's start says so, and kingo-pod says so at each start
   with y.

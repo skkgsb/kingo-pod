@@ -147,7 +147,7 @@ func texts(raw json.RawMessage) []string {
 	var out []string
 	for _, b := range blocks {
 		switch b.Type {
-		case "text":
+		case "text", "input_text", "output_text": // the last two: the Responses API's
 			out = append(out, b.Text)
 		case "tool_result":
 			out = append(out, texts(b.Content)...)
@@ -172,7 +172,7 @@ func navigate(names []string) string {
 // say its last words.
 func (s *Server) step(offered, calls []string) string {
 	did := func(match func(string) bool) bool { return slices.ContainsFunc(calls, match) }
-	probed := did(func(n string) bool { return n == "Bash" || n == "shell" })
+	probed := did(func(n string) bool { return n == "Bash" || slices.Contains(shellTools, n) })
 	if s.Browse != "" && !did(func(n string) bool { return strings.HasSuffix(n, "browser_navigate") }) {
 		switch {
 		case navigate(offered) != "":

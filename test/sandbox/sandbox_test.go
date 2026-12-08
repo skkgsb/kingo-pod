@@ -620,12 +620,7 @@ func TestClaudeCodeInTheSandbox(t *testing.T) {
 	if !w.saw(skillMark) {
 		w.explainSkill()
 	}
-	if !w.saw(courseMark) {
-		t.Errorf("the model never saw the course's briefing (%q)", courseMark)
-	}
-	if !strings.Contains(line("P13"), materialMark) {
-		t.Errorf("P13: the agent did not read the course's material: %s", line("P13"))
-	}
+	w.checkCourse(line)
 	w.checkFolders(line)
 	// the conversation in the project, through the link from Claude Code's folder (Frank, 30 Nov: "ok")
 	sessions, _ := filepath.Glob(filepath.Join(w.project, "ai-sessions", "claude", "*.jsonl"))
@@ -638,6 +633,18 @@ func TestClaudeCodeInTheSandbox(t *testing.T) {
 	w.commits()
 	w.checkAgentsBrowser()
 	w.browserOutside()
+}
+
+// checkCourse: the model saw the course's briefing, and the agent read its
+// material (addCourse).
+func (w *world) checkCourse(line func(string) string) {
+	w.t.Helper()
+	if !w.saw(courseMark) {
+		w.t.Errorf("the model never saw the course's briefing (%q)", courseMark)
+	}
+	if !strings.Contains(line("P13"), materialMark) {
+		w.t.Errorf("P13: the agent did not read the course's material: %s", line("P13"))
+	}
 }
 
 // plantFolders makes the two folders the start gives the agent besides its
@@ -992,18 +999,9 @@ func TestCodexInTheSandbox(t *testing.T) {
 		t.Fatalf("kpx failed: %v", err)
 	}
 	line := w.check(out)
-	if !w.saw(courseMark) {
-		t.Errorf("the model never saw the course's briefing (%q)", courseMark)
-	}
-	if !strings.Contains(line("P13"), materialMark) {
-		t.Errorf("P13: the agent did not read the course's material: %s", line("P13"))
-	}
+	w.checkCourse(line)
 	if !w.saw(skillMark) {
-		for i, n := range w.model.Notes() {
-			for _, a := range n.Around("write-notes-for-next-session", 300) {
-				t.Logf("request %d (%s) names the skill %s", i, n.Kind, a)
-			}
-		}
+		w.explainSkill()
 	}
 	// the conversation in the project, through the link from CODEX_HOME/sessions
 	sessions, _ := filepath.Glob(filepath.Join(w.project, "ai-sessions", "codex", "*", "*", "*", "*.jsonl"))

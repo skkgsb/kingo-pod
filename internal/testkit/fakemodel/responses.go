@@ -22,14 +22,11 @@ type responsesTool struct {
 }
 
 type responsesRequest struct {
-	Model  string `json:"model"`
-	Stream bool   `json:"stream"`
-	Input  []struct {
-		Type    string          `json:"type"`
-		Role    string          `json:"role"`
-		Name    string          `json:"name"`
-		Output  json.RawMessage `json:"output"`
-		Content json.RawMessage `json:"content"`
+	Model string `json:"model"`
+	Input []struct {
+		Type   string          `json:"type"`
+		Name   string          `json:"name"`
+		Output json.RawMessage `json:"output"`
 	} `json:"input"`
 	Tools []responsesTool `json:"tools"`
 }
@@ -50,25 +47,6 @@ func (req responsesRequest) offered() (names []string, namespace map[string]stri
 		names = append(names, cmp.Or(t.Name, t.Type))
 	}
 	return names, namespace
-}
-
-// outputText is the text of a tool's output: a string, or a list of parts.
-func outputText(raw json.RawMessage) []string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return []string{s}
-	}
-	var parts []struct {
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &parts) != nil {
-		return nil
-	}
-	var out []string
-	for _, p := range parts {
-		out = append(out, p.Text)
-	}
-	return out
 }
 
 // shellTools are Codex's tools for commands, in the order the stand-in
@@ -121,13 +99,8 @@ func (s *Server) responses(w http.ResponseWriter, r *http.Request, auth string) 
 		case "local_shell_call":
 			calls = append(calls, "local_shell")
 		case "function_call_output", "custom_tool_call_output", "local_shell_call_output":
-			res = append(res, outputText(it.Output)...)
+			res = append(res, texts(it.Output)...)
 		}
-	}
-	// step knows Claude Code's Bash and OpenCode's shell as the probe
-	probed := slices.ContainsFunc(calls, func(n string) bool { return slices.Contains(shellTools, n) })
-	if probed {
-		calls = append(calls, "shell")
 	}
 	kind, item := "last words", map[string]any{"type": "message", "role": "assistant", "id": "msg_kingo_ci", "status": "completed",
 		"content": []map[string]any{{"type": "output_text", "text": Done, "annotations": []any{}}}}

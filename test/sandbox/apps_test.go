@@ -151,10 +151,13 @@ func TestAgentsReachTheApps(t *testing.T) {
 				// Codex's MCP client is strict: a server that answers a
 				// notification with anything but 202 has no tools for it
 				// (the probe of 8 Dec 2026). Claude Code may offer them only
-				// through its ToolSearch, so this asks Codex alone.
+				// through its ToolSearch, so this asks Codex alone, by its
+				// requests (the Responses API's), not those of the agents
+				// before it.
 				jupyter := false
 				for _, n := range w.model.Notes() {
-					jupyter = jupyter || slices.ContainsFunc(n.Tools, func(name string) bool { return strings.HasSuffix(name, "execute_code") })
+					jupyter = jupyter || strings.HasSuffix(n.Path, "/responses") &&
+						slices.ContainsFunc(n.Tools, func(name string) bool { return strings.HasSuffix(name, "execute_code") })
 				}
 				if !jupyter {
 					t.Errorf("Codex was not offered jupyter-mcp's tools: its MCP client did not connect")

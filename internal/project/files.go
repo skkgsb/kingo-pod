@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -163,20 +164,37 @@ func realDir(root *os.Root, name string) (notes []string, err error) {
 }
 
 // errLink: a file kingo writes is a link.
-var errLink = errors.New("is a link")
+var errLink = errors.New("it is a link")
 
-// readOwn reads one of kingo's files in the project, never through a link
-// (errLink): an agent may have put the link there, so that kingo, outside
-// the sandbox, reads for it what lies elsewhere.
-func readOwn(root *os.Root, name string) ([]byte, error) {
+// errNotFile: a file kingo reads is a folder, a pipe or another thing that
+// is no file; a pipe would keep kingo waiting.
+var errNotFile = errors.New("it is not a file")
+
+// readOwn reads one of kingo's files in the project (ReadOwn).
+func readOwn(root *os.Root, name string) ([]byte, error) { return ReadOwn(root, name, -1) }
+
+// ReadOwn reads a file of the project, never through a link (errLink): an
+// agent may have put the link there, so that kingo, outside the sandbox,
+// reads for it what lies elsewhere. It reads at most max bytes; all of the
+// file when max is negative.
+func ReadOwn(root *os.Root, name string, max int64) ([]byte, error) {
 	fi, err := root.Lstat(name)
+	switch {
+	case err != nil:
+		return nil, err
+	case fi.Mode()&fs.ModeSymlink != 0:
+		return nil, errLink
+	case !fi.Mode().IsRegular():
+		return nil, errNotFile
+	case max < 0:
+		return root.ReadFile(name)
+	}
+	f, err := root.Open(name)
 	if err != nil {
 		return nil, err
 	}
-	if fi.Mode()&fs.ModeSymlink != 0 {
-		return nil, errLink
-	}
-	return root.ReadFile(name)
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, max))
 }
 
 func linkNote(name string) string {
@@ -199,7 +217,7 @@ func sha(data []byte) string {
 // "CLAUDE.md fällt weg"). An AGENTS.md kingo did not write, or one changed
 // since, moves into ai-briefing/team/, where the agent still reads it.
 func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course) (sum, note string, err error) {
-	text := agentsMD(id, briefing(root), c)
+	text := agentsMD(id, BriefingIn(root), c)
 	old, err := readOwn(root, "AGENTS.md")
 	switch {
 	case err == nil && string(old) == text:
@@ -223,7 +241,7 @@ func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course) 
 			return "", "", err
 		}
 		note = fmt.Sprintf("kingo-pod writes AGENTS.md. The text that was in it is now in %s, where the agent reads it too.", filepath.ToSlash(keep))
-		text = agentsMD(id, briefing(root), c)
+		text = agentsMD(id, BriefingIn(root), c)
 	}
 	if err := fsx.WriteFileIn(root, "AGENTS.md", []byte(text), 0o644, 0o755); err != nil {
 		return "", "", err
@@ -239,10 +257,11 @@ func Briefing(dir string) []string {
 		return nil
 	}
 	defer root.Close()
-	return briefing(root)
+	return BriefingIn(root)
 }
 
-func briefing(root *os.Root) []string {
+// BriefingIn is Briefing in the project's root.
+func BriefingIn(root *os.Root) []string {
 	const top = "ai-briefing"
 	var out []string
 	// fs.WalkDir goes into no link to a folder, and root into none that

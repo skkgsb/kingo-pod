@@ -30,13 +30,12 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
-// Labels are the agents kingo starts, by the names it gives them, as
-// students read them.
-var Labels = map[string]string{"claude": "Claude Code", "opencode": "OpenCode", "codex": "Codex"}
-
-// shortcuts start each agent, as the student types them.
+// shortcuts are the agents kingo starts, with the shortcut that starts
+// each, as the student types it. Their names as students read them are
+// the programs' labels (versions.Label).
 var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
 
 // Model is kingo-pod's model, through OpenRouter (Entscheidungen, 2 Nov
@@ -214,6 +213,10 @@ type Plan struct {
 	Files       map[string][]byte // written before the start
 	Links       map[string]string // link → target, made before the start if missing
 	Dirs        []string          // made before the start: nono grants only folders that exist
+	Remove      []string          // taken away before the start, in the project or the agent's folder
+	// inner are the flags of kp sandbox-exec for this agent: the start
+	// goes through it with them, also on a Mac; nonoFlags more of nono's
+	inner, nonoFlags []string
 }
 
 // claudeCacheName is the name Claude Code gives a folder under its cache
@@ -245,9 +248,9 @@ func Build(r Request, e Env) (Plan, error) {
 			return Plan{}, fmt.Errorf("an app's MCP server is named %q, as the project's browser is", tools.MCPServer)
 		}
 	}
-	name := Labels[r.Agent]
+	name := versions.Label(r.Agent)
 	switch {
-	case name == "":
+	case shortcuts[r.Agent] == "":
 		return Plan{}, fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
 	case r.Login && r.Agent != "claude":
 		return Plan{}, fmt.Errorf("%s with your own login comes in a later version of kingo-pod. Start %s without l for now", name, name)
@@ -307,7 +310,7 @@ func Build(r Request, e Env) (Plan, error) {
 		agentArgv, err = claude(r, e, f, &p, set, inside)
 	case "opencode":
 		agentArgv, err = opencode(r, e, f, &p, set, inside)
-	default:
+	case "codex":
 		agentArgv, err = codex(r, e, f, &p, set, inside)
 	}
 	if err != nil {
@@ -380,16 +383,12 @@ func Build(r Request, e Env) (Plan, error) {
 	// $XDG_CONFIG_HOME/nono/profiles, and a student may have set that variable.
 	argv := []string{e.Nono, "-s", "run", "--profile", p.ProfilePath(), "--allow-cwd"}
 	// kingo runs inside the sandbox too: on Linux for the seccomp lock
-	// (sandbox.ExecLocked), for OpenCode to start its server (OpenCodeServer),
-	// for Codex to give it the address of nono's proxy (CodexArgv), and for
-	// every agent to check a command (listen-check)
-	server := r.Agent == "opencode"
-	port := strconv.Itoa(e.ServerPort)
-	inner := e.GOOS == "linux" || server || r.Agent == "codex"
+	// (sandbox.LockUnixSockets), where an agent needs it (Plan.inner: for
+	// OpenCode to start its server, for Codex to get the address of nono's
+	// proxy), and for every agent to check a command (listen-check)
+	inner := e.GOOS == "linux" || p.inner != nil
 	argv = append(argv, "--read-file", e.Kingo)
-	if server {
-		argv = append(argv, "--open-port", port) // that one port, nothing more
-	}
+	argv = append(argv, p.nonoFlags...)
 	if !e.NonoList {
 		argv = append(argv, "--no-diagnostics")
 	}
@@ -402,14 +401,7 @@ func Build(r Request, e Env) (Plan, error) {
 		}
 	}
 	if inner {
-		argv = append(argv, e.Kingo, "sandbox-exec")
-		switch {
-		case server:
-			argv = append(argv, "--opencode-server", port)
-		case r.Agent == "codex":
-			argv = append(argv, "--codex")
-		}
-		argv = append(argv, "--")
+		argv = append(append(append(argv, e.Kingo, "sandbox-exec"), p.inner...), "--")
 	}
 	p.Argv = append(append(argv, e.Program), agentArgv...)
 
@@ -505,7 +497,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 		// (Claude Code Docs, Hooks; Frank, 2 Dec 2026)
 		"hooks": map[string]any{"PreToolUse": []any{map[string]any{
 			"matcher": "Bash",
-			"hooks":   []any{map[string]string{"type": "command", "command": quote(e.Kingo) + " listen-check"}},
+			"hooks":   []any{map[string]string{"type": "command", "command": listenHook(e)}},
 		}}},
 	}
 	if mem := filepath.Join(r.Dir, "ai-memory"); isDir(mem) {
@@ -775,16 +767,16 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		return nil, err
 	}
 	p.Files[config] = append(data, '\n')
-	p.Profile = sandbox.Spec{
-		Name: "kingo-opencode-" + r.KeyID, Agent: "opencode", Writable: []string{f.cache},
-		Upstream: upstream(e, "https://openrouter.ai/api/v1"), UpstreamCA: e.UpstreamCA,
-	}
+	p.Profile = openRouterProfile("opencode", r, e, f)
+	port := strconv.Itoa(e.ServerPort)
+	p.inner = []string{"--opencode-server", port}
+	p.nonoFlags = []string{"--open-port", port} // that one port, nothing more
 	// The server kingo starts inside the sandbox (OpenCodeServer), not the
 	// shared one that may run outside it, nor --standalone's: that one
 	// wants a port nono does not open. --server is a global flag; --auto
 	// is not, and goes after a subcommand: "opencode --server … run --auto
 	// …" ("Unrecognized flag: --auto in command opencode run" before it).
-	argv := []string{"--server", "http://127.0.0.1:" + strconv.Itoa(e.ServerPort)}
+	argv := []string{"--server", "http://127.0.0.1:" + port}
 	rest := r.Args
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		argv, rest = append(argv, rest[0]), rest[1:]
@@ -794,6 +786,19 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	}
 	return append(argv, rest...), nil
 }
+
+// openRouterProfile is the profile of an agent that asks OpenRouter's API
+// itself (OpenCode, Codex), through nono's route "openrouter".
+func openRouterProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
+	return sandbox.Spec{
+		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
+		Upstream: upstream(e, "https://openrouter.ai/api/v1"), UpstreamCA: e.UpstreamCA,
+	}
+}
+
+// listenHook is the command of the agents' hook before a command
+// (kp listen-check); Codex trusts it by its exact text (codexHookHash).
+func listenHook(e Env) string { return quote(e.Kingo) + " listen-check" }
 
 func upstream(e Env, real string) string {
 	if e.Upstream != "" {
@@ -821,7 +826,7 @@ func environment(e Env, set map[string]string) []string {
 		}
 		// KINGO_KEY_: a session of kp holds a key for nono (keys.Session);
 		// kp adds its own after Build, never one from its parent
-		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE_", "OPENCODE_", "CODEX_", "OPENROUTER_", "NONO_", "KINGO_KEY_"} {
+		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE_", "OPENCODE_", "CODEX_", "OPENAI_", "OPENROUTER_", "NONO_", "KINGO_KEY_"} {
 			if strings.HasPrefix(k, prefix) {
 				return true
 			}
@@ -896,6 +901,15 @@ func (p Plan) Prepare() error {
 	}
 	for path, data := range p.Files {
 		if err := fsx.WriteFile(path, data, 0o600, 0o700); err != nil {
+			return err
+		}
+	}
+	for _, path := range p.Remove {
+		r, name := in(path)
+		if r == nil {
+			return fmt.Errorf("kingo-pod takes away files only in the project and in the agent's folder, not %s", path)
+		}
+		if err := r.RemoveAll(name); err != nil {
 			return err
 		}
 	}

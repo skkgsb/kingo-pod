@@ -128,16 +128,3 @@ func LockUnixSockets() error {
 	}
 	return nil
 }
-
-// ExecLocked locks the Unix sockets and replaces kingo with the program.
-// It returns only when something failed: then the agent does not start,
-// because the sandbox would not hold without the lock.
-func ExecLocked(argv, env []string) error {
-	if len(argv) == 0 {
-		return errors.New("there is no program to start")
-	}
-	if err := LockUnixSockets(); err != nil {
-		return err
-	}
-	return Exec(argv, env)
-}
