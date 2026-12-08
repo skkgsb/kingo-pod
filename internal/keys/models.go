@@ -58,6 +58,15 @@ const ZDREndpointsURL = "https://openrouter.ai/api/v1/endpoints/zdr"
 // gives OpenCode no limit of its own for the answer.
 const MinOutput = 32000
 
+// KingoModel is kingo-pod's model, through OpenRouter (Entscheidungen,
+// 2 Nov 2026: GLM 5.3 Flash; it passes the zero-data-retention rule), and
+// KingoModelName the model as students read it (kingo status). Here, not
+// in package agent, so that a course can name it (part 8c).
+const (
+	KingoModel     = "z-ai/glm-5.3-flash"
+	KingoModelName = "GLM 5.3 Flash"
+)
+
 // Model is a model as OpenRouter lists it, with what kp keeps of it; the
 // zero Model is kingo-pod's own.
 type Model struct {

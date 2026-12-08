@@ -57,6 +57,10 @@ changes = "First version."
 # another model, name it by its ID on openrouter.ai/models, with how many
 # tokens it holds (its context there); kp course build checks both:
 #   openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
+# A smaller context makes the agents compact a session there, as soon as
+# it holds that many tokens; a session costs less then. Alone, it is for
+# GLM 5.3 Flash, which holds 1048576 tokens:
+#   openrouter = { for = ["agents"], context = 200000 }
 [keys]
 openrouter = { for = ["agents"] }
 

@@ -448,6 +448,10 @@ providers of a model may keep what your agent sends. A key of your own without a
 takes the course's model in the course's project, and GLM 5.3 Flash
 elsewhere.
 
+To make the agents sum up a long session sooner, so that it costs less,
+add `--context` with a number of tokens (100000 or more), such as
+`kp keys model "my own" z-ai/glm-5.3-flash --context 200000`.
+
 For Claude's models, there are two ways. Both work only for Claude Code;
 OpenCode and Codex stay with OpenRouter.
 

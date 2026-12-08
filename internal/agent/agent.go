@@ -38,14 +38,13 @@ import (
 // the programs' labels (versions.Label).
 var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
 
-// Model is kingo-pod's model, through OpenRouter (Entscheidungen, 2 Nov
-// 2026: GLM 5.3 Flash; it passes the zero-data-retention rule). A course
-// may name another for its key, a student for a key of their own
+// Model is kingo-pod's model, through OpenRouter (keys.KingoModel). A
+// course may name another for its key, a student for a key of their own
 // (Request.Model).
-const Model = "z-ai/glm-5.3-flash"
+const Model = keys.KingoModel
 
 // ModelName is the model as students read it (kingo status).
-const ModelName = "GLM 5.3 Flash"
+const ModelName = keys.KingoModelName
 
 // modelContext is how many tokens Model holds (OpenRouter, /api/v1/models,
 // context_length of z-ai/glm-5.3-flash, 8 Dec 2026). A session compacts at

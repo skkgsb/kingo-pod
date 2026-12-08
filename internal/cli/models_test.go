@@ -241,6 +241,75 @@ func TestKcTakesTheKeysModel(t *testing.T) {
 	}
 }
 
+// --context makes the agents compact a session sooner, with a model the
+// student names (part 8c); kp refuses what no model takes before it asks
+// OpenRouter, and more than the model holds after.
+func TestKeysContext(t *testing.T) {
+	l := newLaptop(t)
+	l.run(goodKey+"\n", "keys", "add", "mine")
+	dir := newProject(t, l, "practice")
+	installed(t, l, "nono", "claude")
+	if r := l.run("", "keys", "model", "mine", "z-ai/glm-5.3-flash", "--context", "200000"); r.code != 0 || !strings.HasSuffix(r.out, " now, in every project.\n  They compact a session at 200000 tokens.\n") {
+		t.Fatalf("model: %d %q %q", r.code, r.out, r.err)
+	}
+	if env, _ := startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\n") {
+		t.Errorf("Claude Code:\n%s", env)
+	}
+	models, _ := openCode(t, l, dir)["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
+	if limit, _ := models["z-ai/glm-5.3-flash"].(map[string]any)["limit"].(map[string]any); limit["context"] != float64(200000) {
+		t.Errorf("OpenCode: %v", models)
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"keys", "model", "mine", "--context", "200000"}, 2, "kp: --context goes with a model's ID: kp keys model <name> <ID> --context <tokens>\n"},
+		{[]string{"keys", "model", "mine", "default", "--context", "200000"}, 2, "kp: --context goes with a model's ID: kp keys model <name> <ID> --context <tokens>\n"},
+		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "99999"}, 2, "kp: --context must be 100000 tokens or more, not 99999\n"},
+		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "150000"}, 1, "kp: openai/gpt-oss-20b holds 131072 tokens, so --context must be from 100000 to 131072, not 150000. Nothing changed\n"},
+		{[]string{"keys", "add", "other", "--context", "150000"}, 2, "kp: --context goes with a model's ID: kp keys add <name> --model <ID> --context <tokens>\n"},
+		{[]string{"keys", "add", "other", "--model", "openai/gpt-oss-20b", "--context", "150000"}, 1, "kp: openai/gpt-oss-20b holds 131072 tokens, so --context must be from 100000 to 131072, not 150000. Nothing changed\n"},
+	} {
+		if r := l.run(goodKey+"\n", c.args...); r.code != c.code || !strings.HasSuffix(r.err, c.want) {
+			t.Errorf("%v: %d %q", c.args, r.code, r.err)
+		}
+	}
+	if env, _ := startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") {
+		t.Errorf("a refusal changed the choice:\n%s", env)
+	}
+	if r := l.run("", "keys"); strings.Contains(r.out, "other") {
+		t.Errorf("a refused key was kept:\n%s", r.out)
+	}
+	if r := l.run(goodKey+"\n", "keys", "add", "other", "--model", "openai/gpt-oss-20b", "--context", "120000"); r.code != 0 || !strings.Contains(r.out, "  With it, the agents take the model OpenAI: gpt-oss-20b, in every project.\n  They compact a session at 120000 tokens.\n") {
+		t.Errorf("add: %d %q %q", r.code, r.out, r.err)
+	}
+	if data, _ := os.ReadFile(l.places.ModelsFile()); !strings.Contains(string(data), "[key.other]\nmodel = 'openai/gpt-oss-20b'\nname = 'OpenAI: gpt-oss-20b'\ncontext = 120000\n") {
+		t.Errorf("models.toml:\n%s", data)
+	}
+}
+
+// A course's context alone is for kingo-pod's model: its agents compact a
+// session there (part 8c).
+func TestCourseContextAlone(t *testing.T) {
+	l := newLaptop(t)
+	l.run(goodKey+"\n", "keys", "add", "course key")
+	courseDir := installCourseWith(t, l, `openrouter = { for = ["agents"], context = 200000 }`)
+	installed(t, l, "nono", "claude")
+	env, settings := startEnv(t, l, courseDir)
+	if settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" || !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\n") {
+		t.Errorf("Claude Code: %v\n%s", settings, env)
+	}
+	conf := openCode(t, l, courseDir)
+	models, _ := conf["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
+	if limit, _ := models["z-ai/glm-5.3-flash"].(map[string]any)["limit"].(map[string]any); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || limit["context"] != float64(200000) {
+		t.Errorf("OpenCode: %v", conf)
+	}
+	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, GLM 5.3 Flash.\n" {
+		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
 // installCourseWith installs a course whose OpenRouter key has the line
 // line, through a course package, as a student does; the project of the
 // course takes the course key.
@@ -390,6 +459,8 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 		{`openrouter = { for = ["agents"], model = "tiny/small-8k", context = 100000 }`, "tiny/small-8k holds only 8192 tokens"},
 		{`openrouter = { for = ["agents"], model = "keeps/everything", context = 200000 }`, "no provider of keeps/everything at OpenRouter promises to keep nothing of what it gets (zero data retention). The course's key must not send your students' work to a provider that keeps it"},
 		{`openrouter = { for = ["agents"], model = "short/zdr", context = 1000000 }`, "says that short/zdr holds 1000000 tokens, but its providers that keep nothing hold at most 262144. Write context = 262144"},
+		// a context alone is for kingo-pod's model, checked as any (part 8c)
+		{`openrouter = { for = ["agents"], context = 2000000 }`, "says that z-ai/glm-5.3-flash holds 2000000 tokens, but OpenRouter says it holds 1048576. Write context = 1048576"},
 	} {
 		setKeyLine(t, dir, line, c.line)
 		line = c.line
