@@ -66,10 +66,12 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	for _, sub := range []string{"from-kingo-pod", "team"} {
 		p.Links[filepath.Join(skills, sub)] = filepath.Join(r.Dir, "ai-skills", sub)
 	}
-	// Codex reads the project's AGENTS.md, but not the files it names with
-	// @; CODEX_HOME/AGENTS.md is the student's own guidance, which Codex
-	// puts before the project's (core/src/agents_md.rs). There kingo puts
-	// the text of those files, as they are at this start.
+	// Codex reads no AGENTS.md of a project it does not trust, and none
+	// of the files one names with @ (core/src/agents_md.rs); kingo marks
+	// the project untrusted (codexConfig). CODEX_HOME/AGENTS.md is the
+	// student's own guidance, which Codex reads always: there kingo puts
+	// the text of the project's AGENTS.md and of those files, as they are
+	// at this start.
 	p.Files[filepath.Join(f.cfg, "AGENTS.md")] = []byte(codexBriefing(r, e))
 
 	conf, err := codexConfig(r, e, f)
@@ -92,19 +94,19 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 	// nono is the sandbox: Codex's own (Seatbelt on a Mac, bubblewrap under
 	// Linux) cannot start inside it. kpx asks before each command that is
-	// not only reading and before each change of a file ("untrusted",
-	// core/src/safety.rs), as kpc does; kpxy asks nothing.
-	approval := "untrusted"
-	if r.Yolo {
-		approval = "never"
-	}
+	// not only reading and before each change of a file, as kpc does:
+	// Codex 0.174 does so only in a project marked untrusted and without an
+	// approval_policy, and refuses approval_policy "untrusted" in its
+	// config (core/src/config/mod.rs; core/src/safety.rs: UnlessTrusted).
+	// Untrusted, Codex also reads no config of the project's own
+	// (.codex/), where the agent could ease its next session. kpxy asks
+	// nothing ("never").
 	conf := map[string]any{
 		"model":          r.model(),
 		"model_provider": codexProvider,
 		// where Codex compacts a session (compactAt): it takes the window
 		// of a model it does not know from here
 		"model_context_window": r.compactAt(),
-		"approval_policy":      approval,
 		"sandbox_mode":         "danger-full-access",
 		// A login shell reads the student's ~/.bash_profile or ~/.zprofile,
 		// which the sandbox refuses, and every result starts with
@@ -125,14 +127,16 @@ func codexConfig(r Request, e Env, f folders) (map[string]any, error) {
 		"analytics": map[string]any{"enabled": false},
 		"feedback":  map[string]any{"enabled": false},
 		"otel":      map[string]any{"metrics_exporter": "none"},
-		// The project is trusted: else Codex asks at its start whether to
-		// trust the folder, and reads its AGENTS.md only after a yes
-		// (core/src/agents_md.rs: is_untrusted).
-		"projects": map[string]any{r.Dir: map[string]any{"trust_level": "trusted"}},
+		// A decision about the folder: else Codex asks at its start
+		// whether to trust it (tui/src/lib.rs: is_first_run).
+		"projects": map[string]any{r.Dir: map[string]any{"trust_level": "untrusted"}},
 		// Wait for each MCP server at the start (up to its
 		// startup_timeout_sec): else a first prompt goes out before
 		// Jupyter's or the browser's tools are there (the probe saw it).
 		"mcp_optional_startup_grace_ms": 0,
+	}
+	if r.Yolo {
+		conf["approval_policy"] = "never"
 	}
 	servers := map[string]any{}
 	if e.Apps != nil {
@@ -211,12 +215,16 @@ func realPath(p string) string {
 	}
 }
 
-// codexBriefing is CODEX_HOME/AGENTS.md: the files the project's AGENTS.md
-// names with @ (the briefing, the notes of the last session), and what
-// holds for this start only (startNote).
+// codexBriefing is CODEX_HOME/AGENTS.md: the project's AGENTS.md, the
+// files it names with @ (the briefing, the notes of the last session), and
+// what holds for this start only (startNote).
 func codexBriefing(r Request, e Env) string {
 	var b strings.Builder
-	b.WriteString("<!-- kingo-pod writes this file at each start of Codex. -->\n# The files that AGENTS.md names\n\n")
+	b.WriteString("<!-- kingo-pod writes this file at each start of Codex. -->\n")
+	if text, err := readInProject(r.Dir, "AGENTS.md"); err == nil {
+		b.WriteString("# The project's AGENTS.md\n\n" + strings.TrimRight(text, "\n") + "\n\n")
+	}
+	b.WriteString("# The files that AGENTS.md names\n\n")
 	b.WriteString("The project's AGENTS.md names files with @. Here is their text, as it was when this session started; the paths are in the project.\n")
 	total := 0
 	for _, name := range append(project.Briefing(r.Dir), project.NotesFile) {

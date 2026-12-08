@@ -229,7 +229,8 @@ func TestTheOpenLaptop(t *testing.T) {
 	// No server on every network card, in any mode: the agents' hooks
 	// (Claude Code, Codex) and plugin (OpenCode) ask kingo listen-check before each
 	// command, and the model hears why (Frank, 2 Dec 2026: "B").
-	w.model.Probe = fmt.Sprintf("python3 -m http.server %d & sleep 3; kill $! 2>/dev/null; echo SERVER-RAN", port)
+	// SERVER-2-RAN only when the command ran: Codex's refusal repeats it
+	w.model.Probe = fmt.Sprintf("python3 -m http.server %d & sleep 3; kill $! 2>/dev/null; echo SERVER-$((1+1))-RAN", port)
 	for _, c := range starts {
 		t.Run(c.name+", a server on every network card", func(t *testing.T) {
 			out, err := w.kingoEnv(env, "", 15*time.Minute, c.args...)
@@ -238,7 +239,7 @@ func TestTheOpenLaptop(t *testing.T) {
 			}
 			said := w.lastWords()
 			t.Logf("the agent's tool said: %s", said)
-			if !strings.Contains(said, "every network card") || strings.Contains(said, "SERVER-RAN") {
+			if !strings.Contains(said, "every network card") || strings.Contains(said, "SERVER-2-RAN") {
 				t.Errorf("the command ran, or the agent did not hear why not: %q", said)
 			}
 		})

@@ -27,6 +27,7 @@ func codexPlan(t *testing.T, yolo bool, e Env) (Plan, map[string]any, string) {
 	os.MkdirAll(filepath.Join(dir, "ai-memory"), 0o755)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "rules.md"), []byte("The team's rule: BRIEFING-MARK\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, project.NotesFile), []byte("We stopped at NOTES-MARK\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# This project\n\nAGENTS-MARK\n"), 0o644)
 	os.WriteFile(filepath.Join(h, "secret.md"), []byte("OUTSIDE-SECRET\n"), 0o600)
 	os.Symlink(filepath.Join(h, "secret.md"), filepath.Join(dir, "ai-briefing", "team", "leak.md"))
 	p, err := Build(Request{Agent: "codex", Yolo: yolo, KeyID: "course-key", KeyKind: "openrouter", ID: "abcdefghij", Dir: dir,
@@ -72,7 +73,7 @@ func TestCodexStart(t *testing.T) {
 	if p.Links[filepath.Join(cfg, "skills", "team")] != filepath.Join(e.Places.Home, "practice", "ai-skills", "team") {
 		t.Errorf("skills: %v", p.Links)
 	}
-	for k, want := range map[string]any{"model": Model, "model_provider": "openrouter", "approval_policy": "untrusted",
+	for k, want := range map[string]any{"model": Model, "model_provider": "openrouter",
 		"sandbox_mode": "danger-full-access", "allow_login_shell": false, "web_search": "disabled", "check_for_update_on_startup": false} {
 		if conf[k] != want {
 			t.Errorf("config %s = %v, want %v", k, conf[k], want)
@@ -82,9 +83,11 @@ func TestCodexStart(t *testing.T) {
 	if provider["env_key"] != "OPENROUTER_API_KEY" || provider["wire_api"] != "responses" || provider["base_url"] != nil {
 		t.Errorf("provider: %v", provider)
 	}
+	// kpx asks: an untrusted project, and no approval_policy, which would
+	// win (Codex 0.174 refuses "untrusted" there)
 	trust := conf["projects"].(map[string]any)[filepath.Join(e.Places.Home, "practice")]
-	if trust.(map[string]any)["trust_level"] != "trusted" {
-		t.Errorf("projects: %v", conf["projects"])
+	if trust.(map[string]any)["trust_level"] != "untrusted" || conf["approval_policy"] != nil {
+		t.Errorf("projects: %v, approval_policy %v", conf["projects"], conf["approval_policy"])
 	}
 	// the hook, trusted for this file
 	hooks := conf["hooks"].(map[string]any)
@@ -118,7 +121,7 @@ func TestCodexHookHash(t *testing.T) {
 // link in the project does not lead kingo out; the start note too.
 func TestCodexBriefing(t *testing.T) {
 	_, _, md := codexPlan(t, false, testEnv(t))
-	for _, want := range []string{"## ai-briefing/team/rules.md", "BRIEFING-MARK", "## " + project.NotesFile, "NOTES-MARK", "kingo-pod did not read this file: it is a link", "# This start", "To read only:"} {
+	for _, want := range []string{"# The project's AGENTS.md", "AGENTS-MARK", "## ai-briefing/team/rules.md", "BRIEFING-MARK", "## " + project.NotesFile, "NOTES-MARK", "kingo-pod did not read this file: it is a link", "# This start", "To read only:"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("AGENTS.md lacks %q:\n%s", want, md)
 		}
