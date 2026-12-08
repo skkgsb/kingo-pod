@@ -1019,9 +1019,10 @@ func TestAppsInPodman(t *testing.T) {
 		// Langflow's Python finds it by its name in the course's network,
 		// the app's (part 7a)
 		got := w.podmanOut(t, "exec", "-e", "KEY="+sec.Get("qdrant", "api-key"), lf, "/app/.venv/bin/python", "-c",
-			"import os, qdrant_client; print(qdrant_client.QdrantClient(url='http://qdrant:6333', api_key=os.environ['KEY']).count('notes').count)")
-		// the last line: onnxruntime and qdrant_client warn before it
-		if lines := strings.Split(strings.TrimSpace(got), "\n"); lines[len(lines)-1] != "3" {
+			"import os, qdrant_client; print('POINTS=%d.' % qdrant_client.QdrantClient(url='http://qdrant:6333', api_key=os.environ['KEY']).count('notes').count)")
+		// marked: onnxruntime's and qdrant_client's warnings come on
+		// stderr, before or after it (red on main, 8 Dec)
+		if !strings.Contains(got, "POINTS=3.") {
 			t.Errorf("Langflow counts %q points", got)
 		}
 		// statistics stay off
