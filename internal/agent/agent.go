@@ -47,10 +47,16 @@ const Model = "z-ai/glm-5.3-flash"
 // ModelName is the model as students read it (kingo status).
 const ModelName = "GLM 5.3 Flash"
 
-// MaxContext is the most tokens a session holds before the agent compacts
-// it, whatever the model holds: as with GLM, which holds more (kingo 1.4:
-// "makes Claude Code compact a long session at 200k").
-const MaxContext = 200_000
+// ModelContext is how many tokens Model holds (OpenRouter, /api/v1/models,
+// context_length of z-ai/glm-5.3-flash, 8 Dec 2026). A session compacts at
+// what its model holds, with no cap of kp's own (Frank, 8 Dec: "Deckel
+// 200.000 aufheben"; until then 200000, as in kingo 1.4).
+const ModelContext = 1_048_576
+
+// claudeWindowMax is the most that Claude Code takes as
+// CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
+// 100000 to 1000000).
+const claudeWindowMax = 1_000_000
 
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
 // kpoy, kpx, kpxy.
@@ -140,8 +146,8 @@ func (r Request) anthropic() bool { return !r.Login && r.KeyKind == "anthropic" 
 func (r Request) model() string { return cmp.Or(r.Model.ID, Model) }
 
 // compactAt is how many tokens a session may hold before the agent
-// compacts it: what the model holds, MaxContext at most.
-func (r Request) compactAt() int { return min(cmp.Or(r.Model.Context, MaxContext), MaxContext) }
+// compacts it: what the model holds.
+func (r Request) compactAt() int { return cmp.Or(r.Model.Context, ModelContext) }
 
 // Env is the laptop.
 type Env struct {
@@ -464,13 +470,14 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 		// only for a model it does not know, such as GLM.
 		n := strconv.Itoa(r.compactAt())
 		set["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = n
-		if r.Model.ID != "" {
+		if r.Model.ID != "" && r.compactAt() <= claudeWindowMax {
 			// and this for one it knows, such as anthropic/claude-sonnet-5.5
 			// through OpenRouter (code.claude.com/docs, model configuration,
 			// "Context window behind an LLM gateway"), from 100000 to
 			// 1000000 (kingo 1.4, claude_key_window): a chosen model holds
-			// keys.MinContext, 100000. Only for a model the student or the
-			// course chose: kingo-pod's own keeps what it had.
+			// keys.MinContext, 100000; one that holds more is one Claude Code
+			// does not know. Only for a model the student or the course
+			// chose: kingo-pod's own keeps what it had.
 			set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = n
 		}
 	}
@@ -806,6 +813,14 @@ func upstream(e Env, real string) string {
 	}
 	return real
 }
+
+// PortTaken is the exit code of kp sandbox-exec when another program took
+// the port of OpenCode's server before the server could: kp chooses the
+// port outside the sandbox, a moment before the server takes it inside
+// (once in the CI, arm64, run 47625058550). The kp outside then starts
+// OpenCode once more, with another port (EX_TEMPFAIL of sysexits.h: "try
+// again later").
+const PortTaken = 75
 
 // OpenCodeServer is the server kingo starts for OpenCode inside the sandbox,
 // on the one port nono opens (sandbox.Server; --server in opencode()).

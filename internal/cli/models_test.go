@@ -198,7 +198,7 @@ func TestKcTakesTheKeysModel(t *testing.T) {
 	dir := newProject(t, l, "practice")
 	installed(t, l, "nono", "claude")
 	env, settings := startEnv(t, l, dir)
-	if settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" || !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || strings.Contains(env, "AUTO_COMPACT") {
+	if settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" || !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576\n") || strings.Contains(env, "AUTO_COMPACT") {
 		t.Errorf("kingo-pod's model: %v\n%s", settings, env)
 	}
 	if or := openCode(t, l, dir)["providers"].(map[string]any)["openrouter"].(map[string]any); or["models"] != nil {
@@ -215,9 +215,15 @@ func TestKcTakesTheKeysModel(t *testing.T) {
 	if !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=131072\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=131072\n") {
 		t.Errorf("where it compacts:\n%s", env)
 	}
-	// one that holds more compacts at 200000, as kingo-pod's own
+	// one that holds more compacts at what it holds, with no cap (Frank,
+	// 8 Dec: "Deckel 200.000 aufheben"); above 1000000, Claude Code's
+	// window for a model it knows, only the first variable
+	l.run("", "keys", "model", "mine", "z-ai/glm-5.3-flash")
+	if env, _ = startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576\n") || strings.Contains(env, "AUTO_COMPACT") {
+		t.Errorf("where it compacts:\n%s", env)
+	}
 	l.run("", "keys", "model", "mine", "anthropic/claude-sonnet-5.5")
-	if env, _ = startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\n") {
+	if env, _ = startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000\n") {
 		t.Errorf("where it compacts:\n%s", env)
 	}
 	// OpenCode: the model, the titles' model, and only limit.context of
@@ -227,7 +233,7 @@ func TestKcTakesTheKeysModel(t *testing.T) {
 	models, _ := conf["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
 	limit, _ := models["anthropic/claude-sonnet-5.5"].(map[string]any)
 	if conf["model"] != "openrouter/anthropic/claude-sonnet-5.5" || title != "openrouter/anthropic/claude-sonnet-5.5" || len(models) != 1 || len(limit) != 1 ||
-		limit["limit"].(map[string]any)["context"] != float64(200000) || len(limit["limit"].(map[string]any)) != 1 {
+		limit["limit"].(map[string]any)["context"] != float64(1000000) || len(limit["limit"].(map[string]any)) != 1 {
 		t.Errorf("OpenCode: %v", conf)
 	}
 	if r := l.run("", "status"); !strings.Contains(r.out, "  AI         Anthropic: Claude Sonnet 5.5, paid with your key\n") {

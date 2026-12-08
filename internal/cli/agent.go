@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -112,7 +113,13 @@ func (a *App) agentCmds() []*cobra.Command {
 			env := append(os.Environ(), "OPENCODE_PASSWORD="+rand.Text())
 			code, err := sandbox.RunWithServer(agent.OpenCodeServer(args[0], port), args, env)
 			if err != nil {
+				if portTaken(port) {
+					return exitCode(agent.PortTaken) // the kp outside starts it once more
+				}
 				return fmt.Errorf("OpenCode did not start: %w", err)
+			}
+			if code == agent.PortTaken {
+				code = 1 // only kp's own word means a taken port
 			}
 			if code != 0 {
 				return exitCode(code)
@@ -240,22 +247,31 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 		fmt.Fprintln(a.Err, "! The agent starts without its browser this time: kingo-pod could not set it up (see above).")
 	}
 	appPorts := appPorts(onLaptop)
-	port := 0
-	if name == "opencode" {
-		// as late as can be: until the server takes it, another program could
-		if port, err = freePort(); err != nil {
-			return fmt.Errorf("kingo-pod found no free port for OpenCode's server: %w", err)
-		}
-	}
 	up, upCA := modelUpstream(a.Getenv)
 	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's
-	plan, err := agent.Build(req, agent.Env{
-		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
-		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-		ServerPort: port, Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
-		KeyCache:   max(cache, 0),
-		BrowserMCP: browserMCP,
-	})
+	// the key's session, once it is open
+	var sessEnv []string
+	build := func() (agent.Plan, error) {
+		port := 0
+		if name == "opencode" {
+			// as late as can be: until the server takes it, another
+			// program could (agent.PortTaken)
+			var err error
+			if port, err = freePort(); err != nil {
+				return agent.Plan{}, fmt.Errorf("kingo-pod found no free port for OpenCode's server: %w", err)
+			}
+		}
+		plan, err := agent.Build(req, agent.Env{
+			Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
+			NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
+			ServerPort: port, Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
+			KeyCache:   max(cache, 0),
+			BrowserMCP: browserMCP,
+		})
+		plan.Env = append(plan.Env, sessEnv...)
+		return plan, err
+	}
+	plan, err := build()
 	if err != nil {
 		return err
 	}
@@ -277,7 +293,8 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 			sess.Close()
 			a.Log.Info("key session", "answers", sess.Served())
 		}()
-		plan.Env = append(plan.Env, sess.Env()...)
+		sessEnv = sess.Env()
+		plan.Env = append(plan.Env, sessEnv...)
 	}
 	// before Prepare, which writes the login's folder that a running
 	// session uses (code review of 6o)
@@ -306,12 +323,24 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	saving := a.sessionBackup(ctx, p, c.OutOfGit(), started)
 	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login)
 	code, err := a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
+	if err == nil && code == agent.PortTaken && name == "opencode" {
+		// once more, with another port (Frank, 8 Dec: "Beheben")
+		fmt.Fprintln(a.Err, "  Another program took the port of OpenCode's server just now. kingo-pod starts OpenCode once more, on another port.")
+		if plan, err = build(); err == nil {
+			if err = plan.Prepare(); err == nil {
+				code, err = a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
+			}
+		}
+	}
 	if s.Commits {
 		a.commit(p.Dir, project.MsgAfter, c.OutOfGit()...)
 	}
 	saving.wait(a, "before this session")
 	if err != nil {
 		return fmt.Errorf("the sandbox did not start: %w", err)
+	}
+	if code == agent.PortTaken && name == "opencode" {
+		return errors.New("OpenCode did not start: another program took the port of its server twice. Start OpenCode once more")
 	}
 	if code != 0 {
 		return exitCode(code)
@@ -538,6 +567,18 @@ func freePort() (int, error) {
 	}
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// portTaken says whether another program holds the port now: after
+// OpenCode's server did not start, inside the sandbox, which lets kp listen
+// on that port.
+func portTaken(port string) bool {
+	l, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		return errors.Is(err, syscall.EADDRINUSE)
+	}
+	l.Close()
+	return false
 }
 
 // listenCheck reads a command the agent is about to run, as JSON on stdin:

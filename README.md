@@ -612,7 +612,10 @@ takes it: the key is the student's. The choices live in
 `~/.config/kingo-pod/models.toml`, by the key's name, with the model's
 name and context, so a start needs no network; `keys.toml` stays as an
 older kp reads it, and no agent reaches either file. A session compacts at
-what the model holds, at 200000 tokens at most, as with GLM.
+what the model holds, with no cap of kp's own (GLM 5.3 Flash: 1048576
+tokens). Each step of the agent sends the whole session, so a long session
+costs more with each step; `/compact` or a new session makes it cheap
+again.
 
 ## Your Claude login
 
