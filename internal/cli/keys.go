@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 )
 
@@ -38,9 +37,8 @@ func (a *App) keysCmd() *cobra.Command {
 			"From a pipe, it reads one line.\n" +
 			"kingo-pod knows keys of OpenRouter and Anthropic by their beginning.\n" +
 			"For any other key, it asks what the key is for.\n" +
-			"With an OpenRouter key, the agents take kingo-pod's model, " + agent.ModelName + ",\n" +
-			"unless you choose another with --model.\n" +
-			"With --context, they compact a session sooner, which costs less.",
+			"With an OpenRouter key, the agents take kingo-pod's model, " + keys.KingoModelName + ",\n" +
+			"unless you choose another with --model.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.keysAdd(c.Context(), args[0], kind, model, tokens, replace)
@@ -56,8 +54,7 @@ func (a *App) keysCmd() *cobra.Command {
 		Long: "Shows or chooses the model the agents take with an OpenRouter key.\n" +
 			"Copy the model's ID from openrouter.ai/models,\n" +
 			"such as anthropic/claude-sonnet-5.5.\n" +
-			"default goes back to kingo-pod's model, " + agent.ModelName + ".\n" +
-			"With --context, the agents compact a session sooner, which costs less.\n" +
+			"default goes back to kingo-pod's model, " + keys.KingoModelName + ".\n" +
 			"The key of a course takes the course's model.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {

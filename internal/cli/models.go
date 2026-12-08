@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -22,7 +22,7 @@ import (
 // laptop; the course pays, so the student cannot change it. Every other
 // OpenRouter key is the student's own: the model chosen for it
 // (models.toml) counts everywhere; without one it takes the course's
-// model in a course's project and kingo-pod's own (agent.Model)
+// model in a course's project and kingo-pod's own (keys.KingoModel)
 // elsewhere. A course names its model in the line of its OpenRouter key.
 
 // courseKeyName is the name kp gives a course's OpenRouter key, and the
@@ -53,7 +53,7 @@ const (
 // keyModel is the model the agents take with an OpenRouter key, and
 // where it comes from.
 type keyModel struct {
-	keys.Model // the zero Model: kingo-pod's own, agent.Model
+	keys.Model // the zero Model: kingo-pod's own, keys.KingoModel (keys.Model)
 	From       modelFrom
 	Course     string
 }
@@ -64,7 +64,7 @@ func (m keyModel) String() string {
 	case m.From == fromBroken:
 		return "the model that models.toml names, which kingo-pod cannot read"
 	case m.ID == "":
-		return agent.ModelName
+		return keys.KingoModelName
 	case m.Name != "":
 		return m.Name
 	}
@@ -247,9 +247,7 @@ func (a *App) lookUpForKey(ctx context.Context, id string, tokens int) (keys.Mod
 	if err != nil {
 		return m, fmt.Errorf("%w. Nothing changed", err)
 	}
-	if tokens > 0 {
-		m.Context = tokens
-	}
+	m.Context = cmp.Or(tokens, m.Context)
 	return m, nil
 }
 
@@ -261,16 +259,17 @@ func (a *App) lookUpForKey(ctx context.Context, id string, tokens int) (keys.Mod
 var contextUsage = fmt.Sprintf("compact a session at this many `tokens` (%d or more)", keys.MinContext)
 
 // checkTokens refuses, before anything else, a --context that no model
-// takes or that comes without a model's ID (id: the ID given; "" or
-// default: none); line is the command with both.
+// takes (keys.Model.Check) or that comes without a model's ID (id: the
+// ID given; "" or default: none); line is the command with both.
 func checkTokens(tokens int, id, line string) error {
 	switch {
 	case tokens == 0:
 		return nil
 	case id == "" || id == "default":
 		return usageError{"--context goes with a model's ID: " + line}
-	case tokens < keys.MinContext:
-		return usageError{fmt.Sprintf("--context must be %d tokens or more, not %d", keys.MinContext, tokens)}
+	}
+	if err := (keys.Model{ID: id, Context: tokens}).Check(); err != nil {
+		return usageError{err.Error()}
 	}
 	return nil
 }
@@ -284,8 +283,8 @@ func contextArg(tokens int) string {
 	return fmt.Sprintf(" --context %d", tokens)
 }
 
-// compactNote says where the agents compact a session, when the student
-// chose it.
+// compactNote says where the agents compact a session, when the model
+// names it (code review of 8c: kp keys model <name> shows it).
 func (a *App) compactNote(tokens int) {
 	if tokens > 0 {
 		fmt.Fprintf(a.Out, "  They compact a session at %d tokens.\n", tokens)
@@ -359,16 +358,19 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	switch {
 	case now.From == fromCourse && id == "" && !a.interactive():
 		fmt.Fprintf(a.Out, "Your key %q is a course key. Its agents take the course's model, %s.\n", k.Name, now)
+		a.compactNote(now.Context)
 		return nil
 	case now.From == fromCourse:
 		return courseKeyError(k.Name, now)
 	case now.From == fromBroken:
 		return ms.err
 	case id == "" && !a.interactive():
-		fmt.Fprintf(a.Out, "With your key %q, the agents take the %s.\nTo choose a model, run: kp keys model %q <ID>\n", k.Name, now.words(), k.Name)
+		fmt.Fprintf(a.Out, "With your key %q, the agents take the %s.\n", k.Name, now.words())
+		a.compactNote(now.Context)
+		fmt.Fprintf(a.Out, "To choose a model, run: kp keys model %q <ID>\n", k.Name)
 		return nil
 	case id == "":
-		if id, err = a.askText(fmt.Sprintf("Paste the ID of a model from openrouter.ai/models, such as anthropic/claude-sonnet-5.5. Type default to take the course's model, or %s. Press Enter to keep %s.", agent.ModelName, now), "", modelAnswer); err != nil {
+		if id, err = a.askText(fmt.Sprintf("Paste the ID of a model from openrouter.ai/models, such as anthropic/claude-sonnet-5.5. Type default to take the course's model, or %s. Press Enter to keep %s.", keys.KingoModelName, now), "", modelAnswer); err != nil {
 			return err
 		}
 		if id == "" {
@@ -386,7 +388,7 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 		return err
 	}
 	if m.ID == "" {
-		fmt.Fprintf(a.Out, "✓ With your key %q, the agents take the course's model in its project, and %s elsewhere.\n", k.Name, agent.ModelName)
+		fmt.Fprintf(a.Out, "✓ With your key %q, the agents take the course's model in its project, and %s elsewhere.\n", k.Name, keys.KingoModelName)
 	} else {
 		fmt.Fprintf(a.Out, "✓ With your key %q, the agents take the model %s now, in every project.\n", k.Name, keyModel{Model: m, From: fromChoice})
 		a.compactNote(tokens)

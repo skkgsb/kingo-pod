@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -57,7 +56,7 @@ func TestKeysAddWithModel(t *testing.T) {
 	}
 
 	// kp keys model shows it, chooses another, and goes back
-	if r := l.run("", "keys", "model", "my own"); r.code != 0 || r.out != "With your key \"my own\", the agents take the model OpenAI: gpt-oss-20b.\nTo choose a model, run: kp keys model \"my own\" <ID>\n" {
+	if r := l.run("", "keys", "model", "my own"); r.code != 0 || r.out != "With your key \"my own\", the agents take the model OpenAI: gpt-oss-20b.\n  They compact a session at 131072 tokens.\nTo choose a model, run: kp keys model \"my own\" <ID>\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "keys", "model", "my own", "anthropic/claude-sonnet-5.5"); r.code != 0 || r.out != "✓ With your key \"my own\", the agents take the model Anthropic: Claude Sonnet 5.5 now, in every project.\n" {
@@ -190,6 +189,15 @@ func openCode(t *testing.T, l *laptop, dir string) map[string]any {
 	return readJSON(t, filepath.Join(agentDir(t, l, "opencode"), "opencode.json"))
 }
 
+// openCodeContext is where OpenCode's config conf says the model id
+// compacts (limit.context), nil where it names none.
+func openCodeContext(conf map[string]any, id string) any {
+	models, _ := conf["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
+	model, _ := models[id].(map[string]any)
+	limit, _ := model["limit"].(map[string]any)
+	return limit["context"]
+}
+
 // A start takes the key's model: in Claude Code with where it compacts,
 // in OpenCode with the model named for it. Without one, as before.
 func TestKcTakesTheKeysModel(t *testing.T) {
@@ -255,9 +263,8 @@ func TestKeysContext(t *testing.T) {
 	if env, _ := startEnv(t, l, dir); !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\n") {
 		t.Errorf("Claude Code:\n%s", env)
 	}
-	models, _ := openCode(t, l, dir)["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
-	if limit, _ := models["z-ai/glm-5.3-flash"].(map[string]any)["limit"].(map[string]any); limit["context"] != float64(200000) {
-		t.Errorf("OpenCode: %v", models)
+	if conf := openCode(t, l, dir); openCodeContext(conf, "z-ai/glm-5.3-flash") != float64(200000) {
+		t.Errorf("OpenCode: %v", conf)
 	}
 	for _, c := range []struct {
 		args []string
@@ -266,7 +273,8 @@ func TestKeysContext(t *testing.T) {
 	}{
 		{[]string{"keys", "model", "mine", "--context", "200000"}, 2, "kp: --context goes with a model's ID: kp keys model <name> <ID> --context <tokens>\n"},
 		{[]string{"keys", "model", "mine", "default", "--context", "200000"}, 2, "kp: --context goes with a model's ID: kp keys model <name> <ID> --context <tokens>\n"},
-		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "99999"}, 2, "kp: --context must be 100000 tokens or more, not 99999\n"},
+		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "99999"}, 2, "kp: the context of the model openai/gpt-oss-20b must be between 100000 and 10000000 tokens, not 99999\n"},
+		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "20000000"}, 2, "kp: the context of the model openai/gpt-oss-20b must be between 100000 and 10000000 tokens, not 20000000\n"},
 		{[]string{"keys", "model", "mine", "openai/gpt-oss-20b", "--context", "150000"}, 1, "kp: openai/gpt-oss-20b holds 131072 tokens, so --context must be from 100000 to 131072, not 150000. Nothing changed\n"},
 		{[]string{"keys", "add", "other", "--context", "150000"}, 2, "kp: --context goes with a model's ID: kp keys add <name> --model <ID> --context <tokens>\n"},
 		{[]string{"keys", "add", "other", "--model", "openai/gpt-oss-20b", "--context", "150000"}, 1, "kp: openai/gpt-oss-20b holds 131072 tokens, so --context must be from 100000 to 131072, not 150000. Nothing changed\n"},
@@ -300,12 +308,10 @@ func TestCourseContextAlone(t *testing.T) {
 	if settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" || !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") || !strings.Contains(env, "\nCLAUDE_CODE_AUTO_COMPACT_WINDOW=200000\n") {
 		t.Errorf("Claude Code: %v\n%s", settings, env)
 	}
-	conf := openCode(t, l, courseDir)
-	models, _ := conf["providers"].(map[string]any)["openrouter"].(map[string]any)["models"].(map[string]any)
-	if limit, _ := models["z-ai/glm-5.3-flash"].(map[string]any)["limit"].(map[string]any); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || limit["context"] != float64(200000) {
+	if conf := openCode(t, l, courseDir); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || openCodeContext(conf, "z-ai/glm-5.3-flash") != float64(200000) {
 		t.Errorf("OpenCode: %v", conf)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, GLM 5.3 Flash.\n" {
+	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -351,7 +357,7 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("add: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, openai/gpt-oss-20b.\n" {
+	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 	// a course key that no project takes: the one course kp installed on
@@ -494,10 +500,10 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 	}
 }
 
-// The starter of a course names kingo-pod's model as agent.ModelName does.
+// The starter of a course names kingo-pod's model.
 func TestStarterNamesTheModel(t *testing.T) {
-	if !strings.Contains(course.Starter("abp-fmba-2027", 2027)[course.SpecFile], "the agents take "+agent.ModelName+".") {
-		t.Errorf("the starter does not name %s", agent.ModelName)
+	if !strings.Contains(course.Starter("abp-fmba-2027", 2027)[course.SpecFile], "the agents take "+keys.KingoModelName+".") {
+		t.Errorf("the starter does not name %s", keys.KingoModelName)
 	}
 }
 

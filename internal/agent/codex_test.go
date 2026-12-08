@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
@@ -73,9 +74,9 @@ func TestCodexStart(t *testing.T) {
 	if p.Links[filepath.Join(cfg, "skills", "team")] != filepath.Join(e.Places.Home, "practice", "ai-skills", "team") {
 		t.Errorf("skills: %v", p.Links)
 	}
-	for k, want := range map[string]any{"model": Model, "model_provider": "openrouter",
+	for k, want := range map[string]any{"model": keys.KingoModel, "model_provider": "openrouter",
 		"sandbox_mode": "danger-full-access", "allow_login_shell": false, "web_search": "disabled", "check_for_update_on_startup": false,
-		"model_context_window": int64(modelContext)} {
+		"model_context_window": int64(keys.KingoContext)} {
 		if conf[k] != want {
 			t.Errorf("config %s = %v, want %v", k, conf[k], want)
 		}
