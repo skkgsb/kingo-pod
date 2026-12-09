@@ -70,8 +70,9 @@ see "The open laptop").
     project's keys that lie in n8n and Langflow, and so send them anywhere
     (the starter of a course says so). Under WSL the sandbox does not lock
     the network (see `wsl2_proxy_policy` in `internal/sandbox/profile.go`):
-    there the agent reaches every port on this laptop, and A14 does not
-    hold.
+    there the agent reaches every open port in WSL, and A14 does not hold.
+    Windows' own ports that listen on localhost only are out of reach in
+    WSL's NAT mode and in reach in its mirrored mode (not tried).
 - What nono's proxy leaves open: it forwards to every address on this
   laptop (nono's docs, networking, "Always-Denied Destinations": "Private
   network addresses … are allowed"; no setting of nono 0.83 changes that

@@ -1,0 +1,140 @@
+---
+import Page from "../layouts/Page.astro";
+
+const guide = `${import.meta.env.BASE_URL}student-guide/`;
+---
+
+<Page>
+  <div class="pick" slot="pick"><span class="pl">Choose your laptop:</span>
+    <div class="seg" role="group" aria-label="Your laptop">
+      <button data-pick="mac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.528V3a1 1 0 0 1 1-1"/><path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21"/></svg>Mac</button><button data-pick="win"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Windows (WSL)</button>
+    </div>
+  </div>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <h1>Build with AI and your course's apps, safely in a sandbox on your laptop.</h1>
+
+        <div class="reach">
+          <ul class="side">
+            <li class="h">The sandbox protects</li>
+            <li><svg class="mk" aria-hidden="true"><use href="#shield"></use></svg><b>your other files</b><span>Claude Code reaches only the files you want it to reach.</span></li>
+            <li><svg class="mk" aria-hidden="true"><use href="#shield"></use></svg><b>your passwords, keys and secrets</b><span>kingo-pod stores them outside of Claude Code.</span></li>
+            <li><svg class="mk" aria-hidden="true"><use href="#shield"></use></svg><b>your system's services</b><span>They wait at sockets, such as Docker's, and sockets stay closed.</span></li>
+          </ul>
+
+          <svg class="hex" viewBox="-235 -282 470 550" role="group" aria-labelledby="hext">
+            <title id="hext">The sandbox around Claude Code, the apps of your course and your project</title>
+            <polygon class="wall" points="0,-260 225.17,-130 225.17,130 0,260 -225.17,130 -225.17,-130"/>
+            <text class="walltag" transform="translate(-123 -210) rotate(-30)">the sandbox: <a href="https://github.com/nolabs-ai/nono" class="wlink"><tspan>nono</tspan></a></text>
+            <g class="face" data-f="agent" tabindex="0" role="group" aria-label="Claude Code">
+              <path class="fld" d="M-9.5,-70.36 L-9.5,-203.55 Q-9.5,-217.55 -21.62,-210.55 L-181.03,-118.52 Q-193.15,-111.52 -193.15,-97.52 L-193.15,86.55 Q-193.15,100.55 -181.03,93.55 L-65.68,26.95 A71.0,71.0 0 0 1 -9.5,-70.36 Z"/>
+              <g class="lab" transform="translate(-122.5 -60.0)"><g class="ic" transform="translate(-21.0,-68.0) scale(1.75)"><path class="bx" d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path class="ln" d="M20 2v4"/><path class="ln" d="M22 4h-4"/><circle class="nd" cx="4" cy="20" r="2"/></g><text class="t" y="0">Claude Code</text><text class="s" y="19">your AI tool</text></g>
+              <g class="say flow"><text x="-138.1" y="-114.2" class="b">You decide what</text><text x="-180.1" y="-95.5" class="b">to build.</text><text x="-182.1" y="-76.7">Claude&nbsp;Code can help. It</text><text x="-182.1" y="-58.0">knows the course</text><text x="-182.1" y="-39.2">material, and it</text><text x="-182.1" y="-20.4">writes and runs</text><text x="-182.1" y="-1.7">code.</text></g>
+            </g>
+            <g class="face" data-f="apps" tabindex="0" role="group" aria-label="The course's apps">
+              <path class="fld" d="M9.5,-70.36 L9.5,-203.55 Q9.5,-217.55 21.62,-210.55 L181.03,-118.52 Q193.15,-111.52 193.15,-97.52 L193.15,86.55 Q193.15,100.55 181.03,93.55 L65.68,26.95 A71.0,71.0 0 0 0 9.5,-70.36 Z"/>
+              <g class="lab" transform="translate(122.5 -60.0)"><g class="ic" transform="translate(-20.4,-66.8) scale(1.7)"><g class="bx"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z"/></g><g class="ln"><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></g></g><text class="t" y="0">Course apps</text><text class="s" y="19">n8n · Langflow</text><text class="s" y="36">Jupyter</text><text class="s" y="53">PostgreSQL</text></g>
+              <g class="say flow"><text x="20.5" y="-126.2" class="b">You build with</text><text x="20.5" y="-107.5" class="b">the course's apps.</text><text x="20.5" y="-88.7">Claude&nbsp;Code can help</text><text x="38.5" y="-70.0">you build and run</text><text x="64.5" y="-51.2">workflows. It reads</text><text x="76.5" y="-32.4">the course's data</text><text x="82.5" y="-13.7">and writes only</text><text x="82.5" y="5.1">to new tables.</text></g>
+            </g>
+            <g class="face" data-f="project" tabindex="0" role="group" aria-label="Your project">
+              <path class="fld" d="M56.18,43.41 L171.53,110 Q183.65,117 171.53,124 L12.12,216.03 Q0,223.03 -12.12,216.03 L-171.53,124 Q-183.65,117 -171.53,110 L-56.18,43.41 A71.0,71.0 0 0 0 56.18,43.41 Z"/>
+              <g class="lab" transform="translate(0.0 148.5)"><g class="ic" transform="translate(-17.4,-57.4) scale(1.45)"><path class="bk" d="M12 6C9 3.5 3 3-2 5v12c5-2 11-1.5 14 2 3-3.5 9-4 14-2V5c-5-2-11-1.5-14 1z"/><path class="ln" d="M12 6v13"/></g><g class="ic" transform="translate(-14.4,-72.9) scale(1.2)"><path class="cp" d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/><path class="cp halo" d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path class="cp" d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path class="tq" d="M22 10v6"/></g><text class="t" y="0">Your project</text><text class="s" y="19">and the course material</text></g>
+              <g class="say"><text x="0.0" y="94.0" class="b">You decide what goes in</text><text x="0.0" y="112.8" class="b">your project.</text><text x="0.0" y="131.6">Claude&nbsp;Code can read and write your</text><text x="0.0" y="150.3">project's files. The course material</text><text x="0.0" y="169.1">is read only.</text></g>
+            </g>
+            <circle class="ring" r="52"/>
+            <use href="#ball" x="-43.5" y="-43.5" width="87.0" height="87.0"/>
+          </svg>
+
+          <ul class="side">
+            <li class="h">In the sandbox, Claude Code can</li>
+            <li><svg class="mk ok" aria-hidden="true"><use href="#check"></use></svg><b>talk to the model</b><span>with your key, which it never sees.</span></li>
+            <li><svg class="mk ok" aria-hidden="true"><use href="#check"></use></svg><b>look things up on the web</b></li>
+            <li><svg class="mk ok" aria-hidden="true"><use href="#check"></use></svg><b>test your web app</b><span data-os="mac">Start Claude Code with <code>y</code>, such as <code>kpcy</code>.</span><span data-os="win">In WSL, all open ports are accessible to Claude Code.</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Three steps">
+      <div class="wrap">
+        <div class="steps">
+
+          <div class="step" id="install">
+            <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">1</text></svg><h3>Install it once</h3></div>
+            <p data-os="mac">Open Terminal, paste this line, and answer its questions:</p>
+            <div data-os="mac"><div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div></div>
+            <p class="tail" data-os="mac">It asks for your course's address, from your teacher. Without a course, press Enter: you get Claude Code in the sandbox with a project of your own.</p>
+            <ol class="mini" data-os="win">
+              <li>Turn on Ubuntu. In PowerShell, paste:
+                <div class="cmd sm"><code><span class="nw">wsl --install</span> <span class="nw">-d Ubuntu-24.04</span></code><button type="button">Copy</button></div></li>
+              <li>Open Ubuntu 24.04, paste this line with a right-click, and answer its questions:
+                <div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div>
+                It asks for your course's address, from your teacher. Without a course, press Enter: you get Claude Code in the sandbox with a project of your own.</li>
+            </ol>
+            <p class="small">Your laptop should have 8 GB of memory. Never put <code>sudo</code> in front of the line.</p>
+          </div>
+
+          <div class="step" id="start">
+            <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">2</text></svg><h3>Start Claude Code</h3></div>
+            <p class="go" data-os="mac">In a new Terminal window, type:</p><p class="go" data-os="win">In a new Ubuntu window, type:</p>
+            <div class="cmd"><code>kpc</code><button type="button">Copy</button></div>
+            <div class="letters" aria-label="Other ways to start Claude Code">
+              <code>kpc<b>y</b></code><span>you let it act without asking (“yolo”), but within the sandbox</span>
+              <code>kpc<b>l</b></code><span>your Claude login pays</span>
+              <code>kpc<b>yl</b></code><span>both</span>
+            </div>
+            <p class="other">OpenCode (<code>kpo</code>) and Codex (<code>kpx</code>) are supported too, in the same sandbox.</p>
+            <p class="small"><code>kpc</code> opens the project you used last and says which one. <code>/exit</code> ends the session.</p>
+          </div>
+
+          <div class="step" id="help">
+            <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">3</text></svg><h3>Get help</h3></div>
+            <ul class="helps">
+              <li><code>kp help</code><span>lists every command.</span></li>
+              <li><code>kp status</code><span>names what needs you, with the command to run.</span></li>
+              <li><b>Ask Claude Code.</b><span>It knows kingo-pod.</span></li>
+              <li><a href={guide}>The guide</a><span>has every step and what to do for each error.</span></li>
+            </ul>
+            <p class="small">Still stuck? Send your teacher what <code>kp status --all</code> shows. It holds no keys.</p>
+          </div>
+
+        </div>
+        <div class="more" id="guide">
+          <p><b>Everything else is in the guide.</b> Every step in detail, all commands, and what to do for each error.</p>
+          <a class="btn" href={guide}>Open the guide for students →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="teach" id="teachers" aria-labelledby="teach-h">
+      <div class="wrap">
+        <h2 id="teach-h">For teachers</h2>
+        <div class="tgrid">
+          <div class="tcol">
+            <h3>What kingo-pod gives you</h3>
+            <ul class="tlist">
+              <li><b>One course file gives every student the same setup:</b> your material, the apps (such as n8n, Langflow, PostgreSQL or Jupyter), the course's data, and the model with the key it needs.</li>
+              <li><b>You teach with an AI agent from the first session.</b> It works in a sandbox, with access to your course's apps. Students paste one line; there is no install day.</li>
+              <li><b>The agent knows your course.</b> It reads your material and your notes for it, and the course's data, which it cannot change.</li>
+              <li><b>Your course is signed.</b> Before they install it, students see that it comes from you.</li>
+            </ul>
+          </div>
+          <div class="tcol">
+            <h3>Create a course</h3>
+            <ol class="helps">
+              <li><code>kp course new my-course</code><span>makes a course folder with examples, and your signing key.</span></li>
+              <li><code>kp course preview</code><span>shows the course as your students will see it.</span></li>
+              <li><code>kp course build</code><span>makes the package <code>my-course.kp</code>, signed with your key. Put it at any https address, such as GitHub, and give your students the line.</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</Page>
+
+<script>
+  import "../scripts/hexagon.js";
+</script>

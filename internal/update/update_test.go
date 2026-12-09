@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -31,16 +32,23 @@ func TestParseTheRepo(t *testing.T) {
 	t.Logf("%s", r.Release.Version)
 }
 
-// TestTheLinesNameThisPlace: every curl line, and the downloads of
-// install.sh, name the place kp update reads (Source, Releases), so that
-// a move changes all of them (8 Dec 2026: to skkgsb/kingo-pod).
+// markup is an HTML tag, for the words of the website without its tags.
+var markup = regexp.MustCompile(`<[^>]*>`)
+
+// TestTheLinesNameThisPlace: every curl line, also the website's, and the
+// downloads of install.sh, name the place kp update reads (Source,
+// Releases), so that a move changes all of them (8 Dec 2026: to
+// skkgsb/kingo-pod).
 func TestTheLinesNameThisPlace(t *testing.T) {
-	for _, f := range []string{"../../install.sh", "../../README.md", "../../docs/STUDENT-GUIDE.md"} {
+	for _, f := range []string{"../../install.sh", "../../README.md", "../../docs/STUDENT-GUIDE.md", "../../site/src/pages/index.astro"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := string(data)
+		if strings.HasSuffix(f, ".astro") {
+			s = markup.ReplaceAllString(s, "") // the website's line keeps its parts together
+		}
 		if !strings.Contains(s, "curl -fsSL "+Source+" | sh") {
 			t.Errorf("%s has no curl line with %s", f, Source)
 		}
