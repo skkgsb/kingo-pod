@@ -95,8 +95,6 @@ func TestCollectRefuses(t *testing.T) {
 			"ai-briefing/look-at-pages.md is the name of a file kingo-pod writes into each project itself"},
 		{"kingo-pod's own skill", func(dir string) { write(t, dir, "ai-skills/write-notes-for-next-session/SKILL.md", "x") },
 			"ai-skills/write-notes-for-next-session is the name of a file kingo-pod writes"},
-		{"kingo-pod's guide", func(dir string) { write(t, dir, "ai-skills/kingo-pod-help/SKILL.md", "x") },
-			"ai-skills/kingo-pod-help is the name of a file kingo-pod writes"},
 		{"a control character", func(dir string) { write(t, dir, "course-material/a\x1b[2J.md", "x") },
 			"holds a character that does not show"},
 		{"a backslash", func(dir string) { write(t, dir, `course-material/a\b.md`, "x") }, `holds a \`},

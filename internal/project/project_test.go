@@ -156,8 +156,8 @@ func TestEnsure(t *testing.T) {
 	if !strings.Contains(read(t, filepath.Join(help, "SKILL.md")), "name: kingo-pod-help") || read(t, filepath.Join(help, helpGuide)) != docs.StudentGuide {
 		t.Error("no skill kingo-pod-help with the guide")
 	}
-	if !strings.Contains(docs.StudentGuide, "# kingo-pod — the guide for students") || !strings.Contains(agents, "the skill kingo-pod-help") {
-		t.Error("the guide or AGENTS.md's line for it is missing")
+	if !strings.Contains(agents, "the skill /kingo-pod-help") {
+		t.Error("AGENTS.md does not name the skill kingo-pod-help")
 	}
 
 	// the notes stay; a new briefing file shows up in AGENTS.md

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,7 +96,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 			}
 		}
 	}
-	for _, f := range slices.Concat(folders, []string{skillsDir, notesSkillDir, helpSkillDir}) {
+	for _, f := range slices.Concat(folders, []string{skillsDir}) {
 		n, err := realDir(root, f)
 		note(n...)
 		if err != nil {
@@ -109,15 +110,15 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 		filepath.Join("ai-briefing", "from-kingo-pod", "look-at-pages.md"): tools.Briefing,
 	}
 	if c != nil && len(c.Apps) > 0 {
-		n, err := realDir(root, appsSkillDir)
+		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
+	}
+	for _, name := range slices.Sorted(maps.Keys(write)) {
+		n, err := realDir(root, filepath.Dir(name)) // a skill's folder too is never a link
 		note(n...)
 		if err != nil {
 			return res, err
 		}
-		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
-	}
-	for name, content := range write {
-		if err := writeIfChanged(root, name, content); err != nil {
+		if err := writeIfChanged(root, name, write[name]); err != nil {
 			return res, err
 		}
 	}
@@ -206,7 +207,8 @@ func linkNote(name string) string {
 }
 
 func writeIfChanged(root *os.Root, name, content string) error {
-	if old, err := readOwn(root, name); err == nil && string(old) == content {
+	// one byte more than content: a file the agent made larger is not read whole
+	if old, err := ReadOwn(root, name, int64(len(content))+1); err == nil && string(old) == content {
 		return nil
 	}
 	return fsx.WriteFileIn(root, name, []byte(content), 0o644, 0o755)
@@ -323,7 +325,7 @@ func agentsMD(id string, briefing []string, c *Course) string {
 		b.WriteString("- `course-material/`: what the course brings, such as workbooks, data and slides. Read it, but do not change it: kingo-pod puts in each new version of the course. To change a file, copy it to another folder first.\n")
 	}
 	b.WriteString(`- ` + "`ai-briefing/`" + `: what you should know about this project. Read its files before you start.
-- ` + "`ai-skills/`" + `: skills for this project. For questions about kingo-pod itself, use the skill kingo-pod-help.
+- ` + "`ai-skills/`" + `: skills for this project. For questions about kingo-pod itself, use the skill /kingo-pod-help.
 - ` + "`ai-memory/`" + `: what you keep from session to session.
 - ` + "`ai-sessions/`" + `: the conversations. Read them only when the student asks.
 `)
@@ -375,12 +377,12 @@ func atLine(path string) string {
 // each session, and the guide is long.
 const helpSkill = `---
 name: kingo-pod-help
-description: The guide for students of kingo-pod, the program that started you. Use it when the student asks about kingo-pod itself: installing it, its commands (kp, kpc and the others), keys and models, the course's apps, projects, new versions, or an error of kingo-pod.
+description: The guide for students of kingo-pod, the program that started you. Use it when the student asks about kingo-pod itself: installing it, its commands (kp, kpc and the others), keys and models, starting the course's apps (kp apps), projects, new versions, or an error of kingo-pod.
 ---
 
 # Help with kingo-pod
 
-Read ` + "`" + helpGuide + "`" + ` in this folder. It is the guide for students of this version of kingo-pod, the same as on kingo-pod's website. Answer from it, and name the command the student types.
+` + "`" + helpGuide + "`" + ` in this folder is the guide for students of this version of kingo-pod. It is long: find the section for the question by its heading (the lines that start with ## and ###), and read that section only. Answer from it, and name the command the student types.
 
 kingo-pod's commands run outside the sandbox: tell the student which one to type in a terminal of their own, rather than running it yourself.
 `
