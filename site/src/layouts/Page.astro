@@ -9,7 +9,7 @@ interface Props {
 
 const { title, description = "Build with AI and your course's apps, safely in a sandbox on your laptop." } = Astro.props;
 const home = import.meta.env.BASE_URL;
-const pageTitle = title ? `${title} · kingo-pod` : "kingo-pod";
+const pageTitle = title ?? "kingo-pod";
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -26,8 +26,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <Font cssVariable="--font-sans" preload />
-    <Font cssVariable="--font-mono" />
+    <Font cssVariable="--sans" preload />
+    <Font cssVariable="--mono" />
     <script is:inline>
       // Before the first paint: light or dark as chosen before, and Mac or
       // Windows as chosen before, else from the laptop.
@@ -48,10 +48,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
       <defs>
       <symbol id="mark" viewBox="-100 -100 200 200">
       <path d="M-10,-59.16 L-10,-72.68 Q-10,-79.68 -16.06,-76.18 L-67.94,-46.23 Q-74,-42.73 -74,-35.73 L-74,24.18 Q-74,31.18 -67.94,27.68 L-56.23,20.92 A60.0,60.0 0 0 1 -10,-59.16 Z M10,-59.16 L10,-72.68 Q10,-79.68 16.06,-76.18 L67.94,-46.23 Q74,-42.73 74,-35.73 L74,24.18 Q74,31.18 67.94,27.68 L56.23,20.92 A60.0,60.0 0 0 0 10,-59.16 Z M46.23,38.24 L57.94,45 Q64,48.5 57.94,52 L6.06,81.95 Q-0,85.45 -6.06,81.95 L-57.94,52 Q-64,48.5 -57.94,45 L-46.23,38.24 A60.0,60.0 0 0 0 46.23,38.24 Z" style="fill:none;stroke:var(--line);stroke-width:11;stroke-linejoin:round"/>
-      <use class="mid ball" href="#ball" x="-39" y="-39" width="78" height="78"/>
+      <use href="#ball" x="-39" y="-39" width="78" height="78"/>
     </symbol>
-<symbol id="ball" viewBox="-1 -1 2 2"><radialGradient id="discgrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--ray0,#ffffff)"/><stop offset="0.2" stop-color="#deee7a"/><stop offset="0.5" stop-color="#b8df4d"/><stop offset="0.76" stop-color="#92ce23"/><stop offset="1" stop-color="#60bb32"/></radialGradient><clipPath id="rayclip"><circle r="1"/></clipPath><g clip-path="url(#rayclip)"><circle r="1" fill="url(#discgrad)"/><path d="M0.1530,0.0472 L1.0483,0.3378 L1.0768,0.2316 L0.1561,0.0356 Z" fill="var(--bg)"/><path d="M0.1089,0.1174 L0.7389,0.8167 L0.8167,0.7389 L0.1174,0.1089 Z" fill="var(--bg)"/><path d="M0.0356,0.1561 L0.2316,1.0768 L0.3378,1.0483 L0.0472,0.1530 Z" fill="var(--bg)"/><path d="M-0.0472,0.1530 L-0.3378,1.0483 L-0.2316,1.0768 L-0.0356,0.1561 Z" fill="var(--bg)"/><path d="M-0.1174,0.1089 L-0.8167,0.7389 L-0.7389,0.8167 L-0.1089,0.1174 Z" fill="var(--bg)"/><path d="M-0.1561,0.0356 L-1.0768,0.2316 L-1.0483,0.3378 L-0.1530,0.0472 Z" fill="var(--bg)"/><path d="M-0.1530,-0.0472 L-1.0483,-0.3378 L-1.0768,-0.2316 L-0.1561,-0.0356 Z" fill="var(--bg)"/><path d="M-0.1089,-0.1174 L-0.7389,-0.8167 L-0.8167,-0.7389 L-0.1174,-0.1089 Z" fill="var(--bg)"/><path d="M-0.0356,-0.1561 L-0.2316,-1.0768 L-0.3378,-1.0483 L-0.0472,-0.1530 Z" fill="var(--bg)"/><path d="M0.0472,-0.1530 L0.3378,-1.0483 L0.2316,-1.0768 L0.0356,-0.1561 Z" fill="var(--bg)"/><path d="M0.1174,-0.1089 L0.8167,-0.7389 L0.7389,-0.8167 L0.1089,-0.1174 Z" fill="var(--bg)"/><path d="M0.1561,-0.0356 L1.0768,-0.2316 L1.0483,-0.3378 L0.1530,-0.0472 Z" fill="var(--bg)"/></g></symbol>
+<symbol id="ball" viewBox="-1 -1 2 2"><radialGradient id="discgrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--ray0)"/><stop offset="0.2" stop-color="#deee7a"/><stop offset="0.5" stop-color="#b8df4d"/><stop offset="0.76" stop-color="#92ce23"/><stop offset="1" stop-color="#60bb32"/></radialGradient><clipPath id="rayclip"><circle r="1"/></clipPath><g clip-path="url(#rayclip)"><circle r="1" fill="url(#discgrad)"/><path d="M0.1530,0.0472 L1.0483,0.3378 L1.0768,0.2316 L0.1561,0.0356 Z M0.1089,0.1174 L0.7389,0.8167 L0.8167,0.7389 L0.1174,0.1089 Z M0.0356,0.1561 L0.2316,1.0768 L0.3378,1.0483 L0.0472,0.1530 Z M-0.0472,0.1530 L-0.3378,1.0483 L-0.2316,1.0768 L-0.0356,0.1561 Z M-0.1174,0.1089 L-0.8167,0.7389 L-0.7389,0.8167 L-0.1089,0.1174 Z M-0.1561,0.0356 L-1.0768,0.2316 L-1.0483,0.3378 L-0.1530,0.0472 Z M-0.1530,-0.0472 L-1.0483,-0.3378 L-1.0768,-0.2316 L-0.1561,-0.0356 Z M-0.1089,-0.1174 L-0.7389,-0.8167 L-0.8167,-0.7389 L-0.1174,-0.1089 Z M-0.0356,-0.1561 L-0.2316,-1.0768 L-0.3378,-1.0483 L-0.0472,-0.1530 Z M0.0472,-0.1530 L0.3378,-1.0483 L0.2316,-1.0768 L0.0356,-0.1561 Z M0.1174,-0.1089 L0.8167,-0.7389 L0.7389,-0.8167 L0.1089,-0.1174 Z M0.1561,-0.0356 L1.0768,-0.2316 L1.0483,-0.3378 L0.1530,-0.0472 Z" fill="var(--bg)"/></g></symbol>
 <polygon id="hx" points="0,-18 15.6,-9 15.6,9 0,18 -15.6,9 -15.6,-9"/>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
       </defs>
     </svg>
 

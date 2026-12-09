@@ -3,12 +3,12 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "sync": "node scripts/sync-docs.mjs",
-    "dev": "npm run sync && astro dev",
-    "build": "npm run sync && astro build",
+    "dev": "astro dev",
+    "build": "astro build",
     "preview": "astro preview"
   },
   "dependencies": {
+    "@astrojs/markdown-satteri": "^0.4.10",
     "astro": "^7.4.14"
   }
 }

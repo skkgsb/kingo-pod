@@ -1,0 +1,24 @@
+---
+import { getCollection, render } from "astro:content";
+import Page from "../layouts/Page.astro";
+import "../styles/guide.css";
+
+// A page for each guide in docs/ (src/lib/guides.mjs), named after its file.
+export async function getStaticPaths() {
+  return (await getCollection("guides")).map((entry) => ({ params: { guide: entry.id }, props: { entry } }));
+}
+
+const { Content, headings } = await render(Astro.props.entry);
+---
+
+<Page title={headings.find((h) => h.depth === 1)?.text}>
+  <main class="wrap doc">
+    <nav class="toc" aria-label="On this page">
+      <p>On this page</p>
+      <ul>{headings.filter((h) => h.depth === 2).map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+    </nav>
+    <article class="prose">
+      <Content />
+    </article>
+  </main>
+</Page>

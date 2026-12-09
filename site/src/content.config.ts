@@ -1,10 +1,8 @@
-import { defineCollection, z } from "astro:content";
+import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
+import { GUIDES } from "./lib/guides.mjs";
 
-// Filled by scripts/sync-docs.mjs from ../docs, the one source.
-const guides = defineCollection({
-  loader: glob({ pattern: "*.md", base: "./src/content/guides" }),
-  schema: z.object({ title: z.string() }),
-});
+// The guides, read in docs/, their one place.
+const guides = defineCollection({ loader: glob({ pattern: GUIDES, base: "../docs" }) });
 
 export const collections = { guides };

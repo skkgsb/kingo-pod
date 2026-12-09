@@ -26,24 +26,12 @@ picks.forEach((b) =>
 );
 pressed();
 
-// Every shell line of a guide gets a Copy button, as the lines of the
-// landing page have: each is one line, to be pasted whole.
-for (const code of document.querySelectorAll(".prose pre > code.language-sh")) {
-  const pre = code.parentElement;
-  const box = document.createElement("div");
-  box.className = "cmd";
-  pre.replaceWith(box);
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.copy = code.textContent.trim();
-  button.textContent = "Copy";
-  box.append(code, button);
-}
-
-document.querySelectorAll("button[data-copy]").forEach((b) =>
+// Copy: the command in the same box, on the landing page and in the guides
+// (src/lib/guides.mjs makes their boxes).
+document.querySelectorAll(".cmd button").forEach((b) =>
   b.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(b.dataset.copy);
+      await navigator.clipboard.writeText(b.closest(".cmd").querySelector("code").textContent.trim());
       b.textContent = "Copied";
     } catch (e) {
       b.textContent = "Select it";

@@ -1,27 +1,30 @@
 name: website
 
-# Builds site/ (the landing page, and the guides from docs/) and, on main,
+# Builds site/ (the landing page, and the guides docs/*-GUIDE.md) and, on main,
 # publishes it at https://skkgsb.github.io/kingo-pod/. A side branch only
 # builds it, so that a page that does not build shows before the merge.
 # Needs, once: Settings → Pages → Source = GitHub Actions.
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]
-    paths: ["docs/**", "site/**", ".github/workflows/pages.yml"]
+    paths: ["docs/*-GUIDE.md", "site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# never stop a deploy half-way
+# a newer push stops the build of a side branch, never a deploy on main
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,10 +33,8 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - name: Install
-        working-directory: site
         run: npm ci
       - name: Build
-        working-directory: site
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
         run: npm run build
