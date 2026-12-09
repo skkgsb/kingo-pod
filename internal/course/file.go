@@ -76,7 +76,7 @@ type Head struct {
 // Reserved are the names of what kingo itself writes into each project's
 // from-kingo/ folders, by their place in a course: a course file there
 // would take their place (internal/project).
-var Reserved = []string{"ai-briefing/look-at-pages.md", "ai-skills/write-notes-for-next-session"}
+var Reserved = []string{"ai-briefing/look-at-pages.md", "ai-skills/write-notes-for-next-session", "ai-skills/use-the-apps", "ai-skills/kingo-pod-help"}
 
 var (
 	// ErrHave means the file holds the version kingo has, with the same

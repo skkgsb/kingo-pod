@@ -14,6 +14,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
+	"github.com/skkgsb/kingo-pod/v2/docs"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
@@ -150,6 +151,14 @@ func TestEnsure(t *testing.T) {
 	if !strings.Contains(read(t, filepath.Join(link, "SKILL.md")), "name: write-notes-for-next-session") {
 		t.Error("the skill is not behind the link")
 	}
+	// the guide for students, as the skill kingo-pod-help, named in AGENTS.md
+	help := filepath.Join(dir, ".claude", "skills", "kingo-pod-help")
+	if !strings.Contains(read(t, filepath.Join(help, "SKILL.md")), "name: kingo-pod-help") || read(t, filepath.Join(help, helpGuide)) != docs.StudentGuide {
+		t.Error("no skill kingo-pod-help with the guide")
+	}
+	if !strings.Contains(docs.StudentGuide, "# kingo-pod — the guide for students") || !strings.Contains(agents, "the skill kingo-pod-help") {
+		t.Error("the guide or AGENTS.md's line for it is missing")
+	}
 
 	// the notes stay; a new briefing file shows up in AGENTS.md
 	os.WriteFile(filepath.Join(dir, NotesFile), []byte("We stopped at step 3.\n"), 0o644)
@@ -239,6 +248,7 @@ func TestLinkSkills(t *testing.T) {
 	want := map[string]string{
 		"write-notes-for-next-session": "../../ai-skills/team/write-notes-for-next-session",
 		"review":                       "../../ai-skills/team/review",
+		"kingo-pod-help":               "../../ai-skills/from-kingo-pod/kingo-pod-help",
 		"mine":                         "",
 	}
 	if len(links) != len(want) {
@@ -559,11 +569,13 @@ func TestRootFSOutside(t *testing.T) {
 }
 
 // What kingo writes into from-kingo/ a course cannot bring: course.Reserved
-// names each of kingo's own files there.
+// names each of kingo's own files there, also those for a course with apps.
 func TestCourseReservesKingosFiles(t *testing.T) {
-	dir := filepath.Join(home(t), "practice")
+	h := home(t)
+	dir := filepath.Join(h, "practice")
 	os.MkdirAll(dir, 0o755)
-	if _, err := Ensure(dir, "id1", "", now, nil); err != nil {
+	c := &Course{Name: "abp-fmba-2027", Apps: []string{"n8n"}, Written: filepath.Join(h, "written.toml")}
+	if _, err := Ensure(dir, "id1", "", now, c); err != nil {
 		t.Fatal(err)
 	}
 	n := 0
