@@ -208,7 +208,7 @@ MB), which takes a minute.
 ask you before each command and each change of a file (Codex runs commands
 that only read without asking), and OpenCode before each command. With y, they do the work and show you what they did. The sandbox
 holds either way. With y, the agent may also reach every port on your
-laptop, so that it can test a web app the way a developer does. kingo-pod
+Mac, so that it can test a web app the way a developer does. kingo-pod
 saves your project before each session, so `kp undo` can bring it back.
 
 ### What the agent can do, and what it cannot
@@ -222,8 +222,8 @@ saves your project before each session, so `kp undo` can bring it back.
 | look things up on the web | reach the apps and services of your laptop through the web pages it opens |
 | look at the pages it writes, and click through them as a person would | start Podman, or reach the apps' containers |
 
-**On Windows,** the sandbox cannot close the network. There the agent can
-reach every app and every port on your laptop, also without y.
+**On Windows,** all open ports in WSL are accessible to the agent, also
+without y, such as the apps of your other courses.
 
 **Your keys in the apps.** A workflow or a flow that the agent builds can
 use the keys that are stored in n8n and Langflow. So give the course only

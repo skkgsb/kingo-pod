@@ -1,0 +1,80 @@
+---
+import { Font } from "astro:assets";
+import "../styles/site.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description = "Build with AI and your course's apps, safely in a sandbox on your laptop." } = Astro.props;
+const home = import.meta.env.BASE_URL;
+const pageTitle = title ? `${title} · kingo-pod` : "kingo-pod";
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={`${home}favicon.svg`} type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <Font cssVariable="--font-sans" preload />
+    <Font cssVariable="--font-mono" />
+    <script is:inline>
+      // Before the first paint: light or dark as chosen before, and Mac or
+      // Windows as chosen before, else from the laptop.
+      (() => {
+        const root = document.documentElement;
+        let theme = null, os = null;
+        try {
+          theme = localStorage.getItem("kp-theme");
+          os = localStorage.getItem("kp-os");
+        } catch (e) {}
+        if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+        root.dataset.os = os === "mac" || os === "win" ? os : /Windows/i.test(navigator.userAgent) ? "win" : "mac";
+      })();
+    </script>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+      <symbol id="mark" viewBox="-100 -100 200 200">
+      <path d="M-10,-59.16 L-10,-72.68 Q-10,-79.68 -16.06,-76.18 L-67.94,-46.23 Q-74,-42.73 -74,-35.73 L-74,24.18 Q-74,31.18 -67.94,27.68 L-56.23,20.92 A60.0,60.0 0 0 1 -10,-59.16 Z M10,-59.16 L10,-72.68 Q10,-79.68 16.06,-76.18 L67.94,-46.23 Q74,-42.73 74,-35.73 L74,24.18 Q74,31.18 67.94,27.68 L56.23,20.92 A60.0,60.0 0 0 0 10,-59.16 Z M46.23,38.24 L57.94,45 Q64,48.5 57.94,52 L6.06,81.95 Q-0,85.45 -6.06,81.95 L-57.94,52 Q-64,48.5 -57.94,45 L-46.23,38.24 A60.0,60.0 0 0 0 46.23,38.24 Z" style="fill:none;stroke:var(--line);stroke-width:11;stroke-linejoin:round"/>
+      <use class="mid ball" href="#ball" x="-39" y="-39" width="78" height="78"/>
+    </symbol>
+<symbol id="ball" viewBox="-1 -1 2 2"><radialGradient id="discgrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--ray0,#ffffff)"/><stop offset="0.2" stop-color="#deee7a"/><stop offset="0.5" stop-color="#b8df4d"/><stop offset="0.76" stop-color="#92ce23"/><stop offset="1" stop-color="#60bb32"/></radialGradient><clipPath id="rayclip"><circle r="1"/></clipPath><g clip-path="url(#rayclip)"><circle r="1" fill="url(#discgrad)"/><path d="M0.1530,0.0472 L1.0483,0.3378 L1.0768,0.2316 L0.1561,0.0356 Z" fill="var(--bg)"/><path d="M0.1089,0.1174 L0.7389,0.8167 L0.8167,0.7389 L0.1174,0.1089 Z" fill="var(--bg)"/><path d="M0.0356,0.1561 L0.2316,1.0768 L0.3378,1.0483 L0.0472,0.1530 Z" fill="var(--bg)"/><path d="M-0.0472,0.1530 L-0.3378,1.0483 L-0.2316,1.0768 L-0.0356,0.1561 Z" fill="var(--bg)"/><path d="M-0.1174,0.1089 L-0.8167,0.7389 L-0.7389,0.8167 L-0.1089,0.1174 Z" fill="var(--bg)"/><path d="M-0.1561,0.0356 L-1.0768,0.2316 L-1.0483,0.3378 L-0.1530,0.0472 Z" fill="var(--bg)"/><path d="M-0.1530,-0.0472 L-1.0483,-0.3378 L-1.0768,-0.2316 L-0.1561,-0.0356 Z" fill="var(--bg)"/><path d="M-0.1089,-0.1174 L-0.7389,-0.8167 L-0.8167,-0.7389 L-0.1174,-0.1089 Z" fill="var(--bg)"/><path d="M-0.0356,-0.1561 L-0.2316,-1.0768 L-0.3378,-1.0483 L-0.0472,-0.1530 Z" fill="var(--bg)"/><path d="M0.0472,-0.1530 L0.3378,-1.0483 L0.2316,-1.0768 L0.0356,-0.1561 Z" fill="var(--bg)"/><path d="M0.1174,-0.1089 L0.8167,-0.7389 L0.7389,-0.8167 L0.1089,-0.1174 Z" fill="var(--bg)"/><path d="M0.1561,-0.0356 L1.0768,-0.2316 L1.0483,-0.3378 L0.1530,-0.0472 Z" fill="var(--bg)"/></g></symbol>
+<polygon id="hx" points="0,-18 15.6,-9 15.6,9 0,18 -15.6,9 -15.6,-9"/>
+      </defs>
+    </svg>
+
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href={home}><svg aria-hidden="true"><use href="#mark"></use></svg>kingo-pod</a>
+        <slot name="pick" />
+        <button class="theme" id="theme" type="button" aria-label="Light or dark">◐</button>
+      </div>
+    </header>
+
+    <slot />
+
+    <footer>
+      <div class="wrap">
+        <a class="brand" href={home}><svg aria-hidden="true"><use href="#mark"></use></svg>kingo-pod</a>
+        <p>Free and open source. Made at SKK GSB, Sungkyunkwan University.</p>
+        <p class="links"><a href="https://github.com/skkgsb/kingo-pod">Source on GitHub</a></p>
+      </div>
+    </footer>
+
+    <script>
+      import "../scripts/common.js";
+    </script>
+  </body>
+</html>

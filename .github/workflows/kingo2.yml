@@ -17,7 +17,8 @@ name: kingo 2.0
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]
-    paths-ignore: ["images/**"]
+    # the website has its own workflow, pages.yml
+    paths-ignore: ["images/**", "site/**", ".github/workflows/pages.yml"]
 
 concurrency:
   group: kingo2-${{ github.ref }}
