@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/docs"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/block"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
@@ -94,7 +96,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 			}
 		}
 	}
-	for _, f := range slices.Concat(folders, []string{skillsDir, notesSkillDir}) {
+	for _, f := range slices.Concat(folders, []string{skillsDir}) {
 		n, err := realDir(root, f)
 		note(n...)
 		if err != nil {
@@ -103,18 +105,20 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 	}
 	write := map[string]string{
 		filepath.Join(notesSkillDir, "SKILL.md"):                           notesSkill,
+		filepath.Join(helpSkillDir, "SKILL.md"):                            helpSkill,
+		filepath.Join(helpSkillDir, helpGuide):                             docs.StudentGuide,
 		filepath.Join("ai-briefing", "from-kingo-pod", "look-at-pages.md"): tools.Briefing,
 	}
 	if c != nil && len(c.Apps) > 0 {
-		n, err := realDir(root, appsSkillDir)
+		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
+	}
+	for _, name := range slices.Sorted(maps.Keys(write)) {
+		n, err := realDir(root, filepath.Dir(name)) // a skill's folder too is never a link
 		note(n...)
 		if err != nil {
 			return res, err
 		}
-		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
-	}
-	for name, content := range write {
-		if err := writeIfChanged(root, name, content); err != nil {
+		if err := writeIfChanged(root, name, write[name]); err != nil {
 			return res, err
 		}
 	}
@@ -152,6 +156,7 @@ var (
 	skillsDir     = filepath.Join(".claude", "skills") // where kingo links the skills for Claude Code
 	notesSkillDir = filepath.Join("ai-skills", "from-kingo-pod", "write-notes-for-next-session")
 	appsSkillDir  = filepath.Join("ai-skills", "from-kingo-pod", "use-the-apps")
+	helpSkillDir  = filepath.Join("ai-skills", "from-kingo-pod", "kingo-pod-help")
 )
 
 // realDir is fsx.RealDir, with a note for each link it replaced.
@@ -202,7 +207,8 @@ func linkNote(name string) string {
 }
 
 func writeIfChanged(root *os.Root, name, content string) error {
-	if old, err := readOwn(root, name); err == nil && string(old) == content {
+	// one byte more than content: a file the agent made larger is not read whole
+	if old, err := ReadOwn(root, name, int64(len(content))+1); err == nil && string(old) == content {
 		return nil
 	}
 	return fsx.WriteFileIn(root, name, []byte(content), 0o644, 0o755)
@@ -319,7 +325,7 @@ func agentsMD(id string, briefing []string, c *Course) string {
 		b.WriteString("- `course-material/`: what the course brings, such as workbooks, data and slides. Read it, but do not change it: kingo-pod puts in each new version of the course. To change a file, copy it to another folder first.\n")
 	}
 	b.WriteString(`- ` + "`ai-briefing/`" + `: what you should know about this project. Read its files before you start.
-- ` + "`ai-skills/`" + `: skills for this project.
+- ` + "`ai-skills/`" + `: skills for this project. For questions about kingo-pod itself, use the skill /kingo-pod-help.
 - ` + "`ai-memory/`" + `: what you keep from session to session.
 - ` + "`ai-sessions/`" + `: the conversations. Read them only when the student asks.
 `)
@@ -363,6 +369,26 @@ func atLine(path string) string {
 	}
 	return "- @" + path + "\n"
 }
+
+// helpSkill is the skill kingo-pod-help, with the guide for students
+// beside it, for the student's questions about kingo-pod itself (Frank,
+// 9 Dec 2026, for the website's "Ask Claude Code. It knows kingo-pod.").
+// A skill, not a briefing file: each briefing file goes to the model in
+// each session, and the guide is long.
+const helpSkill = `---
+name: kingo-pod-help
+description: The guide for students of kingo-pod, the program that started you. Use it when the student asks about kingo-pod itself: installing it, its commands (kp, kpc and the others), keys and models, starting the course's apps (kp apps), projects, new versions, or an error of kingo-pod.
+---
+
+# Help with kingo-pod
+
+` + "`" + helpGuide + "`" + ` in this folder is the guide for students of this version of kingo-pod. It is long: find the section for the question by its heading (the lines that start with ## and ###), and read that section only. Answer from it, and name the command the student types.
+
+kingo-pod's commands run outside the sandbox: tell the student which one to type in a terminal of their own, rather than running it yourself.
+`
+
+// helpGuide is the name of the guide in the skill's folder.
+const helpGuide = "guide-for-students.md"
 
 // notesSkill is the skill /write-notes-for-next-session (Runde 7 and 9): the
 // bridge between agents, between a long session and a fresh one, and to the
