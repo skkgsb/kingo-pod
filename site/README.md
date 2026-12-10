@@ -1,14 +1,19 @@
 # site/ — the website
 
 The website of kingo-pod, at <https://skkgsb.github.io/kingo-pod/>: the
-landing page (`src/pages/index.astro`) and a page for each guide
-`docs/*-GUIDE.md` (`src/pages/[guide].astro`): `docs/STUDENT-GUIDE.md` is
-`/student-guide/`. `.github/workflows/pages.yml` builds it on every push
-that changes a guide or `site/`, and publishes it from `main`.
+landing page (`src/pages/index.astro`) and each guide `docs/*-GUIDE.md`,
+as a page per chapter (`src/pages/[guide]/[...chapter].astro`). A chapter
+is a `##` heading. `docs/STUDENT-GUIDE.md` is `/student-guide/`, with the
+title, the text before the first chapter and the first chapter, and
+`/student-guide/<the chapter's heading>/` for each other chapter. So a new
+heading for a chapter gives its page a new address, and the old address is
+gone; an address of the old single page with `#` goes to the right page.
+`.github/workflows/pages.yml` builds it on every push that changes a guide
+or `site/`, and publishes it from `main`.
 
 The guides live in `../docs`, nowhere else, and Astro reads them there.
 `src/lib/guides.mjs` changes them on the way: the `# Title` line becomes the
-page's title, the `Jump to:` line gives way to the list on the left, a shell
+page's title, the `Jump to:` line gives way to the chapters on the left, a shell
 block gets a Copy button, and a link to another file of the repo goes to its
 page here or to GitHub. So a change to a guide is made in `docs/` and shows
 on the website with the next push.

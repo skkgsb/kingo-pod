@@ -1,5 +1,5 @@
-// The guides are the files docs/*-GUIDE.md, read where they live. Each is a
-// page named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
+// The guides are the files docs/*-GUIDE.md, read where they live. Each is
+// named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
 export const GUIDES = "*-GUIDE.md";
 
 const BASE = "/kingo-pod/";
@@ -82,6 +82,45 @@ export const guidesPlugin = {
     }
   },
 };
+
+// A guide on the website is a page per chapter, a "##" heading. The first
+// page, at the guide's own address, has the title, the text before the
+// first chapter and the first chapter; each other chapter is a page named
+// after its heading. A link to a part on another page goes there. Takes
+// the guide's HTML and headings, as Astro rendered them, and the guide's
+// address; gives each page its address, its title (the chapter's), its
+// HTML, the ids it holds and its "###" headings (with the laptop they are
+// for, if one).
+export function chapters(html, headings, base) {
+  const parts = html.split(/(?=<h2[\s>])/);
+  if (parts.length > 1) parts.splice(0, 2, parts[0] + parts[1]);
+  const titles = headings.filter((h) => h.depth === 2).map((h) => h.text);
+  const where = {};
+  const laptop = {};
+  const pages = parts.map((part, i) => {
+    const page = { slug: "", url: base, title: titles[i], html: part, ids: [] };
+    for (const [, rank, attrs] of part.matchAll(/<h([1-6])\b([^>]*)>/g)) {
+      const id = attrs.match(/\bid="([^"]+)"/)?.[1];
+      if (!id) continue;
+      if (i && rank === "2" && !page.slug) {
+        page.slug = id;
+        page.url = `${base}${id}/`;
+      }
+      laptop[id] = attrs.match(/\bdata-os="([^"]+)"/)?.[1];
+      where[id] = page;
+      page.ids.push(id);
+    }
+    return page;
+  });
+  for (const page of pages) {
+    page.html = page.html.replace(/href="#([^"]+)"/g, (link, id) => {
+      const to = where[id];
+      return to && to !== page ? `href="${to.url}${id === to.slug ? "" : `#${id}`}"` : link;
+    });
+    page.parts = headings.filter((h) => h.depth === 3 && where[h.slug] === page).map((h) => ({ ...h, laptop: laptop[h.slug] }));
+  }
+  return pages;
+}
 
 function mark(node, laptop, ctx) {
   if (!laptop) return;

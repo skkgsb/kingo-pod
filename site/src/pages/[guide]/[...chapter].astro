@@ -1,0 +1,59 @@
+---
+import { getCollection } from "astro:content";
+import Page from "../../layouts/Page.astro";
+import { chapters } from "../../lib/guides.mjs";
+import "../../styles/guide.css";
+
+// Each guide in docs/ (src/lib/guides.mjs), named after its file, as a page
+// per chapter: /student-guide/ and /student-guide/<chapter>/.
+export async function getStaticPaths() {
+  return (await getCollection("guides")).flatMap((entry) => {
+    const { html, metadata } = entry.rendered;
+    const pages = chapters(html, metadata.headings, `${import.meta.env.BASE_URL}${entry.id}/`);
+    const guide = { title: metadata.headings.find((h) => h.depth === 1)?.text, pages, pick: metadata.frontmatter.laptops };
+    return pages.map((page, i) => ({ params: { guide: entry.id, chapter: page.slug || undefined }, props: { guide, i } }));
+  });
+}
+
+const { guide, i } = Astro.props;
+const { pages } = guide;
+const page = pages[i];
+const [back, next] = [pages[i - 1], pages[i + 1]];
+// The guide was one page before: an address of a part that is now on a
+// page of its own goes there.
+const moved = i ? undefined : JSON.stringify(Object.fromEntries(pages.slice(1).flatMap((p) => p.ids.map((id) => [id, p.url]))));
+---
+
+<Page title={i ? `${page.title} · ${guide.title}` : guide.title} pick={guide.pick}>
+  <main class="wrap doc" data-moved={moved}>
+    <nav class="toc" aria-label="Chapters">
+      <p>Chapters</p>
+      <ol>
+        {pages.map((p, j) => (
+          <li>
+            <a href={p.url} aria-current={j === i ? "page" : undefined}>{p.title ?? guide.title}</a>
+            {j === i && p.parts.length > 0 && (
+              <ul>{p.parts.map((h) => <li data-os={h.laptop}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+    <article class="prose">
+      {i > 0 && <p class="kicker"><a href={pages[0].url}>{guide.title}</a></p>}
+      <Fragment set:html={page.html} />
+      {(back || next) && (
+        <nav class="pager" aria-label="Back and next">
+          {back && <a href={back.url} rel="prev">← {back.title}</a>}
+          {next && <a class="btn" href={next.url} rel="next">Next: {next.title} →</a>}
+        </nav>
+      )}
+    </article>
+  </main>
+</Page>
+
+<script>
+  const moved = document.querySelector("[data-moved]");
+  const to = moved && JSON.parse(moved.dataset.moved)[location.hash.slice(1)];
+  if (to) location.replace(to + location.hash);
+</script>
