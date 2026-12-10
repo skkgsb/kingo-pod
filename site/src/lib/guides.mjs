@@ -85,7 +85,9 @@ export const guidesPlugin = {
 };
 
 // Words that name one laptop, which text for both must not have.
-const ONE_LAPTOP = /\b(Mac|macOS|Finder|FileVault|Touch ID|Windows|Ubuntu|WSL|PowerShell|File Explorer)\b|⌘|\/mnt\/c\b/;
+// (A name of two words may wrap across lines.)
+const ONE_LAPTOP =
+  /\b(Mac(Book|s)?|macOS|Finder|FileVault|Touch\s+ID|Quick\s+Actions|Windows|Ubuntu|Linux|WSL|PowerShell|File\s+Explorer|explorer\.exe|Start\s+menu|BitLocker)\b|⌘|\/mnt\/c\b/;
 
 // Walks text for both laptops: marks a paragraph, list item or table row
 // that starts with "On a Mac", "On Windows" or "Under Ubuntu" in bold (in a
@@ -93,7 +95,7 @@ const ONE_LAPTOP = /\b(Mac|macOS|Finder|FileVault|Touch ID|Windows|Ubuntu|WSL|Po
 // first paragraph; in a row, its first cell), and collects the rest's words
 // for one laptop.
 function walk(node, ctx, seen) {
-  if (node.type === "text" && ONE_LAPTOP.test(node.value)) seen.words.push(node.value.trim());
+  if (node.type === "text" && ONE_LAPTOP.test(node.value)) seen.words.push(node.value.replace(/\s+/g, " ").trim());
   if (node.type !== "element") return;
   if (["p", "li", "tr"].includes(node.tagName)) {
     let lead = first(node);

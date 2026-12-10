@@ -407,7 +407,7 @@ teacher.
 | What you see | What to do |
 |---|---|
 | `command not found: kpc` or `kp` | Open a new terminal window. Only a new window knows kingo-pod's commands. |
-| **On Windows:** `kpc` "is not recognized" | That window is PowerShell, not Ubuntu. Open **Ubuntu 24.04** from the Start menu and type it there. |
+| **On Windows:** `kpc` or `kp` "is not recognized" | That window is Windows' own (PowerShell or Command Prompt), not Ubuntu. Open **Ubuntu 24.04** from the Start menu and type it there. |
 | **On a Mac:** the apps need Podman, which is not on this laptop | Get Podman from its installer (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
 | **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
