@@ -502,6 +502,25 @@ func newManager(t *testing.T, f *fake) *Manager {
 		Say: func(string, ...any) {}, HTTP: &http.Client{}, Wait: 10 * time.Second}
 }
 
+// Without room for the images, Up downloads none and says why (Room asks
+// for what the missing ones take).
+func TestUpWithoutRoom(t *testing.T) {
+	c := postgresOnly(t)
+	f := &fake{ps: "[]", missing: map[string]bool{"image " + sets["2.0.0"]["postgres"].Ref(): true}}
+	m := newManager(t, f)
+	var asked uint64
+	m.Room = func(_ context.Context, course string, need uint64) error {
+		asked = need
+		return errors.New("no room for " + course)
+	}
+	if err := m.Up(context.Background(), c); err == nil || !strings.Contains(err.Error(), "no room for om-2027") || len(f.called("pull")) != 0 {
+		t.Errorf("%v %v", err, f.calls)
+	}
+	if asked != c.DiskNeed([]string{"postgres"}) {
+		t.Errorf("need %d", asked)
+	}
+}
+
 func TestUpMakesWhatIsMissing(t *testing.T) {
 	c := postgresOnly(t)
 	f := &fake{ps: "[]", missing: map[string]bool{"image " + sets["2.0.0"]["postgres"].Ref(): true}}

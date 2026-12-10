@@ -49,9 +49,8 @@ it names, and starts `kp setup`. No admin password, and nothing outside
 your home folder. curl marks no download for Gatekeeper, and Go signs the
 Mac program itself, so macOS shows no warning.
 
-`kp setup` asks:
+`kp setup` asks about the laptop only:
 
-- the folder of your first project (`~/projects/practice`)
 - on a Mac, the right-click entries for a folder in the Finder, under
   Quick Actions: "kingo-pod: Claude Code" (`kpc`), "…, no questions" (`kpcy`),
   "…, with login" (`kpcl`), "…, with login, no questions" (`kpcyl`),
@@ -60,12 +59,11 @@ Mac program itself, so macOS shows no warning.
   `kpc`, `kpcyl`, `kpoy`
 - Tab completion, the commits around each session, the sandbox's list
   after a session
-- your course key, if you have none yet
 
 Then it gets nono, Claude Code and OpenCode (Codex comes with the first `kpx`), and Chrome without a window,
 Node.js and playwright-core for look and clickthrough (about 180 MB; under
 Linux it asks to install the libraries and fonts Chrome needs, with sudo
-apt-get), makes the project, and writes
+apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
 shortcuts `kpc kpcy kpcl kpcyl kpo kpoy kpx kpxy`, and Tab completion. It keeps a copy of
@@ -77,9 +75,8 @@ The line sets up the laptop only. A course comes after it, in a new
 terminal, with the line the teacher gives: `kp install <address>`; without
 a course, `kp projects new <folder>` makes a project. Before the yes,
 kingo-pod shows where the course comes from, its teacher's key, its apps
-and what they take on the disk, the keys it needs and its commands. It
-downloads no apps when the laptop has less room than they take, with a
-margin. A teacher finds both lines in the page that `kp course new` puts in
+and what they take on the disk, the keys it needs and its commands. A
+teacher finds both lines in the page that `kp course new` puts in
 the course folder, `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` (see "Your
 course on GitHub").
 
@@ -198,9 +195,11 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   stay, an app that fails), with a line that says why and what to do. The
   apps run on after the session.
 - `kp install` and a course that comes with `kp update` get the apps'
-  images at once, all at the same time (a few GB the first time), unless
-  the laptop has less room than they take, with a margin; without Podman
-  they say how to get it and go on. `kp up` and `kpc` get what is still missing the same way.
+  images at once, all at the same time (a few GB the first time); without
+  Podman they say how to get it and go on. `kp up` and `kpc` get what is
+  still missing the same way. No download starts without room for the
+  images and a fifth more for unpacking (on a Mac, as the Finder counts
+  it, with what macOS frees only when it is needed).
 - `kp up` starts them by hand, for the course of the project you are
   in; `kp down` stops them, and their data stays; `kp logs [<app>]`
   shows what they wrote last.

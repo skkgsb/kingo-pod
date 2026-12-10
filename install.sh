@@ -54,7 +54,7 @@ for arg in "$@"; do
 		;;
 	-*) die "it knows the switches --next and --help, not $arg; nothing was installed. Check the line and paste it again." ;;
 	# the line of kingo-pod before 10 Dec 2026 took a course's address
-	*) die "the line takes no course's address now; nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install $arg" ;;
+	*) die "the line takes no course's address now; nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install '$arg'" ;;
 	esac
 done
 

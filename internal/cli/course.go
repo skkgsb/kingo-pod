@@ -246,7 +246,9 @@ func (a *App) courseBuild(ctx context.Context, args []string, newPassword bool) 
      a package of the same name). Your students' kingo-pod looks at that
      address and gets the new version by itself.
 `)
-	if _, err := os.Stat(filepath.Join(dir, course.HowToFile)); err == nil {
+	// written anew, so that it tells what this kingo-pod does: one from
+	// before 10 Dec 2026 gave the students the line with the course in it
+	if _, err := os.Stat(filepath.Join(dir, course.HowToFile)); err == nil && course.WriteHowTo(dir, update.Source) == nil {
 		fmt.Fprintf(a.Out, "Step by step, with pictures: %s\n", filepath.Join(a.short(dir), course.HowToFile))
 	}
 	return nil

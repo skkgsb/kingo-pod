@@ -86,11 +86,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 	if err != nil {
 		return err
 	}
-	l, err := a.loadProjects()
-	if err != nil {
-		return err
-	}
-	f, _, err := a.loadKeys()
+	f, err := keys.Load(a.Places.KeysFile())
 	if err != nil {
 		return err
 	}
@@ -157,13 +153,13 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 
 	fmt.Fprintln(a.Out, "\n✓ kingo-pod is set up. To change the setup later, run: kp setup")
 	fmt.Fprintln(a.Out, "  Next, open a new terminal: only a new one knows kingo-pod's commands.")
-	if len(l.Projects) > 0 {
+	if l, err := a.loadProjects(); err == nil && len(l.Projects) > 0 {
 		fmt.Fprintln(a.Out, "  There, type: kpc")
 		return nil
 	}
 	fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
-	next := "kp projects new ~/projects/practice"
-	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return slices.Contains(keys.ForAgents, k.Kind) }) {
+	next := newPractice
+	if len(f.OfKind(keys.ForAgents...)) == 0 {
 		next += ", then " + addCourseKey
 	}
 	fmt.Fprintln(a.Out, "  Without a course: "+next+", then kpc")

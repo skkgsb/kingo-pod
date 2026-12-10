@@ -45,6 +45,11 @@ type Manager struct {
 	// MemTotal is the laptop's memory in bytes, 0 when unknown: on a Mac
 	// the machine gets no more than macOS can spare.
 	MemTotal func() uint64
+	// Room says whether the laptop has room to download images that take
+	// need bytes; its error says how much to free. Every download asks it
+	// first (Frank, 10 Dec: kingo-pod stops before a download without
+	// room). nil: no check.
+	Room func(ctx context.Context, course string, need uint64) error
 	// BeforeNewVersions saves the apps' data before Up starts them in new
 	// versions, which change their databases (Skizze: "Langflow und n8n
 	// migrieren ihre Datenbank"); the apps run in their old versions then,
@@ -440,6 +445,9 @@ func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, e
 	if ok, err := exists(ctx, m.Podman, "image", img.Ref()); err != nil {
 		return true, err
 	} else if !ok {
+		if err := m.room(ctx, c, []App{a}); err != nil {
+			return true, err
+		}
 		m.say("kingo-pod is downloading %s %s …", a.Label, img.Tag)
 		if _, err := output(ctx, m.Podman, nil, "pull", "-q", img.Ref()); err != nil {
 			return true, err

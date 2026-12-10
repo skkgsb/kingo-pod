@@ -338,13 +338,15 @@ func TestKcLetsANewAppsVersionWait(t *testing.T) {
 	// without room for the images, kingo-pod downloads none and says why
 	l.machine.DiskFree = 1e9
 	r = l.run("", "update", "--programs")
-	if r.code != 0 || strings.Contains(r.out, "downloading") || !strings.Contains(r.err, "! The apps of abp-fmba-2027 need about 2.9 GB, and only 1 GB are free on this laptop, so kingo-pod did not download them. To make room, delete files that you no longer need, then empty the Trash. Then kpc gets the apps at its next start.") {
+	if r.code != 0 || strings.Contains(r.out, "downloading") || !strings.Contains(r.err, "! kingo-pod did not download the apps: the apps of abp-fmba-2027 take about 2.9 GB, and kingo-pod needs 3.4 GB free to download them. Only 1 GB are free on this laptop. To make room, delete files that you no longer need, then empty the Trash. Then kpc gets them at its next start.") {
 		t.Fatalf("update without room: %d %s %s", r.code, r.out, r.err)
 	}
-	l.machine.DiskFree = 200e9
+	// on a Mac, the Finder's figure counts too: it has what macOS frees
+	// only when it is needed
+	l.finder = 50e9
 	r = l.run("", "update", "--programs")
-	if r.code != 0 {
-		t.Fatalf("update: %s %s", r.out, r.err)
+	if r.code != 0 || strings.Contains(r.err, "did not download") {
+		t.Fatalf("update with the Finder's room: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "update", r.out, "kingo-pod is downloading the apps of abp-fmba-2027, about 2.9 GB.", "n8n 2.47.7 is on this laptop now.", "✓ The apps of abp-fmba-2027 are on this laptop now.")
 	if in := installs(t, l).Find("abp-fmba-2027"); in.Version != "1.1.0" {

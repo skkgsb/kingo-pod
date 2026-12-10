@@ -79,6 +79,9 @@ type App struct {
 	// lacks (Linux; browser.Missing).
 	BrowserNeeds func(ctx context.Context, path string) []string
 	Laptop       func(context.Context) machine.Info // what kingo status says about the laptop
+	// FinderFree is the room the Finder shows on a Mac (machine.FinderFree);
+	// nil: none
+	FinderFree func(context.Context) (uint64, bool)
 	// Podman runs Podman for the apps; nil: the podman FindPodman finds.
 	Podman     apps.Runner
 	FindPodman func() (string, error)
@@ -148,6 +151,7 @@ func Main() int {
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}
+	a.FinderFree = func(ctx context.Context) (uint64, bool) { return machine.FinderFree(ctx, a.Places.Home) }
 	a.FindPodman = func() (string, error) { return apps.FindPodman(os.Getenv("PATH")) }
 	return a.Run(os.Args[1:])
 }

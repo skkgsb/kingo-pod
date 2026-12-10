@@ -78,9 +78,7 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 		return err
 	}
 	defer release()
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var errs []error
+	var todo []App
 	for _, a := range c.Apps() {
 		img, err := c.Image(a.Name)
 		if err != nil {
@@ -90,9 +88,18 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 		if err != nil {
 			return err
 		}
-		if have {
-			continue
+		if !have {
+			todo = append(todo, a)
 		}
+	}
+	if err := m.room(ctx, c, todo); err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var errs []error
+	for _, a := range todo {
+		img, _ := c.Image(a.Name)
 		m.say("kingo-pod is downloading %s %s …", a.Label, img.Tag)
 		wg.Go(func() {
 			_, err := output(ctx, m.Podman, nil, "pull", "-q", img.Ref())
@@ -107,6 +114,18 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// room asks m.Room whether the images of list fit on the laptop.
+func (m *Manager) room(ctx context.Context, c Course, list []App) error {
+	if m.Room == nil || len(list) == 0 {
+		return nil
+	}
+	var names []string
+	for _, a := range list {
+		names = append(names, a.Name)
+	}
+	return m.Room(ctx, c.Name, c.DiskNeed(names))
 }
 
 // Leftovers are what Podman holds of the course name: its containers and

@@ -130,6 +130,9 @@ func (a *App) setBrowser(l *project.List, p *project.Project, on bool) error {
 
 func (a *App) loadProjects() (*project.List, error) { return project.Load(a.Places.ProjectsFile()) }
 
+// newPractice makes a first project, for a student without a course.
+const newPractice = "kp projects new ~/projects/practice"
+
 func (a *App) saveProjects(l *project.List) error { return l.Save(a.Places.ProjectsFile()) }
 
 // The project used last: kc opens it when the student is in no project's
@@ -240,7 +243,7 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 	res, err := folder.Check(want, env)
 	if err != nil {
 		if len(l.Projects) == 0 {
-			return nil, nil, fmt.Errorf("%w\nTo start, make a project: kp projects new ~/projects/practice", err)
+			return nil, nil, fmt.Errorf("%w\nTo start, make a project: "+newPractice, err)
 		}
 		return nil, nil, err
 	}
@@ -589,7 +592,7 @@ func (a *App) forget(l *project.List, id string) error {
 // writeProjects prints the list.
 func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 	if len(l.Projects) == 0 {
-		fmt.Fprintln(w, "You have no projects yet. Make one: kp projects new ~/projects/practice")
+		fmt.Fprintln(w, "You have no projects yet. Make one: "+newPractice)
 		return
 	}
 	fmt.Fprintln(w, "Your projects")

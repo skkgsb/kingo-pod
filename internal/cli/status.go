@@ -242,7 +242,7 @@ func (a *App) problems(lk *looked) []finding {
 	case lk.openErr != nil:
 		add(finding{bad, fmt.Sprintf("kpc cannot open %s: %v", lk.p.Name, lk.openErr)})
 	case lk.p == nil && len(lk.projects.Projects) == 0 && lk.askHere == "" && !lk.projectsBroken:
-		add(finding{bad, "You have no project yet. Make one: kp projects new ~/projects/practice"})
+		add(finding{bad, "You have no project yet. Make one: " + newPractice})
 	}
 	add(a.keyFinding(lk))
 	add(a.courseFinding(lk.p))
@@ -296,11 +296,27 @@ func refill(c keys.Credit) string {
 	return "It fills up again " + when + ". If you need more now, ask your teacher."
 }
 
-// roomFor says whether the laptop has room for a download of need bytes
-// of images, with a margin beside them; yes when kingo-pod cannot tell.
-// kp doctor names it, and kp install downloads no apps without it.
-func roomFor(in machine.Info, need int64) bool {
-	return in.DiskTotal == 0 || float64(in.DiskFree) >= float64(need)*1.2
+// roomForApps is nil when the laptop in has room to download the images
+// of course's apps that take need bytes, with a fifth more beside them for
+// unpacking, or when kingo-pod cannot tell; else it says how much to free.
+// It is the one rule for every download (apps.Manager.Room) and for kp
+// doctor. On a Mac, statfs leaves out what macOS frees only when it is
+// needed, so the Finder's figure counts too.
+func (a *App) roomForApps(ctx context.Context, in machine.Info, course string, need uint64) error {
+	if in.DiskTotal == 0 {
+		return nil
+	}
+	want, free := need/5*6, in.DiskFree
+	if free < want && a.GOOS == "darwin" && a.FinderFree != nil {
+		if f, ok := a.FinderFree(ctx); ok && f > free {
+			free = f
+		}
+	}
+	if free >= want {
+		return nil
+	}
+	return fmt.Errorf("the apps of %s take about %s, and kingo-pod needs %s free to download them. Only %s are free on this laptop. To make room, delete files that you no longer need%s",
+		course, size(need, 1e9), size(want, 1e9), size(free, 1e9), trash(a.GOOS))
 }
 
 func (a *App) roomFinding(in machine.Info) finding {

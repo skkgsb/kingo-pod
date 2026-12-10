@@ -122,10 +122,11 @@ grep -q "is not the kingo-pod $version it should be" "$work/out" || fail "$(cat 
 [ "$("$kingo" --version)" = "kingo-pod $version" ] || fail "the damaged download replaced kp"
 if ls "$HOME/.local/bin"/.kp-download.* >/dev/null 2>&1; then fail "a half download stayed"; fi
 
-echo "== the line with a course"
+echo "== the teacher's line"
 # The teacher's file on a server on this laptop (kingo takes http only
-# there), as the line a teacher shares, which kingo course build gives:
-# install.sh <address>; then kingo install <address> finds it there already.
+# there), with the line a teacher shares, which kingo course build gives:
+# kp install <address>, after kingo-pod (10 Dec 2026). install.sh with the
+# address, as the line was before, installs nothing and names kp install.
 courses=$work/courses
 mkdir -p "$courses"
 "$kingo" course new "$courses/ci-course" >/dev/null
@@ -140,11 +141,15 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 	sleep 1
 done
 address=http://127.0.0.1:$port/ci-course.kp
-KINGO_INSTALL_FROM="file://$dist" sh "$work/install.sh" $next_flag "$address" </dev/null | tee "$work/out"
-grep -q "^✓ ci-course is a kingo-pod project now (~/ci-course).$" "$work/out" || fail "the line with a course"
+if KINGO_INSTALL_FROM="file://$dist" sh "$work/install.sh" $next_flag "$address" </dev/null >"$work/out" 2>&1; then
+	fail "install.sh took a course's address"
+fi
+grep -qF "kp install '$address'" "$work/out" || fail "install.sh with an address: $(cat "$work/out")"
+"$kingo" install "$address" </dev/null | tee "$work/out"
+grep -q "^✓ ci-course is a kingo-pod project now (~/ci-course).$" "$work/out" || fail "kp install <address>"
 grep -q "^The course ci-course carries a signature. Its fingerprint is " "$work/out" || fail "the course's key"
 "$kingo" install "$address" </dev/null | tee "$work/out"
-grep -q "^✓ Version 1.0.0 of the course ci-course is installed already.$" "$work/out" || fail "kp install <address>"
+grep -q "^✓ Version 1.0.0 of the course ci-course is installed already.$" "$work/out" || fail "kp install again"
 [ -f "$HOME/ci-course/course-material/welcome.md" ] || fail "no course material"
 grep -qF "$address" "$HOME/.config/kingo-pod/courses.toml" || fail "courses.toml: $(cat "$HOME/.config/kingo-pod/courses.toml")"
 

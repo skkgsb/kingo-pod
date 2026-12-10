@@ -107,7 +107,7 @@ home folder and needs no admin password for itself.
 
 Then kingo-pod asks its questions. Enter takes what it shows or marks. For
 a Yes/No question, it marks Yes where you go on with what you started, such
-as installing your course, and No where something would be deleted,
+as installing what kingo-pod needs, and No where something would be deleted,
 replaced or changed for good: there, press y to say yes. It asks, in this
 order:
 
@@ -163,9 +163,9 @@ the new terminal window and press Enter. kingo-pod asks, in this order:
 
 kingo-pod then makes your project, the folder for your work. For a course
 with apps, it downloads the apps, which takes a while the first time. If
-your laptop has too little room for them, it says how much they need and
-downloads nothing. Delete files that you no longer need, and `kpc` gets the
-apps at its next start.
+your laptop has too little room for them, it says how much room they need
+and downloads nothing. Delete files that you no longer need, and `kpc` gets
+the apps at its next start.
 
 Then type `kpc`.
 
@@ -421,7 +421,7 @@ teacher.
 | **On Windows:** `kpc` or `kp` "is not recognized" | That window is Windows' own (PowerShell or Command Prompt), not Ubuntu. Open **Ubuntu 24.04** from the Start menu and type it there. |
 | **On a Mac:** the apps need Podman, which is not on this laptop | Install Podman (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
-| **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
+| **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. Then paste the line for your course into a new Ubuntu window. |
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
 | **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |

@@ -262,7 +262,7 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 				labels = append(labels, app.Label)
 			}
 		}
-		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(uint64(c.DiskNeed(names)), 1e9))
+		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(names), 1e9))
 	}
 	if len(spec.Keys) > 0 {
 		var kinds []string
@@ -510,12 +510,14 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	if len(missing) == 0 {
 		return
 	}
+	// the room first, so that the line below does not promise a download
+	// that Pull refuses
 	need := c.DiskNeed(missing)
-	if in := a.Laptop(ctx); !roomFor(in, need) {
-		fmt.Fprintf(a.Err, "! The apps of %s need about %s, and only %s are free on this laptop, so kingo-pod did not download them. To make room, delete files that you no longer need%s. Then kpc gets the apps at its next start.\n", c.Name, size(uint64(need), 1e9), size(in.DiskFree, 1e9), trash(a.GOOS))
+	if err := a.roomForApps(ctx, a.Laptop(ctx), c.Name, need); err != nil {
+		fmt.Fprintf(a.Err, "! kingo-pod did not download the apps: %v. Then kpc gets them at its next start.\n", err)
 		return
 	}
-	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(uint64(need), 1e9))
+	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, "  "+format+"\n", args...) }
 	if err := m.Pull(ctx, c); err != nil {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start.\n", err)

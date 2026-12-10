@@ -322,4 +322,3 @@ func TestInstallWithPassword(t *testing.T) {
 		t.Errorf("1.1.0: %d %s %s", r.code, r.out, r.err)
 	}
 }
-

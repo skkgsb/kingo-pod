@@ -325,6 +325,9 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 		Wait:     5 * time.Minute,
 		Settle:   a.AppsSettle,
 		MemTotal: func() uint64 { return a.Laptop(context.Background()).MemTotal },
+		Room: func(ctx context.Context, course string, need uint64) error {
+			return a.roomForApps(ctx, a.Laptop(ctx), course, need)
+		},
 	}
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)

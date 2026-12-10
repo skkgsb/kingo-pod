@@ -191,7 +191,7 @@ func TestInstallNext(t *testing.T) {
 	}
 	for _, args := range [][]string{{"https://example.edu/c.kp"}, {"--next", "https://example.edu/c.kp"}} {
 		out, err := run(args...)
-		if err == nil || !strings.Contains(out, "nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install https://example.edu/c.kp") || strings.Contains(out, "Getting kingo-pod") {
+		if err == nil || !strings.Contains(out, "nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install 'https://example.edu/c.kp'") || strings.Contains(out, "Getting kingo-pod") {
 			t.Errorf("%v: %v %s", args, err, out)
 		}
 	}
