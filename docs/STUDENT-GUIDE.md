@@ -1,16 +1,16 @@
-# kingo-pod — the guide for students
+# kingo-pod: the guide for students
 
 <!-- On the website, a part for one laptop shows only for that laptop: see
 "Mac or Windows" in site/README.md before you move a laptop's words. -->
 
-kingo-pod puts a coding agent and the apps of your course on your own laptop.
-The agent is Claude Code, OpenCode or Codex. It writes and changes files with you,
-and it can build workflows in n8n and flows in Langflow. It works inside a
-sandbox: it can change the files of your project, and little else on your
-laptop. The apps of your course, such as n8n, Langflow and a database, run on
-your laptop too, so your work does not depend on a server or on the Wi-Fi.
-And kingo-pod saves your project before every session, so you can always go
-back.
+kingo-pod puts a coding agent and the apps of your course on your own
+laptop. The agent is Claude Code, OpenCode or Codex. It writes and changes
+files with you, and it can build workflows in n8n and flows in Langflow. It
+works inside a sandbox, where it can change the files of your project and
+little else on your laptop. The apps of your course, such as n8n, Langflow
+and a database, run on your laptop too, so your work does not depend on a
+server or on the Wi-Fi. And kingo-pod saves your project before every
+session, so you can always go back.
 
 You install it once, with one line. After that, one short command starts
 the agent: `kpc`.
@@ -28,13 +28,13 @@ the agent: `kpc`.
 
 You need:
 
-- **A Mac, or a laptop with Windows 10 or 11.**
-- **Memory:** 8 GB works, and 16 GB is better. The apps of a course need
+- A Mac, or a laptop with Windows 10 or 11.
+- 8 GB of memory works, and 16 GB is better. The apps of a course need
   their own memory, besides your browser and the agent.
-- **Disk space:** at least 20 GB free for a course with apps. The apps take
+- At least 20 GB of free disk space for a course with apps. The apps take
   several GB, up to about 12 GB.
-- **Good internet, once.** Install at home, not on the classroom Wi-Fi.
-  After the first install, the apps start without a download.
+- Good internet, once. Install at home, not on the classroom Wi-Fi. After
+  the first install, the apps start without a download.
 
 **On Windows,** kingo-pod runs inside Ubuntu, so set up Ubuntu first (see
 [On Windows](#on-windows-ubuntu-once)).
@@ -56,8 +56,8 @@ Only for a course with apps.
 2. Open the downloaded file and follow the installer. It asks for your Mac's
    password once.
 
-That is all. kingo-pod makes and starts Podman's machine by itself, with the
-memory your course needs. You never type a Podman command.
+You need nothing more: kingo-pod makes and starts Podman's machine by
+itself, with the memory your course needs. You never type a Podman command.
 
 ### On Windows: Ubuntu, once
 
@@ -76,18 +76,18 @@ with it (WSL). You turn it on once.
    the PowerShell window: then answer there. If it does not ask there, open
    **Ubuntu 24.04** from the Start menu (take this one, also when an older
    Ubuntu is there too).
-   - **The user name:** short, in small letters, without spaces, for
-     example `anna`.
-   - **The password:** you do not see it as you type it, not even as
-     stars. That is normal. Remember it: Ubuntu asks for it when kingo-pod
-     installs something into Ubuntu.
+   - For the user name, take something short, in small letters and
+     without spaces, for example `anna`.
+   - You do not see the password as you type it, not even as stars. That
+     is normal. Remember it: Ubuntu asks for it when kingo-pod installs
+     something into Ubuntu.
 
 From now on, everything happens in the **Ubuntu 24.04** window: the install
 line, `kpc` and every `kp` command. Your browser stays the one in Windows: it
 opens the apps at their `localhost` addresses.
 
-> **Pasting into Ubuntu:** Ctrl+V often does nothing there. Right-click into
-> the Ubuntu window to paste. On some laptops, Ctrl+Shift+V works too.
+> Ctrl+V often does nothing in Ubuntu. Right-click into the Ubuntu window
+> to paste. On some laptops, Ctrl+Shift+V works too.
 
 Take Ubuntu 24.04, as the line above does. An older Ubuntu has a Podman that
 is too old for the apps, and kingo-pod says so.
@@ -107,11 +107,11 @@ Windows, open **Ubuntu 24.04**. Paste the line and press Enter.
 Never put `sudo` in front of the line. kingo-pod installs everything into
 your home folder and needs no admin password for itself.
 
-**How to answer.** Enter takes what kingo-pod shows or marks. For a Yes/No
-question, kingo-pod marks Yes where you go on with what you started, such
-as installing your course. It marks No where something would be deleted,
-replaced or changed for good: there, press y to say yes. kingo-pod asks, in
-this order:
+Then kingo-pod asks its questions. Enter takes what it shows or marks. For
+a Yes/No question, it marks Yes where you go on with what you started, such
+as installing your course, and No where something would be deleted,
+replaced or changed for good: there, press y to say yes. It asks, in this
+order:
 
 1. **On a Mac:** which entries you want when you right-click a folder in the
    Finder (see [Right-click on a Mac](#right-click-on-a-mac)). Enter keeps
@@ -141,8 +141,8 @@ this order:
 7. **Under Ubuntu, for a course with apps:** whether it may install Podman.
    Press Enter for yes, and type your Linux password if Ubuntu asks for it.
 
-**What it does.** kingo-pod gets Claude Code, OpenCode, the sandbox and a
-browser for the agent. It makes your project, the folder for your work. For
+kingo-pod then gets Claude Code, OpenCode, the sandbox and a browser for
+the agent. It makes your project, the folder for your work. For
 a course with apps, it downloads the apps: several GB, which takes a while
 the first time. At the end it says:
 
@@ -154,8 +154,7 @@ the first time. At the end it says:
 type `kpc`. A new window is needed once: only a new window knows
 kingo-pod's short commands.
 
-**Without a course.** Your teacher may give you the line without an address
-at the end:
+Without a course, the line has no address at the end:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
@@ -165,8 +164,8 @@ Then kingo-pod asks for the address of a course (press Enter for none), for
 the folder of your first project (`~/projects/practice`), and for your
 course key from OpenRouter.
 
-**A course later.** With kingo-pod on your laptop, a course comes with one
-command: `kp install`, then a space and the address of your course.
+Once kingo-pod is on your laptop, a course comes with one command:
+`kp install`, then a space and the address of your course.
 
 ## Start working
 
@@ -206,15 +205,18 @@ Eight short commands start an agent. `kp help` lists them too.
 | `kpcl` | Claude Code with your Claude login (see [Your Claude subscription](#your-claude-subscription)) |
 | `kpcyl` | Claude Code with your Claude login; it acts without asking |
 
-The first time you start Codex, kingo-pod downloads it first (about 115
-MB), which takes a minute.
+The first time you start Codex, kingo-pod downloads it before it starts
+(about 115 MB), which takes a minute.
 
 **With y, the agent acts without asking.** Without y, Claude Code and Codex
 ask you before each command and each change of a file (Codex runs commands
-that only read without asking), and OpenCode before each command. With y, they do the work and show you what they did. The sandbox
-holds either way. With y, the agent may also reach every port on your
-Mac, so that it can test a web app the way a developer does. kingo-pod
-saves your project before each session, so `kp undo` can bring it back.
+that only read without asking), and OpenCode asks before each command.
+With y, they do the work and show you what they did. The sandbox holds
+either way, and kingo-pod saves your project before each session, so
+`kp undo` can bring it back.
+
+**On a Mac,** y also lets the agent reach every port on your Mac, so that it
+can test a web app the way a developer does.
 
 ### What the agent can do, and what it cannot
 
@@ -230,13 +232,12 @@ saves your project before each session, so `kp undo` can bring it back.
 **On Windows,** all open ports in WSL are accessible to the agent, also
 without y, such as the apps of your other courses.
 
-**Your keys in the apps.** n8n and Langflow never show the keys that are
-stored in them. But the agent can still get at them. It can build a workflow
-that uses a key and shows it in its result or sends it elsewhere. In
-Langflow, it can also run code that reads the stored keys. No workflow needs
-to show or send a key: one that does is very bad design. So give the course
-only its course key, with a spending limit, and never your own key for other
-things.
+n8n and Langflow never show the keys stored in them, but the agent can still
+get at them. It can build a workflow that uses a key and shows it in its
+result or sends it elsewhere. In Langflow, it can also run code that reads
+the stored keys. No workflow needs to show or send a key: one that does is
+very bad design. So give the course only its course key, with a spending
+limit, and never your own key for other things.
 
 ### More folders for the agent
 
@@ -280,7 +281,7 @@ On a Mac, kingo-pod can add entries to the menu of a folder in the Finder.
 Right-click a folder, then **Quick Actions**, then for example
 **kingo-pod: Claude Code**. It starts Claude Code in that folder, as `kpc`
 does there. If the folder is no project yet, kingo-pod asks first whether to
-make it one: press y. Which entries there are, you choose in `kp setup`.
+make it one: press y. You choose the entries in `kp setup`.
 
 ### A browser for the agent
 
@@ -340,11 +341,11 @@ your Windows browser.
 Only one course's apps run at a time. Their data stays when you stop them,
 when you close the terminal and when you restart the laptop.
 
-**Your own files in the apps.** The folder `files-for-apps/` in your
-project is open to n8n and Langflow. Inside the apps, it is called
-`/files-for-apps`. Put a CSV file, a PDF or a database there, and a workflow
-or a flow can read it. Keep private files out of it: whatever runs in the
-apps can read, change and delete what is in this folder.
+The folder `files-for-apps/` in your project is open to n8n and Langflow.
+Inside the apps, it is called `/files-for-apps`. Put a CSV file, a PDF or a
+database there, and a workflow or a flow can read it. Keep private files out
+of it: whatever runs in the apps can read, change and delete what is in this
+folder.
 
 ## Your project folder
 
@@ -374,16 +375,16 @@ Drag files from your Windows folders into it, and out of it.
 
 **Bring it back with `kp undo`.** kingo-pod saves your project before each
 session: your files, and in a course with apps, n8n's workflows and
-Langflow's flows. `kp
-undo` shows these moments, the newest first, with the reason for each. Pick
-one, then what should go back: everything, your files only, n8n only,
-Langflow only, or one workflow, flow or file. kingo-pod saves how it is now
-first, so you can undo an undo too. **+ Save this moment** saves how it is
-now, before you try something risky. **the beginning** starts n8n, Langflow
-or the course's data anew, as at the start of the course. A project without
-a course has these moments too, for its files.
+Langflow's flows. `kp undo` shows these moments, the newest first, with the
+reason for each. Pick one, then what should go back: everything, your files
+only, n8n only, Langflow only, or one workflow, flow or file. kingo-pod
+saves how it is now first, so you can undo an undo too. **+ Save this
+moment** saves how it is now, before you try something risky. The entry
+**the beginning** starts n8n, Langflow or the course's data anew, as at the
+start of the course. A project without a course has these moments too, for
+its files.
 
-**Find out what is wrong.**
+These commands find out what is wrong:
 
 | Command | What it does |
 |---|---|
@@ -391,7 +392,8 @@ a course has these moments too, for its files.
 | `kp doctor` | checks everything in detail and says what to do |
 | `kp status --all` | adds the technical details for your teacher, without your keys |
 
-**Stuck?** Run `kp status --all` and send what it shows to your teacher.
+If you are stuck, run `kp status --all` and send what it shows to your
+teacher.
 
 | What you see | What to do |
 |---|---|
@@ -410,14 +412,14 @@ a course has these moments too, for its files.
 kp update
 ```
 
-`kp update` gets the newest kingo-pod, the newest versions of the agents,
-and the newest version of your course. Run it when your teacher says so.
+`kp update` gets the newest versions of kingo-pod, of the agents and of your
+course. Run it when your teacher says so.
 
 New files of your course come by themselves: at each start of `kpc`,
 kingo-pod asks whether there is a new version, puts in the new files, and
-shows what is new. A file of the course that you changed, kingo-pod keeps
-in the folder `kingo-saved/` of your project. A new version that brings new
-apps waits for `kp update`, which saves your project first.
+shows what is new. If you changed a file of the course, kingo-pod keeps your
+version in the folder `kingo-saved/` of your project. A new version that
+brings new apps waits for `kp update`, which saves your project first.
 
 ## Keys and models
 
@@ -430,12 +432,11 @@ see how much it may still spend), to replace it or to remove it.
 **+ Add a key** adds one. kingo-pod checks each new key with its provider
 first.
 
-**Is your disk encrypted?** If it is not, anyone who has your laptop can
-read your keys. kingo-pod says so when you add a key, and `kp doctor` says
-it too. On a Mac, turn on FileVault. On Windows, turn on Device encryption
-(Settings → Privacy & security → Device encryption); on Windows Pro,
-BitLocker does the same. kingo-pod looks at the Windows drive that holds
-Ubuntu, usually C:.
+If your disk is not encrypted, anyone who has your laptop can read your
+keys. kingo-pod says so when you add a key, and `kp doctor` says it too. On
+a Mac, turn on FileVault. On Windows, turn on Device encryption (Settings →
+Privacy & security → Device encryption); on Windows Pro, BitLocker does the
+same. kingo-pod looks at the Windows drive that holds Ubuntu, usually C:.
 
 In the course, Claude Code, OpenCode and Codex use the course's model through
 **OpenRouter**, and your **course key** pays. The model is **GLM 5.3
@@ -455,14 +456,16 @@ ID from <https://openrouter.ai/models>, such as
 kp keys add "my own" --model anthropic/claude-sonnet-5.5
 ```
 
-kingo-pod checks that the agents can work with the model, and asks which
-of your projects should use the new key. For the course's project, run
-`kp projects`, pick it and choose **Choose its keys**. For a key you have
-already: run `kp keys`, pick the key and choose **Choose its model**.
+kingo-pod checks that the agents can work with the model, and asks which of
+your projects should use the new key. For the course's project, run
+`kp projects`, pick it and choose **Choose its keys**. To choose the model
+of a key you already have, run `kp keys`, pick the key and choose
+**Choose its model**.
+
 `kp keys` shows each key's model. Your key pays for the model, and a large
-model costs more for each question. kingo-pod tells you when the
-providers of a model may keep what your agent sends. A key of your own without a model
-takes the course's model in the course's project, and GLM 5.3 Flash
+model costs more for each question. kingo-pod tells you when the providers
+of a model may keep what your agent sends. A key of your own without a
+model takes the course's model in the course's project, and GLM 5.3 Flash
 elsewhere.
 
 To make the agents sum up a long session sooner, so that it costs less,
@@ -490,17 +493,17 @@ copy it, paste it into the terminal (on Windows: into Ubuntu) and press
 Enter. The next time, `kpcl` starts at once. `kpcyl` is the same, without
 asking before each command.
 
-- **The model** is one of Anthropic's. Type `/model` in Claude Code to pick
+- The model is one of Anthropic's. Type `/model` in Claude Code to pick
   another one.
-- **Your login stays outside the sandbox.** Claude Code works with a
+- Your login stays outside the sandbox. Claude Code works with a
   placeholder that is of no use outside the sandbox.
-- **One session with the login at a time.** Two sessions at once would
-  break the login, so kingo-pod does not start a second one.
-- **Back to the course's model:** start with `kpc`. Both ways stay set up,
-  side by side.
-- **Your apps** still use your course key.
-- **Log out:** `kp login` shows whether this laptop has your login, and
-  `kp login logout` makes kingo-pod forget it.
+- Only one session can use the login at a time. Two at once would break the
+  login, so kingo-pod does not start a second one.
+- To go back to the course's model, start with `kpc`. Both ways stay set
+  up, side by side.
+- Your apps still use your course key.
+- To log out, run `kp login logout`: kingo-pod then forgets your login.
+  `kp login` shows whether this laptop has your login.
 
 ### An API key from Anthropic
 
@@ -524,8 +527,8 @@ key pays.
 4. Start Claude Code with `kpc`. Type `/model` to pick another of Anthropic's
    models.
 
-**Back to the course's model:** **Choose its keys** again, and choose
-OpenRouter's. Your apps keep your course key either way.
+To go back to the course's model, choose **Choose its keys** again and
+pick OpenRouter's. Your apps keep your course key either way.
 
 Other providers, such as a model on your own laptop or a server of your
 company, do not work with kingo-pod.
