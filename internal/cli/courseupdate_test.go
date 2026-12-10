@@ -338,7 +338,7 @@ func TestKcLetsANewAppsVersionWait(t *testing.T) {
 	// without room for the images, kingo-pod downloads none and says why
 	l.machine.DiskFree = 1e9
 	r = l.run("", "update", "--programs")
-	if r.code != 0 || strings.Contains(r.out, "downloading") || !strings.Contains(r.err, "! kingo-pod did not download the apps: the apps of abp-fmba-2027 take about 2.9 GB, and kingo-pod needs 3.4 GB free to download them. Only 1 GB are free on this laptop. To make room, delete files that you no longer need, then empty the Trash. Then kpc gets them at its next start.") {
+	if r.code != 0 || strings.Contains(r.out, "downloading") || !strings.Contains(r.err, "! To download the apps of abp-fmba-2027, kingo-pod needs 3.4 GB free: about 2.9 GB for the images and a fifth more to unpack them. This laptop has 1 GB free, so delete at least 2.4 GB of files that you no longer need, then empty the Trash. Then kpc gets them at its next start.") {
 		t.Fatalf("update without room: %d %s %s", r.code, r.out, r.err)
 	}
 	// on a Mac, the Finder's figure counts too: it has what macOS frees

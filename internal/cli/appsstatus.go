@@ -225,9 +225,8 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 			continue
 		}
 		need := c.DiskNeed(missing)
-		if err := a.roomForApps(ctx, lk.laptop, c.Name, need); err != nil {
-			msg := err.Error()
-			out = append(out, finding{bad, strings.ToUpper(msg[:1]) + msg[1:]})
+		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Name, need); err != nil {
+			out = append(out, finding{bad, upper(err.Error())})
 		} else {
 			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start. To get them now, run: kp up", c.Name, size(need, 1e9))})
 		}

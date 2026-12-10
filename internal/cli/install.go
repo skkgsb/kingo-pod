@@ -513,8 +513,8 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	// the room first, so that the line below does not promise a download
 	// that Pull refuses
 	need := c.DiskNeed(missing)
-	if err := a.roomForApps(ctx, a.Laptop(ctx), c.Name, need); err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod did not download the apps: %v. Then kpc gets them at its next start.\n", err)
+	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Name, need); err != nil {
+		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start.\n", upper(err.Error()))
 		return
 	}
 	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))

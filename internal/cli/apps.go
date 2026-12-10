@@ -325,8 +325,8 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 		Wait:     5 * time.Minute,
 		Settle:   a.AppsSettle,
 		MemTotal: func() uint64 { return a.Laptop(context.Background()).MemTotal },
-		Room: func(ctx context.Context, course string, need uint64) error {
-			return a.roomForApps(ctx, a.Laptop(ctx), course, need)
+		Room: func(ctx context.Context, what string, need uint64) error {
+			return a.roomForApps(ctx, a.Laptop(ctx), what, need)
 		},
 	}
 	// a backup before new versions, whatever starts the apps: kp up, kc,
@@ -617,9 +617,12 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 	s.said = nil
 	s.mu.Unlock()
 	s.m.Say = func(format string, args ...any) { fmt.Fprintf(a.Err, format+"\n", args...) }
+	var short noRoom
 	switch err = a.upInstead(ctx, s.m, s.c, err); {
 	case errors.Is(err, errNotChanged):
 		fmt.Fprintf(a.Err, "  The agent starts without the apps of %s.\n", s.c.Name)
+	case errors.As(err, &short):
+		fmt.Fprintf(a.Err, "! %s. The agent starts without the apps.\n", upper(short.Error()))
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The apps of %s did not start: %v. The agent starts without the apps.\n  kp logs shows why. kp up tries again.\n", s.c.Name, err)
 	default:

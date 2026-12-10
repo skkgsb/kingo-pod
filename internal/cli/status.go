@@ -296,13 +296,17 @@ func refill(c keys.Credit) string {
 	return "It fills up again " + when + ". If you need more now, ask your teacher."
 }
 
-// roomForApps is nil when the laptop in has room to download the images
-// of course's apps that take need bytes, with a fifth more beside them for
-// unpacking, or when kingo-pod cannot tell; else it says how much to free.
-// It is the one rule for every download (apps.Manager.Room) and for kp
-// doctor. On a Mac, statfs leaves out what macOS frees only when it is
-// needed, so the Finder's figure counts too.
-func (a *App) roomForApps(ctx context.Context, in machine.Info, course string, need uint64) error {
+// noRoom is roomForApps' error: nothing was downloaded, so kp logs has
+// nothing to show and kp up refuses the same way.
+type noRoom struct{ error }
+
+// roomForApps is nil when the laptop in has room to download what ("the
+// apps of om-2027", "n8n"), whose images take need bytes, with a fifth
+// more beside them for unpacking, or when kingo-pod cannot tell; else it
+// says how much to free. It is the one rule for every download
+// (apps.Manager.Room) and for kp doctor. On a Mac, statfs leaves out what
+// macOS frees only when it is needed, so the Finder's figure counts too.
+func (a *App) roomForApps(ctx context.Context, in machine.Info, what string, need uint64) error {
 	if in.DiskTotal == 0 {
 		return nil
 	}
@@ -315,8 +319,8 @@ func (a *App) roomForApps(ctx context.Context, in machine.Info, course string, n
 	if free >= want {
 		return nil
 	}
-	return fmt.Errorf("the apps of %s take about %s, and kingo-pod needs %s free to download them. Only %s are free on this laptop. To make room, delete files that you no longer need%s",
-		course, size(need, 1e9), size(want, 1e9), size(free, 1e9), trash(a.GOOS))
+	return noRoom{fmt.Errorf("to download %s, kingo-pod needs %s free: about %s for the images and a fifth more to unpack them. This laptop has %s free, so delete at least %s of files that you no longer need%s",
+		what, size(want, 1e9), size(need, 1e9), size(free, 1e9), size(want-free, 1e9), trash(a.GOOS))}
 }
 
 func (a *App) roomFinding(in machine.Info) finding {

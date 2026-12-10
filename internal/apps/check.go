@@ -92,7 +92,7 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 			todo = append(todo, a)
 		}
 	}
-	if err := m.room(ctx, c, todo); err != nil {
+	if err := m.room(ctx, "the apps of "+c.Name, c, todo); err != nil {
 		return err
 	}
 	var wg sync.WaitGroup
@@ -116,8 +116,9 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 	return errors.Join(errs...)
 }
 
-// room asks m.Room whether the images of list fit on the laptop.
-func (m *Manager) room(ctx context.Context, c Course, list []App) error {
+// room asks m.Room whether the images of list, named what, fit on the
+// laptop.
+func (m *Manager) room(ctx context.Context, what string, c Course, list []App) error {
 	if m.Room == nil || len(list) == 0 {
 		return nil
 	}
@@ -125,7 +126,7 @@ func (m *Manager) room(ctx context.Context, c Course, list []App) error {
 	for _, a := range list {
 		names = append(names, a.Name)
 	}
-	return m.Room(ctx, c.Name, c.DiskNeed(names))
+	return m.Room(ctx, what, c.DiskNeed(names))
 }
 
 // Leftovers are what Podman holds of the course name: its containers and

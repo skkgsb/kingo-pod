@@ -509,11 +509,11 @@ func TestUpWithoutRoom(t *testing.T) {
 	f := &fake{ps: "[]", missing: map[string]bool{"image " + sets["2.0.0"]["postgres"].Ref(): true}}
 	m := newManager(t, f)
 	var asked uint64
-	m.Room = func(_ context.Context, course string, need uint64) error {
+	m.Room = func(_ context.Context, what string, need uint64) error {
 		asked = need
-		return errors.New("no room for " + course)
+		return errors.New("no room for " + what)
 	}
-	if err := m.Up(context.Background(), c); err == nil || !strings.Contains(err.Error(), "no room for om-2027") || len(f.called("pull")) != 0 {
+	if err := m.Up(context.Background(), c); err == nil || !strings.Contains(err.Error(), "no room for the apps of om-2027") || len(f.called("pull")) != 0 {
 		t.Errorf("%v %v", err, f.calls)
 	}
 	if asked != c.DiskNeed([]string{"postgres"}) {
