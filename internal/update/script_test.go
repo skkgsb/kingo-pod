@@ -160,7 +160,8 @@ func read(t *testing.T, path string) string {
 }
 
 // The curl line: the release, or with --next the pre-release, each checked
-// against its own sums; a course's address after it, or before --next.
+// against its own sums. It takes no course's address since 10 Dec 2026: the
+// course comes after it, with kp install.
 func TestInstallNext(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("no curl")
@@ -178,16 +179,19 @@ func TestInstallNext(t *testing.T) {
 		return string(out), err
 	}
 	// the programs here are the pre-release's: the release's sums refuse them
-	if out, err := run("https://example.edu/c.kp"); err == nil || !strings.Contains(out, "is not the kingo-pod 2.0.0 it should be") {
+	if out, err := run(); err == nil || !strings.Contains(out, "is not the kingo-pod 2.0.0 it should be") {
 		t.Errorf("the release from the pre-release's programs: %v %s", err, out)
 	}
 	// without a next, --next says so and takes the release
 	if out, _ := run("release", "--next"); !strings.Contains(out, "There is no kingo-pod before its release now, so this is the release.") {
 		t.Errorf("--next without a next: %s", out)
 	}
-	for _, args := range [][]string{{"--next", "https://example.edu/c.kp"}, {"https://example.edu/c.kp", "--next"}} {
+	if out, err := run("--next"); err != nil || !strings.Contains(out, "✓ kingo-pod 2.0.1-rc.1 is in ~/.local/bin") || !strings.Contains(out, "kingo-pod 2.0.1-rc.1 setup") || strings.Contains(out, "--course") {
+		t.Errorf("--next: %v %s", err, out)
+	}
+	for _, args := range [][]string{{"https://example.edu/c.kp"}, {"--next", "https://example.edu/c.kp"}} {
 		out, err := run(args...)
-		if err != nil || !strings.Contains(out, "✓ kingo-pod 2.0.1-rc.1 is in ~/.local/bin") || !strings.Contains(out, "kingo-pod 2.0.1-rc.1 setup --course https://example.edu/c.kp") {
+		if err == nil || !strings.Contains(out, "nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install https://example.edu/c.kp") || strings.Contains(out, "Getting kingo-pod") {
 			t.Errorf("%v: %v %s", args, err, out)
 		}
 	}

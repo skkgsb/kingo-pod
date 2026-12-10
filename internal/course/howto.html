@@ -99,11 +99,10 @@
 
 <div class="step">
 <h3><span class="n">4</span> Tell your students how to install the course</h3>
-<p>Give your students one of the two lines below. In the line, replace <code>https://example.com/{{COURSE}}.kp</code> with the address of your uploaded package.</p>
-<p><span class="who s">Students who do not have kingo-pod yet</span> paste this line into a terminal. On Windows, they paste it into Ubuntu (WSL). The line first installs kingo-pod and then the course:</p>
-<pre>curl -fsSL {{INSTALLER}} | sh -s -- https://example.com/{{COURSE}}.kp</pre>
-<p><span class="who s">Students who already have kingo-pod</span> type this line:</p>
+<p>Give your students the line below. In the line, replace <code>https://example.com/{{COURSE}}.kp</code> with the address of your uploaded package.</p>
 <pre>kp install https://example.com/{{COURSE}}.kp</pre>
+<p><span class="who s">Students who do not have kingo-pod yet</span> install it first: they paste this line into a terminal (on Windows, into Ubuntu), and then type yours in a new terminal. The line is the same for every course, and the guide for students shows it too:</p>
+<pre>curl -fsSL {{INSTALLER}} | sh</pre>
 <p>Before your students confirm the installation, kingo-pod shows them where the course comes from. It also shows them its fingerprint, its apps, and the keys that the course needs.</p>
 </div>
 

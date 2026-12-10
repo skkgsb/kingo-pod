@@ -3,9 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
 #
-# With a course, its address goes at the end (your teacher gives the line):
-#
-#   curl -fsSL …/install.sh | sh -s -- https://example.edu/abp-fmba-2027.kp
+# A course comes after it, in a new terminal, with the line from your
+# teacher: kp install <address>.
 #
 # --next installs the next kingo-pod before its release, to test it:
 #
@@ -38,9 +37,6 @@ die() {
 	exit 1
 }
 
-# The course's address, if the line has one (curl … | sh -s -- <address>):
-# kp setup gets it as one argument and checks it; nothing here runs it.
-course=
 sums=sha256
 for arg in "$@"; do
 	case $arg in
@@ -53,11 +49,12 @@ for arg in "$@"; do
 		fi
 		;;
 	-h | --help)
-		printf 'The line installs kingo-pod (kp) into ~/.local/bin and starts kp setup.\n  sh -s -- <address>  also installs the course at that address\n  sh -s -- --next     takes the next kingo-pod before its release\n'
+		printf 'The line installs kingo-pod (kp) into ~/.local/bin and starts kp setup.\n  sh -s -- --next     takes the next kingo-pod before its release\nA course comes after it, in a new terminal: kp install <address>\n'
 		exit 0
 		;;
 	-*) die "it knows the switches --next and --help, not $arg; nothing was installed. Check the line and paste it again." ;;
-	*) course=$arg ;;
+	# the line of kingo-pod before 10 Dec 2026 took a course's address
+	*) die "the line takes no course's address now; nothing was installed. Paste it without the address. Then open a new terminal and install your course there: kp install $arg" ;;
 	esac
 done
 
@@ -122,6 +119,6 @@ printf '✓ kingo-pod %s is in ~/.local/bin.\n\n' "$version"
 # kp setup asks in the terminal, also when this script came through a
 # pipe (curl … | sh), whose input is the script itself.
 if (exec </dev/tty) 2>/dev/null; then
-	exec "$bin/kp" setup ${course:+--course "$course"} </dev/tty
+	exec "$bin/kp" setup </dev/tty
 fi
-exec "$bin/kp" setup ${course:+--course "$course"}
+exec "$bin/kp" setup

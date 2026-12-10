@@ -71,7 +71,11 @@ for name in nono claude opencode; do
 	ls "$HOME/.local/share/kingo-pod/programs/$name"/*/ >/dev/null || fail "kingo setup did not get $name"
 done
 [ ! -e "$HOME/.local/share/kingo-pod/programs/codex" ] || fail "kingo setup got Codex, which comes with the first kpx"
+grep -q "There, install your course with the line from your teacher: kp install <address>" "$work/out" || fail "setup names no next step"
 project=$HOME/projects/practice
+[ ! -e "$project" ] || fail "setup made a project; that is kp projects new's"
+echo "== a project without a course"
+"$kingo" projects new "$project"
 [ -f "$project/AGENTS.md" ] || fail "no project"
 git -C "$project" log --format=%s | grep -qx "kingo-pod: new project" || fail "no first commit"
 grep -q '^# >>> kingo-pod >>>$' "$rc" || fail "no block in $rc"

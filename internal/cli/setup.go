@@ -21,14 +21,18 @@ import (
 
 // The setup (Skizze, Runde 3, answer 5): the installer runs it once, and
 // `kingo setup` asks the same again; `kingo uninstall` takes it all out.
+// It sets up the laptop only: a course comes after it, with kp install
+// (Frank, 10 Dec: "kingo sollte beim installieren nicht nach dem kurs
+// fragen"), and without a course, kp projects new makes a project.
 func (a *App) setupCmds() []*cobra.Command {
 	var yes bool
-	var courseSrc, touch string
+	var touch string
 	setup := &cobra.Command{
-		Use:   "setup [--yes] [--course <address>] [--touch-id on|off]",
-		Short: "set up kingo-pod: shortcuts, right-click, your course",
-		Long: "Sets up kingo-pod on this laptop: shortcuts, right-click, your course. In a\n" +
-			"terminal it asks first; --yes keeps the choices as they are.\n" +
+		Use:   "setup [--yes] [--touch-id on|off]",
+		Short: "set up this laptop: shortcuts, right-click, Touch ID",
+		Long: "Sets up kingo-pod on this laptop: shortcuts, right-click, Touch ID. A course\n" +
+			"comes with kp install. In a terminal it asks first; --yes keeps the choices\n" +
+			"as they are.\n" +
 			"--touch-id on or off alone turns Touch ID on or off and changes nothing else.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -36,11 +40,10 @@ func (a *App) setupCmds() []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.setup(c.Context(), yes, courseSrc, touch)
+			return a.setup(c.Context(), yes, touch)
 		},
 	}
 	setup.Flags().BoolVar(&yes, "yes", false, "no questions: keep the choices as they are")
-	setup.Flags().StringVar(&courseSrc, "course", "", "install the course at this address (from the installer)")
 	setup.Flags().StringVar(&touch, "touch-id", "", "on a Mac, Touch ID guards your keys: `on` or off")
 
 	var sure, all bool
@@ -70,13 +73,13 @@ const dataGoes = "This deletes your keys and the models chosen for them, the age
 // setup runs kp setup; touch is "on" or "off" for Touch ID on the keys
 // (--touch-id), or "" to keep it. --touch-id alone changes only Touch ID:
 // no questions, nothing else written (part 7n).
-func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) error {
+func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 	if a.Root() {
 		// with sudo, the files in the home folder would belong to root, and
 		// kingo would fail for the student later
 		return errors.New("kp setup runs as you, not as root. Run it without sudo")
 	}
-	if touch != "" && !yes && courseSrc == "" {
+	if touch != "" && !yes {
 		return a.touchID(ctx, touch)
 	}
 	s, err := settings.Load(a.Places.SettingsFile())
@@ -87,40 +90,13 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 	if err != nil {
 		return err
 	}
-	f, checks, err := a.loadKeys()
+	f, _, err := a.loadKeys()
 	if err != nil {
 		return err
 	}
 	ask := a.interactive() && !yes
-	where := ""
-	if len(l.Projects) == 0 && courseSrc == "" {
-		where = "~/projects/practice" // the installer's suggestion (plan, gap 5)
-	}
-	hasKey := slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "openrouter" })
-	key := ""
 	if ask {
 		fmt.Fprintln(a.Out, "kp setup asks what kingo-pod should set up on this laptop. Press Enter to take what is shown.")
-		if courseSrc == "" {
-			// Plan of step 3, "Installieren": without an address, setup asks.
-			v, err := a.askText("Paste the address of your course, which your teacher gave you. Press Enter if you have no course.", "", nil)
-			if err != nil {
-				return err
-			}
-			if courseSrc = strings.TrimSpace(v); courseSrc != "" {
-				where = ""
-			}
-		} else {
-			fmt.Fprintf(a.Out, "kingo-pod will install the course from %s.\n", courseSrc)
-		}
-		if where != "" {
-			v, err := a.askText("Where should your project be?", where, nil)
-			if err != nil {
-				return err
-			}
-			if v != "" {
-				where = v
-			}
-		}
 		if a.GOOS == "darwin" {
 			var list []choice
 			for _, e := range rightclick.Entries {
@@ -152,11 +128,6 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 		if on := slices.Contains(picked, "touch-id"); a.enclaveHere() && touch == "" && on != (f.Seal != nil) {
 			touch = map[bool]string{true: "on", false: "off"}[on]
 		}
-		if !hasKey && courseSrc == "" { // a course asks for the keys it needs
-			if key, err = a.askSecret("Paste your course key from OpenRouter. The key stays hidden on the screen. Press Enter to skip this."); err != nil {
-				return err
-			}
-		}
 	}
 
 	if err := settings.Save(a.Places.SettingsFile(), s); err != nil {
@@ -165,9 +136,6 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 	if touch != "" {
 		if err := a.touchID(ctx, touch); err != nil {
 			fmt.Fprintf(a.Err, "! %v\n", err)
-		}
-		if f, checks, err = a.loadKeys(); err != nil {
-			return err
 		}
 	}
 	// the agents and the browser now, so that the first kpc starts at once
@@ -182,37 +150,23 @@ func (a *App) setup(ctx context.Context, yes bool, courseSrc, touch string) erro
 		}
 	}
 	a.offerPackages(ctx, ask)
-	if key != "" {
-		k := keys.Key{Name: courseKeyName, Kind: "openrouter", Value: strings.TrimSpace(key), Added: a.Now()}
-		if err := a.saveKey(ctx, f, checks, k, false); err != nil {
-			fmt.Fprintf(a.Err, "! %v. Add it later: %s\n", err, addCourseKey)
-		} else {
-			hasKey = true
-		}
-	}
-	if courseSrc != "" {
-		if _, err := a.installCourse(ctx, courseSrc, false); err != nil {
-			fmt.Fprintf(a.Err, "! %v\n  Install the course later: kp install %s\n", err, quoteArg(courseSrc))
-		}
-		if f, _, err := a.loadKeys(); err == nil {
-			hasKey = slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return slices.Contains(keys.ForAgents, k.Kind) })
-		}
-	}
-	if where != "" {
-		if err := a.projectsNew(where, ""); err != nil {
-			fmt.Fprintf(a.Err, "! %v. Make it later: kp projects new ~/projects/practice\n", err)
-		}
-	}
 	a.writeShortcuts(ctx, s, ask)
 	if a.GOOS == "darwin" {
 		a.writeRightClick(s.RightClick)
 	}
 
 	fmt.Fprintln(a.Out, "\n✓ kingo-pod is set up. To change the setup later, run: kp setup")
-	if !hasKey {
-		fmt.Fprintln(a.Out, "  Next, add your course key: "+addCourseKey)
+	fmt.Fprintln(a.Out, "  Next, open a new terminal: only a new one knows kingo-pod's commands.")
+	if len(l.Projects) > 0 {
+		fmt.Fprintln(a.Out, "  There, type: kpc")
+		return nil
 	}
-	fmt.Fprintln(a.Out, "  Then open a new terminal and type: kpc")
+	fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
+	next := "kp projects new ~/projects/practice"
+	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return slices.Contains(keys.ForAgents, k.Kind) }) {
+		next += ", then " + addCourseKey
+	}
+	fmt.Fprintln(a.Out, "  Without a course: "+next+", then kpc")
 	return nil
 }
 

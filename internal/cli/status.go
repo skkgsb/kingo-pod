@@ -296,6 +296,13 @@ func refill(c keys.Credit) string {
 	return "It fills up again " + when + ". If you need more now, ask your teacher."
 }
 
+// roomFor says whether the laptop has room for a download of need bytes
+// of images, with a margin beside them; yes when kingo-pod cannot tell.
+// kp doctor names it, and kp install downloads no apps without it.
+func roomFor(in machine.Info, need int64) bool {
+	return in.DiskTotal == 0 || float64(in.DiskFree) >= float64(need)*1.2
+}
+
 func (a *App) roomFinding(in machine.Info) finding {
 	free := size(in.DiskFree, 1e9)
 	switch {

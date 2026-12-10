@@ -263,7 +263,7 @@ func TestInstallSaysWhatItBrings(t *testing.T) {
 	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.1", "Apps.", "", nil))
 	r := l.run("", "install", l.tls.URL+"/abp-fmba-2027.kp")
 	contains(t, "install", r.out,
-		"The course uses the apps PostgreSQL, n8n and Langflow. kingo-pod downloads them next and runs them in Podman. The first download is a few GB.\nThe course needs a key for OpenRouter.\nThe course opens nothing outside its project folder.\n")
+		"The course uses the apps PostgreSQL, n8n and Langflow, which take about 5.6 GB. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\nThe course needs a key for OpenRouter.\nThe course opens nothing outside its project folder.\n")
 }
 
 // Only https, no name before an @, and no redirect to http.
@@ -323,24 +323,3 @@ func TestInstallWithPassword(t *testing.T) {
 	}
 }
 
-// The installer's line: setup with the course's address installs it, and
-// makes no practice project.
-func TestSetupWithCourse(t *testing.T) {
-	l := setupLaptop(t)
-	srv := tlsServer(t, l)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil))
-	addr := l.tls.URL + "/abp-fmba-2027.kp"
-	r := l.run("", "setup", "--course", addr)
-	if r.code != 0 {
-		t.Fatalf("%d %s %s", r.code, r.out, r.err)
-	}
-	contains(t, "out", r.out, "✓ abp-fmba-2027 is a kingo-pod project now (~/abp-fmba-2027).", "✓ kingo-pod is set up.",
-		`! The course needs a key for OpenRouter. Add one with: kp keys add "course key"`+"\n")
-	if _, err := os.Stat(filepath.Join(l.places.Home, "projects", "practice")); err == nil {
-		t.Error("a practice project too")
-	}
-	r = l.run("", "setup", "--course", "http://huettner.io/x.kp")
-	if r.code != 0 || !strings.Contains(r.err, "kingo-pod gets courses over https only\n  Install the course later: kp install http://huettner.io/x.kp") {
-		t.Errorf("bad address: %d %s", r.code, r.err)
-	}
-}

@@ -73,13 +73,15 @@ the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 `kp setup` asks it all again later.
 
-With a course, its address goes at the end of the line, as the teacher
-gives it (`… | sh -s -- https://example.edu/abp-fmba-2027.kp`); later,
-`kp install <address>`. Before the yes, kingo-pod shows where the course
-comes from, its teacher's key, its apps, the keys it needs and its
-commands. A teacher finds both lines in the page that `kp course new`
-puts in the course folder, `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` (see
-"Your course on GitHub").
+The line sets up the laptop only. A course comes after it, in a new
+terminal, with the line the teacher gives: `kp install <address>`; without
+a course, `kp projects new <folder>` makes a project. Before the yes,
+kingo-pod shows where the course comes from, its teacher's key, its apps
+and what they take on the disk, the keys it needs and its commands. It
+downloads no apps when the laptop has less room than they take, with a
+margin. A teacher finds both lines in the page that `kp course new` puts in
+the course folder, `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` (see "Your
+course on GitHub").
 
 `kp uninstall` takes out kingo-pod, its lines, its right-click entries and
 the agents it got, and stops the courses' apps. Your projects always stay;
@@ -106,10 +108,11 @@ address.
    latest release at the end (GitHub Docs, "Linking to releases"):
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh -s -- https://github.com/<you>/<repo>/releases/latest/download/<course>.kp
+   kp install https://github.com/<you>/<repo>/releases/latest/download/<course>.kp
    ```
 
-   With kingo-pod there already: `kp install https://github.com/<you>/<repo>/releases/latest/download/<course>.kp`.
+   Without kingo-pod yet, they install it first, with the line of the
+   guide for students, and type yours in a new terminal.
 
 For a new version, build again and attach the file to a new release,
 under the same name. The address stays and leads to the new release, so
@@ -194,10 +197,10 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   also when they do not (without Podman, with another course's apps that
   stay, an app that fails), with a line that says why and what to do. The
   apps run on after the session.
-- `kp install`, `kp setup --course` and a course that comes with
-  `kp update` get the apps' images at once, all at the same time
-  (a few GB the first time); without Podman they say how to get it and go
-  on. `kp up` and `kpc` get what is still missing the same way.
+- `kp install` and a course that comes with `kp update` get the apps'
+  images at once, all at the same time (a few GB the first time), unless
+  the laptop has less room than they take, with a margin; without Podman
+  they say how to get it and go on. `kp up` and `kpc` get what is still missing the same way.
 - `kp up` starts them by hand, for the course of the project you are
   in; `kp down` stops them, and their data stays; `kp logs [<app>]`
   shows what they wrote last.
@@ -667,7 +670,7 @@ with curl, as the others do. Only an OpenRouter key works with Codex.
 
 On a Mac with Touch ID or Apple silicon and macOS 14 or newer, `kp setup`
 offers to guard your keys with Touch ID (off until you turn it on;
-`kp setup --touch-id on`, and `off` again: without `--yes` or `--course`,
+`kp setup --touch-id on`, and `off` again: without `--yes`,
 the switch changes only this and asks nothing else). Then `keys.toml`
 holds each key locked with [age](https://age-encryption.org) to a key of
 its own, and that one locked to a key in your Mac's Secure Enclave, made by

@@ -226,7 +226,7 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 		need := c.DiskNeed(missing)
 		switch {
 		case err != nil || len(missing) == 0:
-		case lk.laptop.DiskTotal > 0 && float64(lk.laptop.DiskFree) < float64(need)*1.2:
+		case !roomFor(lk.laptop, need):
 			out = append(out, finding{bad, fmt.Sprintf("The apps of %s are not downloaded yet, and they need about %s. Only %s are free. To make room, delete files that you no longer need%s", c.Name, size(uint64(need), 1e9), size(lk.laptop.DiskFree, 1e9), trash(a.GOOS))})
 		default:
 			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start. To get them now, run: kp up", c.Name, size(uint64(need), 1e9))})

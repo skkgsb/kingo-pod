@@ -37,16 +37,24 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	for _, want := range []string{
-		"✓ practice is a kingo-pod project now (~/projects/practice).",
 		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcl kpcyl kpo kpoy",
 		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: Claude Code, with login, no questions; kingo-pod: OpenCode, no questions\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
-		"✓ kingo-pod is set up. To change the setup later, run: kp setup",
-		`Next, add your course key: kp keys add "course key"`,
-		"Then open a new terminal and type: kpc",
+		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
+			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
+			"  There, install your course with the line from your teacher: kp install <address>\n" +
+			`  Without a course: kp projects new ~/projects/practice, then kp keys add "course key", then kpc` + "\n",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("lacks %q:\n%s\n%s", want, r.out, r.err)
 		}
+	}
+	// the laptop only: a course comes with kp install, a project with kp
+	// projects new (Frank, 10 Dec)
+	if _, err := os.Stat(filepath.Join(l.places.Home, "projects", "practice")); err == nil {
+		t.Error("a practice project")
+	}
+	if r := l.run("", "setup", "--course", "https://example.com/c.kp"); r.code != 2 || !strings.Contains(r.err, "unknown flag: --course") {
+		t.Errorf("--course: %d %q", r.code, r.err)
 	}
 	rc := filepath.Join(l.places.Home, ".bash_profile")
 	if have, _ := shell.Have(rc); !slices.Equal(have, shell.Names) {
@@ -134,6 +142,9 @@ func TestUninstall(t *testing.T) {
 	})
 	if r := l.run("", "setup"); r.code != 0 {
 		t.Fatalf("setup: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "projects", "new", "~/projects/practice"); r.code != 0 {
+		t.Fatalf("projects new: %d %q %q", r.code, r.out, r.err)
 	}
 	project := filepath.Join(l.places.Home, "projects", "practice")
 	// a backup of the project, which has no course (part 7o)
