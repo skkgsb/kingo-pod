@@ -24,19 +24,21 @@ reader's laptop. In a guide, a part is for one laptop in two cases:
 - Its heading says "on a Mac" or "on Windows": the whole section, up to the
   next heading of the same rank or higher. Use a `###` heading for this: the
   list on the left shows every `##` heading, also one for the other laptop.
-- A paragraph, a list item or a table row starts with `**On a Mac,**`,
-  `**On Windows,**` or `**Under Ubuntu:**` (in a row: its first cell): that
-  paragraph, row, or item with all it holds, and nothing after it. A
-  passage with more than one paragraph, a command or a list gets a heading.
+- A paragraph, a list item or a table row starts with bold words that
+  begin "On a Mac", "On Windows" or "Under Ubuntu" (in a row: its first
+  cell): that paragraph, row, or item with all it holds, and nothing after
+  it. A passage with more than one paragraph, a command or a list gets a
+  heading.
 
-A reader sees nothing of the other laptop: a sentence for one laptop goes
-into a part of its own, never into a sentence for both. In the Windows
-part, "terminal" means the Ubuntu window, so a shared sentence says
-"terminal" for both.
+Everything else is for both laptops and names neither: a sentence for one
+laptop goes into a part of its own. In a guide with parts for one laptop,
+the build stops at text for both that names one (Mac, Windows, Ubuntu,
+Finder …; `ONE_LAPTOP` in `src/lib/guides.mjs`). Text for both says
+"terminal"; a chapter that starts by opening one says which, in a part for
+each laptop, since a reader may come to that page first.
 
-Words that name both laptops are for both, and so is everything else. A
-page without such parts gets no switch. A link to a part for the other
-laptop shows that laptop, for the visit.
+A page without parts for one laptop gets no switch. A link to a part for
+the other laptop shows that laptop, for the visit.
 
 **Chapters.** A chapter is a `##` heading of the guide itself; one in a
 quote or a list is none. The build stops at a chapter for one laptop (give

@@ -28,7 +28,6 @@ the agent: `kpc`.
 
 You need:
 
-- **On Windows:** Windows 10 or 11.
 - 8 GB of memory works, and 16 GB is better. The apps of a course need
   their own memory, besides your browser and the agent.
 - At least 20 GB of free disk space for a course with apps. The apps take
@@ -36,8 +35,8 @@ You need:
 - Good internet, once. Install at home, not on the classroom Wi-Fi. After
   the first install, the apps start without a download.
 
-**On Windows,** kingo-pod runs inside Ubuntu, so set up Ubuntu first (see
-[On Windows](#on-windows-ubuntu-once)).
+**On Windows,** you need Windows 10 or 11. kingo-pod runs inside Ubuntu, so
+set up Ubuntu first (see [On Windows](#on-windows-ubuntu-once)).
 
 **On a Mac,** a course with apps
 (n8n, Langflow …) needs **Podman**, the program that runs the apps (see
@@ -104,12 +103,13 @@ part:
 Copy the whole line from your teacher, not the example above.
 
 **On a Mac,** open the **Terminal** app (press ⌘ Space, type *Terminal*,
-press Enter), paste the line and press Enter.
+press Enter).
 
-**On Windows,** open **Ubuntu 24.04**, paste the line and press Enter.
+**On Windows,** open **Ubuntu 24.04**.
 
-Never put `sudo` in front of the line. kingo-pod installs everything into
-your home folder and needs no admin password for itself.
+Paste the line and press Enter. Never put `sudo` in front of it. kingo-pod
+installs everything into your home folder and needs no admin password for
+itself.
 
 Then kingo-pod asks its questions. Enter takes what it shows or marks. For
 a Yes/No question, it marks Yes where you go on with what you started, such
@@ -172,7 +172,11 @@ Once kingo-pod is on your laptop, a course comes with one command:
 
 ## Start working
 
-Open a terminal and type:
+**On a Mac,** open the **Terminal** app.
+
+**On Windows,** open **Ubuntu 24.04** from the Start menu.
+
+Then type:
 
 ```sh
 kpc
@@ -403,6 +407,7 @@ teacher.
 | What you see | What to do |
 |---|---|
 | `command not found: kpc` or `kp` | Open a new terminal window. Only a new window knows kingo-pod's commands. |
+| **On Windows:** `kpc` "is not recognized" | That window is PowerShell, not Ubuntu. Open **Ubuntu 24.04** from the Start menu and type it there. |
 | **On a Mac:** the apps need Podman, which is not on this laptop | Get Podman from its installer (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
 | **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
@@ -499,8 +504,9 @@ kpcl
 The first time, Claude Code asks you to log in. Your browser opens: log in
 to Claude and allow the access. If no browser opens, copy the long address
 that Claude Code shows into your browser. If the page then shows a code,
-copy it, paste it into the terminal and press Enter. The next time, `kpcl`
-starts at once. `kpcyl` is the same, without asking before each command.
+copy it, paste it into the window where Claude Code runs and press Enter.
+The next time, `kpcl` starts at once. `kpcyl` is the same, without asking
+before each command.
 
 - The model is one of Anthropic's. Type `/model` in Claude Code to pick
   another one.
@@ -564,6 +570,10 @@ Langflow's flows. kingo-pod names the file when it is done.
 Hand it in, share it with your team, or take it to a new laptop. kingo-pod
 packs nothing if one of your keys is in it.
 
+**On Windows,** the file goes into your Windows Downloads folder, where File
+Explorer shows it. In Ubuntu, that folder is
+`/mnt/c/Users/<your Windows name>/Downloads`.
+
 **Load a packed file** (in the same menu) lists the packed files of your
 course in your Downloads folder, the newest first. Pick the file. For a file
 somewhere else, pick **Another file …** and type where it is. kingo-pod
@@ -571,14 +581,13 @@ saves the project first, so `kp undo` brings it back. A file of yours that
 differs from the packed one goes to the folder `kingo-saved/` in your
 project.
 
+**On Windows,** the list has the files of both Downloads folders, Windows'
+and Ubuntu's, so a file from your teammate that you downloaded in Windows is
+in it.
+
 The same in one line: pack with `kp projects pack ~/abp-fmba-2027`, and load
 with `kp projects load`, then the file and the project's folder, for example
 `kp projects load ~/Downloads/<the file>.zip ~/abp-fmba-2027`.
-
-**On Windows,** kingo-pod packs into your Windows Downloads folder, where
-File Explorer shows it, and **Load a packed file** looks there too, so a
-file from your teammate that you downloaded in Windows is in the list. In
-Ubuntu, that folder is `/mnt/c/Users/<your Windows name>/Downloads`.
 
 ## Take kingo-pod off your laptop
 
