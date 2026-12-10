@@ -1,9 +1,13 @@
-// The guides are the files docs/*-GUIDE.md, read where they live. Each is a
-// page named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
+// The guides are the files docs/*-GUIDE.md, read where they live. Each is
+// named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
 export const GUIDES = "*-GUIDE.md";
 
 const BASE = "/kingo-pod/";
 const REPO = "https://github.com/skkgsb/kingo-pod/blob/main/docs/";
+const CHAPTER = "<!--kingo-pod chapter-->";
+
+// The address of a guide, by its file's name: STUDENT-GUIDE is /kingo-pod/student-guide/.
+export const guideUrl = (name) => `${BASE}${name.toLowerCase()}/`;
 
 const el = (tagName, properties, ...children) => ({ type: "element", tagName, properties, children });
 const text = (value) => ({ type: "text", value });
@@ -24,8 +28,7 @@ function laptopOf(words) {
 // part for one laptop is marked, so that the switch at the top shows only
 // the parts for the reader's laptop (site/README.md has the rules). A
 // visitor of the HTML that Astro's markdown processor, Sätteri, makes of a
-// guide. It tells the page whether it marked anything
-// (remarkPluginFrontmatter.laptops).
+// guide. It also marks where each chapter begins, for chapters() below.
 export const guidesPlugin = {
   name: "kingo-pod-guides",
   element: [
@@ -51,7 +54,7 @@ export const guidesPlugin = {
       filter: ["a"],
       visit(node, ctx) {
         const m = String(node.properties.href ?? "").match(/^([\w.-]+)\.md(#.*)?$/);
-        if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? `${BASE}${m[1].toLowerCase()}/${m[2] ?? ""}` : REPO + m[0]);
+        if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
     {
@@ -68,11 +71,13 @@ export const guidesPlugin = {
     },
   ],
   // A heading for one laptop marks its whole section, up to the next heading
-  // of the same rank or higher.
+  // of the same rank or higher. A chapter is a "##" heading of the guide
+  // itself, not one in a quote or a list.
   after(root, ctx) {
     let laptop, rank;
     for (const node of root.children) {
       if (node.type !== "element") continue;
+      if (node.tagName === "h2") ctx.insertBefore(node, { type: "raw", value: CHAPTER });
       const r = Number(/^h([1-6])$/.exec(node.tagName)?.[1]);
       if (r && (!laptop || r <= rank)) {
         laptop = laptopOf(ctx.textContent(node));
@@ -83,8 +88,50 @@ export const guidesPlugin = {
   },
 };
 
+// A guide on the website is a page per chapter. The first page, at the
+// guide's own address, has the title, the text before the first chapter and
+// the first chapter; each other chapter is a page named after its heading.
+// Takes the guide's HTML and headings, as Astro rendered them, and its
+// file's name; gives each page its address, its title (the chapter's), its
+// HTML, the ids of its headings and its "###" headings (with the laptop
+// they are for, if one). A link to a part on another page goes there. A
+// chapter for one laptop, and a link to no heading, stop the build.
+export function chapters(html, headings, name) {
+  const base = guideUrl(name);
+  const parts = html.split(CHAPTER);
+  if (parts.length > 1) parts.splice(0, 2, parts[0] + parts[1]);
+  const pages = parts.map((part, i) => {
+    const page = { url: base, html: part, ids: [], parts: [] };
+    for (const [, rank, attrs] of part.matchAll(/<h([1-6])\b([^>]*)>/g)) {
+      const id = attrs.match(/\bid="([^"]+)"/)?.[1];
+      if (!id) continue;
+      const text = headings.find((h) => h.slug === id)?.text;
+      const laptop = attrs.match(/\bdata-os="([^"]+)"/)?.[1];
+      if (rank === "2" && !page.title) {
+        if (laptop) throw new Error(`${name}: the chapter "${text}" is for one laptop; give it a ### heading (site/README.md)`);
+        page.title = text;
+        if (i) {
+          page.slug = id;
+          page.url = `${base}${id}/`;
+        }
+      }
+      if (rank === "3") page.parts.push({ slug: id, text, laptop });
+      page.ids.push(id);
+    }
+    return page;
+  });
+  for (const page of pages) {
+    page.html = page.html.replace(/(<a\b[^>]*?\bhref=")#([^"]+)"/g, (link, start, id) => {
+      const to = pages.find((p) => p.ids.includes(id));
+      if (!to) throw new Error(`${name}: a link to #${id}, which is no heading of the guide`);
+      if (to === page) return link;
+      return `${start}${to.url}${id === to.slug ? "" : `#${id}`}"`;
+    });
+  }
+  return pages;
+}
+
 function mark(node, laptop, ctx) {
   if (!laptop) return;
   ctx.setProperty(node, "dataOs", laptop);
-  if (ctx.data.astro) ctx.data.astro.frontmatter.laptops = true;
 }
