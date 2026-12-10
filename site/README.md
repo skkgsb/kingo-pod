@@ -24,10 +24,15 @@ reader's laptop. In a guide, a part is for one laptop in two cases:
 - Its heading says "on a Mac" or "on Windows": the whole section, up to the
   next heading of the same rank or higher. Use a `###` heading for this: the
   list on the left shows every `##` heading, also one for the other laptop.
-- A paragraph or a list item starts with `**On a Mac,**`, `**On Windows,**`
-  or `**Under Ubuntu:**`: that paragraph, or that item with all it holds,
-  and nothing after it. A passage with more than one paragraph, a command
-  or a list gets a heading.
+- A paragraph, a list item or a table row starts with `**On a Mac,**`,
+  `**On Windows,**` or `**Under Ubuntu:**` (in a row: its first cell): that
+  paragraph, row, or item with all it holds, and nothing after it. A
+  passage with more than one paragraph, a command or a list gets a heading.
+
+A reader sees nothing of the other laptop: a sentence for one laptop goes
+into a part of its own, never into a sentence for both. In the Windows
+part, "terminal" means the Ubuntu window, so a shared sentence says
+"terminal" for both.
 
 Words that name both laptops are for both, and so is everything else. A
 page without such parts gets no switch. A link to a part for the other

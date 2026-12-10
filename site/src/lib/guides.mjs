@@ -58,13 +58,14 @@ export const guidesPlugin = {
       },
     },
     {
-      // A paragraph or list item that starts with "On a Mac", "On Windows"
-      // or "Under Ubuntu" in bold. In a list with blank lines between its
-      // items, the bold words open the item's first paragraph.
-      filter: ["p", "li"],
+      // A paragraph, list item or table row that starts with "On a Mac",
+      // "On Windows" or "Under Ubuntu" in bold. In a list with blank lines
+      // between its items, the bold words open the item's first paragraph;
+      // in a row, its first cell.
+      filter: ["p", "li", "tr"],
       visit(node, ctx) {
         let lead = first(node);
-        if (lead?.tagName === "p") lead = first(lead);
+        if (["p", "td", "th"].includes(lead?.tagName)) lead = first(lead);
         const words = lead?.tagName === "strong" ? ctx.textContent(lead) : "";
         if (/^(on a mac|on windows|under ubuntu)\b/i.test(words)) mark(node, laptopOf(words), ctx);
       },

@@ -28,7 +28,7 @@ the agent: `kpc`.
 
 You need:
 
-- A Mac, or a laptop with Windows 10 or 11.
+- **On Windows:** Windows 10 or 11.
 - 8 GB of memory works, and 16 GB is better. The apps of a course need
   their own memory, besides your browser and the agent.
 - At least 20 GB of free disk space for a course with apps. The apps take
@@ -83,8 +83,9 @@ with it (WSL). You turn it on once.
      something into Ubuntu.
 
 From now on, everything happens in the **Ubuntu 24.04** window: the install
-line, `kpc` and every `kp` command. Your browser stays the one in Windows: it
-opens the apps at their `localhost` addresses.
+line, `kpc` and every `kp` command. Where this guide says terminal, it means
+this window. Your browser stays the one in Windows: it opens the apps at
+their `localhost` addresses.
 
 > Ctrl+V often does nothing in Ubuntu. Right-click into the Ubuntu window
 > to paste. On some laptops, Ctrl+Shift+V works too.
@@ -100,9 +101,12 @@ part:
 
 > `curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh -s -- https://…/<course>.kp`
 
-Copy the whole line from your teacher, not the example above. On a Mac,
-open the **Terminal** app (press ⌘ Space, type *Terminal*, press Enter). On
-Windows, open **Ubuntu 24.04**. Paste the line and press Enter.
+Copy the whole line from your teacher, not the example above.
+
+**On a Mac,** open the **Terminal** app (press ⌘ Space, type *Terminal*,
+press Enter), paste the line and press Enter.
+
+**On Windows,** open **Ubuntu 24.04**, paste the line and press Enter.
 
 Never put `sudo` in front of the line. kingo-pod installs everything into
 your home folder and needs no admin password for itself.
@@ -118,10 +122,10 @@ order:
    the ticks that are there.
 2. **What else kingo-pod should do:** Tab completes its commands; it keeps
    your files in git, with a commit before and after each session; after a
-   session, the sandbox lists what it blocked. On a Mac with macOS 14 or
-   newer, it also offers Touch ID for your keys (see
-   [Touch ID](#touch-id-for-your-keys-on-a-mac)). Space ticks a line, and
-   Enter saves.
+   session, the sandbox lists what it blocked. Space ticks a line, and Enter
+   saves.
+   - **On a Mac** with macOS 14 or newer, it also offers Touch ID for your
+     keys (see [Touch ID](#touch-id-for-your-keys-on-a-mac)).
 3. **Under Ubuntu:** whether it may install the packages that the agent's
    browser needs. Press Enter for yes. Ubuntu then asks for your Linux
    password.
@@ -150,9 +154,8 @@ the first time. At the end it says:
 ✓ kingo-pod is set up. To change the setup later, run: kp setup
 ```
 
-**Then open a new terminal window** (on Windows: a new Ubuntu window) and
-type `kpc`. A new window is needed once: only a new window knows
-kingo-pod's short commands.
+**Then open a new terminal window** and type `kpc`. A new window is needed
+once: only a new window knows kingo-pod's short commands.
 
 Without a course, the line has no address at the end:
 
@@ -169,7 +172,7 @@ Once kingo-pod is on your laptop, a course comes with one command:
 
 ## Start working
 
-Open a terminal (on Windows: Ubuntu 24.04) and type:
+Open a terminal and type:
 
 ```sh
 kpc
@@ -268,8 +271,9 @@ kpc ~/projects/thesis
 ```
 
 A project folder must be inside your home folder, and it must not be your
-home folder itself. Under Ubuntu, take a folder in Ubuntu, not a Windows
-folder (`/mnt/c/…`).
+home folder itself.
+
+**Under Ubuntu,** take a folder in Ubuntu, not a Windows folder (`/mnt/c/…`).
 
 `kp projects` shows all your projects. Pick one to open it with Claude Code,
 OpenCode or Codex, to show its folder, to pack it into one file, to choose its
@@ -328,8 +332,9 @@ that are not kingo-pod's, for example of another course or project of
 yours. Those do not start again by themselves. kingo-pod names them before
 it asks, and marks No: press y to go on.
 
-The addresses stay the same for the whole course. On Windows, open them in
-your Windows browser.
+The addresses stay the same for the whole course.
+
+**On Windows,** open them in your Windows browser.
 
 | Command | What it does |
 |---|---|
@@ -397,14 +402,16 @@ teacher.
 
 | What you see | What to do |
 |---|---|
-| `command not found: kpc` or `kp` | Open a new terminal window (on Windows: a new Ubuntu window). Only a new window knows kingo-pod's commands. |
-| The apps need Podman, which is not on this laptop | On a Mac, get Podman from its installer (see [On a Mac](#on-a-mac-podman-once)). Under Ubuntu, `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
-| kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
+| `command not found: kpc` or `kp` | Open a new terminal window. Only a new window knows kingo-pod's commands. |
+| **On a Mac:** the apps need Podman, which is not on this laptop | Get Podman from its installer (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
+| **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
+| **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
-| Windows will not turn on WSL ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
-| A folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
+| **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
+| **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
-| The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. On a Mac, `kp apps` → **Give the apps more memory** gives them more, if your Mac has it (read [the warning](#the-apps-of-your-course) first). |
+| The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |
+| **On a Mac:** the apps are still slow | `kp apps` → **Give the apps more memory** gives them more, if your Mac has it (read [the warning](#the-apps-of-your-course) first). |
 
 ## New versions
 
@@ -433,10 +440,13 @@ see how much it may still spend), to replace it or to remove it.
 first.
 
 If your disk is not encrypted, anyone who has your laptop can read your
-keys. kingo-pod says so when you add a key, and `kp doctor` says it too. On
-a Mac, turn on FileVault. On Windows, turn on Device encryption (Settings →
-Privacy & security → Device encryption); on Windows Pro, BitLocker does the
-same. kingo-pod looks at the Windows drive that holds Ubuntu, usually C:.
+keys. kingo-pod says so when you add a key, and `kp doctor` says it too.
+
+**On a Mac,** turn on FileVault.
+
+**On Windows,** turn on Device encryption (Settings → Privacy & security →
+Device encryption); on Windows Pro, BitLocker does the same. kingo-pod looks
+at the Windows drive that holds Ubuntu, usually C:.
 
 In the course, Claude Code, OpenCode and Codex use the course's model through
 **OpenRouter**, and your **course key** pays. The model is **GLM 5.3
@@ -489,9 +499,8 @@ kpcl
 The first time, Claude Code asks you to log in. Your browser opens: log in
 to Claude and allow the access. If no browser opens, copy the long address
 that Claude Code shows into your browser. If the page then shows a code,
-copy it, paste it into the terminal (on Windows: into Ubuntu) and press
-Enter. The next time, `kpcl` starts at once. `kpcyl` is the same, without
-asking before each command.
+copy it, paste it into the terminal and press Enter. The next time, `kpcl`
+starts at once. `kpcyl` is the same, without asking before each command.
 
 - The model is one of Anthropic's. Type `/model` in Claude Code to pick
   another one.
@@ -551,24 +560,25 @@ kp setup --touch-id on
 
 `kp projects` → your project → **Pack into one file** puts your project into
 one zip file in your Downloads folder: your files, n8n's workflows and
-Langflow's flows. On Windows, it goes into your Windows Downloads folder,
-where File Explorer shows it. kingo-pod names the file when it is done.
+Langflow's flows. kingo-pod names the file when it is done.
 Hand it in, share it with your team, or take it to a new laptop. kingo-pod
 packs nothing if one of your keys is in it.
 
 **Load a packed file** (in the same menu) lists the packed files of your
-course in your Downloads folder, the newest first. On Windows, it looks in
-your Windows Downloads folder too, so a file from your teammate that you
-downloaded in Windows is in the list. Pick the file. For a file somewhere
-else, pick **Another file …** and type where it is. kingo-pod saves the
-project first, so `kp undo` brings it back. A file of yours that differs
-from the packed one goes to the folder `kingo-saved/` in your project.
+course in your Downloads folder, the newest first. Pick the file. For a file
+somewhere else, pick **Another file …** and type where it is. kingo-pod
+saves the project first, so `kp undo` brings it back. A file of yours that
+differs from the packed one goes to the folder `kingo-saved/` in your
+project.
 
 The same in one line: pack with `kp projects pack ~/abp-fmba-2027`, and load
 with `kp projects load`, then the file and the project's folder, for example
-`kp projects load ~/Downloads/<the file>.zip ~/abp-fmba-2027`. On Windows,
-your Windows Downloads folder is `/mnt/c/Users/<your Windows name>/Downloads`
-in Ubuntu.
+`kp projects load ~/Downloads/<the file>.zip ~/abp-fmba-2027`.
+
+**On Windows,** kingo-pod packs into your Windows Downloads folder, where
+File Explorer shows it, and **Load a packed file** looks there too, so a
+file from your teammate that you downloaded in Windows is in the list. In
+Ubuntu, that folder is `/mnt/c/Users/<your Windows name>/Downloads`.
 
 ## Take kingo-pod off your laptop
 
@@ -577,9 +587,11 @@ kp uninstall
 ```
 
 `kp uninstall` takes out kingo-pod, its sandbox, the Claude Code,
-OpenCode and Codex that it got, its lines in your terminal and its right-click
-entries. It stops the apps. **Your projects stay.** Then it asks whether to
+OpenCode and Codex that it got, and its lines in your terminal. It stops the
+apps. **Your projects stay.** Then it asks whether to
 delete your keys and kingo-pod's data too. The data in the apps (your
 workflows, flows and the course's database) goes only when you type the
 course's name. Otherwise it stays in Podman, in case you install kingo-pod
 again.
+
+**On a Mac,** it also takes out its right-click entries.
