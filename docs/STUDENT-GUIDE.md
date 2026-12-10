@@ -225,9 +225,12 @@ saves your project before each session, so `kp undo` can bring it back.
 **On Windows,** all open ports in WSL are accessible to the agent, also
 without y, such as the apps of your other courses.
 
-**Your keys in the apps.** A workflow or a flow that the agent builds can
-use the keys that are stored in n8n and Langflow. So give the course only
-its course key, with a spending limit, and never your own key for other
+**Your keys in the apps.** n8n and Langflow never show the keys that are
+stored in them. But the agent can still get at them. It can build a workflow
+that uses a key and shows it in its result or sends it elsewhere. In
+Langflow, it can also run code that reads the stored keys. No workflow needs
+to show or send a key: one that does is very bad design. So give the course
+only its course key, with a spending limit, and never your own key for other
 things.
 
 ### More folders for the agent

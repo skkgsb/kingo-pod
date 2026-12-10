@@ -68,7 +68,9 @@ see "The open laptop").
     course's data in `classroom` and builds only in the schema `project`.
   - What this leaves open: a workflow or flow the agent builds can use the
     project's keys that lie in n8n and Langflow, and so send them anywhere
-    (the starter of a course says so). Under WSL the sandbox does not lock
+    (the starter of a course says so). In Langflow, whose one key the agent
+    has, code it sends (a custom component) runs in Langflow's container and
+    can read the stored keys itself; not tried. Under WSL the sandbox does not lock
     the network (see `wsl2_proxy_policy` in `internal/sandbox/profile.go`):
     there the agent reaches every open port in WSL, and A14 does not hold.
     Windows' own ports that listen on localhost only are out of reach in
