@@ -63,10 +63,9 @@ const guide = `${import.meta.env.BASE_URL}student-guide/`;
 
           <div class="step" id="install">
             <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">1</text></svg><h3>Install it once</h3></div>
-            <p data-os="mac">Open Terminal, paste this line, and answer its questions:</p>
+            <p data-os="mac">A course with apps, such as n8n, needs Podman first: <a href={`${guide}#on-a-mac-podman-once`}>the guide shows how to install it</a>. Then open Terminal, paste this line, and answer its questions:</p>
             <div data-os="mac"><div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div></div>
             <p class="tail" data-os="mac">It asks for your course's address, from your teacher. Without a course, press Enter: you get Claude Code in the sandbox with a project of your own.</p>
-            <p class="tail" data-os="mac">A course with apps, such as n8n, also needs Podman. <a href={`${guide}#on-a-mac-podman-once`}>The guide</a> shows how to install it.</p>
             <ol class="mini" data-os="win">
               <li>Turn on Ubuntu. In PowerShell, paste:
                 <div class="cmd sm"><code><span class="nw">wsl --install</span> <span class="nw">-d Ubuntu-24.04</span></code><button type="button">Copy</button></div>
