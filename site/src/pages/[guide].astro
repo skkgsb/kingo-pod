@@ -8,10 +8,10 @@ export async function getStaticPaths() {
   return (await getCollection("guides")).map((entry) => ({ params: { guide: entry.id }, props: { entry } }));
 }
 
-const { Content, headings } = await render(Astro.props.entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(Astro.props.entry);
 ---
 
-<Page title={headings.find((h) => h.depth === 1)?.text}>
+<Page title={headings.find((h) => h.depth === 1)?.text} pick={remarkPluginFrontmatter.laptops}>
   <main class="wrap doc">
     <nav class="toc" aria-label="On this page">
       <p>On this page</p>

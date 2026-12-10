@@ -1,16 +1,32 @@
 # site/ — the website
 
 The website of kingo-pod, at <https://skkgsb.github.io/kingo-pod/>: the
-landing page (`src/pages/index.astro`) and the guide for students
-(`src/pages/guide.astro`). `.github/workflows/pages.yml` builds it on every
-push that changes `docs/` or `site/`, and publishes it from `main`.
+landing page (`src/pages/index.astro`) and a page for each guide
+`docs/*-GUIDE.md` (`src/pages/[guide].astro`): `docs/STUDENT-GUIDE.md` is
+`/student-guide/`. `.github/workflows/pages.yml` builds it on every push
+that changes a guide or `site/`, and publishes it from `main`.
 
-The guide itself lives in `../docs`, nowhere else. `scripts/sync-docs.mjs`
-copies it into `src/content/guides/` (not in git) before each build: the
-`# Title` line becomes the page's title, the `Jump to:` line gives way to the
-list on the left, and a link to another file of the repo goes to GitHub. So
-a change to the guide is made in `docs/` and shows on the website with the
-next push.
+The guides live in `../docs`, nowhere else, and Astro reads them there.
+`src/lib/guides.mjs` changes them on the way: the `# Title` line becomes the
+page's title, the `Jump to:` line gives way to the list on the left, a shell
+block gets a Copy button, and a link to another file of the repo goes to its
+page here or to GitHub. So a change to a guide is made in `docs/` and shows
+on the website with the next push.
+
+**Mac or Windows.** The switch at the top shows only the parts for the
+reader's laptop. In a guide, a part is for one laptop in two cases:
+
+- Its heading says "on a Mac" or "on Windows": the whole section, up to the
+  next heading of the same rank or higher. Use a `###` heading for this: the
+  list on the left shows every `##` heading, also one for the other laptop.
+- A paragraph or a list item starts with `**On a Mac,**`, `**On Windows,**`
+  or `**Under Ubuntu:**`: that paragraph, or that item with all it holds,
+  and nothing after it. A passage with more than one paragraph, a command
+  or a list gets a heading.
+
+Words that name both laptops are for both, and so is everything else. A
+guide without such parts gets no switch. A link to a part for the other
+laptop shows that laptop, for the visit.
 
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.

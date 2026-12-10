@@ -30,7 +30,7 @@ p code, li code, span code, td code { background: var(--code); padding: 1px 5px;
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
 :root[data-os="mac"] [data-os="win"], :root[data-os="win"] [data-os="mac"] { display: none !important; }
 
-/* Header: the name, the laptop (on the landing page), light or dark */
+/* Header: the name, the laptop (on a page with parts for one laptop), light or dark */
 header { border-bottom: 1px solid var(--rule-soft); }
 .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; min-height: 64px; }
 .bar .theme { grid-column: -2; justify-self: end; }
