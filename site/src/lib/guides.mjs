@@ -57,24 +57,14 @@ export const guidesPlugin = {
         if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
-    {
-      // A paragraph or list item that starts with "On a Mac", "On Windows"
-      // or "Under Ubuntu" in bold. In a list with blank lines between its
-      // items, the bold words open the item's first paragraph.
-      filter: ["p", "li"],
-      visit(node, ctx) {
-        let lead = first(node);
-        if (lead?.tagName === "p") lead = first(lead);
-        const words = lead?.tagName === "strong" ? ctx.textContent(lead) : "";
-        if (/^(on a mac|on windows|under ubuntu)\b/i.test(words)) mark(node, laptopOf(words), ctx);
-      },
-    },
   ],
   // A heading for one laptop marks its whole section, up to the next heading
-  // of the same rank or higher. A chapter is a "##" heading of the guide
-  // itself, not one in a quote or a list.
+  // of the same rank or higher; in the text for both, walk() marks the
+  // paragraphs, items and rows for one laptop. A chapter is a "##" heading
+  // of the guide itself, not one in a quote or a list.
   after(root, ctx) {
     let laptop, rank;
+    const seen = { parts: false, words: [] };
     for (const node of root.children) {
       if (node.type !== "element") continue;
       if (node.tagName === "h2") ctx.insertBefore(node, { type: "raw", value: CHAPTER });
@@ -83,10 +73,43 @@ export const guidesPlugin = {
         laptop = laptopOf(ctx.textContent(node));
         rank = r;
       }
-      mark(node, laptop, ctx);
+      if (laptop) {
+        ctx.setProperty(node, "dataOs", laptop);
+        seen.parts = true;
+      } else walk(node, ctx, seen);
+    }
+    if (seen.parts && seen.words.length) {
+      throw new Error(`text for both laptops names one: "${seen.words[0]}"; give it a part of its own (site/README.md, "Mac or Windows")`);
     }
   },
 };
+
+// Words that name one laptop, which text for both must not have.
+// (A name of two words may wrap across lines.)
+const ONE_LAPTOP =
+  /\b(Mac(Book|s)?|macOS|Finder|FileVault|Touch\s+ID|Quick\s+Actions|Windows|Ubuntu|Linux|WSL|PowerShell|File\s+Explorer|explorer\.exe|Start\s+menu|BitLocker)\b|⌘|\/mnt\/c\b/;
+
+// Walks text for both laptops: marks a paragraph, list item or table row
+// that starts with "On a Mac", "On Windows" or "Under Ubuntu" in bold (in a
+// list with blank lines between its items, the bold words open the item's
+// first paragraph; in a row, its first cell), and collects the rest's words
+// for one laptop.
+function walk(node, ctx, seen) {
+  if (node.type === "text" && ONE_LAPTOP.test(node.value)) seen.words.push(node.value.replace(/\s+/g, " ").trim());
+  if (node.type !== "element") return;
+  if (["p", "li", "tr"].includes(node.tagName)) {
+    let lead = first(node);
+    if (lead?.tagName === "p" || lead?.tagName === "td") lead = first(lead);
+    const words = lead?.tagName === "strong" ? ctx.textContent(lead) : "";
+    const laptop = /^(on a mac|on windows|under ubuntu)\b/i.test(words) && laptopOf(words);
+    if (laptop) {
+      ctx.setProperty(node, "dataOs", laptop);
+      seen.parts = true;
+      return;
+    }
+  }
+  for (const child of node.children) walk(child, ctx, seen);
+}
 
 // A guide on the website is a page per chapter. The first page, at the
 // guide's own address, has the title, the text before the first chapter and
@@ -129,9 +152,4 @@ export function chapters(html, headings, name) {
     });
   }
   return pages;
-}
-
-function mark(node, laptop, ctx) {
-  if (!laptop) return;
-  ctx.setProperty(node, "dataOs", laptop);
 }
