@@ -44,7 +44,7 @@ func TestCourseNew(t *testing.T) {
 	// (Frank, 4 Dec 2026: "vielleicht ist eine gut illustrierte html besser")
 	page, _ := os.ReadFile(filepath.Join(dir, course.HowToFile))
 	for _, want := range []string{"<title>How teachers publish the course abp-fmba-2027</title>",
-		"curl -fsSL " + update.Source + " | sh -s -- https://example.com/abp-fmba-2027.kp",
+		"<pre>kp install https://example.com/abp-fmba-2027.kp</pre>", "<pre>curl -fsSL " + update.Source + " | sh</pre>",
 		"~/.config/kingo-pod/course-keys/abp-fmba-2027.key"} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("%s lacks %q", course.HowToFile, want)

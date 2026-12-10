@@ -254,13 +254,15 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	// Installation zeigt kingo die Adresse, die Apps und was die Sandbox
 	// öffnet")
 	if spec.HasApps() {
-		var labels []string
-		for _, app := range specApps(name, &spec).Apps() {
+		var labels, names []string
+		c := specApps(name, &spec)
+		for _, app := range c.Apps() {
+			names = append(names, app.Name)
 			if app.With == "" { // n8n's runner is part of n8n for the student
 				labels = append(labels, app.Label)
 			}
 		}
-		fmt.Fprintf(a.Out, "The course uses the apps %s. kingo-pod downloads them next and runs them in Podman. The first download is a few GB.\n", andList(labels))
+		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(names), 1e9))
 	}
 	if len(spec.Keys) > 0 {
 		var kinds []string
@@ -508,7 +510,14 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	if len(missing) == 0 {
 		return
 	}
-	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s. The first download is a few GB, and it takes a while …\n", c.Name)
+	// the room first, so that the line below does not promise a download
+	// that Pull refuses
+	need := c.DiskNeed(missing)
+	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Name, need); err != nil {
+		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start.\n", upper(err.Error()))
+		return
+	}
+	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, "  "+format+"\n", args...) }
 	if err := m.Pull(ctx, c); err != nil {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start.\n", err)

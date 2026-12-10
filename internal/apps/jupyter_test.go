@@ -105,7 +105,7 @@ func TestJupyterVariant(t *testing.T) {
 	if a.Name != "jupyter" || a.Memory != ml.Memory || a.Disk != ml.Disk || a.Port != base.Port {
 		t.Errorf("the app: %+v", a)
 	}
-	if got := c.DiskNeed([]string{"jupyter"}); got != int64(ml.Disk)<<20 {
+	if got := c.DiskNeed([]string{"jupyter"}); got != uint64(ml.Disk)<<20 {
 		t.Errorf("disk: %d", got)
 	}
 	var sec Secrets

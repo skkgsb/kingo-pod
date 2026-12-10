@@ -335,11 +335,20 @@ func TestKcLetsANewAppsVersionWait(t *testing.T) {
 
 	f := &fakePodman{noImages: true}
 	l.podman = f
+	// without room for the images, kingo-pod downloads none and says why
+	l.machine.DiskFree = 1e9
 	r = l.run("", "update", "--programs")
-	if r.code != 0 {
-		t.Fatalf("update: %s %s", r.out, r.err)
+	if r.code != 0 || strings.Contains(r.out, "downloading") || !strings.Contains(r.err, "! To download the apps of abp-fmba-2027, kingo-pod needs 3.4 GB free: about 2.9 GB for the images and a fifth more to unpack them. This laptop has 1 GB free, so delete at least 2.4 GB of files that you no longer need, then empty the Trash. Then kpc gets them at its next start.") {
+		t.Fatalf("update without room: %d %s %s", r.code, r.out, r.err)
 	}
-	contains(t, "update", r.out, "kingo-pod is downloading the apps of abp-fmba-2027.", "n8n 2.47.7 is on this laptop now.", "✓ The apps of abp-fmba-2027 are on this laptop now.")
+	// on a Mac, the Finder's figure counts too: it has what macOS frees
+	// only when it is needed
+	l.finder = 50e9
+	r = l.run("", "update", "--programs")
+	if r.code != 0 || strings.Contains(r.err, "did not download") {
+		t.Fatalf("update with the Finder's room: %d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "update", r.out, "kingo-pod is downloading the apps of abp-fmba-2027, about 2.9 GB.", "n8n 2.47.7 is on this laptop now.", "✓ The apps of abp-fmba-2027 are on this laptop now.")
 	if in := installs(t, l).Find("abp-fmba-2027"); in.Version != "1.1.0" {
 		t.Errorf("courses.toml after update %+v", in)
 	}

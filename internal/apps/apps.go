@@ -535,11 +535,11 @@ func CourseFolders() []string {
 
 // DiskNeed is what the images of the course's apps names take on the
 // disk, in bytes, with the variants the course chose.
-func (c Course) DiskNeed(names []string) int64 {
-	var mb int64
+func (c Course) DiskNeed(names []string) uint64 {
+	var mb uint64
 	for _, a := range c.Apps() {
 		if slices.Contains(names, a.Name) {
-			mb += int64(a.Disk)
+			mb += uint64(a.Disk)
 		}
 	}
 	return mb << 20

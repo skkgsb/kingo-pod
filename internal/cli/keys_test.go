@@ -78,6 +78,7 @@ type laptop struct {
 	commands  [][]string
 	root      bool
 	machine   machine.Info
+	finder    uint64                                                                 // the room the Finder shows on a Mac; 0: it says none
 	restarts  [][]string                                                             // kingo update started another kingo
 	terminal  [][]string                                                             // programs run in the terminal (sudo apt-get)
 	wsl       bool                                                                   // Linux inside Windows
@@ -229,7 +230,8 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 			l.restarts = append(l.restarts, append([]string{path}, argv...))
 			return nil
 		},
-		Laptop: func(context.Context) machine.Info { return l.machine },
+		Laptop:     func(context.Context) machine.Info { return l.machine },
+		FinderFree: func(context.Context) (uint64, bool) { return l.finder, l.finder > 0 },
 		Terminal: func(name string, args ...string) error {
 			l.terminal = append(l.terminal, append([]string{name}, args...))
 			return nil

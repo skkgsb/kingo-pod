@@ -12,8 +12,8 @@ and a database, run on your laptop too, so your work does not depend on a
 server or on the Wi-Fi. And kingo-pod saves your project before every
 session, so you can always go back.
 
-You install it once, with one line. After that, one short command starts
-the agent: `kpc`.
+You install it once, with one line, and your course with another. After
+that, one short command starts the agent: `kpc`.
 
 > **Jump to:** [Before you start](#before-you-start) ·
 > [Install](#install-kingo-pod-and-your-course) ·
@@ -30,10 +30,11 @@ You need:
 
 - 8 GB of memory works, and 16 GB is better. The apps of a course need
   their own memory, besides your browser and the agent.
-- At least 20 GB of free disk space for a course with apps. The apps take
-  several GB, up to about 12 GB.
 - Good internet, once. Install at home, not on the classroom Wi-Fi. After
   the first install, the apps start without a download.
+
+If you have Docker, keep it: kingo-pod does not use it. Quit Docker Desktop
+while you work with the apps of your course, since it takes memory too.
 
 **On Windows,** you need Windows 10 or 11. kingo-pod runs inside Ubuntu, so
 set up Ubuntu first (see [On Windows](#on-windows-ubuntu-once)).
@@ -46,17 +47,10 @@ course has apps. Without apps, a Mac needs nothing more: go on to
 
 ### On a Mac: Podman, once
 
-Only for a course with apps.
-
-1. Open <https://podman.io/downloads> in your browser. Choose the tab
-   **macOS**, and download the **Podman installer**
-   (`podman-installer-macos-universal.pkg`). Do not take Podman Desktop:
-   kingo-pod does not need it.
-2. Open the downloaded file and follow the installer. It asks for your Mac's
-   password once.
-
-You need nothing more: kingo-pod makes and starts Podman's machine by
-itself, with the memory your course needs. You never type a Podman command.
+Only for a course with apps. Install Podman as
+<https://podman.io/docs/installation#macos> describes, but skip its
+`podman machine` commands: kingo-pod makes and starts Podman's machine
+itself, with the memory your course needs.
 
 ### On Windows: Ubuntu, once
 
@@ -94,26 +88,26 @@ is too old for the apps, and kingo-pod says so.
 
 ## Install kingo-pod and your course
 
-Your teacher gives you **one line**, with the address of your course at its
-end. It looks like this, with your course's address in place of the last
-part:
-
-> `curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh -s -- https://…/<course>.kp`
-
-Copy the whole line from your teacher, not the example above.
+kingo-pod comes first, with one line that is the same for everyone. Your
+course comes after it, with a line from your teacher.
 
 **On a Mac,** open the **Terminal** app (press ⌘ Space, type *Terminal*,
 press Enter).
 
 **On Windows,** open **Ubuntu 24.04**.
 
-Paste the line and press Enter. Never put `sudo` in front of it. kingo-pod
-installs everything into your home folder and needs no admin password for
-itself.
+Paste this line and press Enter:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
+```
+
+Never put `sudo` in front of it. kingo-pod installs everything into your
+home folder and needs no admin password for itself.
 
 Then kingo-pod asks its questions. Enter takes what it shows or marks. For
 a Yes/No question, it marks Yes where you go on with what you started, such
-as installing your course, and No where something would be deleted,
+as installing what kingo-pod needs, and No where something would be deleted,
 replaced or changed for good: there, press y to say yes. It asks, in this
 order:
 
@@ -129,46 +123,63 @@ order:
 3. **Under Ubuntu:** whether it may install the packages that the agent's
    browser needs. Press Enter for yes. Ubuntu then asks for your Linux
    password.
-4. **The course.** kingo-pod shows the course's signature, as a
-   fingerprint. If your teacher shared a fingerprint, compare the two. If
-   they are the same, the course comes from your teacher. **If they differ,
-   press n for No when kingo-pod asks whether to install the course, and
-   tell your teacher.** A course with a password asks for it now, once.
-   Then kingo-pod shows the course's title and version, its apps and the
-   keys it needs, and asks whether to install it. Press Enter for yes.
-5. **Where the course's project should be.** Press Enter for the folder
-   that kingo-pod shows, such as `~/abp-fmba-2027`.
-6. **Your course key from OpenRouter,** if the course needs one. Paste it
-   and press Enter. You see stars or dots in place of the key: that is on
-   purpose. If you added a key before, kingo-pod asks whether to use it:
-   press Enter for yes.
-7. **Under Ubuntu, for a course with apps:** whether it may install Podman.
-   Press Enter for yes, and type your Linux password if Ubuntu asks for it.
 
 kingo-pod then gets Claude Code, OpenCode, the sandbox and a browser for
-the agent. It makes your project, the folder for your work. For
-a course with apps, it downloads the apps: several GB, which takes a while
-the first time. At the end it says:
+the agent. At the end it says:
 
 ```
 ✓ kingo-pod is set up. To change the setup later, run: kp setup
 ```
 
-**Then open a new terminal window** and type `kpc`. A new window is needed
-once: only a new window knows kingo-pod's short commands.
+**Then open a new terminal window.** A new window is needed once: only a
+new window knows kingo-pod's commands.
 
-Without a course, the line has no address at the end:
+### Your course
+
+Your teacher gives you **one line** for your course. It looks like this,
+with your course's address at its end:
+
+> `kp install https://…/<course>.kp`
+
+Copy the whole line from your teacher, not the example above. Paste it into
+the new terminal window and press Enter. kingo-pod asks, in this order:
+
+1. **The course.** kingo-pod shows the course's signature, as a
+   fingerprint. If your teacher shared a fingerprint, compare the two. If
+   they are the same, the course comes from your teacher. **If they differ,
+   press n for No when kingo-pod asks whether to install the course, and
+   tell your teacher.** A course with a password asks for it now, once.
+   Then kingo-pod shows the course's title and version, its apps and what
+   they take on your disk, and the keys it needs, and asks whether to
+   install it. Press Enter for yes.
+2. **Where the course's project should be.** Press Enter for the folder
+   that kingo-pod shows, such as `~/abp-fmba-2027`.
+3. **Your course key from OpenRouter,** if the course needs one. Paste it
+   and press Enter. You see stars or dots in place of the key: that is on
+   purpose. If you added a key before, kingo-pod asks whether to use it:
+   press Enter for yes.
+4. **Under Ubuntu, for a course with apps:** whether it may install Podman.
+   Press Enter for yes, and type your Linux password if Ubuntu asks for it.
+
+kingo-pod then makes your project, the folder for your work. For a course
+with apps, it downloads the apps, which takes a while the first time. If
+your laptop has too little room for them, it says how much room they need
+and downloads nothing. Delete files that you no longer need, and `kpc` gets
+the apps at its next start.
+
+Then type `kpc`.
+
+### Without a course
+
+Make a project, the folder for your work:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
+kp projects new ~/projects/practice
 ```
 
-Then kingo-pod asks for the address of a course (press Enter for none), for
-the folder of your first project (`~/projects/practice`), and for your
-course key from OpenRouter.
-
-Once kingo-pod is on your laptop, a course comes with one command:
-`kp install`, then a space and the address of your course.
+Then add your key from OpenRouter (see [Keys and models](#keys-and-models))
+and type `kpc`. With a Claude subscription, type `kpcl` instead (see
+[Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
 
@@ -408,9 +419,9 @@ teacher.
 |---|---|
 | `command not found: kpc` or `kp` | Open a new terminal window. Only a new window knows kingo-pod's commands. |
 | **On Windows:** `kpc` or `kp` "is not recognized" | That window is Windows' own (PowerShell or Command Prompt), not Ubuntu. Open **Ubuntu 24.04** from the Start menu and type it there. |
-| **On a Mac:** the apps need Podman, which is not on this laptop | Get Podman from its installer (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
+| **On a Mac:** the apps need Podman, which is not on this laptop | Install Podman (see [On a Mac](#on-a-mac-podman-once)), then run `kp up`. |
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
-| **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. |
+| **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. Then paste the line for your course into a new Ubuntu window. |
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
 | **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |

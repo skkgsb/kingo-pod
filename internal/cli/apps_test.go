@@ -553,6 +553,19 @@ func TestKcStartsTheApps(t *testing.T) {
 		t.Errorf("an app that does not start: %s", r.err)
 	}
 
+	// no room for the images: kpc downloads none, and kp logs would show
+	// nothing
+	was := l.machine
+	l.podman = &fakePodman{noImages: true}
+	l.machine.DiskTotal, l.machine.DiskFree = 500e9, 1e9
+	r = l.run("", "kpc")
+	started("no room", r)
+	if !strings.Contains(r.err, "! To download the apps of "+course+", kingo-pod needs ") || !strings.Contains(r.err, ". The agent starts without the apps.\n") ||
+		strings.Contains(r.err, "kp logs") || strings.Contains(r.err, "did not start") {
+		t.Errorf("no room: %s", r.err)
+	}
+	l.machine = was
+
 	// the apps of another course run: kc asks, here it cannot
 	l.podman = &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027"}}]`}
 	r = l.run("", "kpc")

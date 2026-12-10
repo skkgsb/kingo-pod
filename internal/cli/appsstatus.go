@@ -221,15 +221,14 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 	}
 	for _, c := range cs {
 		_, missing, err := m.Images(ctx, c)
-		// what the missing images take, as measured (apps.App.Disk); the
-		// download needs a margin beside it
+		if err != nil || len(missing) == 0 {
+			continue
+		}
 		need := c.DiskNeed(missing)
-		switch {
-		case err != nil || len(missing) == 0:
-		case lk.laptop.DiskTotal > 0 && float64(lk.laptop.DiskFree) < float64(need)*1.2:
-			out = append(out, finding{bad, fmt.Sprintf("The apps of %s are not downloaded yet, and they need about %s. Only %s are free. To make room, delete files that you no longer need%s", c.Name, size(uint64(need), 1e9), size(lk.laptop.DiskFree, 1e9), trash(a.GOOS))})
-		default:
-			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start. To get them now, run: kp up", c.Name, size(uint64(need), 1e9))})
+		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Name, need); err != nil {
+			out = append(out, finding{bad, upper(err.Error())})
+		} else {
+			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start. To get them now, run: kp up", c.Name, size(need, 1e9))})
 		}
 	}
 	return out
