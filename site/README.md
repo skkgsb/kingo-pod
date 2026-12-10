@@ -30,8 +30,12 @@ reader's laptop. In a guide, a part is for one laptop in two cases:
   or a list gets a heading.
 
 Words that name both laptops are for both, and so is everything else. A
-guide without such parts gets no switch. A link to a part for the other
+page without such parts gets no switch. A link to a part for the other
 laptop shows that laptop, for the visit.
+
+**Chapters.** A chapter is a `##` heading of the guide itself; one in a
+quote or a list is none. The build stops at a chapter for one laptop (give
+it a `###` heading) and at a link with `#` to no heading of the guide.
 
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.
@@ -42,4 +46,6 @@ The colors are SKKU's: navy `#10427a` for lines, links and buttons, green
 npm install && npm run dev
 ```
 
-opens it at <http://localhost:4321/kingo-pod/>.
+opens it at <http://localhost:4321/kingo-pod/>. `npm run dev` and
+`npm run build` run Astro with `--force`: Astro keeps the guides it
+rendered and would not see a change in `src/lib/guides.mjs`.

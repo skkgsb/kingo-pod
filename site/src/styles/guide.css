@@ -22,11 +22,11 @@
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; margin: 14px 0; font-size: 15.5px; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule-soft); }
 .prose th { border-bottom: 2px solid var(--rule); }
-/* A chapter's page: the guide's name above, its heading as the page's title, back and next below */
+/* A chapter's page: the guide's name above (the page's h1), the chapter's heading as the title, back and next below */
 .prose .kicker { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
 .prose .kicker a { color: var(--muted); text-decoration: none; }
-.prose .kicker + h2 { font-size: clamp(24px, 2.4vw, 32px); margin-top: 0; padding-top: 0; border-top: 0; }
-.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--rule-soft); }
+.prose .kicker + h2 { font-size: var(--title); margin-top: 0; padding-top: 0; border-top: 0; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--rule-soft); }
 .pager a:not(.btn) { font-weight: 700; text-decoration: none; }
 .pager .btn { margin-left: auto; white-space: normal; }
 @media (max-width: 900px) {

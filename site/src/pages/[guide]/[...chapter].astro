@@ -9,23 +9,33 @@ import "../../styles/guide.css";
 export async function getStaticPaths() {
   return (await getCollection("guides")).flatMap((entry) => {
     const { html, metadata } = entry.rendered;
-    const pages = chapters(html, metadata.headings, `${import.meta.env.BASE_URL}${entry.id}/`);
-    const guide = { title: metadata.headings.find((h) => h.depth === 1)?.text, pages, pick: metadata.frontmatter.laptops };
-    return pages.map((page, i) => ({ params: { guide: entry.id, chapter: page.slug || undefined }, props: { guide, i } }));
+    const guide = { title: metadata.headings.find((h) => h.depth === 1)?.text, pages: chapters(html, metadata.headings, entry.id) };
+    return guide.pages.map((page, i) => ({ params: { guide: entry.id, chapter: page.slug }, props: { guide, i } }));
   });
 }
 
 const { guide, i } = Astro.props;
 const { pages } = guide;
 const page = pages[i];
-const [back, next] = [pages[i - 1], pages[i + 1]];
-// The guide was one page before: an address of a part that is now on a
-// page of its own goes there.
-const moved = i ? undefined : JSON.stringify(Object.fromEntries(pages.slice(1).flatMap((p) => p.ids.map((id) => [id, p.url]))));
+const back = pages[i - 1];
+const next = pages[i + 1];
+// The guide was one page before, and a link to another guide still goes to
+// its first page: an address with # of a part on another page goes there,
+// before the first page shows.
+const moved = i ? undefined : Object.fromEntries(pages.slice(1).flatMap((p) => p.ids.map((id) => [id, p.url])));
 ---
 
-<Page title={i ? `${page.title} · ${guide.title}` : guide.title} pick={guide.pick}>
-  <main class="wrap doc" data-moved={moved}>
+<Page title={i ? `${page.title} · ${guide.title}` : guide.title} pick={page.html.includes('data-os="')}>
+  {moved && (
+    <script is:inline define:vars={{ moved }}>
+      let id = location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch (e) {}
+      if (moved[id]) location.replace(moved[id] + location.hash);
+    </script>
+  )}
+  <main class="wrap doc">
     <nav class="toc" aria-label="Chapters">
       <p>Chapters</p>
       <ol>
@@ -40,7 +50,7 @@ const moved = i ? undefined : JSON.stringify(Object.fromEntries(pages.slice(1).f
       </ol>
     </nav>
     <article class="prose">
-      {i > 0 && <p class="kicker"><a href={pages[0].url}>{guide.title}</a></p>}
+      {i > 0 && <h1 class="kicker"><a href={pages[0].url}>{guide.title}</a></h1>}
       <Fragment set:html={page.html} />
       {(back || next) && (
         <nav class="pager" aria-label="Back and next">
@@ -51,9 +61,3 @@ const moved = i ? undefined : JSON.stringify(Object.fromEntries(pages.slice(1).f
     </article>
   </main>
 </Page>
-
-<script>
-  const moved = document.querySelector("[data-moved]");
-  const to = moved && JSON.parse(moved.dataset.moved)[location.hash.slice(1)];
-  if (to) location.replace(to + location.hash);
-</script>
