@@ -12,7 +12,7 @@ export default defineConfig({
   trailingSlash: "always",
 
   // The code in the guides is shell lines, set in the site's own colors.
-  markdown: { syntaxHighlight: false, processor: satteri({ mdastPlugins: [guidesPlugin] }) },
+  markdown: { syntaxHighlight: false, processor: satteri({ hastPlugins: [guidesPlugin] }) },
 
   // Fetched at build time and served from the site: a student's browser
   // asks no one else for them.

@@ -26,6 +26,19 @@ picks.forEach((b) =>
 );
 pressed();
 
+// A link to a part for the other laptop shows that laptop, for this visit.
+const follow = () => {
+  const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const os = target && target.closest("[data-os]").dataset.os; // <html> has one too
+  if (os && os !== root.dataset.os) {
+    root.dataset.os = os;
+    pressed();
+    target.scrollIntoView();
+  }
+};
+addEventListener("hashchange", follow);
+follow();
+
 // Copy: the command in the same box, on the landing page and in the guides
 // (src/lib/guides.mjs makes their boxes).
 document.querySelectorAll(".cmd button").forEach((b) =>

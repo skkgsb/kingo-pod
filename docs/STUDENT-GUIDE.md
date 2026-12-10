@@ -34,7 +34,9 @@ You need:
   After the first install, the apps start without a download.
 
 **On Windows,** kingo-pod runs inside Ubuntu, so set up Ubuntu first (see
-[On Windows](#on-windows-ubuntu-once)). **On a Mac,** a course with apps
+[On Windows](#on-windows-ubuntu-once)).
+
+**On a Mac,** a course with apps
 (n8n, Langflow …) needs **Podman**, the program that runs the apps (see
 [On a Mac](#on-a-mac-podman-once)). Your teacher tells you whether your
 course has apps. Without apps, a Mac needs nothing more: go on to
@@ -246,7 +248,7 @@ To give a folder for good, run `kp projects`, pick the project, and choose
 **On Windows,** the agent can take only folders in Ubuntu, not your Windows
 folders (`/mnt/c/…`). To give it a file from Windows, copy the file into
 your project folder with File Explorer (see
-[Your project folder](#your-project-folder)).
+[Your project in File Explorer](#on-windows-your-project-in-file-explorer)).
 
 ### More projects
 
@@ -353,7 +355,9 @@ apps can read, change and delete what is in this folder.
 | `ai-memory/` | what the agent keeps from session to session, such as its notes for the next session |
 | `ai-sessions/` | the conversations with the agent |
 
-**On Windows,** the project lives in Ubuntu. To see it in File Explorer,
+### On Windows: your project in File Explorer
+
+Your project lives in Ubuntu. To see it in File Explorer,
 run `kp projects`, pick the project and choose **Show the folder**. Or open
 it with this line:
 
@@ -422,6 +426,13 @@ kp keys
 see how much it may still spend), to replace it or to remove it.
 **+ Add a key** adds one. kingo-pod checks each new key with its provider
 first.
+
+**Is your disk encrypted?** If it is not, anyone who has your laptop can
+read your keys. kingo-pod says so when you add a key, and `kp doctor` says
+it too. On a Mac, turn on FileVault. On Windows, turn on Device encryption
+(Settings → Privacy & security → Device encryption); on Windows Pro,
+BitLocker does the same. kingo-pod looks at the Windows drive that holds
+Ubuntu, usually C:.
 
 In the course, Claude Code, OpenCode and Codex use the course's model through
 **OpenRouter**, and your **course key** pays. The model is **GLM 5.3
@@ -529,13 +540,6 @@ kp setup --touch-id on
 ```
 
 `kp setup --touch-id off` turns it off again.
-
-**Is your disk encrypted?** If it is not, anyone who has your laptop can
-read your keys. kingo-pod says so when you add a key, and `kp doctor` says
-it too. On a Mac, turn on FileVault. On Windows, turn on Device encryption
-(Settings → Privacy & security → Device encryption); on Windows Pro,
-BitLocker does the same. kingo-pod looks at the Windows drive that holds
-Ubuntu, usually C:.
 
 ## Hand in and share
 
