@@ -9,7 +9,7 @@ interface Props {
   pick?: boolean;
 }
 
-const { title, description = "Build with AI and your course's apps, safely in a sandbox on your laptop.", pick = false } = Astro.props;
+const { title, description = "Build with AI and your course's apps, safely in a sandbox on your laptop.", pick } = Astro.props;
 const home = import.meta.env.BASE_URL;
 const pageTitle = title ?? "kingo-pod";
 const canonical = new URL(Astro.url.pathname, Astro.site);

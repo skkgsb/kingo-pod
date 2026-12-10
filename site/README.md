@@ -14,12 +14,19 @@ page here or to GitHub. So a change to a guide is made in `docs/` and shows
 on the website with the next push.
 
 **Mac or Windows.** The switch at the top shows only the parts for the
-reader's laptop. In a guide, a part is for one laptop when its heading says
-"on a Mac" or "on Windows" (the whole section, up to the next heading of the
-same rank or higher), or when a paragraph or a list item starts with such
-words in bold: `**On a Mac,**`, `**On Windows,**`, `**Under Ubuntu:**`.
-Everything else shows for both, and a guide without such parts gets no
-switch. A link to a part for the other laptop shows that laptop.
+reader's laptop. In a guide, a part is for one laptop in two cases:
+
+- Its heading says "on a Mac" or "on Windows": the whole section, up to the
+  next heading of the same rank or higher. Use a `###` heading for this: the
+  list on the left shows every `##` heading, also one for the other laptop.
+- A paragraph or a list item starts with `**On a Mac,**`, `**On Windows,**`
+  or `**Under Ubuntu:**`: that paragraph, or that item with all it holds,
+  and nothing after it. A passage with more than one paragraph, a command
+  or a list gets a heading.
+
+Words that name both laptops are for both, and so is everything else. A
+guide without such parts gets no switch. A link to a part for the other
+laptop shows that laptop, for the visit.
 
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.

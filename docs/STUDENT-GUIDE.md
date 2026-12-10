@@ -1,5 +1,8 @@
 # kingo-pod — the guide for students
 
+<!-- On the website, a part for one laptop shows only for that laptop: see
+"Mac or Windows" in site/README.md before you move a laptop's words. -->
+
 kingo-pod puts a coding agent and the apps of your course on your own laptop.
 The agent is Claude Code, OpenCode or Codex. It writes and changes files with you,
 and it can build workflows in n8n and flows in Langflow. It works inside a

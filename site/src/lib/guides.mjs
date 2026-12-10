@@ -7,20 +7,25 @@ const REPO = "https://github.com/skkgsb/kingo-pod/blob/main/docs/";
 
 const el = (tagName, properties, ...children) => ({ type: "element", tagName, properties, children });
 const text = (value) => ({ type: "text", value });
+const first = (node) => node.children.find((c) => c.type !== "text" || c.value.trim());
 
-// Which laptop a part of a guide is for, by its words: a heading that says
-// "on a Mac" or "on Windows", or a paragraph or list item that starts with
-// such words in bold ("**On Windows,**", "**Under Ubuntu:**").
-const laptopOf = (words) => (/\bon a mac\b/i.test(words) ? "mac" : /\b(on windows|under ubuntu)\b/i.test(words) ? "win" : undefined);
+// Which laptop words name: "on a Mac", or "on Windows" or "under Ubuntu".
+// Words that name both, or neither, are for both.
+function laptopOf(words) {
+  const mac = /\bon a mac\b/i.test(words);
+  const win = /\b(on windows|under ubuntu)\b/i.test(words);
+  if (mac !== win) return mac ? "mac" : "win";
+}
 
 // What the website changes in a guide, which stays plain markdown for
 // GitHub: the "Jump to:" lines give way to the page's own list; a shell
 // line becomes a box with a Copy button, as on the landing page; a link to
 // another file of docs/ goes to its page here, or else to GitHub; and a
 // part for one laptop is marked, so that the switch at the top shows only
-// the parts for the reader's laptop. A visitor of the HTML that Astro's
-// markdown processor, Sätteri, makes of a guide. It tells the page whether
-// it marked anything (remarkPluginFrontmatter.laptops).
+// the parts for the reader's laptop (site/README.md has the rules). A
+// visitor of the HTML that Astro's markdown processor, Sätteri, makes of a
+// guide. It tells the page whether it marked anything
+// (remarkPluginFrontmatter.laptops).
 export const guidesPlugin = {
   name: "kingo-pod-guides",
   element: [
@@ -33,10 +38,12 @@ export const guidesPlugin = {
     {
       filter: ["pre"],
       visit(node, ctx) {
-        const code = node.children.find((c) => c.tagName === "code");
-        const lang = code?.properties.className?.find((c) => c.startsWith("language-"));
-        if (lang === "language-sh" || lang === "language-powershell") {
-          ctx.replaceNode(node, el("div", { className: ["cmd"] }, el("code", {}, text(ctx.textContent(code).trimEnd())), el("button", { type: "button" }, text("Copy"))));
+        const code = first(node);
+        if (code?.data?.lang === "sh" || code?.data?.lang === "powershell") {
+          ctx.replaceNode(
+            node,
+            el("div", { className: ["cmd"] }, el("code", {}, text(ctx.textContent(code).trimEnd())), el("button", { type: "button" }, text("Copy"))),
+          );
         }
       },
     },
@@ -48,10 +55,15 @@ export const guidesPlugin = {
       },
     },
     {
+      // A paragraph or list item that starts with "On a Mac", "On Windows"
+      // or "Under Ubuntu" in bold. In a list with blank lines between its
+      // items, the bold words open the item's first paragraph.
       filter: ["p", "li"],
       visit(node, ctx) {
-        const first = node.children.find((c) => c.type !== "text" || c.value.trim());
-        if (first?.tagName === "strong") mark(node, laptopOf(ctx.textContent(first)), ctx);
+        let lead = first(node);
+        if (lead?.tagName === "p") lead = first(lead);
+        const words = lead?.tagName === "strong" ? ctx.textContent(lead) : "";
+        if (/^(on a mac|on windows|under ubuntu)\b/i.test(words)) mark(node, laptopOf(words), ctx);
       },
     },
   ],
@@ -60,9 +72,13 @@ export const guidesPlugin = {
   after(root, ctx) {
     let laptop, rank;
     for (const node of root.children) {
-      const h = node.type === "element" && /^h([1-6])$/.exec(node.tagName);
-      if (h && (!laptop || +h[1] <= rank)) [laptop, rank] = [laptopOf(ctx.textContent(node)), +h[1]];
-      if (node.type === "element") mark(node, laptop, ctx);
+      if (node.type !== "element") continue;
+      const r = Number(/^h([1-6])$/.exec(node.tagName)?.[1]);
+      if (r && (!laptop || r <= rank)) {
+        laptop = laptopOf(ctx.textContent(node));
+        rank = r;
+      }
+      mark(node, laptop, ctx);
     }
   },
 };
@@ -70,5 +86,5 @@ export const guidesPlugin = {
 function mark(node, laptop, ctx) {
   if (!laptop) return;
   ctx.setProperty(node, "dataOs", laptop);
-  ctx.data.astro.frontmatter.laptops = true;
+  if (ctx.data.astro) ctx.data.astro.frontmatter.laptops = true;
 }

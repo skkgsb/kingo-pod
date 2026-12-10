@@ -16,23 +16,29 @@ document.getElementById("theme").addEventListener("click", () => {
 
 // Mac or Windows.
 const picks = document.querySelectorAll("[data-pick]");
-const pressed = () => picks.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === root.dataset.os)));
+const show = (os) => {
+  root.dataset.os = os;
+  picks.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === os)));
+};
 picks.forEach((b) =>
   b.addEventListener("click", () => {
-    root.dataset.os = b.dataset.pick;
+    show(b.dataset.pick);
     keep("kp-os", b.dataset.pick);
-    pressed();
   }),
 );
-pressed();
+show(root.dataset.os);
 
 // A link to a part for the other laptop shows that laptop, for this visit.
+// (<html> has a data-os too, so closest() always finds one.)
 const follow = () => {
-  const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-  const os = target && target.closest("[data-os]").dataset.os; // <html> has one too
+  let id = location.hash.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch (e) {} // a broken address stays as it is
+  const target = document.getElementById(id);
+  const os = target?.closest("[data-os]").dataset.os;
   if (os && os !== root.dataset.os) {
-    root.dataset.os = os;
-    pressed();
+    show(os);
     target.scrollIntoView();
   }
 };
