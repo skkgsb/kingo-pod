@@ -302,7 +302,7 @@ func TestKeysContext(t *testing.T) {
 // session there (part 8c).
 func TestCourseContextAlone(t *testing.T) {
 	l := newLaptop(t)
-	l.run(goodKey+"\n", "keys", "add", "course key")
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key")
 	courseDir := installCourseWith(t, l, `openrouter = { for = ["agents"], context = 200000 }`)
 	installed(t, l, "nono", "claude")
 	env, settings := startEnv(t, l, courseDir)
@@ -312,7 +312,7 @@ func TestCourseContextAlone(t *testing.T) {
 	if conf := openCode(t, l, courseDir); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || openCodeContext(conf, "z-ai/glm-5.3-flash") != float64(200000) {
 		t.Errorf("OpenCode: %v", conf)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is an OpenRouter course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
+	if r := l.run("", "keys", "model", "OpenRouter course key"); r.code != 0 || r.out != "Your key \"OpenRouter course key\" is an OpenRouter course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -339,7 +339,7 @@ func installCourseWith(t *testing.T, l *laptop, line string) string {
 // the course's project, as the refusal advises.
 func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	l := newLaptop(t)
-	l.run(goodKey+"\n", "keys", "add", "course key")
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key")
 	courseDir := installCourseWith(t, l, gptLine)
 	installed(t, l, "nono", "claude")
 	env, settings := startEnv(t, l, courseDir)
@@ -351,22 +351,22 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	if _, settings := startEnv(t, l, practice); settings["ANTHROPIC_MODEL"] != "openai/gpt-oss-20b" {
 		t.Errorf("elsewhere: %v", settings)
 	}
-	want := `kp: your key "course key" is an OpenRouter course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
-	if r := l.run("", "keys", "model", "course key", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
+	want := `kp: your key "OpenRouter course key" is an OpenRouter course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
+	if r := l.run("", "keys", "model", "OpenRouter course key", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("model: %d %q", r.code, r.err)
 	}
-	if r := l.run(goodKey+"\n", "keys", "add", "course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
+	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("add: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is an OpenRouter course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
+	if r := l.run("", "keys", "model", "OpenRouter course key"); r.code != 0 || r.out != "Your key \"OpenRouter course key\" is an OpenRouter course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 	// a course key that no project takes: the one course kp installed on
 	// this laptop, also beside a teacher's preview
 	installCourse(t, l, "", "abp-fmba-2027-preview", "1.0.0", "First version.", nil)
-	l.run(goodKey+"\n", "keys", "add", "course key 2")
-	if r := l.run("", "keys"); !strings.Contains(r.out, "course key     openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") ||
-		!strings.Contains(r.out, "course key 2   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") {
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key 2")
+	if r := l.run("", "keys"); !strings.Contains(r.out, "OpenRouter course key   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") ||
+		!strings.Contains(r.out, "OpenRouter course key 2 openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") {
 		t.Errorf("the list:\n%s", r.out)
 	}
 

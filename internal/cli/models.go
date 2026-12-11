@@ -18,20 +18,21 @@ import (
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
 // of 7q). A course key, the key kp names "OpenRouter course key" (or
 // "OpenRouter course key 2", newKeyName) and tells students to use, takes
-// the course's model: the
-// model of the course whose project takes it, or of the one course on the
-// laptop; the course pays, so the student cannot change it. Every other
+// the course's model: the model of the course whose project takes it, or
+// of the one course on the laptop; the course pays, so the student cannot
+// change it. Every other
 // OpenRouter key is the student's own: the model chosen for it
 // (models.toml) counts everywhere; without one it takes the course's
 // model in a course's project and kingo-pod's own (keys.KingoModel)
 // elsewhere. A course names its model in the line of its OpenRouter key.
 
 // courseKeyName is the name kp gives a course's OpenRouter key, and the
-// one the workbooks and kp's own hints use. Up to 2.0.0-rc.21 it was
-// "course key", which Frank found ambiguous (11 Dec 2026): a key of that
-// name, on a laptop from before, is a course key too (oldCourseKeyName).
+// one the workbooks and kp's own hints use.
 const courseKeyName = "OpenRouter course key"
 
+// oldCourseKeyName was its name up to 2.0.0-rc.21, which Frank found
+// ambiguous (11 Dec 2026). A key of that name, on a laptop from before, is
+// a course key too.
 const oldCourseKeyName = "course key"
 
 // addCourseKey is the command that adds it.

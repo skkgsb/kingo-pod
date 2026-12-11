@@ -170,7 +170,8 @@ func (f *File) FoundIn(k Key, data []byte) (found, checked bool) {
 }
 
 // ID is the key's name as kingo uses it in commands and profiles:
-// lower case, spaces as hyphens ("course key" → "course-key").
+// lower case, spaces as hyphens ("OpenRouter course key" →
+// "openrouter-course-key").
 func (k Key) ID() string { return ID(k.Name) }
 
 // File is the content of keys.toml. With Seal, Touch ID guards the keys:

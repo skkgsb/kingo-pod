@@ -61,7 +61,7 @@ func (a *App) courseCmd() *cobra.Command {
 	}
 	fresh := preview.Flags().Bool("fresh", false, "make the preview project anew, as a new student gets it")
 	preview.RunE = func(_ *cobra.Command, args []string) error { return a.coursePreview(args, *fresh) }
-	c.AddCommand(preview, build, a.courseKeysCmd())
+	c.AddCommand(preview, build, a.signingKeysCmd())
 	return c
 }
 

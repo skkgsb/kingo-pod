@@ -11,7 +11,7 @@ import (
 
 // A teacher builds on two computers: the key goes from the first to the
 // second as one line of text (Frank, 4 Dec 2026: "1. ja").
-func TestCourseKeysToAnotherComputer(t *testing.T) {
+func TestSigningKeysToAnotherComputer(t *testing.T) {
 	a := newLaptop(t)
 	if r := a.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 ||
 		!strings.Contains(r.out, "This command shows the key as one line of text for your password manager:\n    kp course signing-keys show abp-fmba-2027\n") {
@@ -101,7 +101,7 @@ func TestCourseKeysToAnotherComputer(t *testing.T) {
 	}
 }
 
-func TestCourseKeysRefuse(t *testing.T) {
+func TestSigningKeysRefuse(t *testing.T) {
 	l := newLaptop(t)
 	r := l.run("", "course", "keys") // the command's first name still works
 	if r.code != 0 || !strings.Contains(r.out, "This computer has no signing keys yet.") || !strings.Contains(r.out, "kp course signing-keys add") {

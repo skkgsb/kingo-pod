@@ -506,8 +506,9 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 	} else {
 		fmt.Fprintln(w, "Your keys")
 	}
+	width := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		fmt.Fprintf(w, "  %-14s %s\n", k.Name, a.keyLine(k, checks, ms))
+		fmt.Fprintf(w, "  %-*s %s\n", width, k.Name, a.keyLine(k, checks, ms))
 	}
 }
 
@@ -564,8 +565,9 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return nil
 	}
 	var list []choice
+	width := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		list = append(list, choice{fmt.Sprintf("%-14s %s", k.Name, a.keyLine(k, checks, ms)), k.ID()})
+		list = append(list, choice{fmt.Sprintf("%-*s %s", width, k.Name, a.keyLine(k, checks, ms)), k.ID()})
 	}
 	list = append(list, choice{"+ Add a key", "+"})
 	title := "Your keys  (↑ ↓ Enter, Esc to leave)"

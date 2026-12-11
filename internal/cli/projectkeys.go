@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -89,8 +90,9 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 // chooseKey lets the student choose one of list.
 func (a *App) chooseKey(title string, list []keys.Key) (keys.Key, error) {
 	var choices []choice
+	w := keyNameWidth(list)
 	for _, k := range list {
-		choices = append(choices, choice{keyLabel(k), k.ID()})
+		choices = append(choices, choice{keyLabel(k, w), k.ID()})
 	}
 	id, err := a.choose(title, choices)
 	if err != nil {
@@ -103,9 +105,21 @@ func (a *App) chooseKey(title string, list []keys.Key) (keys.Key, error) {
 	return list[i], nil
 }
 
-// keyLabel is a key in a menu: its name, kind and beginning.
-func keyLabel(k keys.Key) string {
-	return fmt.Sprintf("%-14s %s · %s", k.Name, k.Kind, k.Masked())
+// keyLabel is a key in a menu: its name, in a column width letters wide,
+// its kind and beginning.
+func keyLabel(k keys.Key, width int) string {
+	return fmt.Sprintf("%-*s %s · %s", width, k.Name, k.Kind, k.Masked())
+}
+
+// keyNameWidth is the width of the column of key names: 14, or the
+// longest name, such as "OpenRouter course key" (as nameWidth does for
+// projects).
+func keyNameWidth(list []keys.Key) int {
+	width := 14
+	for _, k := range list {
+		width = max(width, utf8.RuneCountInString(k.Name))
+	}
+	return width
 }
 
 // projectKeys lets the student tick the keys a project uses, one of each
@@ -118,8 +132,9 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 	}
 	var list []choice
 	var ticked []string
+	w := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		list = append(list, choice{keyLabel(k), k.ID()})
+		list = append(list, choice{keyLabel(k, w), k.ID()})
 		if p.Keys[k.Kind] == k.ID() {
 			ticked = append(ticked, k.ID())
 		}
