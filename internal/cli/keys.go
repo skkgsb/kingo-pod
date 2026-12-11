@@ -246,8 +246,12 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	if existed && old.Kind != kind {
-		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: kp keys add <name>",
-			old.Name, keys.KindName(old.Kind), keys.KindName(kind))
+		other := newKeyName(f, kind)
+		if kind == "openrouter" {
+			other = a.keyNameFor(f)
+		}
+		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
+			old.Name, keys.KindName(old.Kind), keys.KindName(kind), addKey(other))
 	}
 	k := keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
 	if err := a.saveKey(ctx, f, checks, k, existed); err != nil {
@@ -271,14 +275,15 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	return nil
 }
 
-// courseKeyKind refuses a new key of another kind under a course key's
-// name: a course key is the OpenRouter key of the course, and takes its
-// model. A key that has such a name already keeps it (and its kind, below).
+// courseKeyKind refuses a key of another kind under a course key's name:
+// a course key is the OpenRouter key of the course, and takes its model.
+// An older key of that kind under such a name keeps it, and can be
+// replaced.
 func courseKeyKind(f *keys.File, name, kind string) error {
 	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
 		return nil
 	}
-	if _, existed := f.Find(name); existed {
+	if old, existed := f.Find(name); existed && old.Kind == kind {
 		return nil
 	}
 	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",

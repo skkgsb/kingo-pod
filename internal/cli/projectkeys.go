@@ -87,9 +87,8 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 				example = k
 			}
 		}
-		last := len(names) - 1
-		return nil, fmt.Errorf("you have %d keys for the model, %s and %s. Say which one %s should use: %s",
-			len(mine), strings.Join(names[:last], ", "), names[last], projectName, hint(example.Name))
+		return nil, fmt.Errorf("you have %d keys for the model, %s. Say which one %s should use: %s",
+			len(mine), andList(names), projectName, hint(example.Name))
 	}
 	picked, err := a.chooseKey(fmt.Sprintf("Which key should %s use?", projectName), mine)
 	if err != nil {

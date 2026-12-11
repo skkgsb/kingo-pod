@@ -58,14 +58,13 @@ func (a *App) keyNameFor(f *keys.File) string {
 }
 
 // noKeyYet is the text about a missing key that kpc and kp status share.
-func (a *App) noKeyYet(f *keys.File) string {
-	return "have no key for the model yet. Add one: " + addKey(a.keyNameFor(f))
-}
+func (a *App) noKeyYet(f *keys.File) string { return "have no key for the model yet. " + a.addOne(f) }
 
 // noKeysYet says that the student has no key at all.
-func (a *App) noKeysYet(f *keys.File) string {
-	return "You have no keys yet. Add one: " + addKey(a.keyNameFor(f))
-}
+func (a *App) noKeysYet(f *keys.File) string { return "You have no keys yet. " + a.addOne(f) }
+
+// addOne is the advice after a missing key: the line that adds one.
+func (a *App) addOne(f *keys.File) string { return "Add one: " + addKey(a.keyNameFor(f)) }
 
 // addKey is the command that adds a key named name.
 func addKey(name string) string { return fmt.Sprintf("kp keys add %q", name) }

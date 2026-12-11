@@ -427,12 +427,20 @@ func TestCourseKeyOnlyOpenRouter(t *testing.T) {
 	// an Anthropic key that has the name from before keeps it, and can be
 	// replaced
 	f := &keys.File{}
-	f.Put(keys.Key{Name: "course key", Kind: "anthropic", Value: anthropicKey})
+	f.Put(keys.Key{Name: "course key", Kind: "anthropic", Value: strings.Replace(anthropicKey, "Ab12", "Cd34", 1)})
 	if err := f.Save(l.places.KeysFile()); err != nil {
 		t.Fatal(err)
 	}
 	if r = l.run(anthropicKey+"\n", "keys", "add", "course key", "--replace"); r.code != 0 {
 		t.Errorf("replace: %d %q", r.code, r.err)
+	}
+	if f, err := keys.Load(l.places.KeysFile()); err != nil || len(f.Keys) != 1 || f.Keys[0].Kind != "anthropic" || f.Keys[0].Value != anthropicKey {
+		t.Errorf("after the replace: %v %+v", err, f)
+	}
+	// with --kind for another kind, kp refuses before the paste
+	r = l.run("", "keys", "add", "course key", "--kind", "naver", "--replace")
+	if r.code != 1 || !strings.Contains(r.err, `this key is for naver. Nothing changed. Give it a name of its own: kp keys add "naver key"`) {
+		t.Errorf("another kind: %d %q", r.code, r.err)
 	}
 }
 
@@ -481,7 +489,7 @@ func TestKeysOfAnyKind(t *testing.T) {
 		{goodKey + "\n", []string{"x", "--kind", "anthropic"}, "this looks like a key for OpenRouter, not for Anthropic. Nothing changed"},
 		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpcl"},
 		{"sk-or-v1-0123 4567\n", []string{"x"}, "a key is one word of letters, digits and signs"},
-		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own`},
+		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own: kp keys add "my own OpenRouter key"`},
 		{goodKey + "\n", []string{"x", "--kind", "Open AI"}, `"Open AI" cannot name a kind of key`},
 	} {
 		r := l.run(c.stdin, append([]string{"keys", "add"}, c.args...)...)
