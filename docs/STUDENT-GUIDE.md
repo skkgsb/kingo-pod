@@ -153,9 +153,9 @@ the new terminal window and press Enter. kingo-pod asks, in this order:
    they take on your disk, and the keys it needs, and asks whether to
    install it. Press Enter for yes.
 2. **Where the course's project should be.** Press Enter for the folder
-   that kingo-pod shows, such as `~/abp-fmba-2027`.
-3. **Your course key from OpenRouter,** if the course needs one. Paste it
-   and press Enter. You see stars or dots in place of the key: that is on
+   that kingo-pod shows, such as `~/ai-mba-2027`.
+3. **Your course key from OpenRouter,** if the course needs one. Your
+   teacher gives you this key. Paste it and press Enter. You see stars or dots in place of the key: that is on
    purpose. If you added a key before, kingo-pod asks whether to use it:
    press Enter for yes.
 4. **Under Ubuntu, for a course with apps:** whether it may install Podman.
@@ -198,7 +198,7 @@ opens that project. Anywhere else, it opens the project that you used last,
 and it says which one. To open a certain project, add its folder:
 
 ```sh
-kpc ~/abp-fmba-2027
+kpc ~/ai-mba-2027
 ```
 
 At every start, kingo-pod first checks your key. For a course's project, it
@@ -254,15 +254,16 @@ n8n and Langflow never show the keys stored in them, but the agent can still
 get at them. It can build a workflow that uses a key and shows it in its
 result or sends it elsewhere. In Langflow, it can also run code that reads
 the stored keys. No workflow needs to show or send a key: one that does is
-very bad design. So give the course only its course key, with a spending
-limit, and never your own key for other things.
+very bad design. So give the course only the course key from your teacher,
+which has a limit on what it may spend, and never a key of your own that
+you use for other things.
 
 ### More folders for the agent
 
 The agent reads and changes only your project folder. To give it one more
 folder for one session, add `--read` and the folder (it may read the
 folder) or `--write` and the folder (it may also change it), for example
-`kpc ~/abp-fmba-2027 --read ~/Documents/data`.
+`kpc ~/ai-mba-2027 --read ~/Documents/data`.
 
 To give a folder for good, run `kp projects`, pick the project, and choose
 **Give its agents more folders**.
@@ -311,7 +312,7 @@ project, and choose **Give its agents a browser**. Or name the project in
 one line:
 
 ```sh
-kp projects browser on ~/abp-fmba-2027
+kp projects browser on ~/ai-mba-2027
 ```
 
 The same menu entry, or `kp projects browser off` with the project's folder,
@@ -386,7 +387,7 @@ run `kp projects`, pick the project and choose **Show the folder**. Or open
 it with this line:
 
 ```sh
-cd ~/abp-fmba-2027 && explorer.exe .
+cd ~/ai-mba-2027 && explorer.exe .
 ```
 
 Drag files from your Windows folders into it, and out of it.
@@ -465,8 +466,9 @@ Device encryption); on Windows Pro, BitLocker does the same. kingo-pod looks
 at the Windows drive that holds Ubuntu, usually C:.
 
 In the course, Claude Code, OpenCode and Codex use the course's model through
-**OpenRouter**, and your **course key** pays. The model is **GLM 5.3
-Flash**, unless your teacher chose another one. Your course key always
+**OpenRouter**, and your **course key** pays. Your teacher gives you this
+key, with a limit on what it may spend. The model is **GLM 5.3 Flash**,
+unless your teacher chose another one. Your course key always
 takes the course's model.
 
 **A long session costs more.** At each step, the agent sends the whole
@@ -596,9 +598,9 @@ project.
 and Ubuntu's, so a file from your teammate that you downloaded in Windows is
 in it.
 
-The same in one line: pack with `kp projects pack ~/abp-fmba-2027`, and load
+The same in one line: pack with `kp projects pack ~/ai-mba-2027`, and load
 with `kp projects load`, then the file and the project's folder, for example
-`kp projects load ~/Downloads/<the file>.zip ~/abp-fmba-2027`.
+`kp projects load ~/Downloads/<the file>.zip ~/ai-mba-2027`.
 
 ## Take kingo-pod off your laptop
 

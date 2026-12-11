@@ -130,7 +130,7 @@ the students' kingo-pod finds the new version, at the next `kpc` or with
   takes the line and puts the key in its place. `kp course keys` lists
   the signing keys on a computer.
 - **The name.** A student's kingo-pod keeps one course per name, so give
-  yours its program and year (`abp-fmba-2027`).
+  yours its program and year (`ai-mba-2027`).
 - **A public repository.** Anyone can download its files. For material
   that is not for everyone, lock the course: `kp course build
   --password`. Your students type the password once, when they install;
@@ -423,7 +423,7 @@ mail = { run = "commands/mail.sh", about = "check the course mailbox" }
 `kp mail` then runs `commands/mail.sh` with `sh`, in the folder the
 student is in, with the student's arguments; its exit code is kingo-pod's. It
 runs the command of the course of the project the student is in, else of
-the project used last, as `kpc` does; `kingo-pod abp-fmba-2027 mail` names the
+the project used last, as `kpc` does; `kingo-pod ai-mba-2027 mail` names the
 course. Tab completes the commands, and `kp help mail` says where one
 comes from.
 
