@@ -118,27 +118,34 @@ func TestKeyNameFor(t *testing.T) {
 	l := newLaptop(t)
 	a, _ := l.app()
 	none := &keys.File{}
-	inCourse := &project.Project{Name: "ai-mba-2027", Course: "ai-mba-2027"}
-	practice := &project.Project{Name: "practice"}
-	if got := a.keyNameFor(none, nil); got != "my own OpenRouter key" {
+	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
 		t.Errorf("no course on the laptop: %q", got)
 	}
-	if got := a.keyNameFor(none, inCourse); got != "OpenRouter course key" {
-		t.Errorf("a course's project: %q", got)
+	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil { // a folder in its place: unreadable
+		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter course key" {
+		t.Errorf("kp cannot tell: %q", got)
+	}
+	if err := os.Remove(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
 	}
 	in := &course.Installs{}
 	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
 	if err := in.Save(l.places.CoursesFile()); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.keyNameFor(none, nil); got != "OpenRouter course key" {
+	if got := a.keyNameFor(none); got != "OpenRouter course key" {
 		t.Errorf("a course on the laptop: %q", got)
 	}
-	if got := a.keyNameFor(none, practice); got != "my own OpenRouter key" {
-		t.Errorf("a project without a course: %q", got)
+	for _, have := range []string{"OpenRouter course key", "course key", "OpenRouter course key 2"} {
+		f := &keys.File{Keys: []keys.Key{{Name: have, Kind: "openrouter"}}}
+		if got := a.keyNameFor(f); got != "my own OpenRouter key" {
+			t.Errorf("a course on the laptop and the course key %q: %q", have, got)
+		}
 	}
 	both := &keys.File{Keys: []keys.Key{{Name: "OpenRouter course key", Kind: "openrouter"}, {Name: "my own OpenRouter key", Kind: "openrouter"}}}
-	if got := a.keyNameFor(both, nil); got != "my own OpenRouter key 2" {
+	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
 		t.Errorf("with a course key and a key of one's own: %q", got)
 	}
 }

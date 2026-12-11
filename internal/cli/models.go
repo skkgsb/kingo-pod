@@ -42,24 +42,24 @@ const oldCourseKeyName = "course key"
 const ownKeyName = "my own OpenRouter key"
 
 // keyNameFor is the name kp proposes for a new OpenRouter key: the course
-// key's where a course pays for it, else ownKeyName; numbered when it is
-// taken (freeName). A course pays in its own project p and, with no
-// project at hand (nil), once kp installed a course (or when kp cannot
-// tell), unless the student has a course key already.
-func (a *App) keyNameFor(f *keys.File, p *project.Project) string {
-	name := ownKeyName
-	switch {
-	case p != nil:
-		if p.Course != "" {
-			name = courseKeyName
-		}
-	case !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return isCourseKey(k.Name) }):
+// key's while a course is installed (or kp cannot tell) and the student has
+// no course key yet, else ownKeyName, numbered when it is taken (freeName).
+// The project at hand does not count: a course key works in every project
+// (isCourseKey), and kp status names the same key as kpc in any folder.
+func (a *App) keyNameFor(f *keys.File) string {
+	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return isCourseKey(k.Name) }) {
 		if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) > 0 {
-			name = courseKeyName
+			return courseKeyName
 		}
 	}
-	return freeName(f, name)
+	return freeName(f, ownKeyName)
 }
+
+// addOne is the advice after a missing key: the line that adds one.
+func (a *App) addOne(f *keys.File) string { return "Add one: " + addKey(a.keyNameFor(f)) }
+
+// noKeyYet is the text about a missing key that kpc and kp status share.
+const noKeyYet = "have no key for the model yet. "
 
 // addKey is the command that adds a key named name.
 func addKey(name string) string { return fmt.Sprintf("kp keys add %q", name) }

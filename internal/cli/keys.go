@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
-	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -102,17 +101,6 @@ func (a *App) keysCmd() *cobra.Command {
 	return cmd
 }
 
-// noKeyYet is the text about a missing key that kc, kingo status and
-// kingo doctor share; p is the project at hand, or nil.
-func (a *App) noKeyYet(f *keys.File, p *project.Project) string {
-	return "have no key for the model yet. Add one: " + addKey(a.keyNameFor(f, p))
-}
-
-// noKeysYet says that the student has no key at all.
-func (a *App) noKeysYet(f *keys.File, p *project.Project) string {
-	return "You have no keys yet. Add one: " + addKey(a.keyNameFor(f, p))
-}
-
 func rejected(k keys.Key) string {
 	return fmt.Sprintf("%s does not accept your key %q any more. Replace it: kp keys add %q --replace", keys.KindName(k.Kind), k.Name, k.Name)
 }
@@ -185,6 +173,9 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	old, existed := f.Find(name)
+	if err := courseKeyKind(f, name, kind); err != nil {
+		return err
+	}
 	// What can be refused without the network comes before the model's
 	// lookup, and the lookup before the key is pasted: nobody pastes a key
 	// for a model kp then refuses (code review of 7q). A model belongs
@@ -251,6 +242,9 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	if kind, err = a.keyKind(name, value, kind); err != nil {
 		return err
 	}
+	if err := courseKeyKind(f, name, kind); err != nil {
+		return err
+	}
 	if existed && old.Kind != kind {
 		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: kp keys add <name>",
 			old.Name, keys.KindName(old.Kind), keys.KindName(kind))
@@ -279,6 +273,16 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 
 // keyKind is what a key is for: what the student said (--kind), else what
 // its beginning says, else what the student answers.
+// courseKeyKind refuses a key of another kind under a course key's name:
+// a course key is the OpenRouter key of the course, and takes its model.
+func courseKeyKind(f *keys.File, name, kind string) error {
+	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
+		return nil
+	}
+	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",
+		name, keys.KindName(kind), addKey(newKeyName(f, kind)))
+}
+
 func (a *App) keyKind(name, value, given string) (string, error) {
 	seen, err := keys.KindOf(value)
 	switch {
@@ -396,7 +400,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		list = []keys.Key{k}
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(a.Out, a.noKeysYet(f, nil))
+		fmt.Fprintln(a.Out, "You have no keys yet. "+a.addOne(f))
 		return nil
 	}
 	failed := false
@@ -507,7 +511,7 @@ func (a *App) noKey(f *keys.File, name string) error {
 // of each OpenRouter key (ms).
 func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *models) {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(w, a.noKeysYet(f, nil))
+		fmt.Fprintln(w, "You have no keys yet. "+a.addOne(f))
 		return
 	}
 	if f.Seal != nil {
@@ -588,7 +592,7 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return err
 	}
 	if picked == "+" {
-		suggest := a.keyNameFor(f, nil)
+		suggest := a.keyNameFor(f)
 		name, err := a.askText("A short name for the key", suggest, keys.CheckName)
 		if err != nil {
 			return err

@@ -549,10 +549,11 @@ A course key, the OpenRouter key kp names "OpenRouter course key" (or
 counts) and tells students to use, takes the course's model: that of the
 course whose project takes it, or of the one course kp installed on the
 laptop (a teacher's preview does not count), else GLM 5.3 Flash. The
-course pays, so `kp keys` refuses another model for it. kp proposes that
-name for a new OpenRouter key only where a course pays (in a course's
-project, or, with no project at hand, once kp installed a course and the
-student has no course key yet); else it proposes "my own OpenRouter key"
+course pays, so `kp keys` refuses another model for it, and `kp keys add`
+keeps no other kind of key under its name. kp proposes that name for a new
+OpenRouter key once kp installed a course and the student has no course
+key yet, in any project: the key works in every one, and `kp status`
+names the same key as `kpc`. Else it proposes "my own OpenRouter key"
 (`keyNameFor`).
 A course names its model in the line of its key, with how many tokens the
 model holds (a student's kp needs no network for it at a start):

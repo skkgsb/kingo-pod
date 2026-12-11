@@ -371,9 +371,9 @@ func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.Fil
 	case err != nil:
 		return keys.Key{}, nil, nil, err
 	case picked == nil && agentName != "claude" && slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "anthropic" }):
-		return keys.Key{}, nil, nil, errOnlyAnthropic(agentName, addKey(a.keyNameFor(f, p)))
+		return keys.Key{}, nil, nil, errOnlyAnthropic(agentName, addKey(a.keyNameFor(f)))
 	case picked == nil:
-		return keys.Key{}, nil, nil, errors.New("you " + a.noKeyYet(f, p))
+		return keys.Key{}, nil, nil, errors.New("you " + noKeyYet + a.addOne(f))
 	}
 	giveKey(p, *picked)
 	return *picked, f, checks, nil

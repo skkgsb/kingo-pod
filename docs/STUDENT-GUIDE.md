@@ -521,7 +521,14 @@ session so far and goes on with the short version.
 
 **To choose another model**, use an OpenRouter key of your own. Copy the
 model's ID from <https://openrouter.ai/models>, such as
-`anthropic/claude-sonnet-5.5`, and add the key with it:
+`anthropic/claude-sonnet-5.5`.
+
+**Give your key of your own the model** if you have one already, such as
+the one you added without a course:
+`kp keys model "my own OpenRouter key" anthropic/claude-sonnet-5.5`. Or run
+`kp keys`, pick the key and choose **Choose its model**.
+
+**Else add the key with the model:**
 
 ```sh
 kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
@@ -530,11 +537,6 @@ kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 kingo-pod checks that the agents can work with the model, and asks which of
 your projects should use the new key. For the course's project, run
 `kp projects`, pick it and choose **Choose its keys**.
-
-**If you have a key of your own already**, such as the one you added
-without a course, choose its model instead:
-`kp keys model "my own OpenRouter key" anthropic/claude-sonnet-5.5`. Or run
-`kp keys`, pick the key and choose **Choose its model**.
 
 `kp keys` shows each key's model. Your key pays for the model, and a large
 model costs more for each question. kingo-pod tells you when the providers

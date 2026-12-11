@@ -409,6 +409,23 @@ func TestWhen(t *testing.T) {
 	}
 }
 
+// A course key is the course's OpenRouter key: kp keeps no other kind
+// under its name, and says so before the paste when the kind is given.
+func TestCourseKeyOnlyOpenRouter(t *testing.T) {
+	l := newLaptop(t)
+	r := l.run(anthropicKey+"\n", "keys", "add", "OpenRouter course key")
+	if r.code != 1 || !strings.Contains(r.err, `the name "OpenRouter course key" is for the OpenRouter key of your course, and this key is for Anthropic. Nothing changed. Give it a name of its own: kp keys add "anthropic key"`) {
+		t.Errorf("pasted: %d %q", r.code, r.err)
+	}
+	r = l.run("", "keys", "add", "course key", "--kind", "naver")
+	if r.code != 1 || !strings.Contains(r.err, `this key is for naver. Nothing changed. Give it a name of its own: kp keys add "naver key"`) {
+		t.Errorf("given: %d %q", r.code, r.err)
+	}
+	if _, err := os.Stat(l.places.KeysFile()); err == nil {
+		t.Error("kp kept a key")
+	}
+}
+
 // Keys of any kind: OpenRouter's and Anthropic's kingo tells by their
 // beginning and checks; any other it keeps as given, once told its kind.
 func TestKeysOfAnyKind(t *testing.T) {

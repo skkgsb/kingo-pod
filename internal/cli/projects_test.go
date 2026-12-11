@@ -235,7 +235,8 @@ func TestKeyPerProject(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "Your projects keep their keys. To give a project this key, run: kp projects") {
 		t.Errorf("second key: %d %q", r.code, r.out)
 	}
-	if r := l.run("", "projects", "new", "~/projects/thesis"); r.code != 1 || !strings.Contains(r.err, "--key <name>") {
+	if r := l.run("", "projects", "new", "~/projects/thesis"); r.code != 1 || !strings.Contains(r.err, `2 keys for the model, "course key" and "my own".`) ||
+		!strings.HasSuffix(strings.TrimSpace(r.err), `kp projects new ~/projects/thesis --key "course key"`) {
 		t.Errorf("two keys, none named: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "new", "~/projects/thesis", "--key", "my own"); r.code != 0 {

@@ -78,7 +78,11 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 	}
 	mine := f.OfKind(agentKinds(agent)...)
 	if !a.interactive() {
-		return nil, fmt.Errorf("you have %d keys for the model. Say which one %s should use: %s", len(mine), projectName, hint)
+		names := make([]string, len(mine))
+		for i, k := range mine {
+			names[i] = fmt.Sprintf("%q", k.Name)
+		}
+		return nil, fmt.Errorf("you have %d keys for the model, %s. Say which one %s should use: %s", len(mine), strings.Join(names, " and "), projectName, hint)
 	}
 	picked, err := a.chooseKey(fmt.Sprintf("Which key should %s use?", projectName), mine)
 	if err != nil {
@@ -127,7 +131,7 @@ func keyNameWidth(list []keys.Key) int {
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(a.Out, a.noKeysYet(f, p))
+		fmt.Fprintln(a.Out, "You have no keys yet. "+a.addOne(f))
 		return nil
 	}
 	var list []choice
