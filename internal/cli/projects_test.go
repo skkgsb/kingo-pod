@@ -311,7 +311,7 @@ func TestProjectsRemove(t *testing.T) {
 	}
 	list := projects(t, l)
 	p, _ := list.Find(later, l.places.Home)
-	p.Course = "abp-fmba-2027"
+	p.Course = "ai-mba-2027"
 	list.Save(l.places.ProjectsFile())
 	own := l.places.ProjectBackups(p.ID)
 	moments, _ := backup.List(own)

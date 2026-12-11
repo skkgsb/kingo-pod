@@ -603,7 +603,7 @@ func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 }
 
 // nameWidth is the width of the column of project names: 16, or the
-// longest name, such as "abp-fmba-2027-preview".
+// longest name, such as "ai-mba-2027-preview".
 func nameWidth(l *project.List) int {
 	width := 16
 	for _, p := range l.Projects {

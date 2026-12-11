@@ -125,14 +125,20 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
-**Turn on zero data retention** in the privacy settings of the course's
-OpenRouter account. `kp course build` checks the model at OpenRouter: every
-agent must be able to work with it, and at least one of its providers must
-keep nothing of what it gets (zero data retention). Otherwise the build
-stops, because the course's key must not send your students' work to a
-provider that keeps it. The build checks only that the model has such a
-provider; the account's setting makes OpenRouter send the work only to
-such providers.
+**Turn on zero data retention** in the
+[privacy settings](https://openrouter.ai/settings/privacy) of the course's
+OpenRouter account. Each group of models has its own switch there: choose
+ZDR only, not Allow Safety Retention, for the group of the course's model.
+GLM 5.3 Flash is in the group of all other models. If the account pays for
+other work too, a guardrail on the students' keys does the same for those
+keys only.
+
+`kp course build` checks the model at OpenRouter: every agent must be able
+to work with it, and at least one of its providers must keep nothing of
+what it gets (zero data retention). Otherwise the build stops, because the
+course's key must not send your students' work to a provider that keeps
+it. The build checks only that the model has such a provider; the
+account's setting makes OpenRouter send the work only to such providers.
 
 **A smaller `context`** makes the agents sum up a session as soon as it
 holds that many tokens, so a session costs less. Without `model`, the

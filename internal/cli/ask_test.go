@@ -15,7 +15,7 @@ func TestEnterTakesTheDefault(t *testing.T) {
 		ask  func(a *App) (bool, error)
 		want bool
 	}{
-		{"asked", func(a *App) (bool, error) { return a.confirmAsked("Install abp-fmba-2027?", "") }, true},
+		{"asked", func(a *App) (bool, error) { return a.confirmAsked("Install ai-mba-2027?", "") }, true},
 		{"safe", func(a *App) (bool, error) { return a.confirmWith("Remove your key?", "") }, false},
 	} {
 		a := &App{In: strings.NewReader("\r"), Out: io.Discard}

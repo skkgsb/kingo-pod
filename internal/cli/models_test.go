@@ -345,15 +345,15 @@ func TestCourseContextAlone(t *testing.T) {
 func installCourseWith(t *testing.T, l *laptop, line string) string {
 	t.Helper()
 	srv := tlsServer(t, l)
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	setKeyLine(t, filepath.Join(l.places.Home, "courses", "abp-fmba-2027"), starterKeyLine, line)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil))
-	if r := l.run("", "install", l.tls.URL+"/abp-fmba-2027.kp"); r.code != 0 {
+	setKeyLine(t, filepath.Join(l.places.Home, "courses", "ai-mba-2027"), starterKeyLine, line)
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	if r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp"); r.code != 0 {
 		t.Fatalf("install: %s %s", r.out, r.err)
 	}
-	return filepath.Join(l.places.Home, "abp-fmba-2027")
+	return filepath.Join(l.places.Home, "ai-mba-2027")
 }
 
 // A course key takes the model the course names, with its context, and
@@ -385,10 +385,10 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	}
 	// a course key that no project takes: the one course kp installed on
 	// this laptop, also beside a teacher's preview
-	installCourse(t, l, "", "abp-fmba-2027-preview", "1.0.0", "First version.", nil)
+	installCourse(t, l, "", "ai-mba-2027-preview", "1.0.0", "First version.", nil)
 	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key 2")
-	if r := l.run("", "keys"); !strings.Contains(r.out, "OpenRouter course key   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") ||
-		!strings.Contains(r.out, "OpenRouter course key 2 openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") {
+	if r := l.run("", "keys"); !strings.Contains(r.out, "OpenRouter course key   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course ai-mba-2027's · ") ||
+		!strings.Contains(r.out, "OpenRouter course key 2 openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course ai-mba-2027's · ") {
 		t.Errorf("the list:\n%s", r.out)
 	}
 
@@ -476,8 +476,8 @@ func setKeyLine(t *testing.T, dir, was, line string) {
 // again only when they changed since the last build.
 func TestCourseBuildChecksTheModel(t *testing.T) {
 	l := newLaptop(t)
-	dir := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	dir := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	line := starterKeyLine
@@ -525,7 +525,7 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 
 // The starter of a course names kingo-pod's model.
 func TestStarterNamesTheModel(t *testing.T) {
-	if !strings.Contains(course.Starter("abp-fmba-2027", 2027)[course.SpecFile], "the agents take "+keys.KingoModelName+".") {
+	if !strings.Contains(course.Starter("ai-mba-2027", 2027)[course.SpecFile], "the agents take "+keys.KingoModelName+".") {
 		t.Errorf("the starter does not name %s", keys.KingoModelName)
 	}
 }
@@ -549,8 +549,8 @@ func TestKeysAddChangedMeanwhile(t *testing.T) {
 func TestStatusModelWithoutOneKey(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice") // no key yet: the project has none
-	installCourse(t, l, dir, "abp-fmba-2027", "1.0.0", "First version.", nil)
-	setKeyLine(t, filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.0.0"), starterKeyLine, gptLine)
+	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", nil)
+	setKeyLine(t, filepath.Join(l.places.Courses(), "ai-mba-2027", "1.0.0"), starterKeyLine, gptLine)
 	l.run(goodKey+"\n", "keys", "add", "mine")
 	l.run(goodKey+"\n", "keys", "add", "other")
 	l.cwd = dir
@@ -598,11 +598,11 @@ func TestKcModelOfTheCourseItTakes(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
-	installCourse(t, l, dir, "abp-fmba-2027", "1.1.0", "Second version.", nil)
+	installCourse(t, l, dir, "ai-mba-2027", "1.1.0", "Second version.", nil)
 	startEnv(t, l, dir)
-	os.RemoveAll(filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.1.0"))
-	installCourse(t, l, dir, "abp-fmba-2027", "1.0.0", "First version.", nil)
-	setKeyLine(t, filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.0.0"), starterKeyLine, gptLine)
+	os.RemoveAll(filepath.Join(l.places.Courses(), "ai-mba-2027", "1.1.0"))
+	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", nil)
+	setKeyLine(t, filepath.Join(l.places.Courses(), "ai-mba-2027", "1.0.0"), starterKeyLine, gptLine)
 	if _, s := startEnv(t, l, dir); s["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" {
 		t.Errorf("the model of a version the project is past: %v", s["ANTHROPIC_MODEL"])
 	}
@@ -656,7 +656,7 @@ func TestKeyActions(t *testing.T) {
 	has := func(km keyModel) bool {
 		return slices.ContainsFunc(keyActions(km), func(c choice) bool { return c.value == "model" })
 	}
-	if has(keyModel{From: fromCourse, Course: "abp-fmba-2027"}) || has(keyModel{}) {
+	if has(keyModel{From: fromCourse, Course: "ai-mba-2027"}) || has(keyModel{}) {
 		t.Error("a model to choose for a course key or an Anthropic key")
 	}
 	if !has(keyModel{From: fromKingo}) || !has(keyModel{From: fromChoice}) {

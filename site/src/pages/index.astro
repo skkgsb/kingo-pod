@@ -2,6 +2,7 @@
 import Page from "../layouts/Page.astro";
 
 const guide = `${import.meta.env.BASE_URL}student-guide/`;
+const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
 ---
 
 <Page pick>
@@ -124,6 +125,10 @@ const guide = `${import.meta.env.BASE_URL}student-guide/`;
               <li><code>kp course build</code><span>makes the package <code>my-course.kp</code>, signed with your key. Put it at any https address, such as GitHub, and give your students the line.</span></li>
             </ol>
           </div>
+        </div>
+        <div class="more">
+          <p><b>Everything else is in the guide for teachers.</b> Keys and the model, apps, commands for your students, new versions, your signing key and a password.</p>
+          <a class="btn" href={teacherGuide}>Open the guide for teachers →</a>
         </div>
       </div>
     </section>

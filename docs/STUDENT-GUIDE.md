@@ -192,8 +192,13 @@ kp projects new ~/projects/practice
 ```
 
 **Then add your key** from OpenRouter (see
-[Keys and models](#keys-and-models)) and type `kpc`. With a Claude
-subscription, type `kpcl` instead (see
+[Keys and models](#keys-and-models)):
+
+```sh
+kp keys add "my own OpenRouter key"
+```
+
+**Then type `kpc`.** With a Claude subscription, type `kpcl` instead (see
 [Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
@@ -519,7 +524,7 @@ model's ID from <https://openrouter.ai/models>, such as
 `anthropic/claude-sonnet-5.5`, and add the key with it:
 
 ```sh
-kp keys add "my own" --model anthropic/claude-sonnet-5.5
+kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 ```
 
 kingo-pod checks that the agents can work with the model, and asks which of
@@ -536,9 +541,9 @@ elsewhere.
 
 **To make the agents sum up a long session sooner**, so that it costs less,
 add `--context` with a number of tokens (100000 or more), such as
-`kp keys model "my own" z-ai/glm-5.3-flash --context 200000`. `--context`
-goes with a model's ID, so the key then takes this model in every
-project, also in the course's.
+`kp keys model "my own OpenRouter key" z-ai/glm-5.3-flash --context 200000`.
+`--context` goes with a model's ID, so the key then takes this model in
+every project, also in the course's.
 
 For Claude's models, there are two ways. Both work only for Claude Code;
 OpenCode and Codex stay with OpenRouter.

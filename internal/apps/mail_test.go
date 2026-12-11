@@ -135,7 +135,7 @@ func TestForgetMail(t *testing.T) {
 	if err := newManager(t, first).Up(context.Background(), postgresOnly(t)); err != nil {
 		t.Fatal(err)
 	}
-	f := &fake{ps: psOf(first, "abp-fmba-2027", "running")}
+	f := &fake{ps: psOf(first, "ai-mba-2027", "running")}
 	var other *OtherCourseError
 	if err := newManager(t, f).ForgetMail(context.Background(), c); !errors.As(err, &other) || len(f.called("rm")) != 0 || len(f.called("volume")) != 0 {
 		t.Errorf("another course: %v %v", err, f.calls)

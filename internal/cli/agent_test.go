@@ -657,7 +657,7 @@ func TestDevPortNeverAnAppPort(t *testing.T) {
 	}
 
 	// the port of an app of a course on this laptop, with its port-offset
-	_, n8nPort, _ := appsCoursePreview(t, l, "abp-fmba-2027")
+	_, n8nPort, _ := appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = ""
 	l.env["KINGO_DEV_PORT"] = strconv.Itoa(n8nPort)
 	r = l.run("", "kpc", "~/projects/practice")

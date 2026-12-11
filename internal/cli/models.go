@@ -35,8 +35,23 @@ const courseKeyName = "OpenRouter course key"
 // a course key too.
 const oldCourseKeyName = "course key"
 
-// addCourseKey is the command that adds it.
-const addCourseKey = `kp keys add "` + courseKeyName + `"`
+// ownKeyName is the name kp proposes for a first key on a laptop without
+// a course (Frank, 11 Dec 2026): a key named like the course key takes
+// kingo-pod's model there, and no other.
+const ownKeyName = "my own OpenRouter key"
+
+// firstKeyName is the name kp proposes for a first key: the course key's
+// once kp installed a course here (or when it cannot tell), else
+// ownKeyName.
+func (a *App) firstKeyName() string {
+	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err == nil && len(list.Courses) == 0 {
+		return ownKeyName
+	}
+	return courseKeyName
+}
+
+// addFirstKey is the command that adds it.
+func (a *App) addFirstKey() string { return fmt.Sprintf("kp keys add %q", a.firstKeyName()) }
 
 // courseKeyID: a course key's ID, as newKeyName numbers them.
 var courseKeyID = regexp.MustCompile("^(" + regexp.QuoteMeta(keys.ID(courseKeyName)) + "|" + regexp.QuoteMeta(keys.ID(oldCourseKeyName)) + `)(-[0-9]+)?$`)
@@ -78,7 +93,7 @@ func (m keyModel) String() string {
 }
 
 // words say which model the agents take with a key, for the list of
-// keys: "model GLM 5.3 Flash, the course abp-fmba-2027's"; "" for a key
+// keys: "model GLM 5.3 Flash, the course ai-mba-2027's"; "" for a key
 // of another kind.
 func (m keyModel) words() string {
 	if m.From == noModel {
@@ -88,7 +103,7 @@ func (m keyModel) words() string {
 }
 
 // which says the model and where it comes from: "GLM 5.3 Flash, the
-// course abp-fmba-2027's".
+// course ai-mba-2027's".
 func (m keyModel) which() string {
 	switch m.From {
 	case fromBroken:

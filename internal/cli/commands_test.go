@@ -32,7 +32,7 @@ func withApps(spec string) string {
 func TestCourseCommand(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
-	name := "abp-fmba-2027"
+	name := "ai-mba-2027"
 	installCourse(t, l, dir, name, "1.0.0", "First.", map[string]string{
 		course.SpecFile: withCommand(name), "commands/hello.sh": "echo hello\n"})
 	file := filepath.Join(l.places.Course(name), "1.0.0", "commands", "hello.sh")
@@ -58,12 +58,12 @@ func TestCourseCommand(t *testing.T) {
 
 	// the help: all of it names the course's commands, and each
 	r = l.run("", "help", "all")
-	contains(t, "help all", r.out, "From the course abp-fmba-2027:\n  kp hello           say hello\n")
+	contains(t, "help all", r.out, "From the course ai-mba-2027:\n  kp hello           say hello\n")
 	if r = l.run("", "help"); strings.Contains(r.out, "kp hello") {
 		t.Errorf("kp help names it:\n%s", r.out)
 	}
 	r = l.run("", "help", "hello")
-	contains(t, "help hello", r.out, "kp hello: say hello\n\nA command of the course abp-fmba-2027 (commands/hello.sh). kingo-pod runs it with sh")
+	contains(t, "help hello", r.out, "kp hello: say hello\n\nA command of the course ai-mba-2027 (commands/hello.sh). kingo-pod runs it with sh")
 	r = l.run("", "__complete", "")
 	contains(t, "Tab", r.out, "hello\tsay hello\n", "status\t")
 
@@ -76,15 +76,15 @@ func TestCourseCommand(t *testing.T) {
 	l.cwd = newProject(t, l, "other")
 	l.exec = nil
 	r = l.run("", "hello")
-	if r.code != 1 || l.exec != nil || !strings.Contains(r.err, "kp hello is a command of the course abp-fmba-2027. Run it in the folder of its project, ~/projects/practice, or run: kp abp-fmba-2027 hello") {
+	if r.code != 1 || l.exec != nil || !strings.Contains(r.err, "kp hello is a command of the course ai-mba-2027. Run it in the folder of its project, ~/projects/practice, or run: kp ai-mba-2027 hello") {
 		t.Errorf("elsewhere: %d %s", r.code, r.err)
 	}
 	if r = l.run("", name, "hello", "x"); r.code != 0 || !slices.Equal(l.exec, []string{"sh", file, "x"}) || l.execDir != l.cwd {
 		t.Errorf("by name: %d %q %s", r.code, l.exec, r.err)
 	}
 	for args, want := range map[string]string{
-		name:          "kp abp-fmba-2027 needs one of its commands: hello",
-		name + " bye": "the course abp-fmba-2027 has no command bye. Its commands are: hello",
+		name:          "kp ai-mba-2027 needs one of its commands: hello",
+		name + " bye": "the course ai-mba-2027 has no command bye. Its commands are: hello",
 		"bye":         `"bye" is not a kingo-pod command`,
 	} {
 		if r = l.run("", strings.Fields(args)...); r.code != 2 || !strings.Contains(r.err, want) {
@@ -96,7 +96,7 @@ func TestCourseCommand(t *testing.T) {
 	list, _ := project.Load(l.places.ProjectsFile())
 	list.ByCourse(name).Course = ""
 	list.Save(l.places.ProjectsFile())
-	if r = l.run("", name, "hello"); r.code != 1 || !strings.Contains(r.err, "the course abp-fmba-2027 has no project now, and its commands need one. Make one with: kp install <its address>") {
+	if r = l.run("", name, "hello"); r.code != 1 || !strings.Contains(r.err, "the course ai-mba-2027 has no project now, and its commands need one. Make one with: kp install <its address>") {
 		t.Errorf("no project: %d %s", r.code, r.err)
 	}
 	list.Projects[0].Course = name
@@ -105,7 +105,7 @@ func TestCourseCommand(t *testing.T) {
 	// a file the course lacks
 	os.Remove(file)
 	l.cwd = dir
-	if r = l.run("", "hello"); r.code != 1 || !strings.Contains(r.err, "the course abp-fmba-2027 lacks the file commands/hello.sh, which kp hello runs. Tell your teacher") {
+	if r = l.run("", "hello"); r.code != 1 || !strings.Contains(r.err, "the course ai-mba-2027 lacks the file commands/hello.sh, which kp hello runs. Tell your teacher") {
 		t.Errorf("no file: %d %s", r.code, r.err)
 	}
 }
@@ -115,7 +115,7 @@ func TestCourseCommand(t *testing.T) {
 func TestCourseCommandRuns(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
-	name := "abp-fmba-2027"
+	name := "ai-mba-2027"
 	installCourse(t, l, dir, name, "1.0.0", "First.", map[string]string{
 		course.SpecFile:     withApps(withCommand(name)),
 		"commands/hello.sh": "env | grep '^KINGO_' | sort > \"$KINGO_PROJECT/env.txt\"\npwd >> \"$KINGO_PROJECT/env.txt\"\necho \"$1\" >> \"$KINGO_PROJECT/env.txt\"\nexit 4\n",
@@ -128,9 +128,9 @@ func TestCourseCommandRuns(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	want := strings.Join([]string{
-		"KINGO_COURSE=abp-fmba-2027", "KINGO_COURSE_VERSION=1.0.0",
-		"KINGO_N8N_CONTAINER=kingo-pod-abp-fmba-2027-n8n", "KINGO_N8N_RUNNERS_CONTAINER=kingo-pod-abp-fmba-2027-n8n-runners", "KINGO_N8N_URL=http://127.0.0.1:7706",
-		"KINGO_POSTGRES_CONTAINER=kingo-pod-abp-fmba-2027-postgres", "KINGO_POSTGRES_URL=postgresql://127.0.0.1:7460/classroom",
+		"KINGO_COURSE=ai-mba-2027", "KINGO_COURSE_VERSION=1.0.0",
+		"KINGO_N8N_CONTAINER=kingo-pod-ai-mba-2027-n8n", "KINGO_N8N_RUNNERS_CONTAINER=kingo-pod-ai-mba-2027-n8n-runners", "KINGO_N8N_URL=http://127.0.0.1:7706",
+		"KINGO_POSTGRES_CONTAINER=kingo-pod-ai-mba-2027-postgres", "KINGO_POSTGRES_URL=postgresql://127.0.0.1:7460/classroom",
 		"KINGO_PROJECT=" + dir, dir, "a b", ""}, "\n")
 	if got := read(t, filepath.Join(dir, "env.txt")); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -143,7 +143,7 @@ func TestCourseCommandRuns(t *testing.T) {
 func TestCourseCommandGetsTheAgentsWay(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
-	name := "abp-fmba-2027"
+	name := "ai-mba-2027"
 	installCourse(t, l, dir, name, "1.0.0", "First.", map[string]string{
 		course.SpecFile:     strings.Replace(withApps(withCommand(name)), `on = ["n8n"]`, `on = ["n8n", "langflow"]`, 1),
 		"commands/hello.sh": "env | grep -E '^(N8N_|LANGFLOW_|PG)' | sort > \"$KINGO_PROJECT/env.txt\"\n",
@@ -182,13 +182,13 @@ func TestCourseCommandGetsTheAgentsWay(t *testing.T) {
 // shows it; one that changes only words takes kc by itself.
 func TestCourseCommandWaits(t *testing.T) {
 	l, srv, dir := installedCourse(t)
-	src := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	spec := filepath.Join(src, course.SpecFile)
 	data, _ := os.ReadFile(spec)
 	text := string(data) + "\n[commands]\nhello = { run = \"commands/hello.sh\", about = \"say hello\" }\n"
 	step := func(v string, files map[string]string, kc, update string) {
 		t.Helper()
-		srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", v, "New.", "", files))
+		srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", v, "New.", "", files))
 		r := l.run("", "kpc", dir)
 		if r.code != 0 || !strings.Contains(r.err, kc) {
 			t.Fatalf("kpc %s: %d %s", v, r.code, r.err)
@@ -196,24 +196,24 @@ func TestCourseCommandWaits(t *testing.T) {
 		if update == "" {
 			return
 		}
-		if in := installs(t, l).Find("abp-fmba-2027"); in.Version == v {
+		if in := installs(t, l).Find("ai-mba-2027"); in.Version == v {
 			t.Errorf("%s did not wait", v)
 		}
 		r = l.run("", "update", "--programs")
-		contains(t, "update "+v, r.out, update, "✓ kingo-pod installed version "+v+" of the course abp-fmba-2027.")
+		contains(t, "update "+v, r.out, update, "✓ kingo-pod installed version "+v+" of the course ai-mba-2027.")
 	}
 	os.WriteFile(spec, []byte(text), 0o644)
 	step("1.1.0", map[string]string{"commands/hello.sh": "echo hello\n"},
-		"! Version 1.1.0 of the course abp-fmba-2027 is ready, but it brings the command kp hello. Run kp update to get it.",
+		"! Version 1.1.0 of the course ai-mba-2027 is ready, but it brings the command kp hello. Run kp update to get it.",
 		"  It brings commands for your terminal, which run with your rights, outside the sandbox:\n    kp hello           say hello (new)\n")
 	step("1.2.0", map[string]string{"commands/hello.sh": "echo hi\n"},
-		"! Version 1.2.0 of the course abp-fmba-2027 is ready, but it changes the command kp hello.", "kp hello           say hello (changed)\n")
+		"! Version 1.2.0 of the course ai-mba-2027 is ready, but it changes the command kp hello.", "kp hello           say hello (changed)\n")
 	step("1.3.0", map[string]string{"commands/lib.sh": "x=1\n"},
-		"! Version 1.3.0 of the course abp-fmba-2027 is ready, but it changes the command kp hello.", "kp hello           say hello (changed)\n")
+		"! Version 1.3.0 of the course ai-mba-2027 is ready, but it changes the command kp hello.", "kp hello           say hello (changed)\n")
 	// only its words: no wait
 	os.WriteFile(spec, []byte(strings.Replace(text, "say hello", "say hello to you", 1)), 0o644)
-	step("1.4.0", nil, "✓ kingo-pod installed version 1.4.0 of the course abp-fmba-2027.", "")
-	if in := installs(t, l).Find("abp-fmba-2027"); in.Version != "1.4.0" {
+	step("1.4.0", nil, "✓ kingo-pod installed version 1.4.0 of the course ai-mba-2027.", "")
+	if in := installs(t, l).Find("ai-mba-2027"); in.Version != "1.4.0" {
 		t.Errorf("1.4.0 waited: %+v", in)
 	}
 }
@@ -223,18 +223,18 @@ func TestInstallShowsCommands(t *testing.T) {
 	l := newLaptop(t)
 	srv := tlsServer(t, l)
 	l.run(goodKey+"\n", "keys", "add", "course key")
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	spec := filepath.Join(l.places.Home, "courses", "abp-fmba-2027", course.SpecFile)
+	spec := filepath.Join(l.places.Home, "courses", "ai-mba-2027", course.SpecFile)
 	data, _ := os.ReadFile(spec)
 	os.WriteFile(spec, append(data, "\n[commands]\nhello = { run = \"commands/hello.sh\", about = \"say hello\" }\n"...), 0o644)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First.", "", map[string]string{"commands/hello.sh": "echo hello\n"}))
-	r := l.run("", "install", l.tls.URL+"/abp-fmba-2027.kp")
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First.", "", map[string]string{"commands/hello.sh": "echo hello\n"}))
+	r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp")
 	contains(t, "install", r.out, "The course opens nothing outside its project folder.\n  It brings commands for your terminal, which run with your rights, outside the sandbox:\n    kp hello           say hello\n\n")
 	// an update that leaves them as they are does not list them again
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.1", "A fix.", "", nil))
-	if r = l.run("", "update", "--programs"); !strings.Contains(r.out, "✓ kingo-pod installed version 1.0.1 of the course abp-fmba-2027.") || strings.Contains(r.out, "kp hello") {
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.1", "A fix.", "", nil))
+	if r = l.run("", "update", "--programs"); !strings.Contains(r.out, "✓ kingo-pod installed version 1.0.1 of the course ai-mba-2027.") || strings.Contains(r.out, "kp hello") {
 		t.Errorf("update:\n%s%s", r.out, r.err)
 	}
 }

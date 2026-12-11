@@ -161,7 +161,7 @@ func (a *App) packProject(ctx context.Context, want string) error {
 }
 
 // projectOf says which projects belong to course: "a project of the
-// course abp-fmba-2027", or "a project without a course" for "".
+// course ai-mba-2027", or "a project without a course" for "".
 func projectOf(course string) string {
 	if course == "" {
 		return "a project without a course"

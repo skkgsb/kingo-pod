@@ -33,7 +33,7 @@ func (a *App) courseCmd() *cobra.Command {
 		Short: "make a course folder with examples, and your signing key",
 		Long: "Makes a course folder, with an example in each part, and your signing key.\n" +
 			"The name of the folder is the name of the course,\n" +
-			"for example ~/courses/abp-fmba-2027.",
+			"for example ~/courses/ai-mba-2027.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error { return a.courseNew(args[0]) },
 	})
@@ -67,7 +67,7 @@ func (a *App) courseCmd() *cobra.Command {
 
 func (a *App) courseNew(want string) error {
 	if strings.HasPrefix(want, "-") {
-		return usageError{fmt.Sprintf("%s is not a folder. Name a folder, for example ~/courses/abp-fmba-2027", want)}
+		return usageError{fmt.Sprintf("%s is not a folder. Name a folder, for example ~/courses/ai-mba-2027", want)}
 	}
 	dir := a.full(want)
 	name := filepath.Base(dir)
@@ -199,7 +199,7 @@ func (a *App) courseBuild(ctx context.Context, args []string, newPassword bool) 
 	}
 
 	// as Frank sketched it (4 Dec 2026: "kingo buidl the course package
-	// abp-fmba-2027.kingo / version: 1"): what the signature is for ("mit
+	// ai-mba-2027.kingo / version: 1"): what the signature is for ("mit
 	// dem hinweis das andere das paket nicht verandern konnen ohne
 	// schlussel"), and the fingerprint to compare ("fingerprint zum
 	// vergleich kannst du auch ausgeben")
@@ -259,7 +259,7 @@ func (a *App) courseBuild(ctx context.Context, args []string, newPassword bool) 
 func (a *App) courseDir(args []string) (string, error) {
 	if len(args) == 1 {
 		if strings.HasPrefix(args[0], "-") {
-			return "", usageError{fmt.Sprintf("%s is not a folder. Name the course folder, for example ~/courses/abp-fmba-2027", args[0])}
+			return "", usageError{fmt.Sprintf("%s is not a folder. Name the course folder, for example ~/courses/ai-mba-2027", args[0])}
 		}
 		return a.full(args[0]), nil
 	}
@@ -269,7 +269,7 @@ func (a *App) courseDir(args []string) (string, error) {
 			return dir, nil
 		}
 		if dir == a.Places.Home || dir == filepath.Dir(dir) {
-			return "", fmt.Errorf("kingo-pod found no course in %s, because there is no %s in this folder or in a folder above it. Name the course folder, for example: kp course build ~/courses/abp-fmba-2027",
+			return "", fmt.Errorf("kingo-pod found no course in %s, because there is no %s in this folder or in a folder above it. Name the course folder, for example: kp course build ~/courses/ai-mba-2027",
 				a.short(start), course.SpecFile)
 		}
 	}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
@@ -247,11 +248,21 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 	return a
 }
 
+// Without a course, kp proposes a key of one's own, which can take another
+// model; once kp installed a course, the course key (Frank, 11 Dec 2026).
 func TestKeysWithoutKeys(t *testing.T) {
 	l := newLaptop(t)
 	r := l.run("", "keys")
-	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter course key"`) {
+	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "my own OpenRouter key"`) {
 		t.Errorf("%d %q %q", r.code, r.out, r.err)
+	}
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "keys"); r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter course key"`) {
+		t.Errorf("with a course: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "help"); !strings.Contains(r.out, "kp keys") {
 		t.Errorf("help lacks kp keys:\n%s", r.out)

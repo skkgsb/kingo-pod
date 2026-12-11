@@ -11,13 +11,13 @@ import (
 // a part changes them here, and names it in its commit and in the upgrade
 // test.
 func TestConfigSumsStay(t *testing.T) {
-	c := Course{Name: "abp-fmba-2027", Offset: 2028, On: []string{"n8n", "langflow"}, From: "2.0.0", Dir: "/home/student/abp-fmba-2027"}
+	c := Course{Name: "ai-mba-2027", Offset: 2028, On: []string{"n8n", "langflow"}, From: "2.0.0", Dir: "/home/student/ai-mba-2027"}
 	m := &Manager{TZ: "Asia/Seoul"}
 	var sec Secrets
 	sec.Postgres.Kingo, sec.Postgres.N8n, sec.Postgres.Langflow = "kingopw", "n8npw", "langflowpw"
 	want := map[bool]map[string]string{
-		true:  {"postgres": "c1667866a48bd543", "n8n": "0bc55e2ca7278c46", "langflow": "9d05895993e793e4", "n8n-runners": "f6f770c55191bf42"},
-		false: {"postgres": "c1667866a48bd543", "n8n": "0f73dd274f7aa728", "langflow": "6e5c6eff574e4721", "n8n-runners": "f6f770c55191bf42"},
+		true:  {"postgres": "1b70b8f930b42565", "n8n": "f3ff42e30ce02b81", "langflow": "46ea0ec853a8d56a", "n8n-runners": "409adac6caa3cdf6"},
+		false: {"postgres": "1b70b8f930b42565", "n8n": "c011bd25607a3f79", "langflow": "47819d6afe1d7c45", "n8n-runners": "409adac6caa3cdf6"},
 	}
 	for _, keepID := range []bool{true, false} {
 		for _, a := range c.Apps() {

@@ -24,7 +24,7 @@ import (
 // nicht in der Sandbox; neue oder geänderte kommen nur mit kingo update";
 // plan of step 4, part 4i). kingo mail runs the file the course names with
 // sh: of the course of the project kingo picks, as kc does (its folder,
-// else the one used last); kingo abp-fmba-2027 mail names the course.
+// else the one used last); kingo ai-mba-2027 mail names the course.
 // kingo's own commands come first. The files stay where kingo keeps the
 // course, which the sandbox does not open: the agent cannot change what
 // runs outside it.

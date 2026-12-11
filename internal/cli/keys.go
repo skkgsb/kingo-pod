@@ -101,8 +101,11 @@ func (a *App) keysCmd() *cobra.Command {
 	return cmd
 }
 
-// The texts about a key that kc, kingo status and kingo doctor share.
-const noKeyYet = "have no key for the model yet. Add one: " + addCourseKey
+// noKeyYet is the text about a missing key that kc, kingo status and
+// kingo doctor share.
+func (a *App) noKeyYet() string {
+	return "have no key for the model yet. Add one: " + a.addFirstKey()
+}
 
 func rejected(k keys.Key) string {
 	return fmt.Sprintf("%s does not accept your key %q any more. Replace it: kp keys add %q --replace", keys.KindName(k.Kind), k.Name, k.Name)
@@ -387,7 +390,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		list = []keys.Key{k}
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+addCourseKey)
+		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+a.addFirstKey())
 		return nil
 	}
 	failed := false
@@ -498,7 +501,7 @@ func (a *App) noKey(f *keys.File, name string) error {
 // of each OpenRouter key (ms).
 func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *models) {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(w, "You have no keys yet. Add one: "+addCourseKey)
+		fmt.Fprintln(w, "You have no keys yet. Add one: "+a.addFirstKey())
 		return
 	}
 	if f.Seal != nil {
@@ -579,9 +582,9 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return err
 	}
 	if picked == "+" {
-		suggest := courseKeyName
-		if len(f.Keys) > 0 {
-			suggest = "my own"
+		suggest := "my own"
+		if len(f.Keys) == 0 {
+			suggest = a.firstKeyName()
 		}
 		name, err := a.askText("A short name for the key", suggest, keys.CheckName)
 		if err != nil {

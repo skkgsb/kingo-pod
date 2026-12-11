@@ -12,7 +12,7 @@ import (
 
 func newCourse(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "abp-fmba-2027")
+	dir := filepath.Join(t.TempDir(), "ai-mba-2027")
 	if err := New(dir, 2026); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCollect(t *testing.T) {
 	write(t, dir, "notes/plan.md", "x")
 	write(t, dir, ".git/config", "x")
 	write(t, dir, ".kingo-pod-built", "x")
-	write(t, dir, "abp-fmba-2027.kp", "x")
+	write(t, dir, "ai-mba-2027.kp", "x")
 	write(t, dir, "course-material/.env", "OPENROUTER_API_KEY=x")
 	write(t, dir, "course-material/.DS_Store", "x")
 	write(t, dir, "ai-skills/.claude/settings.json", "{}")
@@ -167,7 +167,7 @@ func TestSince(t *testing.T) {
 func TestPackSeesAChange(t *testing.T) {
 	c, key := testCourse(t)
 	write(t, c.Dir, "course-material/workbook-1.md", "changed")
-	out := filepath.Join(t.TempDir(), "abp-fmba-2027.kp")
+	out := filepath.Join(t.TempDir(), "ai-mba-2027.kp")
 	if _, err := c.Pack(out, key, ""); err == nil || !strings.Contains(err.Error(), "course-material/workbook-1.md changed while kingo-pod built the package") {
 		t.Errorf("%v", err)
 	}

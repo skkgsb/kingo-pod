@@ -27,10 +27,10 @@ func TestOffsetFor(t *testing.T) {
 		year int
 		want int
 	}{
-		{"abp-fmba-2027", 1999, 2028}, // Skizze, "Ports": Langflow 9888
-		{"fmba-2026", 1999, 2032},     // Frank: "f->6 … year 2026 gives 9892"
-		{"om", 2026, 2041},            // no year in the name: this year
-		{"om-20271", 2026, 2041},      // not a year
+		{"ai-mba-2027", 1999, 2028}, // Skizze, "Ports": Langflow 9888
+		{"fmba-2026", 1999, 2032},   // Frank: "f->6 … year 2026 gives 9892"
+		{"om", 2026, 2041},          // no year in the name: this year
+		{"om-20271", 2026, 2041},    // not a year
 		{"x-2030-b", 2026, 2054},
 	}
 	for _, c := range cases {
@@ -87,7 +87,7 @@ func TestSets(t *testing.T) {
 }
 
 func testCourse(t *testing.T) Course {
-	return Course{Name: "abp-fmba-2027", Offset: 2028, On: []string{"n8n", "langflow"}, From: "2.0.0", Dir: t.TempDir()}
+	return Course{Name: "ai-mba-2027", Offset: 2028, On: []string{"n8n", "langflow"}, From: "2.0.0", Dir: t.TempDir()}
 }
 
 var testIPs = map[string]string{"postgres": "10.89.3.10", "n8n": "10.89.3.11", "langflow": "10.89.3.12"}
@@ -101,14 +101,14 @@ func TestRunArgs(t *testing.T) {
 	args, env := m.runArgs(c, n8n, sec, true, testIPs)
 	line := strings.Join(args, " ")
 	for _, want := range []string{
-		"run -d --name kingo-pod-abp-fmba-2027-n8n",
-		"--label io.kp.course=abp-fmba-2027 --label io.kp.app=n8n",
-		"--network kingo-pod-abp-fmba-2027 --ip 10.89.3.11",
+		"run -d --name kingo-pod-ai-mba-2027-n8n",
+		"--label io.kp.course=ai-mba-2027 --label io.kp.app=n8n",
+		"--network kingo-pod-ai-mba-2027 --ip 10.89.3.11",
 		// the others by name in /etc/hosts, not by Podman's DNS: by the
 		// apps' names and their containers', and its own app's (part 7a)
-		"--add-host postgres:10.89.3.10 --add-host kingo-pod-abp-fmba-2027-postgres:10.89.3.10 --add-host n8n:10.89.3.11 --add-host langflow:10.89.3.12 --add-host kingo-pod-abp-fmba-2027-langflow:10.89.3.12",
+		"--add-host postgres:10.89.3.10 --add-host kingo-pod-ai-mba-2027-postgres:10.89.3.10 --add-host n8n:10.89.3.11 --add-host langflow:10.89.3.12 --add-host kingo-pod-ai-mba-2027-langflow:10.89.3.12",
 		"-p 127.0.0.1:7706:5678",
-		"-v kingo-pod-abp-fmba-2027-n8n:/home/node/.n8n",
+		"-v kingo-pod-ai-mba-2027-n8n:/home/node/.n8n",
 		"-v " + filepath.Join(c.Dir, "files-for-apps") + ":/files-for-apps",
 		"--userns keep-id:uid=1000,gid=1000",
 	} {
@@ -160,7 +160,7 @@ func TestLangflowArgs(t *testing.T) {
 	sec.Postgres.Langflow = "lfpw"
 	lf, _ := Lookup("langflow")
 	args, env := (&Manager{}).runArgs(c, lf, sec, true, testIPs)
-	if line := strings.Join(args, " "); !strings.Contains(line, "-p 127.0.0.1:9888:7860") || !strings.Contains(line, "kingo-pod-abp-fmba-2027-langflow:/app/data") {
+	if line := strings.Join(args, " "); !strings.Contains(line, "-p 127.0.0.1:9888:7860") || !strings.Contains(line, "kingo-pod-ai-mba-2027-langflow:/app/data") {
 		t.Errorf("langflow: %s", line)
 	}
 	for _, want := range []string{"LANGFLOW_DATABASE_URL=postgresql://langflow:lfpw@postgres:5432/langflow",
@@ -677,10 +677,10 @@ func TestUpWithAnotherCourse(t *testing.T) {
 	if err := newManager(t, first).Up(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
-	f := &fake{ps: psOf(first, "abp-fmba-2027", "running")}
+	f := &fake{ps: psOf(first, "ai-mba-2027", "running")}
 	err := newManager(t, f).Up(context.Background(), c)
 	var other *OtherCourseError
-	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"abp-fmba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course can run at a time") {
+	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"ai-mba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course can run at a time") {
 		t.Fatalf("got %v", err)
 	}
 	if len(f.called("run")) != 0 {

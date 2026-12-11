@@ -350,7 +350,7 @@ func VariantsOf(from, app string) []string {
 
 // Course is what kingo needs of a course to run its apps.
 type Course struct {
-	Name   string   // as kingo keeps it: "abp-fmba-2027", or "abp-fmba-2027-preview"
+	Name   string   // as kingo keeps it: "ai-mba-2027", or "ai-mba-2027-preview"
 	Offset int      // port-offset
 	On     []string // the chosen apps, without PostgreSQL
 	From   string   // the set of versions
@@ -487,7 +487,7 @@ func (c Course) Image(app string) (Image, error) {
 	return set[app], nil
 }
 
-// Container is the name of the container of app: "kingo-abp-fmba-2027-n8n".
+// Container is the name of the container of app: "kingo-ai-mba-2027-n8n".
 // A course's preview gets its own containers and data this way.
 func (c Course) Container(app string) string { return "kingo-pod-" + c.Name + "-" + app }
 
@@ -551,7 +551,7 @@ var MaxOffset = 32767 - slices.MaxFunc(table, func(a, b App) int { return a.Port
 
 // OffsetFor is the port-offset kingo course new proposes: the year in the
 // course's name, else year, plus the place of its first letter in the
-// alphabet (Skizze, "Ports": abp-fmba-2027 gets 2028, its Langflow 9888).
+// alphabet (Skizze, "Ports": ai-mba-2027 gets 2028, its Langflow 9888).
 func OffsetFor(name string, year int) int {
 	for i := 0; i+4 <= len(name); i++ {
 		if name[i] == '2' && name[i+1] == '0' && isDigit(name[i+2]) && isDigit(name[i+3]) &&

@@ -166,7 +166,7 @@ func LoadKey(path, course string) (*Key, error) {
 // line holds the course, the private half, and a check of both, which
 // catches a character copied wrong:
 //
-//	kingo-pod-key:abp-fmba-2027:<43 characters>:<4 characters>
+//	kingo-pod-key:ai-mba-2027:<43 characters>:<4 characters>
 const linePrefix = "kingo-pod-key:"
 
 // Line is the key as one line of text.
