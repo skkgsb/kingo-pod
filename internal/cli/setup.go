@@ -160,7 +160,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 	fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
 	next := newPractice
 	if len(f.OfKind(keys.ForAgents...)) == 0 {
-		next += ", then " + addCourseKey
+		next += ", then " + addKey(ownKeyName)
 	}
 	fmt.Fprintln(a.Out, "  Without a course: "+next+", then kpc")
 	return nil

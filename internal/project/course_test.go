@@ -23,11 +23,11 @@ func newTestCourse(t *testing.T) *testCourse {
 	return &testCourse{t: t, share: share, written: filepath.Join(share, "written", "id.toml")}
 }
 
-// version puts version v of abp-fmba-2027 with files into share and
+// version puts version v of ai-mba-2027 with files into share and
 // returns it as Ensure takes it, New as asked.
 func (tc *testCourse) version(v string, isNew bool, files map[string]string) *Course {
 	tc.t.Helper()
-	dir := filepath.Join(tc.share, "courses", "abp-fmba-2027", v)
+	dir := filepath.Join(tc.share, "courses", "ai-mba-2027", v)
 	spec := fmt.Sprintf("title = \"Applied Business Projects\"\nversion = %q\nchanges = \"New.\"\n[gitignore]\nlines = [\"data/raw/\"]\n", v)
 	files = mapsWith(files, course.SpecFile, spec)
 	for name, text := range files {
@@ -37,11 +37,11 @@ func (tc *testCourse) version(v string, isNew bool, files map[string]string) *Co
 			tc.t.Fatal(err)
 		}
 	}
-	in, err := course.Installed(filepath.Join(tc.share, "courses"), "abp-fmba-2027")
+	in, err := course.Installed(filepath.Join(tc.share, "courses"), "ai-mba-2027")
 	if err != nil || in.Spec.Version != v {
 		tc.t.Fatalf("%+v %v", in, err)
 	}
-	return &Course{Name: "abp-fmba-2027", Title: in.Spec.Title, Version: v, Dir: in.Dir,
+	return &Course{Name: "ai-mba-2027", Title: in.Spec.Title, Version: v, Dir: in.Dir,
 		Lines: in.Spec.Ignore.Lines, New: isNew, Written: tc.written}
 }
 
@@ -100,12 +100,12 @@ func TestCourseFirstTime(t *testing.T) {
 	}
 
 	ignore := read(t, filepath.Join(dir, ".gitignore"))
-	if !strings.Contains(ignore, "# from the course abp-fmba-2027:\ndata/raw/\n# kingo-pod's own:\n/course-material/\nAGENTS.md\n") {
+	if !strings.Contains(ignore, "# from the course ai-mba-2027:\ndata/raw/\n# kingo-pod's own:\n/course-material/\nAGENTS.md\n") {
 		t.Errorf(".gitignore:\n%s", ignore)
 	}
 	agents := read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{
-		`for the course "Applied Business Projects" (abp-fmba-2027)`,
+		`for the course "Applied Business Projects" (ai-mba-2027)`,
 		"- `course-material/`: what the course brings",
 		"- @ai-briefing/from-kingo-pod/about-the-course.md\n",
 		"`from-kingo-pod/` holds what kingo-pod and the course bring",
@@ -365,15 +365,15 @@ func TestCourseMissing(t *testing.T) {
 	id, _ := newProject(t, dir)
 	ensureCourse(t, dir, id, tc.version("1.0.0", true, v1))
 	before := read(t, filepath.Join(dir, ".gitignore"))
-	res := ensureCourse(t, dir, id, &Course{Name: "abp-fmba-2027", Written: tc.written})
+	res := ensureCourse(t, dir, id, &Course{Name: "ai-mba-2027", Written: tc.written})
 	if read(t, filepath.Join(dir, ".gitignore")) != before || len(res.Placed.Changed) != 0 {
 		t.Errorf("%+v\n%s", res, read(t, filepath.Join(dir, ".gitignore")))
 	}
-	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "for the course abp-fmba-2027.") {
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "for the course ai-mba-2027.") {
 		t.Errorf("AGENTS.md:\n%s", agents)
 	}
 	// the commits keep the course's lines out of git all the same
-	c := &Course{Name: "abp-fmba-2027", Written: tc.written}
+	c := &Course{Name: "ai-mba-2027", Written: tc.written}
 	ensureCourse(t, dir, id, c)
 	if !slices.Contains(c.OutOfGit(), "data/raw/") {
 		t.Errorf("out of git: %v", c.OutOfGit())

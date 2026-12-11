@@ -112,8 +112,8 @@ func TestPackIntoWindowsDownloads(t *testing.T) {
 	l, dir, _, _ := undoCourse(t)
 	win, w := windows(t, l)
 	r := l.run("", "projects", "pack", dir)
-	file := filepath.Join(win, "abp-fmba-2027-preview-2027-03-02-1140.zip")
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod packed abp-fmba-2027-preview into your Windows Downloads folder, as "+filepath.Base(file)+". The file holds ") ||
+	file := filepath.Join(win, "ai-mba-2027-preview-2027-03-02-1140.zip")
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod packed ai-mba-2027-preview into your Windows Downloads folder, as "+filepath.Base(file)+". The file holds ") ||
 		!strings.Contains(r.out, "run: kp projects load '"+file+"'\n") {
 		t.Fatalf("pack: %d %s %s", r.code, r.out, r.err)
 	}
@@ -126,7 +126,7 @@ func TestPackIntoWindowsDownloads(t *testing.T) {
 
 	home := filepath.Join(l.places.Home, "Downloads")
 	os.MkdirAll(home, 0o755)
-	next := "abp-fmba-2027-preview-2027-03-02-1140.zip"
+	next := "ai-mba-2027-preview-2027-03-02-1140.zip"
 	// Windows' folder refuses (Controlled Folder Access, rights): Ubuntu's
 	// (root writes into any folder)
 	if os.Geteuid() != 0 {
@@ -136,7 +136,7 @@ func TestPackIntoWindowsDownloads(t *testing.T) {
 			t.Errorf("refused: %d %s %s", r.code, r.out, r.err)
 		}
 		os.Chmod(win, 0o755)
-		next = "abp-fmba-2027-preview-2027-03-02-1140-2.zip"
+		next = "ai-mba-2027-preview-2027-03-02-1140-2.zip"
 	}
 
 	// no interop (off in wsl.conf): Ubuntu's Downloads
@@ -156,7 +156,7 @@ func TestPackStopped(t *testing.T) {
 	defer cancel()
 	var made []string
 	packStarted = func() {
-		made, _ = filepath.Glob(filepath.Join(win, "abp-fmba-2027-preview-2027-03-02-1140.zip.unfinished-*"))
+		made, _ = filepath.Glob(filepath.Join(win, "ai-mba-2027-preview-2027-03-02-1140.zip.unfinished-*"))
 		cancel() // as Ctrl-C would
 	}
 	t.Cleanup(func() { packStarted = func() {} })
@@ -228,8 +228,8 @@ func TestLoadOffersPackedFiles(t *testing.T) {
 	now := time.Date(2027, 3, 2, 11, 40, 0, 0, time.Local)
 	older := filepath.Join(home, "abp-team-2027-03-01-0900.zip")
 	newer := filepath.Join(win, "abp-team-2027-03-02-1100 (1).zip") // as a Windows browser names a second download
-	writePacked(t, older, "abp-fmba-2027", now.Add(-26*time.Hour), now.Add(-2*time.Hour))
-	writePacked(t, newer, "abp-fmba-2027", now.Add(-40*time.Minute), now.Add(-30*time.Minute))
+	writePacked(t, older, "ai-mba-2027", now.Add(-26*time.Hour), now.Add(-2*time.Hour))
+	writePacked(t, newer, "ai-mba-2027", now.Add(-40*time.Minute), now.Add(-30*time.Minute))
 	writePacked(t, filepath.Join(home, "other-2027-03-02-1000.zip"), "other-2027", now, now.Add(-time.Hour))
 	os.WriteFile(filepath.Join(home, "broken.zip"), []byte("PK not a zip"), 0o644)
 	os.Chtimes(filepath.Join(home, "broken.zip"), now, now)
@@ -241,7 +241,7 @@ func TestLoadOffersPackedFiles(t *testing.T) {
 	os.Chtimes(filepath.Join(win, "photos.zip"), now, now)
 
 	a, _ := l.app()
-	found := a.packedFiles("abp-fmba-2027")
+	found := a.packedFiles("ai-mba-2027")
 	var got []string
 	for _, f := range found {
 		got = append(got, f.path)
@@ -257,7 +257,7 @@ func TestLoadOffersPackedFiles(t *testing.T) {
 		"abp-team-2027-03-01-0900.zip (packed yesterday 09:40)", "Another file …"}; !slices.Equal(labels, want) {
 		t.Errorf("menu %q, want %q", labels, want)
 	}
-	p := &project.Project{Name: "abp-team", Course: "abp-fmba-2027"}
+	p := &project.Project{Name: "abp-team", Course: "ai-mba-2027"}
 	a, _ = l.app()
 	a.In = &menuKeys{first: "\r"} // Enter: the first, the newest
 	if file, err := a.pickPacked(p); err != nil || file != newer {

@@ -38,8 +38,8 @@ func TestPackAndLoad(t *testing.T) {
 	os.MkdirAll(downloads, 0o755)
 	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("ours"), 0o644)
 	r := l.run("", "projects", "pack", dir)
-	file := filepath.Join(downloads, "abp-fmba-2027-preview-2027-03-02-1140.zip")
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod packed abp-fmba-2027-preview into ~/Downloads/"+filepath.Base(file)+". The file holds ") ||
+	file := filepath.Join(downloads, "ai-mba-2027-preview-2027-03-02-1140.zip")
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod packed ai-mba-2027-preview into ~/Downloads/"+filepath.Base(file)+". The file holds ") ||
 		!strings.Contains(r.out, " and 1 workflow.\n  To load it into a project of the course "+course+", run: kp projects load ~/Downloads/"+filepath.Base(file)+"\n") {
 		t.Fatalf("pack: %d %s %s", r.code, r.out, r.err)
 	}
@@ -61,7 +61,7 @@ func TestPackAndLoad(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("changed"), 0o644)
 	f.inputs = nil
 	r = l.run("", "projects", "load", file, dir)
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod loaded "+filepath.Base(file)+" into abp-fmba-2027-preview: 1 file and 1 workflow.\n  kingo-pod kept your own version of 1 file in kingo-saved/") ||
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod loaded "+filepath.Base(file)+" into ai-mba-2027-preview: 1 file and 1 workflow.\n  kingo-pod kept your own version of 1 file in kingo-saved/") ||
 		!strings.Contains(r.out, "To go back to how it was before, run kp undo and pick the moment today 11:40 before a load.") {
 		t.Fatalf("load: %d %s %s", r.code, r.out, r.err)
 	}
@@ -128,7 +128,7 @@ func TestLoadOtherCourse(t *testing.T) {
 		t.Fatalf("pack: %s %s", r.out, r.err)
 	}
 	file := filepath.Join(l.places.Home, "Downloads", "other-2027-03-02-1140.zip")
-	if r := l.run("", "projects", "load", file, dir); r.code == 0 || !strings.Contains(r.err, "comes from a project without a course, but abp-fmba-2027-preview is a project of the course abp-fmba-2027-preview") {
+	if r := l.run("", "projects", "load", file, dir); r.code == 0 || !strings.Contains(r.err, "comes from a project without a course, but ai-mba-2027-preview is a project of the course ai-mba-2027-preview") {
 		t.Errorf("other course: %d %s %s", r.code, r.out, r.err)
 	}
 	os.WriteFile(filepath.Join(other, "plan.md"), []byte("changed"), 0o644)

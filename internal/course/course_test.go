@@ -63,12 +63,12 @@ func TestParseModel(t *testing.T) {
 }
 
 func TestStarterIsGood(t *testing.T) {
-	files := Starter("abp-fmba-2027", 2026)
+	files := Starter("ai-mba-2027", 2026)
 	s, err := Parse([]byte(files[SpecFile]))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Title != "abp-fmba-2027" || s.Version != "1.0.0" || s.Keys["openrouter"].For[0] != "agents" {
+	if s.Title != "ai-mba-2027" || s.Version != "1.0.0" || s.Keys["openrouter"].For[0] != "agents" {
 		t.Errorf("%+v", s)
 	}
 	for name, text := range files {
@@ -196,18 +196,18 @@ func TestLaterError(t *testing.T) {
 }
 
 func TestCheckName(t *testing.T) {
-	for _, name := range []string{"abp-fmba-2027", "ab", "x1", "om-2027-spring", strings.Repeat("a", 28)} {
+	for _, name := range []string{"ai-mba-2027", "ab", "x1", "om-2027-spring", strings.Repeat("a", 28)} {
 		if err := CheckName(name); err != nil {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
 	for _, name := range []string{"", "a", "ABP", "Abp", "-ab", "ab-", "1abc", "ab--c", "abp-preview", "a b", "a_b", "a.b",
 		"ü-kurs", strings.Repeat("a", 29), "..", "a/b"} {
-		if err := CheckName(name); err == nil || !strings.Contains(err.Error(), "An example is abp-fmba-2027") {
+		if err := CheckName(name); err == nil || !strings.Contains(err.Error(), "An example is ai-mba-2027") {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	// kingo abp-fmba-2027 mail: no course is called like a command of kingo
+	// kingo ai-mba-2027 mail: no course is called like a command of kingo
 	for _, name := range []string{"status", "kpc", "listen-check"} {
 		if err := CheckName(name); err == nil || !strings.Contains(err.Error(), "kingo-pod has a command of that name") {
 			t.Errorf("%q: %v", name, err)
@@ -217,14 +217,14 @@ func TestCheckName(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "abp-fmba-2027")
+	dir := filepath.Join(root, "ai-mba-2027")
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "has no kingo-pod-course.toml") {
 		t.Errorf("no file: %v", err)
 	}
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, SpecFile), []byte(good), 0o644)
 	c, err := Load(dir)
-	if err != nil || c.Name != "abp-fmba-2027" || c.Dir != dir || c.Title != "Applied Business Projects" {
+	if err != nil || c.Name != "ai-mba-2027" || c.Dir != dir || c.Title != "Applied Business Projects" {
 		t.Fatalf("%+v %v", c, err)
 	}
 	bad := filepath.Join(root, "ABP")
@@ -237,7 +237,7 @@ func TestLoad(t *testing.T) {
 
 func TestNew(t *testing.T) {
 	root := t.TempDir()
-	dir := filepath.Join(root, "courses", "abp-fmba-2027")
+	dir := filepath.Join(root, "courses", "ai-mba-2027")
 	if err := New(dir, 2026); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestNew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Name != "abp-fmba-2027" {
+	if c.Name != "ai-mba-2027" {
 		t.Errorf("name %q", c.Name)
 	}
 	for name := range Starter(c.Name, 2026) {

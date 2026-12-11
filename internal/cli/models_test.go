@@ -89,6 +89,73 @@ func TestKeysAddWithModel(t *testing.T) {
 }
 
 // kp refuses a model the agents cannot work with, and changes nothing.
+// kp install names a course's OpenRouter key "OpenRouter course key", with
+// a number when the name is taken, and such a key is a course key; a key
+// of another kind is "<kind> key".
+func TestNewKeyName(t *testing.T) {
+	f := &keys.File{}
+	if got := newKeyName(f, "openrouter"); got != "OpenRouter course key" || !isCourseKey(got) {
+		t.Errorf("first: %q", got)
+	}
+	f.Keys = []keys.Key{{Name: "OpenRouter course key", Kind: "anthropic"}}
+	if got := newKeyName(f, "openrouter"); got != "OpenRouter course key 2" || !isCourseKey(got) {
+		t.Errorf("taken: %q", got)
+	}
+	if got := newKeyName(f, "anthropic"); got != "anthropic key" || isCourseKey(got) {
+		t.Errorf("anthropic: %q", got)
+	}
+	for _, name := range []string{"my own", "OpenRouter course keys", "course", "course key x"} {
+		if isCourseKey(name) {
+			t.Errorf("%q is a course key", name)
+		}
+	}
+}
+
+// The name kp proposes for a new OpenRouter key (Frank, 11 Dec 2026): the
+// course key's where a course pays for it, else "my own OpenRouter key",
+// which can take any model; numbered when it is taken.
+func TestKeyNameFor(t *testing.T) {
+	l := newLaptop(t)
+	a, _ := l.app()
+	none := &keys.File{}
+	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
+		t.Errorf("no course on the laptop: %q", got)
+	}
+	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil { // a folder in its place: unreadable
+		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter course key" {
+		t.Errorf("kp cannot tell: %q", got)
+	}
+	if err := os.Remove(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter course key" {
+		t.Errorf("a course on the laptop: %q", got)
+	}
+	for _, have := range []string{"OpenRouter course key", "course key", "OpenRouter course key 2"} {
+		f := &keys.File{Keys: []keys.Key{{Name: have, Kind: "openrouter"}}}
+		if got := a.keyNameFor(f); got != "my own OpenRouter key" {
+			t.Errorf("a course on the laptop and the course key %q: %q", have, got)
+		}
+	}
+	for have, want := range map[string]string{"course key": "OpenRouter course key", "OpenRouter course key": "OpenRouter course key 2"} {
+		f := &keys.File{Keys: []keys.Key{{Name: have, Kind: "anthropic"}}}
+		if got := a.keyNameFor(f); got != want {
+			t.Errorf("a course on the laptop and an Anthropic key named %q: %q", have, got)
+		}
+	}
+	both := &keys.File{Keys: []keys.Key{{Name: "OpenRouter course key", Kind: "openrouter"}, {Name: "my own OpenRouter key", Kind: "openrouter"}}}
+	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
+		t.Errorf("with a course key and a key of one's own: %q", got)
+	}
+}
+
 func TestKeysModelRefuses(t *testing.T) {
 	for _, c := range []struct{ id, models, want string }{
 		{"anthropic/claude-sonet-5.5", "", "OpenRouter has no model of this ID: anthropic/claude-sonet-5.5. Did you mean anthropic/claude-sonnet-5.5?"},
@@ -122,10 +189,11 @@ func TestKeysModelRefuses(t *testing.T) {
 	if r := l.run("", "keys", "model", "x", "claude sonnet"); r.code != 2 || !strings.Contains(r.err, `"claude sonnet" is not the ID of a model`) {
 		t.Errorf("letters: %d %q", r.code, r.err)
 	}
-	// a course key, before the key is asked for
-	for _, name := range []string{"course key", "course key 2"} {
+	// a course key, before the key is asked for; "course key" was its name
+	// up to rc.21
+	for _, name := range []string{"OpenRouter course key", "openrouter course key 2", "course key", "course key 2"} {
 		r := l.run(goodKey+"\n", "keys", "add", name, "--model", "openai/gpt-oss-20b")
-		if r.code != 1 || !strings.Contains(r.err, `your key "`+name+`" is a course key, so its agents take the course's model, GLM 5.3 Flash. Nothing changed. To use another model, add a key of your own with it`) {
+		if r.code != 1 || !strings.Contains(r.err, `your key "`+name+`" is an OpenRouter course key, so its agents take the course's model, GLM 5.3 Flash. Nothing changed. To use another model, add a key of your own with it`) {
 			t.Errorf("%s: %d %q", name, r.code, r.err)
 		}
 	}
@@ -301,7 +369,7 @@ func TestKeysContext(t *testing.T) {
 // session there (part 8c).
 func TestCourseContextAlone(t *testing.T) {
 	l := newLaptop(t)
-	l.run(goodKey+"\n", "keys", "add", "course key")
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key")
 	courseDir := installCourseWith(t, l, `openrouter = { for = ["agents"], context = 200000 }`)
 	installed(t, l, "nono", "claude")
 	env, settings := startEnv(t, l, courseDir)
@@ -311,7 +379,7 @@ func TestCourseContextAlone(t *testing.T) {
 	if conf := openCode(t, l, courseDir); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || openCodeContext(conf, "z-ai/glm-5.3-flash") != float64(200000) {
 		t.Errorf("OpenCode: %v", conf)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
+	if r := l.run("", "keys", "model", "OpenRouter course key"); r.code != 0 || r.out != "Your key \"OpenRouter course key\" is an OpenRouter course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -322,15 +390,15 @@ func TestCourseContextAlone(t *testing.T) {
 func installCourseWith(t *testing.T, l *laptop, line string) string {
 	t.Helper()
 	srv := tlsServer(t, l)
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	setKeyLine(t, filepath.Join(l.places.Home, "courses", "abp-fmba-2027"), starterKeyLine, line)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil))
-	if r := l.run("", "install", l.tls.URL+"/abp-fmba-2027.kp"); r.code != 0 {
+	setKeyLine(t, filepath.Join(l.places.Home, "courses", "ai-mba-2027"), starterKeyLine, line)
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	if r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp"); r.code != 0 {
 		t.Fatalf("install: %s %s", r.out, r.err)
 	}
-	return filepath.Join(l.places.Home, "abp-fmba-2027")
+	return filepath.Join(l.places.Home, "ai-mba-2027")
 }
 
 // A course key takes the model the course names, with its context, and
@@ -338,7 +406,7 @@ func installCourseWith(t *testing.T, l *laptop, line string) string {
 // the course's project, as the refusal advises.
 func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	l := newLaptop(t)
-	l.run(goodKey+"\n", "keys", "add", "course key")
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key")
 	courseDir := installCourseWith(t, l, gptLine)
 	installed(t, l, "nono", "claude")
 	env, settings := startEnv(t, l, courseDir)
@@ -350,22 +418,22 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	if _, settings := startEnv(t, l, practice); settings["ANTHROPIC_MODEL"] != "openai/gpt-oss-20b" {
 		t.Errorf("elsewhere: %v", settings)
 	}
-	want := `kp: your key "course key" is a course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
-	if r := l.run("", "keys", "model", "course key", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
+	want := `kp: your key "OpenRouter course key" is an OpenRouter course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
+	if r := l.run("", "keys", "model", "OpenRouter course key", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("model: %d %q", r.code, r.err)
 	}
-	if r := l.run(goodKey+"\n", "keys", "add", "course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
+	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("add: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
+	if r := l.run("", "keys", "model", "OpenRouter course key"); r.code != 0 || r.out != "Your key \"OpenRouter course key\" is an OpenRouter course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 	// a course key that no project takes: the one course kp installed on
 	// this laptop, also beside a teacher's preview
-	installCourse(t, l, "", "abp-fmba-2027-preview", "1.0.0", "First version.", nil)
-	l.run(goodKey+"\n", "keys", "add", "course key 2")
-	if r := l.run("", "keys"); !strings.Contains(r.out, "course key     openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") ||
-		!strings.Contains(r.out, "course key 2   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course abp-fmba-2027's · ") {
+	installCourse(t, l, "", "ai-mba-2027-preview", "1.0.0", "First version.", nil)
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key 2")
+	if r := l.run("", "keys"); !strings.Contains(r.out, "OpenRouter course key   openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course ai-mba-2027's · ") ||
+		!strings.Contains(r.out, "OpenRouter course key 2 openrouter · sk-or-v1-…3f9a · model openai/gpt-oss-20b, the course ai-mba-2027's · ") {
 		t.Errorf("the list:\n%s", r.out)
 	}
 
@@ -453,8 +521,8 @@ func setKeyLine(t *testing.T, dir, was, line string) {
 // again only when they changed since the last build.
 func TestCourseBuildChecksTheModel(t *testing.T) {
 	l := newLaptop(t)
-	dir := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	dir := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	line := starterKeyLine
@@ -502,7 +570,7 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 
 // The starter of a course names kingo-pod's model.
 func TestStarterNamesTheModel(t *testing.T) {
-	if !strings.Contains(course.Starter("abp-fmba-2027", 2027)[course.SpecFile], "the agents take "+keys.KingoModelName+".") {
+	if !strings.Contains(course.Starter("ai-mba-2027", 2027)[course.SpecFile], "the agents take "+keys.KingoModelName+".") {
 		t.Errorf("the starter does not name %s", keys.KingoModelName)
 	}
 }
@@ -526,8 +594,8 @@ func TestKeysAddChangedMeanwhile(t *testing.T) {
 func TestStatusModelWithoutOneKey(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice") // no key yet: the project has none
-	installCourse(t, l, dir, "abp-fmba-2027", "1.0.0", "First version.", nil)
-	setKeyLine(t, filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.0.0"), starterKeyLine, gptLine)
+	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", nil)
+	setKeyLine(t, filepath.Join(l.places.Courses(), "ai-mba-2027", "1.0.0"), starterKeyLine, gptLine)
 	l.run(goodKey+"\n", "keys", "add", "mine")
 	l.run(goodKey+"\n", "keys", "add", "other")
 	l.cwd = dir
@@ -575,11 +643,11 @@ func TestKcModelOfTheCourseItTakes(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
-	installCourse(t, l, dir, "abp-fmba-2027", "1.1.0", "Second version.", nil)
+	installCourse(t, l, dir, "ai-mba-2027", "1.1.0", "Second version.", nil)
 	startEnv(t, l, dir)
-	os.RemoveAll(filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.1.0"))
-	installCourse(t, l, dir, "abp-fmba-2027", "1.0.0", "First version.", nil)
-	setKeyLine(t, filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.0.0"), starterKeyLine, gptLine)
+	os.RemoveAll(filepath.Join(l.places.Courses(), "ai-mba-2027", "1.1.0"))
+	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", nil)
+	setKeyLine(t, filepath.Join(l.places.Courses(), "ai-mba-2027", "1.0.0"), starterKeyLine, gptLine)
 	if _, s := startEnv(t, l, dir); s["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" {
 		t.Errorf("the model of a version the project is past: %v", s["ANTHROPIC_MODEL"])
 	}
@@ -633,7 +701,7 @@ func TestKeyActions(t *testing.T) {
 	has := func(km keyModel) bool {
 		return slices.ContainsFunc(keyActions(km), func(c choice) bool { return c.value == "model" })
 	}
-	if has(keyModel{From: fromCourse, Course: "abp-fmba-2027"}) || has(keyModel{}) {
+	if has(keyModel{From: fromCourse, Course: "ai-mba-2027"}) || has(keyModel{}) {
 		t.Error("a model to choose for a course key or an Anthropic key")
 	}
 	if !has(keyModel{From: fromKingo}) || !has(keyModel{From: fromChoice}) {

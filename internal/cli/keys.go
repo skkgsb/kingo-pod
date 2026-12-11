@@ -101,9 +101,6 @@ func (a *App) keysCmd() *cobra.Command {
 	return cmd
 }
 
-// The texts about a key that kc, kingo status and kingo doctor share.
-const noKeyYet = "have no key for the model yet. Add one: " + addCourseKey
-
 func rejected(k keys.Key) string {
 	return fmt.Sprintf("%s does not accept your key %q any more. Replace it: kp keys add %q --replace", keys.KindName(k.Kind), k.Name, k.Name)
 }
@@ -176,6 +173,9 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	old, existed := f.Find(name)
+	if err := courseKeyKind(f, name, kind); err != nil {
+		return err
+	}
 	// What can be refused without the network comes before the model's
 	// lookup, and the lookup before the key is pasted: nobody pastes a key
 	// for a model kp then refuses (code review of 7q). A model belongs
@@ -242,9 +242,16 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	if kind, err = a.keyKind(name, value, kind); err != nil {
 		return err
 	}
+	if err := courseKeyKind(f, name, kind); err != nil {
+		return err
+	}
 	if existed && old.Kind != kind {
-		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: kp keys add <name>",
-			old.Name, keys.KindName(old.Kind), keys.KindName(kind))
+		other := newKeyName(f, kind)
+		if kind == "openrouter" {
+			other = a.keyNameFor(f)
+		}
+		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
+			old.Name, keys.KindName(old.Kind), keys.KindName(kind), addKey(other))
 	}
 	k := keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
 	if err := a.saveKey(ctx, f, checks, k, existed); err != nil {
@@ -266,6 +273,21 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		}
 	}
 	return nil
+}
+
+// courseKeyKind refuses a key of another kind under a course key's name:
+// a course key is the OpenRouter key of the course, and takes its model.
+// An older key of that kind under such a name keeps it, and can be
+// replaced.
+func courseKeyKind(f *keys.File, name, kind string) error {
+	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
+		return nil
+	}
+	if old, existed := f.Find(name); existed && old.Kind == kind {
+		return nil
+	}
+	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",
+		name, keys.KindName(kind), addKey(newKeyName(f, kind)))
 }
 
 // keyKind is what a key is for: what the student said (--kind), else what
@@ -387,7 +409,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		list = []keys.Key{k}
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+addCourseKey)
+		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil
 	}
 	failed := false
@@ -498,7 +520,7 @@ func (a *App) noKey(f *keys.File, name string) error {
 // of each OpenRouter key (ms).
 func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *models) {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(w, "You have no keys yet. Add one: "+addCourseKey)
+		fmt.Fprintln(w, a.noKeysYet(f))
 		return
 	}
 	if f.Seal != nil {
@@ -506,8 +528,9 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 	} else {
 		fmt.Fprintln(w, "Your keys")
 	}
+	width := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		fmt.Fprintf(w, "  %-14s %s\n", k.Name, a.keyLine(k, checks, ms))
+		fmt.Fprintf(w, "  %-*s %s\n", width, k.Name, a.keyLine(k, checks, ms))
 	}
 }
 
@@ -564,8 +587,9 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return nil
 	}
 	var list []choice
+	width := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		list = append(list, choice{fmt.Sprintf("%-14s %s", k.Name, a.keyLine(k, checks, ms)), k.ID()})
+		list = append(list, choice{fmt.Sprintf("%-*s %s", width, k.Name, a.keyLine(k, checks, ms)), k.ID()})
 	}
 	list = append(list, choice{"+ Add a key", "+"})
 	title := "Your keys  (↑ ↓ Enter, Esc to leave)"
@@ -577,10 +601,7 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return err
 	}
 	if picked == "+" {
-		suggest := courseKeyName
-		if len(f.Keys) > 0 {
-			suggest = "my own"
-		}
+		suggest := a.keyNameFor(f)
 		name, err := a.askText("A short name for the key", suggest, keys.CheckName)
 		if err != nil {
 			return err

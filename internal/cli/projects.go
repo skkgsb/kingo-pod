@@ -334,7 +334,9 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	}
 	var key *keys.Key
 	if np.course == "" {
-		key, err = a.pickKey(f, np.key, nil, "claude", name, "kp projects new "+quoteArg(a.short(dir))+" --key \"my own\"")
+		key, err = a.pickKey(f, np.key, nil, "claude", name, func(example string) string {
+			return fmt.Sprintf("kp projects new %s --key %q", quoteArg(a.short(dir)), example) // a line to paste
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -603,7 +605,7 @@ func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 }
 
 // nameWidth is the width of the column of project names: 16, or the
-// longest name, such as "abp-fmba-2027-preview".
+// longest name, such as "ai-mba-2027-preview".
 func nameWidth(l *project.List) int {
 	width := 16
 	for _, p := range l.Projects {

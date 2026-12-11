@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="180" viewBox="0 0 860 180">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+</style>
+<rect class="paper" width="860" height="180" rx="12"/>
+<defs><marker id="ah-teacher-overview" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<g class="node">
+<rect class="box" x="10" y="14" width="180" height="152" rx="14"/>
+<g class="icon" transform="translate(84,30) scale(1.33333)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g>
+<text x="100" y="90" class="t" text-anchor="middle">Your course folder</text>
+<text x="100" y="114" class="s" text-anchor="middle">material, AI briefing,</text>
+<text x="100" y="135" class="s" text-anchor="middle">skills and apps</text>
+</g>
+<g class="node">
+<rect class="box" x="230" y="14" width="180" height="152" rx="14"/>
+<g class="icon" transform="translate(304,30) scale(1.33333)"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></g>
+<g class="seal"><circle cx="334" cy="58" r="10"/><path d="M329.5 58 l3.2 3.2 l6 -6.2"/></g>
+<text x="320" y="90" class="t tm" text-anchor="middle">ai-mba-2027.kp</text>
+<text x="320" y="114" class="s" text-anchor="middle"><tspan class="m">kp course build</tspan> makes</text>
+<text x="320" y="135" class="s" text-anchor="middle">it and signs it</text>
+</g>
+<path class="arr" d="M194 90 L226 90" marker-end="url(#ah-teacher-overview)"/>
+<g class="num"><circle cx="210" cy="90" r="13"/><text x="210" y="95" text-anchor="middle">1</text></g>
+<g class="node">
+<rect class="box" x="450" y="14" width="180" height="152" rx="14"/>
+<g class="icon" transform="translate(524,30) scale(1.33333)"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></g>
+<text x="540" y="90" class="t" text-anchor="middle">The web</text>
+<text x="540" y="114" class="s" text-anchor="middle">your website, or</text>
+<text x="540" y="135" class="s" text-anchor="middle">a GitHub release</text>
+</g>
+<path class="arr" d="M414 90 L446 90" marker-end="url(#ah-teacher-overview)"/>
+<g class="num"><circle cx="430" cy="90" r="13"/><text x="430" y="95" text-anchor="middle">2</text></g>
+<g class="node">
+<rect class="box" x="670" y="14" width="180" height="152" rx="14"/>
+<g class="icon" transform="translate(744,30) scale(1.33333)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g>
+<text x="760" y="90" class="t" text-anchor="middle">Your students</text>
+<text x="760" y="114" class="s" text-anchor="middle"><tspan class="m">kp install &lt;address&gt;</tspan></text>
+<text x="760" y="135" class="s" text-anchor="middle">on each laptop</text>
+</g>
+<path class="arr" d="M634 90 L666 90" marker-end="url(#ah-teacher-overview)"/>
+<g class="num"><circle cx="650" cy="90" r="13"/><text x="650" y="95" text-anchor="middle">3</text></g>
+</svg>

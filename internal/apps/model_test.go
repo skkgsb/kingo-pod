@@ -75,7 +75,7 @@ func TestSidecar(t *testing.T) {
 	if strings.Contains(line, " -p ") || strings.Contains(line, " -v ") || strings.Contains(line, "--userns") {
 		t.Errorf("a runner publishes nothing and keeps no volume: %s", line)
 	}
-	if !strings.Contains(line, "--add-host kingo-pod-abp-fmba-2027-n8n:10.89.3.11") || !strings.Contains(line, "--ip 10.89.3.13") {
+	if !strings.Contains(line, "--add-host kingo-pod-ai-mba-2027-n8n:10.89.3.11") || !strings.Contains(line, "--ip 10.89.3.13") {
 		t.Errorf("the runner finds n8n: %s", line)
 	}
 	// the others stay as they were: the sidecar is in nobody's /etc/hosts

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -61,9 +62,10 @@ func agentKey(f *keys.File, p *project.Project, agent string) (k *keys.Key, choo
 
 // pickKey is the key the agent takes in p (nil: a new project): the one
 // the student named, of any kind; else agentKey's; else the student
-// chooses among the keys the agent can use. nil and no error: no key yet;
-// kc says what to do.
-func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName, hint string) (*keys.Key, error) {
+// chooses among the keys the agent can use; without a terminal, hint says
+// how, with one of them as the example. nil and no error: no key yet; kc
+// says what to do.
+func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
 	if name != "" {
 		k, ok := f.Find(name)
 		if !ok {
@@ -77,7 +79,16 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 	}
 	mine := f.OfKind(agentKinds(agent)...)
 	if !a.interactive() {
-		return nil, fmt.Errorf("you have %d keys for the model. Say which one %s should use: %s", len(mine), projectName, hint)
+		names := make([]string, len(mine))
+		example := mine[0] // for the hint: an OpenRouter key if there is one
+		for i, k := range mine {
+			names[i] = fmt.Sprintf("%q", k.Name)
+			if k.Kind == "openrouter" && example.Kind != "openrouter" {
+				example = k
+			}
+		}
+		return nil, fmt.Errorf("you have %d keys for the model, %s. Say which one %s should use: %s",
+			len(mine), andList(names), projectName, hint(example.Name))
 	}
 	picked, err := a.chooseKey(fmt.Sprintf("Which key should %s use?", projectName), mine)
 	if err != nil {
@@ -89,8 +100,9 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 // chooseKey lets the student choose one of list.
 func (a *App) chooseKey(title string, list []keys.Key) (keys.Key, error) {
 	var choices []choice
+	w := keyNameWidth(list)
 	for _, k := range list {
-		choices = append(choices, choice{keyLabel(k), k.ID()})
+		choices = append(choices, choice{keyLabel(k, w), k.ID()})
 	}
 	id, err := a.choose(title, choices)
 	if err != nil {
@@ -103,9 +115,21 @@ func (a *App) chooseKey(title string, list []keys.Key) (keys.Key, error) {
 	return list[i], nil
 }
 
-// keyLabel is a key in a menu: its name, kind and beginning.
-func keyLabel(k keys.Key) string {
-	return fmt.Sprintf("%-14s %s · %s", k.Name, k.Kind, k.Masked())
+// keyLabel is a key in a menu: its name, in a column width letters wide,
+// its kind and beginning.
+func keyLabel(k keys.Key, width int) string {
+	return fmt.Sprintf("%-*s %s · %s", width, k.Name, k.Kind, k.Masked())
+}
+
+// keyNameWidth is the width of the column of key names: 14, or the
+// longest name, such as "OpenRouter course key" (as nameWidth does for
+// projects).
+func keyNameWidth(list []keys.Key) int {
+	width := 14
+	for _, k := range list {
+		width = max(width, utf8.RuneCountInString(k.Name))
+	}
+	return width
 }
 
 // projectKeys lets the student tick the keys a project uses, one of each
@@ -113,13 +137,14 @@ func keyLabel(k keys.Key) string {
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+addCourseKey)
+		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil
 	}
 	var list []choice
 	var ticked []string
+	w := keyNameWidth(f.Keys)
 	for _, k := range f.Keys {
-		list = append(list, choice{keyLabel(k), k.ID()})
+		list = append(list, choice{keyLabel(k, w), k.ID()})
 		if p.Keys[k.Kind] == k.ID() {
 			ticked = append(ticked, k.ID())
 		}
@@ -231,7 +256,7 @@ func agentLabel(kind, name string, m keyModel) string {
 }
 
 // projectKeysLine says which keys a project uses, and, with two kinds the
-// agents can use, which they take: "keys: course key, claude · agents:
+// agents can use, which they take: "keys: OpenRouter course key, claude · agents:
 // Anthropic's".
 func projectKeysLine(p project.Project, f *keys.File) string {
 	names := projectKeyNames(p, f)
@@ -288,7 +313,7 @@ func giveKey(p *project.Project, k keys.Key) {
 }
 
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
-// and Codex cannot take.
-func errOnlyAnthropic(agentName string) error {
-	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + addCourseKey)
+// and Codex cannot take; add is the command that adds an OpenRouter key.
+func errOnlyAnthropic(agentName, add string) error {
+	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + add)
 }

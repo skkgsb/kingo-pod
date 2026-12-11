@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="472" viewBox="0 0 860 472">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+</style>
+<rect class="paper" width="860" height="472" rx="12"/>
+<defs><marker id="ah-student-laptop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="laptop" x="10" y="10" width="606" height="452" rx="18"/>
+<g class="icon mute" transform="translate(24,20) scale(1)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g>
+<text x="56" y="38" class="s" text-anchor="start">your laptop</text>
+<rect class="sandbox" x="28" y="56" width="312" height="310" rx="15"/>
+<g class="icon" transform="translate(42,66) scale(0.833333)"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></g>
+<text x="70" y="82" class="s" text-anchor="start">the sandbox</text>
+<g class="node">
+<rect class="box" x="44" y="96" width="280" height="96" rx="14"/>
+<g class="icon" transform="translate(62,128) scale(1.33333)"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></g>
+<text x="110" y="124" class="t" text-anchor="start">The agent</text>
+<text x="110" y="146" class="s" text-anchor="start">Claude Code, OpenCode</text>
+<text x="110" y="168" class="s" text-anchor="start">or Codex</text>
+</g>
+<g class="node">
+<rect class="box" x="44" y="206" width="280" height="142" rx="14"/>
+<g class="icon" transform="translate(58,218) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
+<text x="94" y="237" class="t" text-anchor="start">Your project</text>
+<text x="60" y="262" class="s ink" text-anchor="start"><tspan class="m">~/ai-mba-2027</tspan></text>
+<text x="60" y="284" class="s ink" text-anchor="start">the agent reads and changes it</text>
+<rect class="row" x="56" y="302" width="256" height="30" rx="6"/><text x="68" y="322" class="s ink" text-anchor="start"><tspan class="m">files-for-apps/</tspan></text>
+</g>
+<g class="node">
+<rect class="box" x="376" y="236" width="222" height="140" rx="14"/>
+<g class="icon" transform="translate(471,252) scale(1.33333)"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" /></g>
+<text x="487" y="312" class="t" text-anchor="middle">The course&#x27;s apps</text>
+<text x="487" y="336" class="s" text-anchor="middle">n8n, Langflow and</text>
+<text x="487" y="357" class="s" text-anchor="middle">the database</text>
+</g>
+<path class="arr" d="M314 319 L372 319" marker-start="url(#ah-student-laptop)" marker-end="url(#ah-student-laptop)"/>
+<path class="arr" d="M324 172 C348 172 348 280 372 280" marker-end="url(#ah-student-laptop)"/>
+<path class="arr" d="M324 112 C480 112 480 46 636 46" marker-end="url(#ah-student-laptop)"/>
+<path class="arr" d="M324 144 L636 144" marker-end="url(#ah-student-laptop)"/>
+<circle class="lockback" cx="478" cy="144" r="17"/><g class="icon" transform="translate(468,134) scale(0.833333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
+<text x="478" y="184" class="s" text-anchor="middle">kingo-pod adds your key</text>
+<text x="478" y="204" class="s" text-anchor="middle">on the way out</text>
+<g class="node">
+<rect class="box" x="640" y="6" width="214" height="80" rx="14"/>
+<g class="icon" transform="translate(658,30) scale(1.33333)"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></g>
+<text x="706" y="26" class="t" text-anchor="start">The web</text>
+<text x="706" y="48" class="s" text-anchor="start">the agent looks</text>
+<text x="706" y="70" class="s" text-anchor="start">things up there</text>
+</g>
+<g class="node">
+<rect class="box" x="640" y="100" width="214" height="88" rx="14"/>
+<g class="icon" transform="translate(658,128) scale(1.33333)"><path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294" /> <path d="M17.996 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.465" /> <path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.465" /> <path d="M6.004 5.125a4 4 0 0 0-2.526 5.77" /></g>
+<text x="706" y="124" class="t" text-anchor="start">The model</text>
+<text x="706" y="146" class="s" text-anchor="start">at OpenRouter, such</text>
+<text x="706" y="168" class="s" text-anchor="start">as GLM 5.3 Flash</text>
+</g>
+<g class="node"><rect class="box soft" x="28" y="390" width="570" height="56" rx="14"/><g class="icon mute" transform="translate(42,406) scale(1)"><circle cx="12" cy="12" r="10" /> <path d="M4.929 4.929 19.07 19.071" /></g><text x="80" y="424" class="t" text-anchor="start">Your other files</text><text x="226" y="424" class="s" text-anchor="start">out of reach, unless you give the agent a folder</text></g>
+</svg>

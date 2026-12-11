@@ -7,7 +7,7 @@ name: website
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]
-    paths: ["docs/*-GUIDE.md", "site/**", ".github/workflows/pages.yml"]
+    paths: ["docs/*-GUIDE.md", "docs/img/**", "site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

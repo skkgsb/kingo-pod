@@ -25,7 +25,7 @@ const (
 
 // Spec says what one profile allows.
 type Spec struct {
-	Name       string // the profile's name, e.g. "kingo-claude-course-key"
+	Name       string // the profile's name, e.g. "kingo-claude-openrouter-course-key"
 	Agent      string // "claude", "opencode" or "codex"
 	Way        Way
 	ConfigDir  string   // the agent's own folder (CLAUDE_CONFIG_DIR …), read and write

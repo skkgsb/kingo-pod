@@ -48,7 +48,7 @@ see "The open laptop").
   listen, so that the agent can start it there. Never a port of apps:
   not the usual ones (n8n 5678, Langflow 7860 and the others of kingo-pod
   1.4), and not those of the apps of any course on this laptop, with its
-  `port-offset` (abp-fmba-2027: Langflow 9888). kingo-pod takes 5173 then, and
+  `port-offset` (ai-mba-2027: Langflow 9888). kingo-pod takes 5173 then, and
   `clickthrough --dev` refuses them too
 - look and clickthrough, which kingo-pod puts first on the agent's PATH (see
   below)

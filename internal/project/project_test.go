@@ -574,7 +574,7 @@ func TestCourseReservesKingosFiles(t *testing.T) {
 	h := home(t)
 	dir := filepath.Join(h, "practice")
 	os.MkdirAll(dir, 0o755)
-	c := &Course{Name: "abp-fmba-2027", Apps: []string{"n8n"}, Written: filepath.Join(h, "written.toml")}
+	c := &Course{Name: "ai-mba-2027", Apps: []string{"n8n"}, Written: filepath.Join(h, "written.toml")}
 	if _, err := Ensure(dir, "id1", "", now, c); err != nil {
 		t.Fatal(err)
 	}

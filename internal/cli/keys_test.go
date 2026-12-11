@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
@@ -247,11 +248,21 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 	return a
 }
 
+// Without a course, kp proposes a key of one's own, which can take another
+// model; once kp installed a course, the course key (Frank, 11 Dec 2026).
 func TestKeysWithoutKeys(t *testing.T) {
 	l := newLaptop(t)
 	r := l.run("", "keys")
-	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "course key"`) {
+	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "my own OpenRouter key"`) {
 		t.Errorf("%d %q %q", r.code, r.out, r.err)
+	}
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "keys"); r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter course key"`) {
+		t.Errorf("with a course: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "help"); !strings.Contains(r.out, "kp keys") {
 		t.Errorf("help lacks kp keys:\n%s", r.out)
@@ -398,6 +409,56 @@ func TestWhen(t *testing.T) {
 	}
 }
 
+// A course key is the course's OpenRouter key: kp keeps no other kind
+// under its name, and says so before the paste when the kind is given.
+func TestCourseKeyOnlyOpenRouter(t *testing.T) {
+	l := newLaptop(t)
+	r := l.run(anthropicKey+"\n", "keys", "add", "OpenRouter course key")
+	if r.code != 1 || !strings.Contains(r.err, `the name "OpenRouter course key" is for the OpenRouter key of your course, and this key is for Anthropic. Nothing changed. Give it a name of its own: kp keys add "anthropic key"`) {
+		t.Errorf("pasted: %d %q", r.code, r.err)
+	}
+	r = l.run("", "keys", "add", "course key", "--kind", "naver")
+	if r.code != 1 || !strings.Contains(r.err, `this key is for naver. Nothing changed. Give it a name of its own: kp keys add "naver key"`) {
+		t.Errorf("given: %d %q", r.code, r.err)
+	}
+	if _, err := os.Stat(l.places.KeysFile()); err == nil {
+		t.Error("kp kept a key")
+	}
+	// an Anthropic key that has the name from before keeps it, and can be
+	// replaced
+	f := &keys.File{}
+	f.Put(keys.Key{Name: "course key", Kind: "anthropic", Value: strings.Replace(anthropicKey, "Ab12", "Cd34", 1)})
+	if err := f.Save(l.places.KeysFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r = l.run(anthropicKey+"\n", "keys", "add", "course key", "--replace"); r.code != 0 {
+		t.Errorf("replace: %d %q", r.code, r.err)
+	}
+	if f, err := keys.Load(l.places.KeysFile()); err != nil || len(f.Keys) != 1 || f.Keys[0].Kind != "anthropic" || f.Keys[0].Value != anthropicKey {
+		t.Errorf("after the replace: %v %+v", err, f)
+	}
+	// with --kind for another kind, kp refuses before the paste
+	r = l.run("", "keys", "add", "course key", "--kind", "naver", "--replace")
+	if r.code != 1 || !strings.Contains(r.err, `this key is for naver. Nothing changed. Give it a name of its own: kp keys add "naver key"`) {
+		t.Errorf("another kind: %d %q", r.code, r.err)
+	}
+}
+
+// Without a terminal, kp projects new names all the keys it could take, and
+// a line to paste with an OpenRouter key as the example.
+func TestPickKeyWithoutTerminal(t *testing.T) {
+	l := newLaptop(t)
+	for _, k := range []struct{ value, name string }{{anthropicKey, "claude"}, {goodKey, "a"}, {goodKey, "b"}} {
+		if r := l.run(k.value+"\n", "keys", "add", k.name); r.code != 0 {
+			t.Fatalf("%s: %d %q", k.name, r.code, r.err)
+		}
+	}
+	r := l.run("", "projects", "new", "~/projects/thesis")
+	if r.code != 1 || !strings.Contains(r.err, `you have 3 keys for the model, "claude", "a" and "b". Say which one thesis should use: kp projects new ~/projects/thesis --key "a"`) {
+		t.Errorf("%d %q", r.code, r.err)
+	}
+}
+
 // Keys of any kind: OpenRouter's and Anthropic's kingo tells by their
 // beginning and checks; any other it keeps as given, once told its kind.
 func TestKeysOfAnyKind(t *testing.T) {
@@ -428,7 +489,7 @@ func TestKeysOfAnyKind(t *testing.T) {
 		{goodKey + "\n", []string{"x", "--kind", "anthropic"}, "this looks like a key for OpenRouter, not for Anthropic. Nothing changed"},
 		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpcl"},
 		{"sk-or-v1-0123 4567\n", []string{"x"}, "a key is one word of letters, digits and signs"},
-		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own`},
+		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own: kp keys add "my own OpenRouter key"`},
 		{goodKey + "\n", []string{"x", "--kind", "Open AI"}, `"Open AI" cannot name a kind of key`},
 	} {
 		r := l.run(c.stdin, append([]string{"keys", "add"}, c.args...)...)

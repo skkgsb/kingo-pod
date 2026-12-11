@@ -423,9 +423,9 @@ func CheckName(name string) error {
 	ok := len(name) >= 2 && len(name) <= 28 && name[0] >= 'a' && name[0] <= 'z' &&
 		name[len(name)-1] != '-' && !IsPreview(name) && !strings.Contains(name, "--")
 	if slices.Contains(KingoCommands, name) {
-		// kingo abp-fmba-2027 mail names the course: none is called like a
+		// kingo ai-mba-2027 mail names the course: none is called like a
 		// command of kingo (Skizze, "Befehle": "kein Kurs heißt wie ein Befehl")
-		return fmt.Errorf("%q cannot be the name of a course, because kingo-pod has a command of that name. Name the folder another way, for example abp-fmba-2027", name)
+		return fmt.Errorf("%q cannot be the name of a course, because kingo-pod has a command of that name. Name the folder another way, for example ai-mba-2027", name)
 	}
 	for _, r := range name {
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
@@ -436,7 +436,7 @@ func CheckName(name string) error {
 		return nil
 	}
 	return fmt.Errorf("%q cannot be the name of a course. The name of a course is the name of its folder. "+
-		"It has 2 to 28 characters: a to z, 0 to 9 and -. It starts with a letter and does not end in -preview. An example is abp-fmba-2027", name)
+		"It has 2 to 28 characters: a to z, 0 to 9 and -. It starts with a letter and does not end in -preview. An example is ai-mba-2027", name)
 }
 
 // CheckText says whether s can be a line that kingo shows: not empty, at

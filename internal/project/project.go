@@ -31,7 +31,7 @@ type Project struct {
 	ID    string    `toml:"id"`
 	Added time.Time `toml:"added"`
 	// Keys names the key of each kind the project uses ("openrouter" →
-	// "course-key"); one per kind (Skizze, "Keys pro Projekt").
+	// "openrouter-course-key"); one per kind (Skizze, "Keys pro Projekt").
 	Keys map[string]string `toml:"keys,omitempty"`
 	// Agents is the kind of key the agents take when the project has keys
 	// of two kinds they can use (Frank, 30 Nov: "Agents use: …"); "" for

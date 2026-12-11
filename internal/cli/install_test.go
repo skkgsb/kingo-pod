@@ -57,10 +57,10 @@ func (s *courseServer) put(path, file string) {
 func (s *courseServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/to-http": // a redirect from https to http, which Go follows by itself
-		http.Redirect(w, r, "http://example.invalid/abp-fmba-2027.kp", http.StatusFound)
+		http.Redirect(w, r, "http://example.invalid/ai-mba-2027.kp", http.StatusFound)
 		return
 	case "/moved.kp":
-		http.Redirect(w, r, "/abp-fmba-2027.kp", http.StatusMovedPermanently)
+		http.Redirect(w, r, "/ai-mba-2027.kp", http.StatusMovedPermanently)
 		return
 	}
 	s.mu.Lock()
@@ -156,29 +156,29 @@ func TestInstallFromAddress(t *testing.T) {
 	l := newLaptop(t)
 	srv := tlsServer(t, l)
 	l.run(goodKey+"\n", "keys", "add", "course key")
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil))
-	addr := l.tls.URL + "/abp-fmba-2027.kp"
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	addr := l.tls.URL + "/ai-mba-2027.kp"
 
 	r := l.run("", "install", addr)
 	if r.code != 0 {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "out", r.out,
-		"The course abp-fmba-2027 carries a signature. Its fingerprint is ",
+		"The course ai-mba-2027 carries a signature. Its fingerprint is ",
 		"If your teacher shared a fingerprint, compare the two. If they are the same, the package comes from your teacher.\nkingo-pod remembers the signature. It takes new versions of the course only with the same signature.\n",
-		"You are about to install the course \"abp-fmba-2027\", version 1.0.0.\nIt comes from "+addr+".\nThe course needs a key for OpenRouter.\nThe course opens nothing outside its project folder.",
-		"✓ abp-fmba-2027 is a kingo-pod project now (~/abp-fmba-2027).",
-		"Open it with: kpc ~/abp-fmba-2027")
-	contains(t, "err", r.err, "kingo-pod is downloading the course from "+addr+" …", "✓ kingo-pod put version 1.0.0 of the course abp-fmba-2027 into your project abp-fmba-2027.")
-	dir := filepath.Join(l.places.Home, "abp-fmba-2027")
+		"You are about to install the course \"ai-mba-2027\", version 1.0.0.\nIt comes from "+addr+".\nThe course needs a key for OpenRouter.\nThe course opens nothing outside its project folder.",
+		"✓ ai-mba-2027 is a kingo-pod project now (~/ai-mba-2027).",
+		"Open it with: kpc ~/ai-mba-2027")
+	contains(t, "err", r.err, "kingo-pod is downloading the course from "+addr+" …", "✓ kingo-pod put version 1.0.0 of the course ai-mba-2027 into your project ai-mba-2027.")
+	dir := filepath.Join(l.places.Home, "ai-mba-2027")
 	if _, err := os.Stat(filepath.Join(dir, "course-material", "welcome.md")); err != nil {
 		t.Error(err)
 	}
 	p := projects(t, l).Projects[0]
-	if p.Course != "abp-fmba-2027" || p.CourseVersion != "1.0.0" || p.Keys["openrouter"] != "course-key" {
+	if p.Course != "ai-mba-2027" || p.CourseVersion != "1.0.0" || p.Keys["openrouter"] != "course-key" {
 		t.Errorf("project %+v", p)
 	}
-	in := installs(t, l).Find("abp-fmba-2027")
+	in := installs(t, l).Find("ai-mba-2027")
 	if in == nil || in.Address != addr || in.Version != "1.0.0" || in.Password != "" || in.Public == "" {
 		t.Fatalf("courses.toml: %+v", in)
 	}
@@ -191,36 +191,36 @@ func TestInstallFromAddress(t *testing.T) {
 
 	// the same again
 	r = l.run("", "install", addr)
-	if r.code != 0 || !strings.Contains(r.out, "✓ Version 1.0.0 of the course abp-fmba-2027 is installed already.") ||
-		!strings.Contains(r.out, "✓ Your project for abp-fmba-2027 is in ~/abp-fmba-2027.") {
+	if r.code != 0 || !strings.Contains(r.out, "✓ Version 1.0.0 of the course ai-mba-2027 is installed already.") ||
+		!strings.Contains(r.out, "✓ Your project for ai-mba-2027 is in ~/ai-mba-2027.") {
 		t.Errorf("again: %d %s %s", r.code, r.out, r.err)
 	}
 
 	// a new version, through a redirect on the same server
 	old := filepath.Join(t.TempDir(), "old.kp")
-	data, _ := os.ReadFile(filepath.Join(l.places.Home, "courses", "abp-fmba-2027", "abp-fmba-2027.kp"))
+	data, _ := os.ReadFile(filepath.Join(l.places.Home, "courses", "ai-mba-2027", "ai-mba-2027.kp"))
 	os.WriteFile(old, data, 0o644)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.1.0", "Workbook 2 is new.", "", map[string]string{"course-material/workbook-2.md": "# 2\n"}))
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.1.0", "Workbook 2 is new.", "", map[string]string{"course-material/workbook-2.md": "# 2\n"}))
 	r = l.run("", "install", l.tls.URL+"/moved.kp")
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod installed version 1.1.0 of the course abp-fmba-2027. You had version 1.0.0.\n  What is new: Workbook 2 is new.") {
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod installed version 1.1.0 of the course ai-mba-2027. You had version 1.0.0.\n  What is new: Workbook 2 is new.") {
 		t.Errorf("1.1.0: %d %s %s", r.code, r.out, r.err)
 	}
-	if in := installs(t, l).Find("abp-fmba-2027"); in.Version != "1.1.0" || in.Address != l.tls.URL+"/moved.kp" {
+	if in := installs(t, l).Find("ai-mba-2027"); in.Version != "1.1.0" || in.Address != l.tls.URL+"/moved.kp" {
 		t.Errorf("courses.toml after 1.1.0: %+v", in)
 	}
 
 	// back to 1.0.0: never
 	r = l.run("", "install", old)
-	if r.code != 1 || !strings.Contains(r.err, "it holds version 1.0.0 of abp-fmba-2027, which is older than your version 1.1.0. kingo-pod never goes back to an older version") {
+	if r.code != 1 || !strings.Contains(r.err, "it holds version 1.0.0 of ai-mba-2027, which is older than your version 1.1.0. kingo-pod never goes back to an older version") {
 		t.Errorf("older: %d %s", r.code, r.err)
 	}
 
 	// another key: only with --new-key and a yes
-	os.Remove(l.places.CourseKey("abp-fmba-2027"))
-	os.Remove(filepath.Join(l.places.Home, "courses", "abp-fmba-2027", course.BuiltFile))
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.2.0", "New key.", "", nil))
+	os.Remove(l.places.CourseKey("ai-mba-2027"))
+	os.Remove(filepath.Join(l.places.Home, "courses", "ai-mba-2027", course.BuiltFile))
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.2.0", "New key.", "", nil))
 	r = l.run("", "install", addr)
-	if r.code != 1 || !strings.Contains(r.err, "this package of abp-fmba-2027 is signed with another key than the one kingo-pod knows") ||
+	if r.code != 1 || !strings.Contains(r.err, "this package of ai-mba-2027 is signed with another key than the one kingo-pod knows") ||
 		!strings.Contains(r.err, "kp install "+addr+" --new-key") {
 		t.Errorf("another key: %d %s", r.code, r.err)
 	}
@@ -228,7 +228,7 @@ func TestInstallFromAddress(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.err, "kingo-pod needs your yes for the new key, and it can ask for it only in a terminal") {
 		t.Errorf("--new-key without a terminal: %d %s", r.code, r.err)
 	}
-	if in := installs(t, l).Find("abp-fmba-2027"); in.Version != "1.1.0" {
+	if in := installs(t, l).Find("ai-mba-2027"); in.Version != "1.1.0" {
 		t.Errorf("courses.toml changed: %+v", in)
 	}
 }
@@ -239,11 +239,11 @@ func TestInstallFromAddress(t *testing.T) {
 // the installer's (4 Dec 2026).
 func TestCourseBuildSaysTheLine(t *testing.T) {
 	l := newLaptop(t)
-	buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil)
-	dir := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
+	buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil)
+	dir := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	setVersion(t, dir, "1.0.1", "Second.")
 	r := l.run("", "course", "build", dir)
-	want := "  2. Your students can install it with kp install and its address, for example:\n       kp install https://example.com/abp-fmba-2027.kp\n"
+	want := "  2. Your students can install it with kp install and its address, for example:\n       kp install https://example.com/ai-mba-2027.kp\n"
 	if r.code != 0 || !strings.Contains(r.out, want) || strings.Contains(r.out+r.err, "list") || strings.Contains(r.out, "curl") {
 		t.Errorf("%d %s %s\nwant %s", r.code, r.out, r.err, want)
 	}
@@ -254,14 +254,14 @@ func TestCourseBuildSaysTheLine(t *testing.T) {
 func TestInstallSaysWhatItBrings(t *testing.T) {
 	l := newLaptop(t)
 	srv := tlsServer(t, l)
-	buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil)
-	spec := filepath.Join(l.places.Home, "courses", "abp-fmba-2027", course.SpecFile)
+	buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil)
+	spec := filepath.Join(l.places.Home, "courses", "ai-mba-2027", course.SpecFile)
 	data, _ := os.ReadFile(spec)
 	text := strings.Replace(string(data), "# port-offset = ", "port-offset = ", 1)
 	text = strings.Replace(text, "# [apps]\n# on = [\"n8n\", \"langflow\"]\n# from = \"2.0.0\"\n", "[apps]\non = [\"n8n\", \"langflow\"]\nfrom = \"2.0.0\"\n", 1)
 	os.WriteFile(spec, []byte(text), 0o644)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.1", "Apps.", "", nil))
-	r := l.run("", "install", l.tls.URL+"/abp-fmba-2027.kp")
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.1", "Apps.", "", nil))
+	r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp")
 	contains(t, "install", r.out,
 		"The course uses the apps PostgreSQL, n8n and Langflow, which take about 5.6 GB. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\nThe course needs a key for OpenRouter.\nThe course opens nothing outside its project folder.\n")
 }
@@ -271,14 +271,14 @@ func TestInstallRefusesAddresses(t *testing.T) {
 	l := newLaptop(t)
 	tlsServer(t, l)
 	for src, want := range map[string]string{
-		"http://huettner.io/abp-fmba-2027.kp":           "does not start with https://. kingo-pod gets courses over https only",
-		"ftp://huettner.io/abp-fmba-2027.kp":            "does not start with https://",
-		"https://uni.edu@evil.example/abp-fmba-2027.kp": "has a name and an @ before the server",
-		"https://uni.edu:pw@evil.example/a.kp":          "https://uni.edu:xxxxx@evil.example/a.kp has a name and an @",
-		l.tls.URL + "/to-http":                          "the server sends kingo-pod on to another address, and kingo-pod does not take that address",
-		l.tls.URL + "/none.kp":                          "The server answered with the error 404: there is no file at this address",
-		"huettner.io/abp-fmba-2027.kp":                  "is no file. Name the course package, or the address your teacher gave you",
-		"https://exa mple.edu/a.kp":                     "is no address kingo-pod can read",
+		"http://huettner.io/ai-mba-2027.kp":           "does not start with https://. kingo-pod gets courses over https only",
+		"ftp://huettner.io/ai-mba-2027.kp":            "does not start with https://",
+		"https://uni.edu@evil.example/ai-mba-2027.kp": "has a name and an @ before the server",
+		"https://uni.edu:pw@evil.example/a.kp":        "https://uni.edu:xxxxx@evil.example/a.kp has a name and an @",
+		l.tls.URL + "/to-http":                        "the server sends kingo-pod on to another address, and kingo-pod does not take that address",
+		l.tls.URL + "/none.kp":                        "The server answered with the error 404: there is no file at this address",
+		"huettner.io/ai-mba-2027.kp":                  "is no file. Name the course package, or the address your teacher gave you",
+		"https://exa mple.edu/a.kp":                   "is no address kingo-pod can read",
 	} {
 		r := l.run("", "install", src)
 		if r.code != 1 || !strings.Contains(r.err, want) {

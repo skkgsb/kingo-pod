@@ -9,6 +9,8 @@ until 8 Dec 2026.
 
 **Students:** the guide for you is [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md).
 
+**Teachers:** the guide for you is [docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md).
+
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:
 
@@ -92,49 +94,13 @@ its project. Without a terminal it stays, in Podman's volumes
 
 A teacher can keep the course package at any https address: on a website,
 or on GitHub. There is no list of courses; each course goes by its
-address.
-
-1. Build the course: `kp course build`. It writes `<course>.kp`
-   into the course folder.
-2. In a repository of yours on GitHub, under Releases: "Draft a new
-   release", with a new tag (such as `v1.0.0`), and attach
-   `<course>.kp`. Leave "This is a pre-release" unticked: the address
-   below leads to the latest release, and GitHub never counts a
-   pre-release as the latest.
-3. Give your students this line, with the address of that file in the
-   latest release at the end (GitHub Docs, "Linking to releases"):
-
-   ```sh
-   kp install https://github.com/<you>/<repo>/releases/latest/download/<course>.kp
-   ```
-
-   Without kingo-pod yet, they install it first, with the line of the
-   guide for students, and type yours in a new terminal.
-
-For a new version, build again and attach the file to a new release,
-under the same name. The address stays and leads to the new release, so
-the students' kingo-pod finds the new version, at the next `kpc` or with
-`kp update`.
-
-- **The file's address, not a page's.** For the page of a release
-  (`…/releases/tag/v1.0.0`) or of a file (`…/blob/…`), kingo-pod says "it is
-  no kingo-pod course package".
-- **The key.** At the first install of a course, kingo-pod remembers the
-  key the file is signed with; after that, it takes new versions only
-  with that key. `kp course build` shows the key's fingerprint, and
-  your students' kingo-pod shows the same at the first install, so that
-  they can compare. Keep your signing key (`~/.config/kingo-pod/course-keys/<course>.key`) in a safe
-  place and never upload it: without it, no new version reaches your
-  students. `kp course keys show <course>` shows it as one line of text
-  for your password manager; on another computer, `kp course keys add`
-  takes the line and puts the key in its place. `kp course keys` lists
-  the signing keys on a computer.
-- **The name.** A student's kingo-pod keeps one course per name, so give
-  yours its program and year (`abp-fmba-2027`).
-- **A public repository.** Anyone can download its files. For material
-  that is not for everyone, lock the course: `kp course build
-  --password`. Your students type the password once, when they install;
-  the course's name, version and key stay readable.
+address. How to build and publish it, keep the signing key and lock the
+course with a password is in the guide for teachers,
+[docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md):
+[Build and publish](docs/TEACHER-GUIDE.md#build-and-publish),
+[A new version](docs/TEACHER-GUIDE.md#a-new-version),
+[Your signing key](docs/TEACHER-GUIDE.md#your-signing-key) and
+[A password for the course](docs/TEACHER-GUIDE.md#a-password-for-the-course).
 
 ## look and clickthrough
 
@@ -423,7 +389,7 @@ mail = { run = "commands/mail.sh", about = "check the course mailbox" }
 `kp mail` then runs `commands/mail.sh` with `sh`, in the folder the
 student is in, with the student's arguments; its exit code is kingo-pod's. It
 runs the command of the course of the project the student is in, else of
-the project used last, as `kpc` does; `kingo-pod abp-fmba-2027 mail` names the
+the project used last, as `kpc` does; `kingo-pod ai-mba-2027 mail` names the
 course. Tab completes the commands, and `kp help mail` says where one
 comes from.
 
@@ -578,11 +544,17 @@ repository kingo-pod does not commit.
 Each project has its key for the model; with one key there is nothing to
 choose, with more `kp projects` or `--key` picks it.
 
-A course key, the OpenRouter key kp names "course key" (or "course key
-2", …) and tells students to use, takes the course's model: that of the
+A course key, the OpenRouter key kp names "OpenRouter course key" (or
+"OpenRouter course key 2", …; up to rc.21 "course key", which still
+counts) and tells students to use, takes the course's model: that of the
 course whose project takes it, or of the one course kp installed on the
 laptop (a teacher's preview does not count), else GLM 5.3 Flash. The
-course pays, so `kp keys` refuses another model for it.
+course pays, so `kp keys` refuses another model for it, and `kp keys add`
+keeps no other kind of key under its name. kp proposes that name for a new
+OpenRouter key once kp installed a course and the student has no course
+key yet, in any project: the key works in every one, and `kp status`
+names the same key as `kpc`. Else it proposes "my own OpenRouter key"
+(`keyNameFor`).
 A course names its model in the line of its key, with how many tokens the
 model holds (a student's kp needs no network for it at a start):
 

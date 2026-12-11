@@ -26,8 +26,8 @@ func undoCourse(t *testing.T) (l *laptop, dir, course string, f *fakePodman) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
-	dir, _, serve := appsCoursePreview(t, l, "abp-fmba-2027")
-	course = "abp-fmba-2027-preview"
+	dir, _, serve := appsCoursePreview(t, l, "ai-mba-2027")
+	course = "ai-mba-2027-preview"
 	list, _ := project.Load(l.places.ProjectsFile())
 	p, _ := list.Find(dir, l.places.Home)
 	p.Keys = map[string]string{"openrouter": "course-key"}
@@ -218,11 +218,11 @@ func TestUndo(t *testing.T) {
 // course data.
 func TestUndoBeginningWithCourseData(t *testing.T) {
 	l, _, _, f := undoCourse(t)
-	src := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	os.MkdirAll(filepath.Join(src, "course-data"), 0o755)
 	os.WriteFile(filepath.Join(src, "course-data", "mails.csv"), []byte("id\n1\n"), 0o644)
 	r := l.run("", "course", "preview", src)
-	contains(t, "preview", r.out, "course-data/ changed. The classroom of the preview project keeps the data it has. To load the new data, run kp undo ~/kingo-pod-preview/abp-fmba-2027 and choose \"the beginning\", then \"course data\".\n")
+	contains(t, "preview", r.out, "course-data/ changed. The classroom of the preview project keeps the data it has. To load the new data, run kp undo ~/kingo-pod-preview/ai-mba-2027 and choose \"the beginning\", then \"course data\".\n")
 	r = l.run("", "undo", "--to", "beginning", "--what", "everything")
 	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod started n8n and course data anew, as at the start of the course. Your files stayed as they were.") {
 		t.Fatalf("everything: %d %s %s", r.code, r.out, r.err)
@@ -243,7 +243,7 @@ func TestUndoBeginningWithCourseData(t *testing.T) {
 	// no preview copy before: nothing to say either; the apps' first start
 	// loads the data
 	os.WriteFile(filepath.Join(src, "course-data", "mails.csv"), []byte("id\n2\n"), 0o644)
-	os.RemoveAll(l.places.Course("abp-fmba-2027-preview"))
+	os.RemoveAll(l.places.Course("ai-mba-2027-preview"))
 	if r := l.run("", "course", "preview", src); r.code != 0 || strings.Contains(r.out, "course-data/ changed") {
 		t.Errorf("first preview: %d %s %s", r.code, r.out, r.err)
 	}
@@ -342,7 +342,7 @@ func TestUndoAfterTheProjectGotACourse(t *testing.T) {
 	l := newLaptop(t)
 	srv := tlsServer(t, l)
 	l.run(goodKey+"\n", "keys", "add", "course key")
-	dir := filepath.Join(l.places.Home, "abp-fmba-2027") // where kp install puts the course
+	dir := filepath.Join(l.places.Home, "ai-mba-2027") // where kp install puts the course
 	if r := l.run("", "projects", "new", dir); r.code != 0 {
 		t.Fatal(r.err)
 	}
@@ -355,16 +355,16 @@ func TestUndoAfterTheProjectGotACourse(t *testing.T) {
 		t.Fatalf("moments: %+v", list)
 	}
 	name := filepath.Base(list[0].Dir)
-	os.MkdirAll(filepath.Join(l.places.Backups("abp-fmba-2027"), name), 0o700) // the course has that name
+	os.MkdirAll(filepath.Join(l.places.Backups("ai-mba-2027"), name), 0o700) // the course has that name
 
 	p, _ := projects(t, l).Find(dir, l.places.Home)
 	own := l.places.ProjectBackups(p.ID)
 
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.0.0", "First version.", "", nil))
-	url := l.tls.URL + "/abp-fmba-2027.kp"
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	url := l.tls.URL + "/ai-mba-2027.kp"
 	if os.Getuid() != 0 { // root writes into a read-only folder
 		// the move fails: the moments stay, and the next kp install moves them
-		course := l.places.Backups("abp-fmba-2027")
+		course := l.places.Backups("ai-mba-2027")
 		os.Chmod(course, 0o500)
 		r := l.run("", "install", url)
 		os.Chmod(course, 0o700)
@@ -383,7 +383,7 @@ func TestUndoAfterTheProjectGotACourse(t *testing.T) {
 	}
 
 	r := l.run("", "undo", dir)
-	contains(t, "the list", r.out, "kingo-pod saved these moments of abp-fmba-2027:\n  today 11:40      saved by you\n")
+	contains(t, "the list", r.out, "kingo-pod saved these moments of ai-mba-2027:\n  today 11:40      saved by you\n")
 	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("changed"), 0o644)
 	if r = l.run("", "undo", dir, "--to", name+"-2", "--what", "files"); r.code != 0 {
 		t.Fatalf("files: %s %s", r.out, r.err)
@@ -398,13 +398,13 @@ func TestUndoAfterTheProjectGotACourse(t *testing.T) {
 func TestKcLetsNewCourseDataWait(t *testing.T) {
 	l, srv, dir := installedCourse(t)
 	installed(t, l, versions.Names...)
-	src := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	spec := filepath.Join(src, course.SpecFile)
 	data, _ := os.ReadFile(spec)
 	text := strings.Replace(string(data), "# port-offset = ", "port-offset = ", 1)
 	text = strings.Replace(text, "# [apps]\n# on = [\"n8n\", \"langflow\"]\n# from = \"2.0.0\"\n", "[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n", 1)
 	os.WriteFile(spec, []byte(text), 0o644)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.1.0", "n8n.", "", nil))
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.1.0", "n8n.", "", nil))
 	f := &fakePodman{}
 	l.podman = f
 	if r := l.run("", "update", "--programs"); r.code != 0 {
@@ -413,20 +413,20 @@ func TestKcLetsNewCourseDataWait(t *testing.T) {
 
 	os.MkdirAll(filepath.Join(src, "course-data"), 0o755)
 	os.WriteFile(filepath.Join(src, "course-data", "mails.csv"), []byte("id\n1\n"), 0o644)
-	srv.put("/abp-fmba-2027.kp", buildCourse(t, l, "abp-fmba-2027", "1.2.0", "Mails.", "", nil))
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.2.0", "Mails.", "", nil))
 	l.podman = nil // the agent starts without the apps
 	r := l.run("", "kpc", dir)
-	if r.code != 0 || !strings.Contains(r.err, "! Version 1.2.0 of the course abp-fmba-2027 is ready, but it brings new course data. Run kp update to get it.") {
+	if r.code != 0 || !strings.Contains(r.err, "! Version 1.2.0 of the course ai-mba-2027 is ready, but it brings new course data. Run kp update to get it.") {
 		t.Fatalf("kpc: %d %s", r.code, r.err)
 	}
 	// kingo update takes it; classroom is there, so it asks first, and
 	// without a terminal it loads nothing
-	f.volumes = map[string]string{"kingo-pod-abp-fmba-2027-postgres": "abp-fmba-2027"}
+	f.volumes = map[string]string{"kingo-pod-ai-mba-2027-postgres": "ai-mba-2027"}
 	l.podman = f
 	r = l.run("", "update", "--programs")
-	contains(t, "update", r.out, "✓ kingo-pod installed version 1.2.0 of the course abp-fmba-2027. You had version 1.1.0.\n  What is new: Mails.",
+	contains(t, "update", r.out, "✓ kingo-pod installed version 1.2.0 of the course ai-mba-2027. You had version 1.1.0.\n  What is new: Mails.",
 		"The new version brings new course data for classroom. kingo-pod did not load it. To load it later, run kp undo and choose the beginning, then course data.")
-	if f.called("exec", "-i", "kingo-pod-abp-fmba-2027-postgres", "psql", "-U", "kingo", "-d", "classroom") != 0 {
+	if f.called("exec", "-i", "kingo-pod-ai-mba-2027-postgres", "psql", "-U", "kingo", "-d", "classroom") != 0 {
 		t.Errorf("loaded without a yes: %v", f.calls)
 	}
 }

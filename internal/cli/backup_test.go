@@ -22,9 +22,9 @@ func TestKcBacksUp(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
-	dir, _, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, _, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	installed(t, l, "nono", "claude")
-	course := "abp-fmba-2027-preview"
+	course := "ai-mba-2027-preview"
 	var n8n *fakeapps.N8n
 	f := &fakePodman{live: true, dumpHold: make(chan struct{}), dumpSlow: true, onRun: func(args []string) {
 		if slices.Contains(args, "kingo-pod-"+course+"-n8n") {
@@ -190,7 +190,7 @@ func TestKcWithoutCourseBacksUp(t *testing.T) {
 func TestBackupsOf(t *testing.T) {
 	l := newLaptop(t)
 	a, _ := l.app()
-	if dir, err := a.backupsOf(&project.Project{Course: "abp-fmba-2027", ID: "abcdefgh23"}); err != nil || dir != l.places.Backups("abp-fmba-2027") {
+	if dir, err := a.backupsOf(&project.Project{Course: "ai-mba-2027", ID: "abcdefgh23"}); err != nil || dir != l.places.Backups("ai-mba-2027") {
 		t.Errorf("a course's: %q %v", dir, err)
 	}
 	if dir, err := a.backupsOf(&project.Project{ID: "abcdefgh23"}); err != nil || dir != l.places.ProjectBackups("abcdefgh23") {

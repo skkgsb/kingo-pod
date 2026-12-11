@@ -20,11 +20,11 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 )
 
-// testCourse makes the course abp-fmba-2027 with the starter files and a
+// testCourse makes the course ai-mba-2027 with the starter files and a
 // few more, and its signing key.
 func testCourse(t testing.TB) (*Contents, *Key) {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "abp-fmba-2027")
+	dir := filepath.Join(t.TempDir(), "ai-mba-2027")
 	if err := New(dir, 2026); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func testCourse(t testing.TB) (*Contents, *Key) {
 		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
 	}
 	os.Mkdir(filepath.Join(dir, "course-material", "empty"), 0o755)
-	key, _, err := NewKey(filepath.Join(t.TempDir(), "abp-fmba-2027.key"), "abp-fmba-2027", day)
+	key, _, err := NewKey(filepath.Join(t.TempDir(), "ai-mba-2027.key"), "ai-mba-2027", day)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +80,11 @@ func TestPackOpen(t *testing.T) {
 	c, key := testCourse(t)
 	for _, password := range []string{"", "k7mq-x2pd-9hfa-3rtw"} {
 		data := pack(t, c, key, password)
-		f, err := check(data, Want{Course: "abp-fmba-2027", Public: key.Public})
+		f, err := check(data, Want{Course: "ai-mba-2027", Public: key.Public})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if f.Course != "abp-fmba-2027" || f.Version != "1.0.0" || f.Encrypted != (password != "") {
+		if f.Course != "ai-mba-2027" || f.Version != "1.0.0" || f.Encrypted != (password != "") {
 			t.Errorf("head %+v", f.Head)
 		}
 		dir := t.TempDir()
@@ -170,7 +170,7 @@ func TestUnpackSeesAChange(t *testing.T) {
 func TestCheckRefuses(t *testing.T) {
 	c, key := testCourse(t)
 	data := pack(t, c, key, "")
-	other, _, _ := NewKey(filepath.Join(t.TempDir(), "x.key"), "abp-fmba-2027", day)
+	other, _, _ := NewKey(filepath.Join(t.TempDir(), "x.key"), "ai-mba-2027", day)
 	f, _ := check(data, Want{})
 	cases := []struct {
 		name string
@@ -179,8 +179,8 @@ func TestCheckRefuses(t *testing.T) {
 		msg  string
 	}{
 		{"another key", data, Want{Public: other.Public}, "it is signed with the key " + Fingerprint(key.Public) + ", but your course has the key "},
-		{"another course", data, Want{Course: "om-2027"}, "it holds the course abp-fmba-2027 instead of om-2027"},
-		{"older", data, Want{After: "1.1.0"}, "it holds version 1.0.0 of abp-fmba-2027, which is older than your version 1.1.0. kingo-pod never goes back to an older version"},
+		{"another course", data, Want{Course: "om-2027"}, "it holds the course ai-mba-2027 instead of om-2027"},
+		{"older", data, Want{After: "1.1.0"}, "it holds version 1.0.0 of ai-mba-2027, which is older than your version 1.1.0. kingo-pod never goes back to an older version"},
 		{"same version, other content", data, Want{After: "1.0.0", AfterSHA256: strings.Repeat("0", 64)}, "again, but its content is not the same"},
 		// the tar ends in two empty blocks of 512; the last block before
 		// them holds at least one byte of the payload
@@ -199,7 +199,7 @@ func TestCheckRefuses(t *testing.T) {
 	if _, err := check(data, Want{After: "1.0.0", AfterSHA256: f.SHA256}); !errors.Is(err, ErrHave) {
 		t.Errorf("the same file again: %v", err)
 	}
-	if _, err := check(data, Want{Course: "abp-fmba-2027", Public: key.Public, After: "0.9.0"}); err != nil {
+	if _, err := check(data, Want{Course: "ai-mba-2027", Public: key.Public, After: "0.9.0"}); err != nil {
 		t.Errorf("a newer version: %v", err)
 	}
 }
@@ -224,7 +224,7 @@ func craft(t *testing.T, key *Key, h Head, payload []byte) []byte {
 		h.Format = Format
 	}
 	if h.Course == "" {
-		h.Course, h.Version = "abp-fmba-2027", "1.0.0"
+		h.Course, h.Version = "ai-mba-2027", "1.0.0"
 	}
 	h.Public = base64.StdEncoding.EncodeToString(key.Public)
 	h.Size, h.SHA256 = int64(len(payload)), hex.EncodeToString(sum[:])
@@ -308,8 +308,8 @@ func TestUnpackRefuses(t *testing.T) {
 		{"case of a folder", payload(t, false, reg("course-material/Data/a.csv"), reg("course-material/data/b.csv")), "would be one file on a Mac"},
 		{"unicode form", payload(t, false, reg("course-material/caf\u00e9.md"), reg("course-material/cafe\u0301.md")), "would be one file on a Mac"},
 		{"no kingo-pod-course.toml", payload(t, true, reg("course-material/a.md")), "it has no kingo-pod-course.toml"},
-		{"a later field", payload(t, true, entry{SpecFile, tar.TypeReg, "port-offset = 2028\n" + spec + "[apps]\non = [\"n8n\"]\nmore = [\"langflow\"]\nfrom = \"2.0.0\"\n"}), "version 1.0.0 of the course abp-fmba-2027 needs a newer kingo-pod"},
-		{"app versions of a later kingo-pod", payload(t, true, entry{SpecFile, tar.TypeReg, "port-offset = 2028\n" + spec + "[apps]\non = [\"n8n\"]\nfrom = \"9.0.0\"\n"}), "version 1.0.0 of the course abp-fmba-2027 needs a newer kingo-pod"},
+		{"a later field", payload(t, true, entry{SpecFile, tar.TypeReg, "port-offset = 2028\n" + spec + "[apps]\non = [\"n8n\"]\nmore = [\"langflow\"]\nfrom = \"2.0.0\"\n"}), "version 1.0.0 of the course ai-mba-2027 needs a newer kingo-pod"},
+		{"app versions of a later kingo-pod", payload(t, true, entry{SpecFile, tar.TypeReg, "port-offset = 2028\n" + spec + "[apps]\non = [\"n8n\"]\nfrom = \"9.0.0\"\n"}), "version 1.0.0 of the course ai-mba-2027 needs a newer kingo-pod"},
 		{"another version", payload(t, true, entry{SpecFile, tar.TypeReg, strings.Replace(spec, "1.0.0", "1.0.1", 1)}), "says version 1.0.1, but its head says version 1.0.0"},
 		{"not gzip", []byte("plain text"), "its content is damaged"},
 		{"a bomb", bomb(t), "larger than 1024 MB unpacked"},
@@ -364,9 +364,9 @@ func TestTooManyFiles(t *testing.T) {
 
 func TestNewerFormat(t *testing.T) {
 	_, key := testCourse(t)
-	data := craft(t, key, Head{Format: 2, Course: "abp-fmba-2027", Version: "2.0.0"}, payload(t, false))
+	data := craft(t, key, Head{Format: 2, Course: "ai-mba-2027", Version: "2.0.0"}, payload(t, false))
 	var newer *NewerError
-	if _, err := check(data, Want{}); !errors.As(err, &newer) || err.Error() != "version 2.0.0 of the course abp-fmba-2027 needs a newer kingo-pod. Get it with: kp update" {
+	if _, err := check(data, Want{}); !errors.As(err, &newer) || err.Error() != "version 2.0.0 of the course ai-mba-2027 needs a newer kingo-pod. Get it with: kp update" {
 		t.Errorf("%v", err)
 	}
 	// a name that cannot be shown is left out

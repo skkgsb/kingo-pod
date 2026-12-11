@@ -11,49 +11,52 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
-// courseKeysCmd is kp course keys: a teacher's signing keys, one for each
-// course. The key stays a random key; kp course keys show gives it as one
-// line of text for the password manager, and kp course keys add puts the
-// line on another computer (Frank, 4 Dec 2026: "1. ja"). The list is the
-// menu; the direct forms serve scripts (Skizze, Runde 29).
-func (a *App) courseKeysCmd() *cobra.Command {
+// signingKeysCmd is kp course signing-keys: a teacher's signing keys, one
+// for each course. The key stays a random key; show gives it as one line
+// of text for the password manager, and add puts the line on another
+// computer (Frank, 4 Dec 2026: "1. ja"). The list is the menu; the direct
+// forms serve scripts (Skizze, Runde 29). Its first name, keys, still
+// works; Frank chose signing-keys on 11 Dec 2026, so that nobody takes it
+// for the OpenRouter course key.
+func (a *App) signingKeysCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "keys",
-		Short: "your signing keys: show one as a line of text, or add one",
-		Args:  cobra.NoArgs,
-		RunE:  func(*cobra.Command, []string) error { return a.courseKeysMenu() },
+		Use:     "signing-keys",
+		Aliases: []string{"keys"},
+		Short:   "your signing keys: show one as a line of text, or add one",
+		Args:    cobra.NoArgs,
+		RunE:    func(*cobra.Command, []string) error { return a.signingKeysMenu() },
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "show <course>",
 		Short: "show a signing key as one line, for your password manager",
 		Args:  cobra.ExactArgs(1),
-		RunE:  func(_ *cobra.Command, args []string) error { return a.courseKeysShow(args[0]) },
+		RunE:  func(_ *cobra.Command, args []string) error { return a.signingKeysShow(args[0]) },
 	})
 	add := &cobra.Command{
 		Use:   "add",
 		Short: "add a signing key from its line, on another computer",
 		Long: "Adds a signing key from its line of text.\n" +
-			"kp course keys show gave you the line on your other computer.\n" +
+			"kp course signing-keys show gave you the line on your other computer.\n" +
 			"kingo-pod asks for the line and keeps it hidden on the screen.\n" +
 			"From a pipe, it reads one line.",
 		Args: cobra.NoArgs,
 	}
 	replace := add.Flags().Bool("replace", false, "replace the key this computer has; kingo-pod keeps the old one")
-	add.RunE = func(*cobra.Command, []string) error { return a.courseKeysAdd(*replace) }
+	add.RunE = func(*cobra.Command, []string) error { return a.signingKeysAdd(*replace) }
 	cmd.AddCommand(add)
 	return cmd
 }
 
-// courseKeysShow prints the line on its own on the output, so that
-// kp course keys show <course> | pbcopy takes just the line; what it is
+// signingKeysShow prints the line on its own on the output, so that
+// kp course signing-keys show <course> | pbcopy takes just the line; what it is
 // for goes to the screen beside it.
-func (a *App) courseKeysShow(name string) error {
+func (a *App) signingKeysShow(name string) error {
 	if err := course.CheckName(name); err != nil {
 		return usageError{err.Error()}
 	}
 	path := a.Places.CourseKey(name)
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("this computer has no signing key for the course %s. See the keys it has: kp course keys", name)
+		return fmt.Errorf("this computer has no signing key for the course %s. See the keys it has: kp course signing-keys", name)
 	}
 	key, err := course.LoadKey(path, name)
 	if err != nil {
@@ -62,12 +65,12 @@ func (a *App) courseKeysShow(name string) error {
 	fmt.Fprintf(a.Err, "This is your signing key for %s, as one line of text:\n\n", name)
 	fmt.Fprintln(a.Out, key.Line())
 	fmt.Fprintf(a.Err, "\nCopy the whole line into your password manager.\n")
-	fmt.Fprintf(a.Err, "On another computer, run kp course keys add and paste the line there.\n")
+	fmt.Fprintf(a.Err, "On another computer, run kp course signing-keys add and paste the line there.\n")
 	fmt.Fprintf(a.Err, "Don't share the line with others. With it, anyone can make a version of your course that your students accept.\n")
 	return nil
 }
 
-func (a *App) courseKeysAdd(replace bool) error {
+func (a *App) signingKeysAdd(replace bool) error {
 	line, err := a.askSecret("Paste the line with your signing key, then press Enter. The line stays hidden on the screen.")
 	if err != nil {
 		return err
@@ -93,7 +96,7 @@ func (a *App) courseKeysAdd(replace bool) error {
 		}
 		if !replace {
 			if !a.interactive() {
-				return fmt.Errorf("this computer has %s. The line holds the key with the fingerprint %s. Nothing changed. To put the key from the line in its place, run: kp course keys add --replace", what, fp)
+				return fmt.Errorf("this computer has %s. The line holds the key with the fingerprint %s. Nothing changed. To put the key from the line in its place, run: kp course signing-keys add --replace", what, fp)
 			}
 			yes, err := a.confirmWith(fmt.Sprintf("This computer has %s. Put the key from the line, with the fingerprint %s, in its place?", what, fp),
 				"kingo-pod keeps the old key in a file beside it.")
@@ -120,20 +123,20 @@ func (a *App) courseKeysAdd(replace bool) error {
 	return nil
 }
 
-// courseKeysMenu lists the signing keys; in a terminal, the list is the
+// signingKeysMenu lists the signing keys; in a terminal, the list is the
 // menu.
-func (a *App) courseKeysMenu() error {
+func (a *App) signingKeysMenu() error {
 	names, err := course.KeyCourses(a.Places.CourseKeys())
 	if err != nil {
 		return err
 	}
 	if !a.interactive() {
-		a.writeCourseKeys(a.Out, names)
+		a.writeSigningKeys(a.Out, names)
 		return nil
 	}
 	var list []choice
 	for _, name := range names {
-		list = append(list, choice{fmt.Sprintf("%-28s %s", name, a.courseKeyLine(name)), name})
+		list = append(list, choice{fmt.Sprintf("%-28s %s", name, a.signingKeyLine(name)), name})
 	}
 	list = append(list, choice{"+ Add a signing key from another computer", "+"})
 	picked, err := a.choose("Your signing keys  (↑ ↓ Enter, Esc to leave)", list)
@@ -141,7 +144,7 @@ func (a *App) courseKeysMenu() error {
 		return err
 	}
 	if picked == "+" {
-		return a.courseKeysAdd(false)
+		return a.signingKeysAdd(false)
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("Show your signing key for %s as one line of text?", picked),
 		"Make sure that nobody else sees your screen. Then copy the line into your password manager.")
@@ -152,24 +155,24 @@ func (a *App) courseKeysMenu() error {
 		fmt.Fprintln(a.Out, "kingo-pod did not show the key.")
 		return nil
 	}
-	return a.courseKeysShow(picked)
+	return a.signingKeysShow(picked)
 }
 
-func (a *App) writeCourseKeys(w io.Writer, names []string) {
+func (a *App) writeSigningKeys(w io.Writer, names []string) {
 	if len(names) == 0 {
 		fmt.Fprintln(w, "This computer has no signing keys yet. kp course new makes one, together with a new course.")
 	} else {
 		fmt.Fprintf(w, "kingo-pod keeps your signing keys in %s:\n", a.short(a.Places.CourseKeys()))
 		for _, name := range names {
-			fmt.Fprintf(w, "  %-28s %s\n", name, a.courseKeyLine(name))
+			fmt.Fprintf(w, "  %-28s %s\n", name, a.signingKeyLine(name))
 		}
-		fmt.Fprintln(w, "To see a key as one line of text for your password manager, run: kp course keys show <course>")
+		fmt.Fprintln(w, "To see a key as one line of text for your password manager, run: kp course signing-keys show <course>")
 	}
-	fmt.Fprintln(w, "To add a key from another computer, run: kp course keys add")
+	fmt.Fprintln(w, "To add a key from another computer, run: kp course signing-keys add")
 }
 
-// courseKeyLine is what the list says of the key: its fingerprint.
-func (a *App) courseKeyLine(name string) string {
+// signingKeyLine is what the list says of the key: its fingerprint.
+func (a *App) signingKeyLine(name string) string {
 	key, err := course.LoadKey(a.Places.CourseKey(name), name)
 	if err != nil {
 		return "kingo-pod cannot read this key"

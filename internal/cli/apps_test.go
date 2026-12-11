@@ -253,7 +253,7 @@ func TestAppsUp(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
-	dir, port, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, port, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	// the project took the course's key, as kc does
 	list, _ := project.Load(l.places.ProjectsFile())
 	p, _ := list.Find(dir, l.places.Home)
@@ -261,7 +261,7 @@ func TestAppsUp(t *testing.T) {
 	list.Save(l.places.ProjectsFile())
 	var n8n *fakeapps.N8n
 	f := &fakePodman{onRun: func(args []string) {
-		if slices.Contains(args, "kingo-pod-abp-fmba-2027-preview-n8n") {
+		if slices.Contains(args, "kingo-pod-ai-mba-2027-preview-n8n") {
 			n8n = serve()
 		}
 	}}
@@ -271,21 +271,21 @@ func TestAppsUp(t *testing.T) {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "err", r.err, fmt.Sprintf("✓ n8n is running at http://localhost:%d\n", port))
-	contains(t, "out", r.out, "✓ The apps of abp-fmba-2027-preview are running. You can stop them with: kp down\n")
+	contains(t, "out", r.out, "✓ The apps of ai-mba-2027-preview are running. You can stop them with: kp down\n")
 	for _, want := range [][]string{
-		{"run", "-d", "--name", "kingo-pod-abp-fmba-2027-preview-postgres"},
-		{"run", "-d", "--name", "kingo-pod-abp-fmba-2027-preview-n8n"},
+		{"run", "-d", "--name", "kingo-pod-ai-mba-2027-preview-postgres"},
+		{"run", "-d", "--name", "kingo-pod-ai-mba-2027-preview-n8n"},
 		// the roles and databases; the course has no course data to load
-		{"exec", "-i", "kingo-pod-abp-fmba-2027-preview-postgres", "psql", "-U", "kingo", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q"},
+		{"exec", "-i", "kingo-pod-ai-mba-2027-preview-postgres", "psql", "-U", "kingo", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q"},
 	} {
 		if f.called(want...) != 1 {
 			t.Errorf("not once: %v\n%v", want, f.calls)
 		}
 	}
-	if f.called("run", "-d", "--name", "kingo-pod-abp-fmba-2027-preview-langflow") != 0 {
+	if f.called("run", "-d", "--name", "kingo-pod-ai-mba-2027-preview-langflow") != 0 {
 		t.Error("Langflow started, which the course did not choose")
 	}
-	if fi, err := os.Stat(l.places.AppsSecrets("abp-fmba-2027-preview")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(l.places.AppsSecrets("ai-mba-2027-preview")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("secrets: %v %v", fi, err)
 	}
 	if fi, err := os.Stat(filepath.Join(dir, "files-for-apps")); err != nil || !fi.IsDir() {
@@ -306,7 +306,7 @@ func TestAppsUp(t *testing.T) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, c := range f.calls {
-		if c[0] == "run" && slices.Contains(c, "kingo-pod-abp-fmba-2027-preview-n8n") && !slices.Contains(c, "keep-id:uid=1000,gid=1000") {
+		if c[0] == "run" && slices.Contains(c, "kingo-pod-ai-mba-2027-preview-n8n") && !slices.Contains(c, "keep-id:uid=1000,gid=1000") {
 			t.Errorf("n8n without keep-id: %v", c)
 		}
 	}
@@ -314,7 +314,7 @@ func TestAppsUp(t *testing.T) {
 
 func TestAppsUpWithAnotherCourse(t *testing.T) {
 	l := newLaptop(t)
-	appsCoursePreview(t, l, "abp-fmba-2027")
+	appsCoursePreview(t, l, "ai-mba-2027")
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-n8n"],"Id":"a","State":"running","Labels":{"io.kp.course":"om-2027","io.kp.app":"n8n"}}]`}
 	l.podman = f
 	r := l.run("", "up")
@@ -333,11 +333,11 @@ func TestAppsUpWithAnotherCourse(t *testing.T) {
 
 func TestAppsWithoutPodman(t *testing.T) {
 	l := newLaptop(t)
-	appsCoursePreview(t, l, "abp-fmba-2027")
+	appsCoursePreview(t, l, "ai-mba-2027")
 	for goos, how := range map[string]string{"linux": "sudo apt-get install -y podman", "darwin": "the installer from podman.io (once, with your admin password)"} {
 		l.goos = goos
 		r := l.run("", "up")
-		if r.code != 1 || !strings.Contains(r.err, "the apps of abp-fmba-2027-preview need Podman, which is not on this laptop. Get it with "+how+". Then run: kp up") {
+		if r.code != 1 || !strings.Contains(r.err, "the apps of ai-mba-2027-preview need Podman, which is not on this laptop. Get it with "+how+". Then run: kp up") {
 			t.Errorf("%s: %d %s", goos, r.code, r.err)
 		}
 	}
@@ -366,13 +366,13 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 
 func TestAppsLogs(t *testing.T) {
 	l := newLaptop(t)
-	appsCoursePreview(t, l, "abp-fmba-2027")
+	appsCoursePreview(t, l, "ai-mba-2027")
 	f := &fakePodman{}
 	l.podman = f
-	if r := l.run("", "logs", "langflow"); r.code != 2 || !strings.Contains(r.err, `the course abp-fmba-2027-preview has no app "langflow". Its apps are: postgres, n8n`) {
+	if r := l.run("", "logs", "langflow"); r.code != 2 || !strings.Contains(r.err, `the course ai-mba-2027-preview has no app "langflow". Its apps are: postgres, n8n`) {
 		t.Errorf("%d %s", r.code, r.err)
 	}
-	if r := l.run("", "logs"); r.code != 0 || f.called("logs", "--tail", "100", "--names", "kingo-pod-abp-fmba-2027-preview-postgres", "kingo-pod-abp-fmba-2027-preview-n8n") != 1 {
+	if r := l.run("", "logs"); r.code != 0 || f.called("logs", "--tail", "100", "--names", "kingo-pod-ai-mba-2027-preview-postgres", "kingo-pod-ai-mba-2027-preview-n8n") != 1 {
 		t.Errorf("%d %s %v", r.code, r.err, f.calls)
 	}
 }
@@ -415,17 +415,17 @@ func TestAppKeys(t *testing.T) {
 
 func TestAppsList(t *testing.T) {
 	l := newLaptop(t)
-	_, port, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	_, port, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	serve()
-	f := &fakePodman{ps: `[{"Names":["kingo-pod-abp-fmba-2027-preview-postgres"],"State":"running","Labels":{"io.kp.course":"abp-fmba-2027-preview"}},` +
-		`{"Names":["kingo-pod-abp-fmba-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"abp-fmba-2027-preview"}}]`}
+	f := &fakePodman{ps: `[{"Names":["kingo-pod-ai-mba-2027-preview-postgres"],"State":"running","Labels":{"io.kp.course":"ai-mba-2027-preview"}},` +
+		`{"Names":["kingo-pod-ai-mba-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"ai-mba-2027-preview"}}]`}
 	l.podman = f
 	r := l.run("", "apps")
 	if r.code != 0 {
 		t.Fatalf("%d %s", r.code, r.err)
 	}
 	for _, want := range []string{
-		"The course abp-fmba-2027-preview has these apps:\n",
+		"The course ai-mba-2027-preview has these apps:\n",
 		fmt.Sprintf("  PostgreSQL      localhost:%d", port-5678+5432),
 		fmt.Sprintf("  n8n             %-23s runs\n", fmt.Sprintf("http://localhost:%d", port)),
 		// the longest label sets the column (code review of part 6b)
@@ -449,9 +449,9 @@ func TestKcWithApps(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
-	_, port, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	_, port, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	l.env["KINGO_DRY_RUN"] = "1"
-	course := "abp-fmba-2027-preview"
+	course := "ai-mba-2027-preview"
 
 	// before kingo up: no way to the apps, which have no keys yet
 	if r := l.run("", "kpc"); r.code != 0 {
@@ -494,7 +494,7 @@ func TestKcWithApps(t *testing.T) {
 		t.Error("an app's key in the profile")
 	}
 
-	if agents := read(t, filepath.Join(l.places.Preview("abp-fmba-2027"), "AGENTS.md")); !strings.Contains(agents, "## The apps of this course") {
+	if agents := read(t, filepath.Join(l.places.Preview("ai-mba-2027"), "AGENTS.md")); !strings.Contains(agents, "## The apps of this course") {
 		t.Errorf("AGENTS.md says nothing of the apps:\n%s", agents)
 	}
 
@@ -526,10 +526,10 @@ func TestKcStartsTheApps(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
-	dir, _, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, _, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = dir
 	installed(t, l, "nono", "claude")
-	course := "abp-fmba-2027-preview"
+	course := "ai-mba-2027-preview"
 	started := func(what string, r result) {
 		t.Helper()
 		if r.code != 0 || len(l.exec) == 0 {
@@ -610,9 +610,9 @@ func (e exitError) ExitCode() int { return int(e) }
 // 4d).
 func TestStatusWithApps(t *testing.T) {
 	l := newLaptop(t)
-	dir, _, serve := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, _, serve := appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = dir
-	course := "abp-fmba-2027-preview"
+	course := "ai-mba-2027-preview"
 
 	r := l.run("", "status")
 	if !strings.Contains(r.out, "need Podman, which is not on this laptop") || !strings.Contains(r.out, "The apps of "+course+" need Podman") {
@@ -697,9 +697,9 @@ func TestMemorySizes(t *testing.T) {
 // IDs of rootless Podman; on a Mac its machine; room for the images.
 func TestDoctorWithApps(t *testing.T) {
 	l := newLaptop(t)
-	dir, _, _ := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = dir
-	course := "abp-fmba-2027-preview"
+	course := "ai-mba-2027-preview"
 	doctor := func() string { return l.run("", "doctor").out }
 
 	if out := doctor(); !strings.Contains(out, "The apps of "+course+" need Podman, which is not on this laptop") {
@@ -761,11 +761,11 @@ func TestDoctorWithApps(t *testing.T) {
 	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Running":true,"Memory":2147483648}]`}
 	out := doctor()
 	if !strings.Contains(out, "has 2 GB of memory and runs") ||
-		!strings.Contains(out, "! The apps of abp-fmba-2027-preview want 3 GB of memory, and Podman's machine has 2 GB. To give it more, run kp apps and choose Give the apps more memory") {
+		!strings.Contains(out, "! The apps of ai-mba-2027-preview want 3 GB of memory, and Podman's machine has 2 GB. To give it more, run kp apps and choose Give the apps more memory") {
 		t.Errorf("a machine that runs, with too little memory:\n%s", out)
 	}
 	l.machine.MemTotal = 5 << 30 // the 2 GB are all it can spare
-	if out := doctor(); !strings.Contains(out, "! The apps of abp-fmba-2027-preview want 3 GB of memory, and Podman's machine has 2 GB. That is all this Mac can spare, because macOS keeps 3 GB for itself. The apps may be slow") {
+	if out := doctor(); !strings.Contains(out, "! The apps of ai-mba-2027-preview want 3 GB of memory, and Podman's machine has 2 GB. That is all this Mac can spare, because macOS keeps 3 GB for itself. The apps may be slow") {
 		t.Errorf("a Mac that cannot spare more:\n%s", out)
 	}
 }
@@ -774,7 +774,7 @@ func TestDoctorWithApps(t *testing.T) {
 // get it, and goes on (plan of step 4, part 4d).
 func TestInstallGetsTheApps(t *testing.T) {
 	l := newLaptop(t)
-	dir, _, _ := appsCoursePreview(t, l, "abp-fmba-2027")
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
 	list, _ := project.Load(l.places.ProjectsFile())
 	p, _ := list.Find(dir, l.places.Home)
 	a, out := l.app()
@@ -792,7 +792,7 @@ func TestInstallGetsTheApps(t *testing.T) {
 			pulls++
 		}
 	}
-	if pulls != 3 || !strings.Contains(out.String(), "n8n 2.47.7 is on this laptop now.") || !strings.Contains(out.String(), "✓ The apps of abp-fmba-2027-preview are on this laptop now. Together they take 4.2 GB.") {
+	if pulls != 3 || !strings.Contains(out.String(), "n8n 2.47.7 is on this laptop now.") || !strings.Contains(out.String(), "✓ The apps of ai-mba-2027-preview are on this laptop now. Together they take 4.2 GB.") {
 		t.Errorf("%d pulls:\n%s", pulls, out)
 	}
 	// they are here: nothing to say
@@ -808,7 +808,7 @@ func TestInstallGetsTheApps(t *testing.T) {
 	a, out = l.app()
 	a.getApps(context.Background(), p)
 	making := "kingo-pod is making Podman's machine, where the apps run. The machine gets 3 GB of memory. kingo-pod does this only once, and it takes a few minutes …\n"
-	if !strings.HasPrefix(out.String(), making) || !strings.Contains(out.String(), "✓ The apps of abp-fmba-2027-preview are on this laptop now.") ||
+	if !strings.HasPrefix(out.String(), making) || !strings.Contains(out.String(), "✓ The apps of ai-mba-2027-preview are on this laptop now.") ||
 		f.called("machine", "init", "--memory", "3072", "--now") != 1 {
 		t.Errorf("no machine:\n%s\n%v", out, f.calls)
 	}
@@ -817,7 +817,7 @@ func TestInstallGetsTheApps(t *testing.T) {
 	l.podman = f
 	a, out = l.app()
 	a.getApps(context.Background(), p)
-	if f.called("machine", "start") != 1 || !strings.Contains(out.String(), "✓ The apps of abp-fmba-2027-preview are on this laptop now.") {
+	if f.called("machine", "start") != 1 || !strings.Contains(out.String(), "✓ The apps of ai-mba-2027-preview are on this laptop now.") {
 		t.Errorf("a machine that stood still:\n%s\n%v", out, f.calls)
 	}
 }
@@ -849,8 +849,8 @@ func volumeList(volumes map[string]string, args []string) string {
 // where (plan of step 4, part 4d). uninstall stops them first.
 func TestRemoveTheApps(t *testing.T) {
 	l := newLaptop(t)
-	dir, _, _ := appsCoursePreview(t, l, "abp-fmba-2027")
-	course := "abp-fmba-2027-preview"
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	course := "ai-mba-2027-preview"
 	ps := `[{"Names":["kingo-pod-` + course + `-n8n"],"State":"running","Labels":{"io.kp.course":"` + course + `"}},` +
 		`{"Names":["kingo-pod-om-2027-n8n"],"State":"exited","Labels":{"io.kp.course":"om-2027"}}]`
 	vols := map[string]string{"kingo-pod-" + course + "-n8n": course, "kingo-pod-" + course + "-postgres": course, "kingo-pod-om-2027-n8n": "om-2027"}
@@ -870,10 +870,10 @@ func TestRemoveTheApps(t *testing.T) {
 
 	// a name that is not the course's: they stay
 	defer func(was func(*App, string, string) (string, bool, error)) { typedName = was }(typedName)
-	typed := "abp-fmba-2027"
+	typed := "ai-mba-2027"
 	typedName = func(*App, string, string) (string, bool, error) { return typed, true, nil }
 	a, out := l.app()
-	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"abp-fmba-2027" is not `+course) {
+	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"ai-mba-2027" is not `+course) {
 		t.Errorf("another name: %v %s", err, out)
 	}
 

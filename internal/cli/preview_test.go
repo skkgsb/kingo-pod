@@ -66,12 +66,12 @@ func read(t *testing.T, p string) string {
 // message the students see; the same version again shows what changed.
 func TestCoursePreview(t *testing.T) {
 	l := newLaptop(t)
-	src := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	os.WriteFile(filepath.Join(src, "README.md"), []byte("for colleagues"), 0o644)
-	dir := filepath.Join(l.places.Home, "kingo-pod-preview", "abp-fmba-2027")
+	dir := filepath.Join(l.places.Home, "kingo-pod-preview", "ai-mba-2027")
 	welcome := filepath.Join(dir, "course-material", "welcome.md")
 
 	// the first time, from inside the course folder
@@ -80,11 +80,11 @@ func TestCoursePreview(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
 	}
-	contains(t, "err", r.err, "✓ kingo-pod put version 1.0.0 of the course abp-fmba-2027-preview into your project abp-fmba-2027-preview.")
+	contains(t, "err", r.err, "✓ kingo-pod put version 1.0.0 of the course ai-mba-2027-preview into your project ai-mba-2027-preview.")
 	contains(t, "out", r.out,
-		"✓ abp-fmba-2027-preview is a kingo-pod project now (~/kingo-pod-preview/abp-fmba-2027).",
+		"✓ ai-mba-2027-preview is a kingo-pod project now (~/kingo-pod-preview/ai-mba-2027).",
 		"Your students do not get this file: README.md.\nThey get only kingo-pod-course.toml and the folders",
-		"Open the preview project as your students will: kpc ~/kingo-pod-preview/abp-fmba-2027\n",
+		"Open the preview project as your students will: kpc ~/kingo-pod-preview/ai-mba-2027\n",
 		"Your students get the course only from the package that kp course build makes.")
 	if fi, err := os.Stat(welcome); err != nil || fi.Mode().Perm() != 0o444 {
 		t.Errorf("welcome.md: %v %v", fi, err)
@@ -97,8 +97,8 @@ func TestCoursePreview(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "README.md")); err == nil {
 		t.Error("README.md went into the preview project")
 	}
-	p := previewOf(t, l, "abp-fmba-2027")
-	if p == nil || p.Name != "abp-fmba-2027-preview" || p.Dir != dir || p.CourseVersion != "1.0.0" || len(p.Keys) != 0 {
+	p := previewOf(t, l, "ai-mba-2027")
+	if p == nil || p.Name != "ai-mba-2027-preview" || p.Dir != dir || p.CourseVersion != "1.0.0" || len(p.Keys) != 0 {
 		t.Fatalf("preview project %+v", p)
 	}
 	first := p.ID
@@ -110,21 +110,21 @@ func TestCoursePreview(t *testing.T) {
 		t.Errorf("in git: %v", files)
 	}
 	contains(t, ".gitignore", read(t, filepath.Join(dir, ".gitignore")), "/course-material/")
-	contains(t, "AGENTS.md", read(t, filepath.Join(dir, "AGENTS.md")), "abp-fmba-2027-preview")
-	if _, err := os.Stat(filepath.Join(l.places.Courses(), "abp-fmba-2027")); err == nil {
+	contains(t, "AGENTS.md", read(t, filepath.Join(dir, "AGENTS.md")), "ai-mba-2027-preview")
+	if _, err := os.Stat(filepath.Join(l.places.Courses(), "ai-mba-2027")); err == nil {
 		t.Error("preview touched the course's real place")
 	}
 
 	// again, nothing changed
-	r = l.run("", "course", "preview", "~/courses/abp-fmba-2027")
-	if r.code != 0 || !strings.Contains(r.err, "✓ Nothing changed in abp-fmba-2027-preview 1.0.0 since your last preview.") {
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
+	if r.code != 0 || !strings.Contains(r.err, "✓ Nothing changed in ai-mba-2027-preview 1.0.0 since your last preview.") {
 		t.Errorf("again: %d %s %s", r.code, r.out, r.err)
 	}
 
 	// a change at the same version: the preview project gets the folder as it is
 	os.WriteFile(filepath.Join(src, "course-material", "welcome.md"), []byte("Welcome, v2.\n"), 0o644)
-	r = l.run("", "course", "preview", "~/courses/abp-fmba-2027")
-	if r.code != 0 || !strings.Contains(r.err, "✓ kingo-pod put version 1.0.0 of abp-fmba-2027-preview into the preview project again. These files changed since your last preview:\n  course-material/welcome.md\n") {
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
+	if r.code != 0 || !strings.Contains(r.err, "✓ kingo-pod put version 1.0.0 of ai-mba-2027-preview into the preview project again. These files changed since your last preview:\n  course-material/welcome.md\n") {
 		t.Errorf("same version: %d %s %s", r.code, r.out, r.err)
 	}
 	if got := read(t, welcome); got != "Welcome, v2.\n" {
@@ -136,12 +136,12 @@ func TestCoursePreview(t *testing.T) {
 	os.WriteFile(welcome, []byte("my notes"), 0o644)
 	os.WriteFile(filepath.Join(src, "course-material", "workbook-2.md"), []byte("# Workbook 2\n"), 0o644)
 	setVersion(t, src, "1.1.0", "Workbook 2 is new.")
-	r = l.run("", "course", "preview", "~/courses/abp-fmba-2027")
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
 	if r.code != 0 {
 		t.Fatalf("1.1.0: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "err", r.err,
-		"✓ kingo-pod installed version 1.1.0 of the course abp-fmba-2027-preview. You had version 1.0.0.\n  What is new: Workbook 2 is new.\n  course-material/welcome.md\n  course-material/workbook-2.md\n",
+		"✓ kingo-pod installed version 1.1.0 of the course ai-mba-2027-preview. You had version 1.0.0.\n  What is new: Workbook 2 is new.\n  course-material/welcome.md\n  course-material/workbook-2.md\n",
 		"! These files of the course were changed in the project: course-material/welcome.md. kingo-pod kept the changed files in kingo-saved/2027-03-02-114000/")
 	if got := read(t, filepath.Join(dir, "kingo-saved", "2027-03-02-114000", "course-material", "welcome.md")); got != "my notes" {
 		t.Errorf("saved: %q", got)
@@ -149,26 +149,26 @@ func TestCoursePreview(t *testing.T) {
 	if v := courseVersion(t, l, dir); v != "1.1.0" {
 		t.Errorf("course-version %q", v)
 	}
-	versions, _ := os.ReadDir(filepath.Join(l.places.Courses(), "abp-fmba-2027-preview"))
+	versions, _ := os.ReadDir(filepath.Join(l.places.Courses(), "ai-mba-2027-preview"))
 	if len(versions) != 1 || versions[0].Name() != "1.1.0" {
 		t.Errorf("kept versions: %v", versions)
 	}
 
 	// back to a lower version: as for the students, no
 	setVersion(t, src, "1.0.5", "A fix.")
-	r = l.run("", "course", "preview", "~/courses/abp-fmba-2027")
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
 	if r.code != 1 || !strings.Contains(r.err, "kingo-pod-course.toml says version 1.0.5, but the preview project has the higher version 1.1.0 already. Your students' kingo-pod never goes back to a lower version. To make a new preview project, as a new student gets it, run: kp course preview --fresh") {
 		t.Errorf("lower: %d %s", r.code, r.err)
 	}
 
 	// --fresh: a new preview project, as a new student gets it
-	r = l.run("", "course", "preview", "--fresh", "~/courses/abp-fmba-2027")
+	r = l.run("", "course", "preview", "--fresh", "~/courses/ai-mba-2027")
 	if r.code != 0 {
 		t.Fatalf("fresh: %d %s %s", r.code, r.out, r.err)
 	}
-	contains(t, "out", r.out, "✓ kingo-pod deleted the preview project ~/kingo-pod-preview/abp-fmba-2027.")
-	contains(t, "err", r.err, "✓ kingo-pod put version 1.0.5 of the course abp-fmba-2027-preview into your project abp-fmba-2027-preview.")
-	p = previewOf(t, l, "abp-fmba-2027")
+	contains(t, "out", r.out, "✓ kingo-pod deleted the preview project ~/kingo-pod-preview/ai-mba-2027.")
+	contains(t, "err", r.err, "✓ kingo-pod put version 1.0.5 of the course ai-mba-2027-preview into your project ai-mba-2027-preview.")
+	p = previewOf(t, l, "ai-mba-2027")
 	if p == nil || p.ID == first || p.CourseVersion != "1.0.5" {
 		t.Fatalf("fresh project %+v", p)
 	}
@@ -184,8 +184,8 @@ func TestCoursePreview(t *testing.T) {
 
 	// its folder deleted: preview makes a new one
 	os.RemoveAll(dir)
-	r = l.run("", "course", "preview", "~/courses/abp-fmba-2027")
-	if r.code != 0 || !strings.Contains(r.err, "✓ kingo-pod put version 1.0.5 of the course abp-fmba-2027-preview into your project abp-fmba-2027-preview.") {
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
+	if r.code != 0 || !strings.Contains(r.err, "✓ kingo-pod put version 1.0.5 of the course ai-mba-2027-preview into your project ai-mba-2027-preview.") {
 		t.Errorf("gone: %d %s %s", r.code, r.out, r.err)
 	}
 	if len(projects(t, l).Projects) != 1 {
@@ -197,7 +197,7 @@ func TestCoursePreview(t *testing.T) {
 func TestCoursePreviewKeepsTheRealCourse(t *testing.T) {
 	l := newLaptop(t)
 	real := practice(t, l)
-	installCourse(t, l, real, "abp-fmba-2027", "1.0.0", "First version.", nil)
+	installCourse(t, l, real, "ai-mba-2027", "1.0.0", "First version.", nil)
 	if r := l.run("", "projects", "new", "~/projects/other"); r.code != 0 {
 		t.Fatal(r.err)
 	}
@@ -206,16 +206,16 @@ func TestCoursePreviewKeepsTheRealCourse(t *testing.T) {
 		t.Fatalf("kpc: %s", r.err)
 	}
 	list := read(t, l.places.Written(projects(t, l).Projects[0].ID))
-	store := filepath.Join(l.places.Courses(), "abp-fmba-2027", "1.0.0", "kingo-pod-course.toml")
+	store := filepath.Join(l.places.Courses(), "ai-mba-2027", "1.0.0", "kingo-pod-course.toml")
 	spec := read(t, store)
 
-	src := filepath.Join(l.places.Home, "courses", "abp-fmba-2027")
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	os.WriteFile(filepath.Join(src, "course-material", "welcome.md"), []byte("new\n"), 0o644)
 	setVersion(t, src, "2.0.0", "All new.")
-	for _, args := range [][]string{{"course", "preview", "~/courses/abp-fmba-2027"}, {"course", "preview", "--fresh", "~/courses/abp-fmba-2027"}} {
+	for _, args := range [][]string{{"course", "preview", "~/courses/ai-mba-2027"}, {"course", "preview", "--fresh", "~/courses/ai-mba-2027"}} {
 		if r := l.run("", args...); r.code != 0 {
 			t.Fatalf("%v: %s %s", args, r.out, r.err)
 		}
@@ -243,7 +243,7 @@ func TestCoursePreviewKeepsTheRealCourse(t *testing.T) {
 			at[i] = true
 		}
 	}
-	if len(at) != 1 || !strings.Contains(out, "  abp-fmba-2027-preview ~/kingo-pod-preview/abp-fmba-2027") {
+	if len(at) != 1 || !strings.Contains(out, "  ai-mba-2027-preview ~/kingo-pod-preview/ai-mba-2027") {
 		t.Errorf("columns %v:\n%s", at, out)
 	}
 }
@@ -313,22 +313,22 @@ func TestCoursePreviewHomeThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.places, l.cwd = p, link
-	if r := l.run("", "course", "new", "~/courses/abp-fmba-2027"); r.code != 0 {
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	src := filepath.Join(link, "courses", "abp-fmba-2027")
+	src := filepath.Join(link, "courses", "ai-mba-2027")
 	if r := l.run("", "course", "preview", src); r.code != 0 {
 		t.Fatalf("%s %s", r.out, r.err)
 	}
-	old := previewOf(t, l, "abp-fmba-2027")
-	if old == nil || old.Dir != filepath.Join(real, "kingo-pod-preview", "abp-fmba-2027") {
+	old := previewOf(t, l, "ai-mba-2027")
+	if old == nil || old.Dir != filepath.Join(real, "kingo-pod-preview", "ai-mba-2027") {
 		t.Fatalf("preview project %+v", old)
 	}
 	r := l.run("", "course", "preview", "--fresh", src)
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod deleted the preview project ~/kingo-pod-preview/abp-fmba-2027.") {
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod deleted the preview project ~/kingo-pod-preview/ai-mba-2027.") {
 		t.Fatalf("fresh: %d %s %s", r.code, r.out, r.err)
 	}
-	if p := previewOf(t, l, "abp-fmba-2027"); p == nil || p.ID == old.ID || p.Dir != old.Dir {
+	if p := previewOf(t, l, "ai-mba-2027"); p == nil || p.ID == old.ID || p.Dir != old.Dir {
 		t.Errorf("new preview project %+v", p)
 	}
 }

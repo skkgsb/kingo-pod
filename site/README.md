@@ -44,6 +44,17 @@ the other laptop shows that laptop, for the visit.
 quote or a list is none. The build stops at a chapter for one laptop (give
 it a `###` heading) and at a link with `#` to no heading of the guide.
 
+**Figures.** `scripts/figures.py` draws the figures of the guides and
+writes them to `../docs/img`: `<name>.svg`, 860 wide, and
+`<name>-narrow.svg`, 360 wide, for a phone. Change a figure there and run
+`python3 -I scripts/figures.py`; `npm run build` checks that the files
+match it. A guide shows one with a paragraph of its own,
+`![what it shows](img/<name>.svg)`. GitHub shows that file, in the
+colors of the reader's system. The website puts both files into the page,
+in the page's colors, and shows the narrow one when the column is narrower
+than 680 pixels. The words in a figure and its alt text count as text of
+the guide for the rules on laptops above.
+
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.
 The colors are SKKU's: navy `#10427a` for lines, links and buttons, green
@@ -55,4 +66,5 @@ npm install && npm run dev
 
 opens it at <http://localhost:4321/kingo-pod/>. `npm run dev` and
 `npm run build` run Astro with `--force`: Astro keeps the guides it
-rendered and would not see a change in `src/lib/guides.mjs`.
+rendered and would not see a change in `src/lib/guides.mjs` or in
+`../docs/img`.

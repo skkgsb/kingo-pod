@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="360" viewBox="0 0 860 360">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+</style>
+<rect class="paper" width="860" height="360" rx="12"/>
+<defs><marker id="ah-student-commands" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="85" y="14" width="110" height="44" rx="10"/><text x="140" y="43" class="code" text-anchor="middle">kp</text>
+<text x="140" y="82" class="s" text-anchor="middle">kingo-pod</text>
+<text x="210" y="41" class="t" text-anchor="middle">+</text>
+<rect class="box" x="225" y="14" width="170" height="44" rx="10"/><text x="310" y="43" class="code" text-anchor="middle">c · o · x</text>
+<text x="310" y="82" class="s" text-anchor="middle">the agent</text>
+<text x="410" y="41" class="t" text-anchor="middle">+</text>
+<rect class="box opt" x="425" y="14" width="170" height="44" rx="10"/><text x="510" y="43" class="code" text-anchor="middle">y</text>
+<text x="510" y="82" class="s" text-anchor="middle">acts without asking</text>
+<text x="610" y="41" class="t" text-anchor="middle">+</text>
+<rect class="box opt" x="625" y="14" width="150" height="44" rx="10"/><text x="700" y="43" class="code" text-anchor="middle">l</text>
+<text x="700" y="82" class="s" text-anchor="middle">Claude login, only c</text>
+<text x="295" y="124" class="s ink" text-anchor="middle">asks first</text>
+<text x="455" y="124" class="s ink" text-anchor="middle">acts without asking</text>
+<text x="20" y="164" class="t" text-anchor="start">Claude Code</text>
+<rect class="row" x="220" y="136" width="150" height="44" rx="8"/>
+<text x="295" y="166" class="code" text-anchor="middle">kpc</text>
+<rect class="row" x="380" y="136" width="150" height="44" rx="8"/>
+<text x="455" y="166" class="code" text-anchor="middle">kpcy</text>
+<text x="20" y="216" class="t" text-anchor="start">OpenCode</text>
+<rect class="row" x="220" y="188" width="150" height="44" rx="8"/>
+<text x="295" y="218" class="code" text-anchor="middle">kpo</text>
+<rect class="row" x="380" y="188" width="150" height="44" rx="8"/>
+<text x="455" y="218" class="code" text-anchor="middle">kpoy</text>
+<text x="20" y="268" class="t" text-anchor="start">Codex</text>
+<rect class="row" x="220" y="240" width="150" height="44" rx="8"/>
+<text x="295" y="270" class="code" text-anchor="middle">kpx</text>
+<rect class="row" x="380" y="240" width="150" height="44" rx="8"/>
+<text x="455" y="270" class="code" text-anchor="middle">kpxy</text>
+<text x="20" y="332" class="t" text-anchor="start">Claude Code</text>
+<rect class="row" x="220" y="304" width="150" height="44" rx="8"/>
+<text x="295" y="334" class="code" text-anchor="middle">kpcl</text>
+<rect class="row" x="380" y="304" width="150" height="44" rx="8"/>
+<text x="455" y="334" class="code" text-anchor="middle">kpcyl</text>
+<path class="brace" d="M545 136 h8 V284 h-8"/>
+<text x="566" y="215" class="s ink" text-anchor="start">with your OpenRouter course key</text>
+<path class="brace" d="M545 304 h8 V348 h-8"/>
+<text x="566" y="331" class="s ink" text-anchor="start">with your Claude login</text>
+</svg>

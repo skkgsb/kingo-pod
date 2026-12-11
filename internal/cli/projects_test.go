@@ -235,7 +235,8 @@ func TestKeyPerProject(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "Your projects keep their keys. To give a project this key, run: kp projects") {
 		t.Errorf("second key: %d %q", r.code, r.out)
 	}
-	if r := l.run("", "projects", "new", "~/projects/thesis"); r.code != 1 || !strings.Contains(r.err, `--key "my own"`) {
+	if r := l.run("", "projects", "new", "~/projects/thesis"); r.code != 1 || !strings.Contains(r.err, `2 keys for the model, "course key" and "my own".`) ||
+		!strings.HasSuffix(strings.TrimSpace(r.err), `kp projects new ~/projects/thesis --key "course key"`) {
 		t.Errorf("two keys, none named: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "new", "~/projects/thesis", "--key", "my own"); r.code != 0 {
@@ -311,7 +312,7 @@ func TestProjectsRemove(t *testing.T) {
 	}
 	list := projects(t, l)
 	p, _ := list.Find(later, l.places.Home)
-	p.Course = "abp-fmba-2027"
+	p.Course = "ai-mba-2027"
 	list.Save(l.places.ProjectsFile())
 	own := l.places.ProjectBackups(p.ID)
 	moments, _ := backup.List(own)

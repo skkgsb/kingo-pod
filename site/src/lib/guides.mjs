@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+
 // The guides are the files docs/*-GUIDE.md, read where they live. Each is
 // named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
 export const GUIDES = "*-GUIDE.md";
+
+// The figures of the guides, made by site/scripts/figures.py.
+const IMG = new URL("../../../docs/img/", import.meta.url);
 
 const BASE = "/kingo-pod/";
 const REPO = "https://github.com/skkgsb/kingo-pod/blob/main/docs/";
@@ -11,7 +16,8 @@ export const guideUrl = (name) => `${BASE}${name.toLowerCase()}/`;
 
 const el = (tagName, properties, ...children) => ({ type: "element", tagName, properties, children });
 const text = (value) => ({ type: "text", value });
-const first = (node) => node.children.find((c) => c.type !== "text" || c.value.trim());
+const solid = (c) => c.type !== "text" || c.value.trim(); // not only blanks
+const first = (node) => node.children.find(solid);
 
 // Which laptop words name: "on a Mac", or "on Windows" or "under Ubuntu".
 // Words that name both, or neither, are for both.
@@ -24,8 +30,8 @@ function laptopOf(words) {
 // What the website changes in a guide, which stays plain markdown for
 // GitHub: the "Jump to:" lines give way to the page's own list; a shell
 // line becomes a box with a Copy button, as on the landing page; a link to
-// another file of docs/ goes to its page here, or else to GitHub; and a
-// part for one laptop is marked, so that the switch at the top shows only
+// another file of docs/ goes to its page here, or else to GitHub; a figure
+// of docs/img goes into the page; and a part for one laptop is marked, so that the switch at the top shows only
 // the parts for the reader's laptop (site/README.md has the rules). A
 // visitor of the HTML that Astro's markdown processor, Sätteri, makes of a
 // guide. It also marks where each chapter begins, for chapters() below.
@@ -57,6 +63,15 @@ export const guidesPlugin = {
         if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
+    {
+      filter: ["p"],
+      visit(node, ctx) {
+        const kids = node.children.filter(solid);
+        const img = kids.length === 1 && kids[0].tagName === "img" ? kids[0].properties : {};
+        const m = String(img.src ?? "").match(/^img\/([\w-]+)\.svg$/);
+        if (m) ctx.replaceNode(node, figure(m[1], String(img.alt ?? "").replace(/\s+/g, " ")));
+      },
+    },
   ],
   // A heading for one laptop marks its whole section, up to the next heading
   // of the same rank or higher; in the text for both, walk() marks the
@@ -84,6 +99,22 @@ export const guidesPlugin = {
   },
 };
 
+// A figure: a paragraph that is only ![what it shows](img/<name>.svg).
+// GitHub shows that file. Here the page holds the figure itself, so that
+// the page's colors and its light/dark switch reach it, together with
+// <name>-narrow.svg for a phone (src/styles/guide.css shows one of the
+// two); the alt text says what it shows. walk() checks its words as any
+// other text.
+function figure(name, alt) {
+  const svg = (file) => ({ type: "raw", value: readFileSync(new URL(file, IMG), "utf8") });
+  return el(
+    "figure",
+    { className: ["figure"], role: "img", ariaLabel: alt },
+    el("div", { className: ["wide"] }, svg(`${name}.svg`)),
+    el("div", { className: ["narrow"] }, svg(`${name}-narrow.svg`)),
+  );
+}
+
 // Words that name one laptop, which text for both must not have.
 // (A name of two words may wrap across lines.)
 const ONE_LAPTOP =
@@ -93,9 +124,14 @@ const ONE_LAPTOP =
 // that starts with "On a Mac", "On Windows" or "Under Ubuntu" in bold (in a
 // list with blank lines between its items, the bold words open the item's
 // first paragraph; in a row, its first cell), and collects the rest's words
-// for one laptop.
+// for one laptop: in its text, a figure's alt text and the text in a
+// figure's drawing.
 function walk(node, ctx, seen) {
-  if (node.type === "text" && ONE_LAPTOP.test(node.value)) seen.words.push(node.value.replace(/\s+/g, " ").trim());
+  const words =
+    node.type === "text" ? [node.value]
+    : node.type === "raw" ? node.value.replace(/<style>[\s\S]*?<\/style>/g, "").split(/<[^>]*>/)
+    : [String(node.properties?.ariaLabel ?? "")];
+  for (const w of words) if (ONE_LAPTOP.test(w)) seen.words.push(w.replace(/\s+/g, " ").trim());
   if (node.type !== "element") return;
   if (["p", "li", "tr"].includes(node.tagName)) {
     let lead = first(node);
