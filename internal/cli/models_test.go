@@ -111,6 +111,38 @@ func TestNewKeyName(t *testing.T) {
 	}
 }
 
+// The name kp proposes for a new OpenRouter key (Frank, 11 Dec 2026): the
+// course key's where a course pays for it, else "my own OpenRouter key",
+// which can take any model; numbered when it is taken.
+func TestKeyNameFor(t *testing.T) {
+	l := newLaptop(t)
+	a, _ := l.app()
+	none := &keys.File{}
+	inCourse := &project.Project{Name: "ai-mba-2027", Course: "ai-mba-2027"}
+	practice := &project.Project{Name: "practice"}
+	if got := a.keyNameFor(none, nil); got != "my own OpenRouter key" {
+		t.Errorf("no course on the laptop: %q", got)
+	}
+	if got := a.keyNameFor(none, inCourse); got != "OpenRouter course key" {
+		t.Errorf("a course's project: %q", got)
+	}
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none, nil); got != "OpenRouter course key" {
+		t.Errorf("a course on the laptop: %q", got)
+	}
+	if got := a.keyNameFor(none, practice); got != "my own OpenRouter key" {
+		t.Errorf("a project without a course: %q", got)
+	}
+	both := &keys.File{Keys: []keys.Key{{Name: "OpenRouter course key", Kind: "openrouter"}, {Name: "my own OpenRouter key", Kind: "openrouter"}}}
+	if got := a.keyNameFor(both, nil); got != "my own OpenRouter key 2" {
+		t.Errorf("with a course key and a key of one's own: %q", got)
+	}
+}
+
 func TestKeysModelRefuses(t *testing.T) {
 	for _, c := range []struct{ id, models, want string }{
 		{"anthropic/claude-sonet-5.5", "", "OpenRouter has no model of this ID: anthropic/claude-sonet-5.5. Did you mean anthropic/claude-sonnet-5.5?"},

@@ -8,6 +8,7 @@ this history begins: 2.0 was built there, on the branch `feature/kingo-2.0`,
 until 8 Dec 2026.
 
 **Students:** the guide for you is [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md).
+
 **Teachers:** the guide for you is [docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md).
 
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
@@ -95,8 +96,11 @@ A teacher can keep the course package at any https address: on a website,
 or on GitHub. There is no list of courses; each course goes by its
 address. How to build and publish it, keep the signing key and lock the
 course with a password is in the guide for teachers,
-[docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md): "Build and publish", "A new
-version", "Your signing key" and "A password for the course".
+[docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md):
+[Build and publish](docs/TEACHER-GUIDE.md#build-and-publish),
+[A new version](docs/TEACHER-GUIDE.md#a-new-version),
+[Your signing key](docs/TEACHER-GUIDE.md#your-signing-key) and
+[A password for the course](docs/TEACHER-GUIDE.md#a-password-for-the-course).
 
 ## look and clickthrough
 
@@ -545,7 +549,11 @@ A course key, the OpenRouter key kp names "OpenRouter course key" (or
 counts) and tells students to use, takes the course's model: that of the
 course whose project takes it, or of the one course kp installed on the
 laptop (a teacher's preview does not count), else GLM 5.3 Flash. The
-course pays, so `kp keys` refuses another model for it.
+course pays, so `kp keys` refuses another model for it. kp proposes that
+name for a new OpenRouter key only where a course pays (in a course's
+project, or, with no project at hand, once kp installed a course and the
+student has no course key yet); else it proposes "my own OpenRouter key"
+(`keyNameFor`).
 A course names its model in the line of its key, with how many tokens the
 model holds (a student's kp needs no network for it at a start):
 

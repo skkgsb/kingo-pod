@@ -127,7 +127,7 @@ func keyNameWidth(list []keys.Key) int {
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+a.addFirstKey())
+		fmt.Fprintln(a.Out, a.noKeysYet(f, p))
 		return nil
 	}
 	var list []choice
@@ -303,7 +303,7 @@ func giveKey(p *project.Project, k keys.Key) {
 }
 
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
-// and Codex cannot take.
-func (a *App) errOnlyAnthropic(agentName string) error {
-	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + a.addFirstKey())
+// and Codex cannot take; add is the command that adds an OpenRouter key.
+func errOnlyAnthropic(agentName, add string) error {
+	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + add)
 }

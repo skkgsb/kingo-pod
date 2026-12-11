@@ -290,7 +290,7 @@ func TestNewPassword(t *testing.T) {
 	if !regexp.MustCompile(`^[a-km-np-z2-9]{4}(-[a-km-np-z2-9]{4}){3}$`).MatchString(a) || a == b {
 		t.Errorf("%q %q", a, b)
 	}
-	if CheckPassword(a) != nil || CheckPassword("abp2027") == nil || CheckPassword("abp-2027-fmba\u200b") == nil {
+	if CheckPassword(a) != nil || CheckPassword("mba2027") == nil || CheckPassword("ai-mba-2027\u200b") == nil {
 		t.Error("CheckPassword")
 	}
 }

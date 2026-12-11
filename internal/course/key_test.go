@@ -194,7 +194,7 @@ func TestKeyLine(t *testing.T) {
 		return s[:i] + string(c) + s[i+1:]
 	}
 	for _, bad := range []string{
-		strings.Replace(line, "ai-mba-2027", "abp-fmba-2072", 1), // the name copied wrong
+		strings.Replace(line, "ai-mba-2027", "ai-mba-2072", 1), // the name copied wrong
 		"kingo-pod-key:ai-mba-2027:" + flip(seed, 5) + line[len(line)-5:],
 		"kingo-pod-key:ai-mba-2027:" + seed[1:] + line[len(line)-5:],
 		line[:len(line)-1],

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -35,23 +36,33 @@ const courseKeyName = "OpenRouter course key"
 // a course key too.
 const oldCourseKeyName = "course key"
 
-// ownKeyName is the name kp proposes for a first key on a laptop without
-// a course (Frank, 11 Dec 2026): a key named like the course key takes
-// kingo-pod's model there, and no other.
+// ownKeyName is the name kp proposes for an OpenRouter key of one's own
+// (Frank, 11 Dec 2026): a key named like the course key takes the
+// course's model, or kingo-pod's without a course, and no other.
 const ownKeyName = "my own OpenRouter key"
 
-// firstKeyName is the name kp proposes for a first key: the course key's
-// once kp installed a course here (or when it cannot tell), else
-// ownKeyName.
-func (a *App) firstKeyName() string {
-	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err == nil && len(list.Courses) == 0 {
-		return ownKeyName
+// keyNameFor is the name kp proposes for a new OpenRouter key: the course
+// key's where a course pays for it, else ownKeyName; numbered when it is
+// taken (freeName). A course pays in its own project p and, with no
+// project at hand (nil), once kp installed a course (or when kp cannot
+// tell), unless the student has a course key already.
+func (a *App) keyNameFor(f *keys.File, p *project.Project) string {
+	name := ownKeyName
+	switch {
+	case p != nil:
+		if p.Course != "" {
+			name = courseKeyName
+		}
+	case !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return isCourseKey(k.Name) }):
+		if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) > 0 {
+			name = courseKeyName
+		}
 	}
-	return courseKeyName
+	return freeName(f, name)
 }
 
-// addFirstKey is the command that adds it.
-func (a *App) addFirstKey() string { return fmt.Sprintf("kp keys add %q", a.firstKeyName()) }
+// addKey is the command that adds a key named name.
+func addKey(name string) string { return fmt.Sprintf("kp keys add %q", name) }
 
 // courseKeyID: a course key's ID, as newKeyName numbers them.
 var courseKeyID = regexp.MustCompile("^(" + regexp.QuoteMeta(keys.ID(courseKeyName)) + "|" + regexp.QuoteMeta(keys.ID(oldCourseKeyName)) + `)(-[0-9]+)?$`)

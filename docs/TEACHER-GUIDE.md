@@ -129,9 +129,10 @@ openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's
 OpenRouter account. Each group of models has its own switch there: choose
 ZDR only, not Allow Safety Retention, for the group of the course's model.
-GLM 5.3 Flash is in the group of all other models. If the account pays for
-other work too, a guardrail on the students' keys does the same for those
-keys only.
+Anthropic's, OpenAI's and Google's models have groups of their own; GLM 5.3
+Flash is in the group of all other models. If the account pays for other
+work too, a guardrail on the students' keys does the same for those keys
+only.
 
 `kp course build` checks the model at OpenRouter: every agent must be able
 to work with it, and at least one of its providers must keep nothing of
@@ -265,7 +266,8 @@ On GitHub:
    It stays the same for all your later releases.
 
 **Give your students the address of the file itself.** The address of a release
-page (`…/releases/tag/v1.0.0`) does not work, and kingo-pod says so.
+page (`…/releases/tag/v1.0.0`) or of the file's page in the repository
+(`…/blob/…`) does not work, and kingo-pod says so.
 
 **Keep the hidden file `.kingo-pod-built`** with the course folder, in git or
 in a shared folder. It remembers your last build and the key that signed it.

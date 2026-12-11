@@ -529,9 +529,12 @@ kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 
 kingo-pod checks that the agents can work with the model, and asks which of
 your projects should use the new key. For the course's project, run
-`kp projects`, pick it and choose **Choose its keys**. To choose the model
-of a key you already have, run `kp keys`, pick the key and choose
-**Choose its model**.
+`kp projects`, pick it and choose **Choose its keys**.
+
+**If you have a key of your own already**, such as the one you added
+without a course, choose its model instead:
+`kp keys model "my own OpenRouter key" anthropic/claude-sonnet-5.5`. Or run
+`kp keys`, pick the key and choose **Choose its model**.
 
 `kp keys` shows each key's model. Your key pays for the model, and a large
 model costs more for each question. kingo-pod tells you when the providers

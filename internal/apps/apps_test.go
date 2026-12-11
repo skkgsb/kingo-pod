@@ -27,10 +27,10 @@ func TestOffsetFor(t *testing.T) {
 		year int
 		want int
 	}{
-		{"ai-mba-2027", 1999, 2028}, // Skizze, "Ports": Langflow 9888
-		{"fmba-2026", 1999, 2032},   // Frank: "f->6 … year 2026 gives 9892"
-		{"om", 2026, 2041},          // no year in the name: this year
-		{"om-20271", 2026, 2041},    // not a year
+		{"ai-mba-2027", 1999, 2028},  // Skizze, "Ports": Langflow 9888
+		{"finance-2026", 1999, 2032}, // Frank: "f->6 … year 2026 gives 9892"
+		{"om", 2026, 2041},           // no year in the name: this year
+		{"om-20271", 2026, 2041},     // not a year
 		{"x-2030-b", 2026, 2054},
 	}
 	for _, c := range cases {

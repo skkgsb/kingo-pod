@@ -334,7 +334,7 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	}
 	var key *keys.Key
 	if np.course == "" {
-		key, err = a.pickKey(f, np.key, nil, "claude", name, "kp projects new "+quoteArg(a.short(dir))+" --key \"my own\"")
+		key, err = a.pickKey(f, np.key, nil, "claude", name, "kp projects new "+quoteArg(a.short(dir))+" --key <name>")
 		if err != nil {
 			return nil, err
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -102,9 +103,14 @@ func (a *App) keysCmd() *cobra.Command {
 }
 
 // noKeyYet is the text about a missing key that kc, kingo status and
-// kingo doctor share.
-func (a *App) noKeyYet() string {
-	return "have no key for the model yet. Add one: " + a.addFirstKey()
+// kingo doctor share; p is the project at hand, or nil.
+func (a *App) noKeyYet(f *keys.File, p *project.Project) string {
+	return "have no key for the model yet. Add one: " + addKey(a.keyNameFor(f, p))
+}
+
+// noKeysYet says that the student has no key at all.
+func (a *App) noKeysYet(f *keys.File, p *project.Project) string {
+	return "You have no keys yet. Add one: " + addKey(a.keyNameFor(f, p))
 }
 
 func rejected(k keys.Key) string {
@@ -390,7 +396,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		list = []keys.Key{k}
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. Add one: "+a.addFirstKey())
+		fmt.Fprintln(a.Out, a.noKeysYet(f, nil))
 		return nil
 	}
 	failed := false
@@ -501,7 +507,7 @@ func (a *App) noKey(f *keys.File, name string) error {
 // of each OpenRouter key (ms).
 func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *models) {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(w, "You have no keys yet. Add one: "+a.addFirstKey())
+		fmt.Fprintln(w, a.noKeysYet(f, nil))
 		return
 	}
 	if f.Seal != nil {
@@ -582,10 +588,7 @@ func (a *App) keysMenu(ctx context.Context) error {
 		return err
 	}
 	if picked == "+" {
-		suggest := "my own"
-		if len(f.Keys) == 0 {
-			suggest = a.firstKeyName()
-		}
+		suggest := a.keyNameFor(f, nil)
 		name, err := a.askText("A short name for the key", suggest, keys.CheckName)
 		if err != nil {
 			return err

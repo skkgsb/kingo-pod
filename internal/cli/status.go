@@ -179,7 +179,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	if lk.keys, lk.checks, err = a.loadKeys(); err != nil {
 		lk.keys, lk.checks, lk.keysBroken = &keys.File{}, keys.Checks{}, true
-		broken("your keys", a.Places.KeysFile(), err, "Correct the file, or move it away and add your key again: "+a.addFirstKey())
+		broken("your keys", a.Places.KeysFile(), err, "Correct the file, or move it away and add your key again: "+addKey(a.keyNameFor(&keys.File{}, nil)))
 	}
 	if lk.models, err = a.loadModels(lk.projects, nil); err != nil {
 		lk.broken = append(lk.broken, finding{bad, err.Error()})
@@ -270,7 +270,7 @@ func (a *App) keyFinding(lk *looked) finding {
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
 	case lk.key == nil:
-		return finding{bad, "You " + a.noKeyYet()}
+		return finding{bad, "You " + a.noKeyYet(lk.keys, lk.p)}
 	}
 	k := lk.key
 	c, ok := lk.checks[k.ID()]
