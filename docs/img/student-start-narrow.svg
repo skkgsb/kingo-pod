@@ -46,21 +46,20 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="360" height="592" rx="12"/>
 <defs><marker id="ah-student-start-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
 <text x="20" y="24" class="s ink" text-anchor="start">At every start of an agent:</text>
-<path class="brace" d="M20 156 h-8 V468 h8"/>
-<text x="196" y="144" class="s" text-anchor="start">in a course&#x27;s project</text>
+<path class="brace" d="M20 156 h-8 V352 h8"/>
+<text x="28" y="144" class="s" text-anchor="start">in a course&#x27;s project:</text>
 <g class="node">
 <rect class="box" x="28" y="40" width="312" height="80" rx="14"/>
 <g class="icon" transform="translate(46,64) scale(1.33333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
 <text x="94" y="60" class="t" text-anchor="start">Your key</text>
-<text x="94" y="82" class="s" text-anchor="start">kingo-pod checks</text>
-<text x="94" y="104" class="s" text-anchor="start">it first</text>
+<text x="94" y="82" class="s" text-anchor="start">kingo-pod finds it</text>
+<text x="94" y="104" class="s" text-anchor="start">and checks it</text>
 </g>
 <g class="node">
 <rect class="box" x="28" y="156" width="312" height="80" rx="14"/>

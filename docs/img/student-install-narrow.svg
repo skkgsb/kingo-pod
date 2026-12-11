@@ -46,9 +46,8 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="360" height="466" rx="12"/>
 <defs><marker id="ah-student-install-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -61,6 +60,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="86" y="100" class="s" text-anchor="start">then open a new</text>
 <text x="86" y="122" class="s" text-anchor="start">terminal window</text>
 </g>
+<g class="num"><circle cx="42" cy="36" r="13"/><text x="42" y="41" text-anchor="middle">1</text></g>
 <g class="node">
 <rect class="box" x="20" y="174" width="320" height="124" rx="14"/>
 <g class="icon" transform="translate(38,220) scale(1.33333)"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></g>
@@ -71,6 +71,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="86" y="260" class="s" text-anchor="start">it asks for your</text>
 <text x="86" y="282" class="s" text-anchor="start">OpenRouter course key</text>
 </g>
+<g class="num"><circle cx="42" cy="196" r="13"/><text x="42" y="201" text-anchor="middle">2</text></g>
 <path class="arr" d="M180 142 L180 170" marker-end="url(#ah-student-install-narrow)"/>
 <g class="node">
 <rect class="box" x="20" y="334" width="320" height="124" rx="14"/>
@@ -79,8 +80,6 @@ svg:root .paper { fill: var(--bg); }
 <text x="86" y="398" class="s" text-anchor="start">starts the agent</text>
 <text x="86" y="420" class="s" text-anchor="start">in your project</text>
 </g>
-<path class="arr" d="M180 302 L180 330" marker-end="url(#ah-student-install-narrow)"/>
-<g class="num"><circle cx="42" cy="36" r="13"/><text x="42" y="41" text-anchor="middle">1</text></g>
-<g class="num"><circle cx="42" cy="196" r="13"/><text x="42" y="201" text-anchor="middle">2</text></g>
 <g class="num"><circle cx="42" cy="356" r="13"/><text x="42" y="361" text-anchor="middle">3</text></g>
+<path class="arr" d="M180 302 L180 330" marker-end="url(#ah-student-install-narrow)"/>
 </svg>

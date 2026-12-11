@@ -46,23 +46,22 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="860" height="360" rx="12"/>
 <defs><marker id="ah-student-commands" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
 <rect class="box" x="85" y="14" width="110" height="44" rx="10"/><text x="140" y="43" class="code" text-anchor="middle">kp</text>
 <text x="140" y="82" class="s" text-anchor="middle">kingo-pod</text>
-<text x="210" y="42" class="t" text-anchor="middle">+</text>
+<text x="210" y="41" class="t" text-anchor="middle">+</text>
 <rect class="box" x="225" y="14" width="170" height="44" rx="10"/><text x="310" y="43" class="code" text-anchor="middle">c · o · x</text>
 <text x="310" y="82" class="s" text-anchor="middle">the agent</text>
-<text x="410" y="42" class="t" text-anchor="middle">+</text>
+<text x="410" y="41" class="t" text-anchor="middle">+</text>
 <rect class="box opt" x="425" y="14" width="170" height="44" rx="10"/><text x="510" y="43" class="code" text-anchor="middle">y</text>
 <text x="510" y="82" class="s" text-anchor="middle">acts without asking</text>
-<text x="610" y="42" class="t" text-anchor="middle">+</text>
+<text x="610" y="41" class="t" text-anchor="middle">+</text>
 <rect class="box opt" x="625" y="14" width="150" height="44" rx="10"/><text x="700" y="43" class="code" text-anchor="middle">l</text>
-<text x="700" y="82" class="s" text-anchor="middle">your Claude login</text>
+<text x="700" y="82" class="s" text-anchor="middle">Claude login, only c</text>
 <text x="295" y="124" class="s ink" text-anchor="middle">asks first</text>
 <text x="455" y="124" class="s ink" text-anchor="middle">acts without asking</text>
 <text x="20" y="164" class="t" text-anchor="start">Claude Code</text>

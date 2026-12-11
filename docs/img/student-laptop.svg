@@ -46,13 +46,14 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="860" height="472" rx="12"/>
 <defs><marker id="ah-student-laptop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<rect class="laptop" x="10" y="10" width="606" height="452" rx="18"/><g class="icon mute" transform="translate(24,20) scale(1)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g><text x="56" y="38" class="s" text-anchor="start">your laptop</text>
+<rect class="laptop" x="10" y="10" width="606" height="452" rx="18"/>
+<g class="icon mute" transform="translate(24,20) scale(1)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g>
+<text x="56" y="38" class="s" text-anchor="start">your laptop</text>
 <rect class="sandbox" x="28" y="56" width="312" height="310" rx="15"/>
 <g class="icon" transform="translate(42,66) scale(0.833333)"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></g>
 <text x="70" y="82" class="s" text-anchor="start">the sandbox</text>
@@ -65,11 +66,11 @@ svg:root .paper { fill: var(--bg); }
 </g>
 <g class="node">
 <rect class="box" x="44" y="206" width="280" height="142" rx="14"/>
-<g class="icon" transform="translate(60,220) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
-<text x="98" y="240" class="t" text-anchor="start">Your project</text>
-<text x="60" y="268" class="s ink" text-anchor="start"><tspan class="m">~/ai-mba-2027</tspan></text>
-<text x="60" y="290" class="s" text-anchor="start">the agent reads and changes it</text>
-<rect class="row" x="56" y="304" width="256" height="30" rx="6"/><text x="68" y="324" class="s ink" text-anchor="start"><tspan class="m">files-for-apps/</tspan></text>
+<g class="icon" transform="translate(58,218) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
+<text x="94" y="237" class="t" text-anchor="start">Your project</text>
+<text x="60" y="262" class="s ink" text-anchor="start"><tspan class="m">~/ai-mba-2027</tspan></text>
+<text x="60" y="284" class="s ink" text-anchor="start">the agent reads and changes it</text>
+<rect class="row" x="56" y="302" width="256" height="30" rx="6"/><text x="68" y="322" class="s ink" text-anchor="start"><tspan class="m">files-for-apps/</tspan></text>
 </g>
 <g class="node">
 <rect class="box" x="376" y="236" width="222" height="140" rx="14"/>
@@ -82,7 +83,7 @@ svg:root .paper { fill: var(--bg); }
 <path class="arr" d="M324 172 C348 172 348 280 372 280" marker-end="url(#ah-student-laptop)"/>
 <path class="arr" d="M324 112 C480 112 480 46 636 46" marker-end="url(#ah-student-laptop)"/>
 <path class="arr" d="M324 144 L636 144" marker-end="url(#ah-student-laptop)"/>
-<circle class="keybadge" cx="478" cy="144" r="17"/><g class="icon" transform="translate(468,134) scale(0.833333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
+<circle class="lockback" cx="478" cy="144" r="17"/><g class="icon" transform="translate(468,134) scale(0.833333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
 <text x="478" y="184" class="s" text-anchor="middle">kingo-pod adds your key</text>
 <text x="478" y="204" class="s" text-anchor="middle">on the way out</text>
 <g class="node">
@@ -99,5 +100,5 @@ svg:root .paper { fill: var(--bg); }
 <text x="706" y="146" class="s" text-anchor="start">at OpenRouter, such</text>
 <text x="706" y="168" class="s" text-anchor="start">as GLM 5.3 Flash</text>
 </g>
-<g class="node"><rect class="box soft" x="28" y="390" width="570" height="56" rx="14"/><g class="icon mute" transform="translate(42,406) scale(1)"><circle cx="12" cy="12" r="10" /> <path d="M4.929 4.929 19.07 19.071" /></g><text x="80" y="424" class="t" text-anchor="start">Your other files</text><text x="226" y="424" class="s" text-anchor="start">the agent cannot read or change them</text></g>
+<g class="node"><rect class="box soft" x="28" y="390" width="570" height="56" rx="14"/><g class="icon mute" transform="translate(42,406) scale(1)"><circle cx="12" cy="12" r="10" /> <path d="M4.929 4.929 19.07 19.071" /></g><text x="80" y="424" class="t" text-anchor="start">Your other files</text><text x="226" y="424" class="s" text-anchor="start">out of reach, unless you give the agent a folder</text></g>
 </svg>

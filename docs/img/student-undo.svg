@@ -46,9 +46,8 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="860" height="362" rx="12"/>
 <defs><marker id="ah-student-undo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -57,17 +56,15 @@ svg:root .paper { fill: var(--bg); }
 <path class="tl" d="M30 150 H830"/>
 <rect class="sess" x="214" y="138" width="132" height="24" rx="12"/>
 <text x="280" y="155" class="s ink" text-anchor="middle">a session</text>
-<rect class="sess" x="374" y="138" width="132" height="24" rx="12"/>
-<text x="440" y="155" class="s ink" text-anchor="middle">a session</text>
-<circle class="nowring" cx="70" cy="150" r="9"/>
-<text x="70" y="124" class="s ink" text-anchor="middle">the beginning</text>
 <circle class="saved" cx="200" cy="150" r="9"/>
 <text x="200" y="124" class="s ink" text-anchor="middle">before a session</text>
+<rect class="sess" x="374" y="138" width="132" height="24" rx="12"/>
+<text x="440" y="155" class="s ink" text-anchor="middle">a session</text>
 <circle class="saved" cx="360" cy="150" r="9"/>
 <text x="360" y="124" class="s ink" text-anchor="middle">before a session</text>
 <circle class="saved" cx="590" cy="150" r="9"/>
 <text x="590" y="124" class="s ink" text-anchor="middle">+ Save this moment</text>
-<circle class="nowring" cx="800" cy="150" r="9"/>
+<circle class="ring" cx="800" cy="150" r="9"/>
 <text x="800" y="124" class="t" text-anchor="middle">now</text>
 <path class="arr" d="M800 164 C760 250 400 250 360 166" marker-end="url(#ah-student-undo)"/>
 <text x="580" y="252" class="tm" text-anchor="middle">kp undo</text>

@@ -46,9 +46,8 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="860" height="562" rx="12"/>
 <defs><marker id="ah-student-project-folder" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -56,7 +55,8 @@ svg:root .paper { fill: var(--bg); }
 <rect class="box" x="10" y="14" width="300" height="442" rx="14"/>
 <g class="icon" transform="translate(24,26) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
 <text x="60" y="45" class="t" text-anchor="start">Your project</text>
-</g><text x="182" y="45" class="s" text-anchor="start"><tspan class="m">~/ai-mba-2027</tspan></text>
+<text x="182" y="45" class="s" text-anchor="start"><tspan class="m">~/ai-mba-2027</tspan></text>
+</g>
 <rect class="row" x="24" y="70" width="272" height="27" rx="6"/><text x="36" y="88.5" class="s ink" text-anchor="start">your own files</text>
 <rect class="row" x="24" y="103" width="272" height="27" rx="6"/><text x="36" y="121.5" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/team/</tspan></text>
 <rect class="row" x="24" y="136" width="272" height="27" rx="6"/><text x="36" y="154.5" class="s ink" text-anchor="start"><tspan class="m">ai-skills/team/</tspan></text>
@@ -75,6 +75,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="522" y="142" class="s ink" text-anchor="start">before and after each session;</text>
 <text x="522" y="164" class="s ink" text-anchor="start"><tspan class="m">kingo-saved/</tspan>: your version of</text>
 <text x="522" y="186" class="s ink" text-anchor="start">a file that kingo-pod replaced</text>
+
 </g>
 <path class="brace" d="M316 70 h8 V196 h-8"/>
 <path class="arr" d="M326 133 C395.5 133 395.5 133 465 133" marker-end="url(#ah-student-project-folder)"/>
@@ -85,6 +86,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="522" y="272" class="s ink" text-anchor="start">each new version brings new files;</text>
 <text x="522" y="294" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan> is read only:</text>
 <text x="522" y="316" class="s ink" text-anchor="start">copy a file before you change it</text>
+
 </g>
 <path class="brace" d="M316 218 h8 V311 h-8"/>
 <path class="arr" d="M326 264.5 C395.5 264.5 395.5 274 465 274" marker-end="url(#ah-student-project-folder)"/>
@@ -94,6 +96,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="520" y="377" class="t" text-anchor="start">The agent&#x27;s</text>
 <text x="522" y="402" class="s ink" text-anchor="start">its notes for the next session,</text>
 <text x="522" y="424" class="s ink" text-anchor="start">and its conversations with you</text>
+
 </g>
 <path class="brace" d="M316 333 h8 V393 h-8"/>
 <path class="arr" d="M326 363 C395.5 363 395.5 393 465 393" marker-end="url(#ah-student-project-folder)"/>
@@ -103,6 +106,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="520" y="485" class="t" text-anchor="start">Shared with the apps</text>
 <text x="522" y="510" class="s ink" text-anchor="start">n8n and Langflow read and</text>
 <text x="522" y="532" class="s ink" text-anchor="start">write the files in it</text>
+
 </g>
 <path class="brace" d="M316 415 h8 V442 h-8"/>
 <path class="arr" d="M326 428.5 C395.5 428.5 395.5 501 465 501" marker-end="url(#ah-student-project-folder)"/>

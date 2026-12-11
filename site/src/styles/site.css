@@ -50,39 +50,39 @@ header { border-bottom: 1px solid var(--rule-soft); }
 h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 auto; max-width: 36em; letter-spacing: -.005em; text-wrap: balance; }
 .reach { display: grid; grid-template-columns: 1fr minmax(320px, 520px) 1fr; gap: 26px; align-items: center; margin-top: 10px; text-align: left; }
 .hex { width: 100%; height: auto; display: block; overflow: visible; }
-.wall { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 11 8; }
-.walltag { fill: var(--accent); font: 600 17px var(--sans); letter-spacing: .04em; text-anchor: middle; }
-.wlink tspan { text-decoration: underline; text-underline-offset: 3px; }
-.wlink:hover tspan { fill: var(--ink); }
-.face { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
-.face.on { transform: scale(1.07); }
-.face text { text-anchor: middle; pointer-events: none; }
-.face .t { font: 800 18px var(--sans); fill: var(--ink); }
-.face .s { font: 400 13px var(--sans); fill: var(--muted); }
-.fld { fill: var(--bg); stroke: var(--line); stroke-width: 7; stroke-linejoin: round; transition: fill .2s; }
-.face.on .fld { fill: var(--accent-soft); }
-.face:focus-visible .fld { stroke: var(--green); }
+.hex .wall { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 11 8; }
+.hex .walltag { fill: var(--accent); font: 600 17px var(--sans); letter-spacing: .04em; text-anchor: middle; }
+.hex .wlink tspan { text-decoration: underline; text-underline-offset: 3px; }
+.hex .wlink:hover tspan { fill: var(--ink); }
+.hex .face { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.hex .face.on { transform: scale(1.07); }
+.hex .face text { text-anchor: middle; pointer-events: none; }
+.hex .face .t { font: 800 18px var(--sans); fill: var(--ink); }
+.hex .face .s { font: 400 13px var(--sans); fill: var(--muted); }
+.hex .fld { fill: var(--bg); stroke: var(--line); stroke-width: 7; stroke-linejoin: round; transition: fill .2s; }
+.hex .face.on .fld { fill: var(--accent-soft); }
+.hex .face:focus-visible .fld { stroke: var(--green); }
 /* the text of a side, laid out by scripts/hexagon-layout.js */
-.face .lab, .face .say { transition: opacity .2s; }
-.face.on .lab, .face .say { opacity: 0; }
-.face.on .say { opacity: 1; }
-.face .say { font-size: 14px; fill: var(--ink); }
-.face .say.flow text { text-anchor: start; }
-.face .say .b { font-weight: 800; }
-.ring { fill: none; stroke: var(--line); stroke-width: 7; }
-.ic { pointer-events: none; }
-.ic .ln { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ic .nd { fill: var(--green); stroke: var(--line); stroke-width: 1; }
-.ic .bx { fill: var(--box); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
-.ic .bk { fill: var(--bg); stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
-.ic .cp { fill: var(--line); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
-.ic .cp.halo { stroke: var(--bg); stroke-width: 3.2; }
-.ic .tq { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; }
+.hex .face .lab, .hex .face .say { transition: opacity .2s; }
+.hex .face.on .lab, .hex .face .say { opacity: 0; }
+.hex .face.on .say { opacity: 1; }
+.hex .face .say { font-size: 14px; fill: var(--ink); }
+.hex .face .say.flow text { text-anchor: start; }
+.hex .face .say .b { font-weight: 800; }
+.hex .ring { fill: none; stroke: var(--line); stroke-width: 7; }
+.hex .ic { pointer-events: none; }
+.hex .ic .ln { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hex .ic .nd { fill: var(--green); stroke: var(--line); stroke-width: 1; }
+.hex .ic .bx { fill: var(--box); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.hex .ic .bk { fill: var(--bg); stroke: var(--green); stroke-width: 2; stroke-linejoin: round; }
+.hex .ic .cp { fill: var(--line); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.hex .ic .cp.halo { stroke: var(--bg); stroke-width: 3.2; }
+.hex .ic .tq { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; }
 @media (prefers-reduced-motion: no-preference) {
-  .face[data-f="agent"] { animation: in-agent .8s .15s backwards cubic-bezier(.2, 1.2, .4, 1); }
-  .face[data-f="project"] { animation: in-project .8s .3s backwards cubic-bezier(.2, 1.2, .4, 1); }
-  .face[data-f="apps"] { animation: in-apps .8s .45s backwards cubic-bezier(.2, 1.2, .4, 1); }
-  .wall { animation: wall 1.2s .6s backwards ease-out; }
+  .hex .face[data-f="agent"] { animation: in-agent .8s .15s backwards cubic-bezier(.2, 1.2, .4, 1); }
+  .hex .face[data-f="project"] { animation: in-project .8s .3s backwards cubic-bezier(.2, 1.2, .4, 1); }
+  .hex .face[data-f="apps"] { animation: in-apps .8s .45s backwards cubic-bezier(.2, 1.2, .4, 1); }
+  .hex .wall { animation: wall 1.2s .6s backwards ease-out; }
 }
 @keyframes in-agent { from { transform: translate(-60px, -35px); opacity: 0; } }
 @keyframes in-project { from { transform: translate(0, 70px); opacity: 0; } }

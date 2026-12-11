@@ -46,9 +46,8 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="360" height="612" rx="12"/>
 <defs><marker id="ah-student-undo-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -57,19 +56,17 @@ svg:root .paper { fill: var(--bg); }
 <path class="tl" d="M40 60 V410"/>
 <rect class="sess" x="31" y="152" width="18" height="56" rx="9"/>
 <text x="60" y="185" class="s" text-anchor="start">a session</text>
-<rect class="sess" x="31" y="232" width="18" height="56" rx="9"/>
-<text x="60" y="265" class="s" text-anchor="start">a session</text>
-<circle class="nowring" cx="40" cy="70" r="9"/>
-<text x="60" y="75" class="s ink" text-anchor="start">the beginning</text>
 <circle class="saved" cx="40" cy="140" r="9"/>
 <text x="60" y="145" class="s ink" text-anchor="start">before a session</text>
+<rect class="sess" x="31" y="232" width="18" height="56" rx="9"/>
+<text x="60" y="265" class="s" text-anchor="start">a session</text>
 <circle class="saved" cx="40" cy="220" r="9"/>
 <text x="60" y="225" class="s ink" text-anchor="start">before a session</text>
 <circle class="saved" cx="40" cy="330" r="9"/>
 <text x="60" y="335" class="s ink" text-anchor="start">+ Save this moment</text>
-<circle class="nowring" cx="40" cy="400" r="9"/>
+<circle class="ring" cx="40" cy="400" r="9"/>
 <text x="60" y="405" class="t" text-anchor="start">now</text>
 <path class="arr" d="M100 400 C300 400 300 220 196 220" marker-end="url(#ah-student-undo-narrow)"/>
 <text x="272" y="314" class="tm" text-anchor="start">kp undo</text>
-<g class="node"><rect class="box soft" x="20" y="440" width="320" height="160" rx="14"/><text x="36" y="464" class="t" text-anchor="start">You pick what goes back:</text><text x="36" y="488" class="s ink" text-anchor="start">everything, your files, n8n,</text><text x="36" y="509" class="s ink" text-anchor="start">Langflow, or one workflow,</text><text x="36" y="530" class="s ink" text-anchor="start">flow or file</text><text x="36" y="556" class="s" text-anchor="start">kingo-pod first saves how it is</text><text x="36" y="577" class="s" text-anchor="start">now, so you can undo an undo.</text></g>
+<g class="node"><rect class="box soft" x="20" y="440" width="320" height="160" rx="14"/><text x="36" y="464" class="t" text-anchor="start">You pick what goes back:</text><text x="36" y="488" class="s ink" text-anchor="start">everything, your files, n8n,</text><text x="36" y="509" class="s ink" text-anchor="start">Langflow, or one workflow,</text><text x="36" y="530" class="s ink" text-anchor="start">flow or file</text><text x="36" y="556" class="s" text-anchor="start">kingo-pod first saves how it is</text><text x="36" y="577" class="s" text-anchor="start">now, so you can undo an undo too.</text></g>
 </svg>

@@ -46,9 +46,8 @@ svg:root .paper { fill: var(--bg); }
 .fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
-.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
-.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 </style>
 <rect class="paper" width="360" height="850" rx="12"/>
 <defs><marker id="ah-teacher-course-folder-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
@@ -56,6 +55,7 @@ svg:root .paper { fill: var(--bg); }
 <rect class="box soft" x="20" y="8" width="320" height="50" rx="14"/>
 <g class="icon" transform="translate(34,20) scale(1.08333)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g>
 <text x="70" y="39" class="t" text-anchor="start">Your course folder</text>
+
 </g>
 <rect class="row" x="30" y="70" width="300" height="27" rx="6"/><text x="42" y="88.5" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan></text>
 <rect class="row" x="30" y="102" width="300" height="27" rx="6"/><text x="42" y="120.5" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/</tspan></text>
@@ -68,6 +68,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="36" y="258" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan> read only</text>
 <text x="36" y="280" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/from-kingo-pod/</tspan></text>
 <text x="36" y="302" class="s ink" text-anchor="start"><tspan class="m">ai-skills/from-kingo-pod/</tspan></text>
+
 </g>
 <rect class="row" x="30" y="342" width="300" height="27" rx="6"/><text x="42" y="360.5" class="s ink" text-anchor="start"><tspan class="m">course-data/</tspan></text>
 <rect class="row" x="30" y="374" width="300" height="27" rx="6"/><text x="42" y="392.5" class="s ink" text-anchor="start"><tspan class="m">app-templates/</tspan></text>
@@ -80,6 +81,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="36" y="530" class="s ink" text-anchor="start">tables in the database <tspan class="m">classroom</tspan></text>
 <text x="36" y="552" class="s ink" text-anchor="start">workflows in n8n, flows in Langflow</text>
 <text x="36" y="574" class="s ink" text-anchor="start">the mailbox of the mail app</text>
+
 </g>
 <rect class="row" x="30" y="614" width="300" height="27" rx="6"/><text x="42" y="632.5" class="s ink" text-anchor="start"><tspan class="m">kingo-pod-course.toml</tspan></text>
 <rect class="row" x="30" y="646" width="300" height="27" rx="6"/><text x="42" y="664.5" class="s ink" text-anchor="start"><tspan class="m">commands/</tspan></text>
@@ -90,6 +92,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="70" y="745" class="t" text-anchor="start">kingo-pod itself</text>
 <text x="36" y="770" class="s ink" text-anchor="start">title, version, keys and apps</text>
 <text x="36" y="792" class="s ink" text-anchor="start"><tspan class="m">kp &lt;command&gt;</tspan> in the terminal</text>
+
 </g>
 <text x="30" y="836" class="s" text-anchor="start">Other files and hidden files stay out.</text>
 </svg>
