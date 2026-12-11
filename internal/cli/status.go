@@ -108,7 +108,7 @@ type looked struct {
 	p       *project.Project // what kc opens without a folder; nil: kc makes the playground
 	why     reason           // and why
 	openErr error            // kc would refuse p's folder
-	c       *project.Project // the course's project: p, else the one kp up takes
+	c       *project.Project // what kp up takes: its course shows
 
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
@@ -194,10 +194,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
-	lk.c = lk.p
-	if q := a.pick(lk.projects, cwd); (lk.p == nil || lk.p.Course == "") && q != nil && q.Course != "" {
-		lk.c = q
-	}
+	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = agentKey(lk.keys, lk.p, "claude")
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
@@ -403,7 +400,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	fmt.Fprintln(w)
 	row := func(name, text string) { fmt.Fprintf(w, "  %-10s %s\n", name, text) }
 	courseLines := func() {
-		for _, r := range a.lookedCourseRows(lk, false) {
+		for _, r := range a.courseRows(lk.c, false, lk.c != lk.p) {
 			row(r[0], r[1])
 		}
 		if lk.apps != nil {
@@ -506,16 +503,6 @@ func (a *App) kingoUses(lk *looked) string {
 // makesPlayground is what kpc opens when the playground is no project yet.
 const makesPlayground = "your playground, " + playground + ", which it makes first"
 
-// lookedCourseRows are the rows of the course of lk; they name its project
-// when kpc opens another.
-func (a *App) lookedCourseRows(lk *looked, all bool) [][2]string {
-	rows := a.courseRows(lk.c, all)
-	if lk.c != lk.p && len(rows) > 0 {
-		rows[0][1] += " · its project: " + a.short(lk.c.Dir)
-	}
-	return rows
-}
-
 // writeAll is the page for the teacher: the technology, without keys and
 // without what is in the projects.
 func (a *App) writeAll(w io.Writer, lk *looked) {
@@ -606,7 +593,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 	} else {
 		row("kpc opens", makesPlayground)
 	}
-	for _, r := range a.lookedCourseRows(lk, true) {
+	for _, r := range a.courseRows(lk.c, true, lk.c != lk.p) {
 		row(r[0], r[1])
 	}
 	rows("Apps", a.appsRows(lk.apps))

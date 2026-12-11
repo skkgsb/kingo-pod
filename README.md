@@ -501,7 +501,7 @@ reads it here.
 | `~/.local/bin/kp` | the program |
 | `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop |
 | `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, Codex, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
-| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` and `last-own-project` (the project used last, and the one without a course); `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
+| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` (the projects used last, the newest first); `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
 | `~/.cache/kingo-pod/` | downloads; `agents/<agent>/<project ID>/`: the agents' temp files and caches (delete them between sessions only); `right-click/`: the file Terminal opens for a right-click entry, which removes itself |
 
 Outside these, with their reason: kingo-pod's lines in `~/.zshrc`, `~/.bashrc`

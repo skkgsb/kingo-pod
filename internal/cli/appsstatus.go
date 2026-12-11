@@ -228,7 +228,7 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Name, need); err != nil {
 			out = append(out, finding{bad, upper(err.Error())})
 		} else {
-			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start. To get them now, run: kp up", c.Name, size(need, 1e9))})
+			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start in the course's project. To get them now, run: kp up", c.Name, size(need, 1e9))})
 		}
 	}
 	return out

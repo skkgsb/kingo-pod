@@ -14,6 +14,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
@@ -22,9 +23,10 @@ import (
 
 // The setup (Skizze, Runde 3, answer 5): the installer runs it once, and
 // `kingo setup` asks the same again; `kingo uninstall` takes it all out.
-// It sets up the laptop only: a course comes after it, with kp install
-// (Frank, 10 Dec: "kingo sollte beim installieren nicht nach dem kurs
-// fragen"), and without a course, kp projects new makes a project.
+// It sets up the laptop and makes the playground: a course comes after
+// it, with kp install (Frank, 10 Dec: "kingo sollte beim installieren
+// nicht nach dem kurs fragen"); without a course, kpc opens the playground
+// (Frank, 11 Dec).
 func (a *App) setupCmds() []*cobra.Command {
 	var yes bool
 	var touch string
@@ -162,14 +164,23 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 
 	fmt.Fprintln(a.Out, "\n✓ kingo-pod is set up. To change the setup later, run: kp setup")
 	fmt.Fprintln(a.Out, "  Next, open a new terminal: only a new one knows kingo-pod's commands.")
+	if l == nil {
+		l = &project.List{} // a list kingo-pod cannot read: kpc says so
+	}
 	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) == 0 {
 		fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
+	} else if c := a.courseUsedLast(l); c != "" {
+		fmt.Fprintln(a.Out, "  For your course: "+c)
 	}
 	next := "kpc"
 	if len(f.OfKind(keys.ForAgents...)) == 0 {
 		next = addKey(ownKeyName) + ", then kpc"
 	}
-	fmt.Fprintf(a.Out, "  For your own work: %s. It opens your playground, %s.\n", next, playground)
+	opens := "your playground, " + playground
+	if p, why := a.pickOwn(l, ""); why == usedLast {
+		opens = fmt.Sprintf("%s (%s), the project without a course that you used last", p.Name, a.short(p.Dir))
+	}
+	fmt.Fprintf(a.Out, "  For your own work: %s. It opens %s.\n", next, opens)
 	return nil
 }
 
