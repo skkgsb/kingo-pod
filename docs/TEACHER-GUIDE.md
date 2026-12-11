@@ -1,4 +1,4 @@
-# kingo-pod — the guide for teachers
+# kingo-pod: the guide for teachers
 
 A course for kingo-pod is a folder on your laptop. You fill it with your
 material, with what Claude Code should know about the course, and with the
@@ -60,7 +60,8 @@ Your students never get that page.
 
 The notes in `kingo-pod-course.toml` explain each line. Keep `ai-briefing/`
 short, because Claude Code reads all of it in each session; put the rest
-into `course-material/`. `kp course build` warns you when it grows large.
+into `course-material/`. `kp course build` warns you when `ai-briefing/`
+grows large.
 
 Everything else in the folder stays out of the package, and so do hidden
 files. `kp course build` names what stays out. A course holds at most
@@ -92,7 +93,7 @@ n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
 
-**The model.** With the course key, the agents take GLM 5.3 Flash. To give
+With the course key, the agents take the model GLM 5.3 Flash. To give
 them another model, name it by its ID on
 [openrouter.ai/models](https://openrouter.ai/models), with how many tokens it
 holds (its context there):
@@ -146,18 +147,18 @@ these versions until you change `from`. For a variant, add a line to
 
 What the apps start with:
 
-- **`course-data/`**: the tables of the course, for the database
+- `course-data/`: the tables of the course, for the database
   `classroom`. kingo-pod runs the `.sql` files in the order of their names,
   then loads each `.csv` file into the table of its name (`mails.csv` into
   `mails`). The first line of a `.csv` file names the columns. kingo-pod
   loads them when the apps start for the first time.
-- **`app-templates/n8n/` and `app-templates/langflow/`**: workflows and
+- `app-templates/n8n/` and `app-templates/langflow/`: workflows and
   flows, as `.json` files the way the apps' APIs give them.
   `kp projects pack` writes them that way. kingo-pod puts them into the apps
   at their next start. A new version of the course replaces a copy that the
   student did not change; next to a copy the student changed, it puts the
   new one.
-- **`mail-case/`**: the case of the mail app, with its calendar in
+- `mail-case/`: the case of the mail app, with its calendar in
   `mail-case/calendar.csv`.
 
 Claude Code reaches each app with a key of its own. In PostgreSQL, it reads
@@ -248,11 +249,13 @@ kp install https://github.com/<you>/<repository>/releases/latest/download/<cours
 ```
 
 Before they say yes, kingo-pod shows them the course's fingerprint, its
-apps and what they take on the disk, the keys it needs and its commands. If
-a laptop has too little room for the apps, kingo-pod says how much room
-they need and downloads nothing. Share your fingerprint, for
-example on your course page or on your first slide. If a student sees
-another fingerprint, the package does not come from you.
+apps and what they take on the disk, the keys it needs and its commands.
+Share your fingerprint, for example on your course page or on your first
+slide. If a student sees another fingerprint, the package does not come
+from you.
+
+If a laptop has too little room for the apps, kingo-pod says how much room
+they need and downloads nothing.
 
 `kp install` also takes the package file itself. A course installed from a
 file gets no new version by itself, so prefer the address.
@@ -282,9 +285,9 @@ It is not in the course folder on purpose: colleagues who share the folder,
 or everyone who sees a public repository, would have your key too. Never
 upload it.
 
-After the first install, your students' kingo-pod takes new versions only
-with the same key. Without the key, no new version reaches them. So keep a
-copy in your password manager:
+After the first install, your students' kingo-pod takes a new version only
+when the same key signed it. So keep a copy of the key in your password
+manager:
 
 | Command | What it does |
 |---|---|
@@ -316,7 +319,7 @@ at `kp update`.
 ## When a student is stuck
 
 Ask the student to send you what `kp status --all` shows. It names the
-versions, the folders, the settings and the names of the keys, never the
-keys themselves, and the last error. `kp doctor` checks more, and says what
+versions, the folders, the settings, the last error and the names of the
+keys, never the keys themselves. `kp doctor` checks more, and says what
 to do. The answers to the students' own questions are in
 [the guide for students](STUDENT-GUIDE.md).
