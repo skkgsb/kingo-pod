@@ -40,9 +40,10 @@ kp course new ~/courses/ai-mba-2027
 ```
 
 The name of the folder is the name of the course. It has 2 to 28
-characters: a to z, 0 to 9 and -, and it starts with a letter. A student's
-kingo-pod keeps one course per name, so put the program and the year in the
-name, as in `ai-mba-2027`.
+characters: a to z, 0 to 9 and -. It starts with a letter, does not end in
+`-preview`, and is not the name of one of kp's commands, such as `status`.
+A student's kingo-pod keeps one course per name, so put the program and the
+year in the name, as in `ai-mba-2027`.
 
 `kp course new` makes the folder with an example in each part, and your
 signing key. It also writes `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` into the
@@ -65,7 +66,8 @@ grows large.
 
 Everything else in the folder stays out of the package, and so do hidden
 files. `kp course build` names what stays out. A course holds at most
-1024 MB.
+1024 MB, and its package at most 512 MB. Videos and zipped files hardly
+shrink in the package.
 
 ## Keys and the model
 
@@ -93,8 +95,8 @@ n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
 
-With the OpenRouter course key, the agents take the model GLM 5.3 Flash. To give
-them another model, name it by its ID on
+With the OpenRouter course key, the agents take the model GLM 5.3 Flash.
+To give them another model, name it by its ID on
 [openrouter.ai/models](https://openrouter.ai/models), with how many tokens it
 holds (its context there):
 
@@ -106,6 +108,9 @@ openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 
 to work with it, and at least one of its providers must keep nothing of what
 it gets (zero data retention). Otherwise the build stops, because the
 course's key must not send your students' work to a provider that keeps it.
+The build checks only that the model has such a provider. To make
+OpenRouter send the work only to such providers, turn on zero data
+retention in the privacy settings of the course's OpenRouter account.
 A smaller `context` makes the agents sum up a session as soon as it holds
 that many tokens, so a session costs less. Without `model`, the `context` is
 for GLM 5.3 Flash: `openrouter = { for = ["agents"], context = 200000 }`.
@@ -184,8 +189,9 @@ Claude Code can write there. The command gets `KINGO_COURSE` and
 as `KINGO_N8N_URL`. Once the apps ran, it also gets what the agents get for
 them, such as `LANGFLOW_BASE_URL` and `LANGFLOW_API_KEY`.
 
-A name has 2 to 20 characters: a to z, 0 to 9 and -. A course has at most
-20 commands. Your students see the commands before they install the course.
+A name has 2 to 20 characters: a to z, 0 to 9 and -. It starts with a
+letter and is not the name of one of kp's own commands, such as `status`.
+A course has at most 20 commands. Your students see the commands before they install the course.
 
 ## See the course as your students will
 

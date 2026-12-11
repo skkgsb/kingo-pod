@@ -89,6 +89,28 @@ func TestKeysAddWithModel(t *testing.T) {
 }
 
 // kp refuses a model the agents cannot work with, and changes nothing.
+// kp install names a course's OpenRouter key "OpenRouter course key", with
+// a number when the name is taken, and such a key is a course key; a key
+// of another kind is "<kind> key".
+func TestNewKeyName(t *testing.T) {
+	f := &keys.File{}
+	if got := newKeyName(f, "openrouter"); got != "OpenRouter course key" || !isCourseKey(got) {
+		t.Errorf("first: %q", got)
+	}
+	f.Keys = []keys.Key{{Name: "OpenRouter course key", Kind: "anthropic"}}
+	if got := newKeyName(f, "openrouter"); got != "OpenRouter course key 2" || !isCourseKey(got) {
+		t.Errorf("taken: %q", got)
+	}
+	if got := newKeyName(f, "anthropic"); got != "anthropic key" || isCourseKey(got) {
+		t.Errorf("anthropic: %q", got)
+	}
+	for _, name := range []string{"my own", "OpenRouter course keys", "course", "course key x"} {
+		if isCourseKey(name) {
+			t.Errorf("%q is a course key", name)
+		}
+	}
+}
+
 func TestKeysModelRefuses(t *testing.T) {
 	for _, c := range []struct{ id, models, want string }{
 		{"anthropic/claude-sonet-5.5", "", "OpenRouter has no model of this ID: anthropic/claude-sonet-5.5. Did you mean anthropic/claude-sonnet-5.5?"},

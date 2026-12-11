@@ -154,10 +154,14 @@ the new terminal window and press Enter. kingo-pod asks, in this order:
    install it. Press Enter for yes.
 2. **Where the course's project should be.** Press Enter for the folder
    that kingo-pod shows, such as `~/ai-mba-2027`.
-3. **Your OpenRouter course key,** if the course needs one. Your
-   teacher gives you this key. Paste it and press Enter. You see stars or dots in place of the key: that is on
-   purpose. If you added a key before, kingo-pod asks whether to use it:
-   press Enter for yes.
+3. **Your OpenRouter course key,** if the course needs one. Your teacher
+   gives you this key. Paste it and press Enter. You see stars or dots in
+   place of the key: that is on purpose. If you added a key before,
+   kingo-pod asks whether to use it. Press Enter for yes if it is the
+   OpenRouter course key from your teacher. If it is a key of your own,
+   press n, then add the course key with
+   `kp keys add "OpenRouter course key"`: kingo-pod asks which projects
+   should use it.
 4. **Under Ubuntu, for a course with apps:** whether it may install Podman.
    Press Enter for yes, and type your Linux password if Ubuntu asks for it.
 
