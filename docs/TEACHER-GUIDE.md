@@ -21,7 +21,7 @@ same setup.
 
 ## Before you start
 
-You install kingo-pod as your students do. On a Mac, paste this line into
+**Install kingo-pod** as your students do. On a Mac, paste this line into
 the Terminal. On Windows, set up Ubuntu first, as
 [the guide for students](STUDENT-GUIDE.md#before-you-start) shows, and paste
 the line into Ubuntu.
@@ -30,20 +30,22 @@ the line into Ubuntu.
 curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
 ```
 
-kingo-pod asks only about your laptop. Then open a new terminal window:
-only a new one knows kingo-pod's commands.
+kingo-pod asks only about your laptop. **Then open a new terminal
+window:** only a new one knows kingo-pod's commands.
 
 ## Make a course
+
+**Make a course** with one line:
 
 ```sh
 kp course new ~/courses/ai-mba-2027
 ```
 
-The name of the folder is the name of the course. It has 2 to 28
+**Put the program and the year in the course's name**, as in
+`ai-mba-2027`: the name of the folder is the name of the course, and a
+student's kingo-pod keeps one course per name. The name has 2 to 28
 characters: a to z, 0 to 9 and -. It starts with a letter, does not end in
 `-preview`, and is not the name of one of kp's commands, such as `status`.
-A student's kingo-pod keeps one course per name, so put the program and the
-year in the name, as in `ai-mba-2027`.
 
 `kp course new` makes the folder with an example in each part, and your
 signing key. It also writes `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` into the
@@ -52,6 +54,9 @@ Your students never get that page.
 
 ## Fill the course folder
 
+**Put your material into four places** of the course folder. The notes in
+`kingo-pod-course.toml` explain each of its lines.
+
 | In the course folder | What you put there | What your students get |
 |---|---|---|
 | `kingo-pod-course.toml` | the title, the version, one sentence on what changed, the keys and the apps | the title at the install and in `kp status`; the sentence when a new version arrives |
@@ -59,20 +64,19 @@ Your students never get that page.
 | `ai-briefing/` | what Claude Code should know: the goal of the course, the tools the class uses, your rules for the AI | `ai-briefing/from-kingo-pod/`, which Claude Code reads at the start of each session |
 | `ai-skills/` | skills: one folder per task, each with a `SKILL.md` that says how to do the task, step by step | `ai-skills/from-kingo-pod/` |
 
-The notes in `kingo-pod-course.toml` explain each line. Keep `ai-briefing/`
-short, because Claude Code reads all of it in each session; put the rest
-into `course-material/`. `kp course build` warns you when `ai-briefing/`
-grows large.
+**Keep `ai-briefing/` short,** because Claude Code reads all of it in each
+session; put the rest into `course-material/`. `kp course build` warns
+you when `ai-briefing/` grows large.
 
-Everything else in the folder stays out of the package, and so do hidden
-files. `kp course build` names what stays out. A course holds at most
+**Everything else in the folder stays out** of the package, and so do
+hidden files. `kp course build` names what stays out. A course holds at most
 1024 MB, and its package at most 512 MB. Videos and zipped files hardly
 shrink in the package.
 
 ## Keys and the model
 
-The section `[keys]` names the keys the course needs. kingo-pod asks each
-student once for each key, checks it, and keeps it on the laptop, outside
+**Name the keys the course needs** in the section `[keys]`. kingo-pod asks
+each student once for each key, checks it, and keeps it on the laptop, outside
 the project. The starter names one key:
 
 ```toml
@@ -86,17 +90,16 @@ Langflow gets the key as a global variable named like its kind, such as
 `openrouter`. n8n gets it as a credential named like its provider, such as
 `OpenRouter (your key)`. A flow or a workflow can read the key there.
 
-kingo-pod calls this key the **OpenRouter course key**, and you give it to
-your students. In the OpenRouter account that pays for the course, make one
-key for each student, each with a credit limit, and give each student
-their own. Each key then pays only for one student's work, and you can
-stop one key alone. Keep the limit small: the agent can get at a key that
-n8n or Langflow holds, as
+**Give each student an OpenRouter course key of their own**, as kingo-pod
+calls this key. In the OpenRouter account that pays for the course, make
+one key for each student, each with a credit limit. Each key then pays
+only for one student's work, and you can stop one key alone. Keep the
+limit small: the agent can get at a key that n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
 
-With the OpenRouter course key, the agents take the model GLM 5.3 Flash.
-To give them another model, name it by its ID on
+**To choose another model** than GLM 5.3 Flash, which the agents take with
+the OpenRouter course key, name it by its ID on
 [openrouter.ai/models](https://openrouter.ai/models), with how many tokens it
 holds (its context there):
 
@@ -104,16 +107,19 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
-`kp course build` checks the model at OpenRouter: every agent must be able
-to work with it, and at least one of its providers must keep nothing of what
-it gets (zero data retention). Otherwise the build stops, because the
-course's key must not send your students' work to a provider that keeps it.
-The build checks only that the model has such a provider. To make
-OpenRouter send the work only to such providers, turn on zero data
-retention in the privacy settings of the course's OpenRouter account.
-A smaller `context` makes the agents sum up a session as soon as it holds
-that many tokens, so a session costs less. Without `model`, the `context` is
-for GLM 5.3 Flash: `openrouter = { for = ["agents"], context = 200000 }`.
+**Turn on zero data retention** in the privacy settings of the course's
+OpenRouter account. `kp course build` checks the model at OpenRouter: every
+agent must be able to work with it, and at least one of its providers must
+keep nothing of what it gets (zero data retention). Otherwise the build
+stops, because the course's key must not send your students' work to a
+provider that keeps it. The build checks only that the model has such a
+provider; the account's setting makes OpenRouter send the work only to
+such providers.
+
+**A smaller `context`** makes the agents sum up a session as soon as it
+holds that many tokens, so a session costs less. Without `model`, the
+`context` is for GLM 5.3 Flash:
+`openrouter = { for = ["agents"], context = 200000 }`.
 
 ## Apps
 
@@ -132,9 +138,10 @@ need Podman for apps; kingo-pod tells them how to get it.
 | `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data | 3.4 GB |
 | `mail` | a mailbox for a mail assistant in n8n | 0.1 GB |
 
-PostgreSQL takes 0.5 GB. Name only the apps the course needs. In
-`kingo-pod-course.toml`, take out the `#` in front of `port-offset` and of
-the three lines of `[apps]`:
+PostgreSQL takes 0.5 GB.
+
+**Name only the apps the course needs.** In `kingo-pod-course.toml`, take
+out the `#` in front of `port-offset` and of the three lines of `[apps]`:
 
 ```toml
 port-offset = 2028
@@ -174,7 +181,7 @@ that the student can.
 
 ## Commands for your students
 
-A course can bring commands for the students' terminal:
+**Add commands for your students' terminal** in `[commands]`:
 
 ```toml
 [commands]
@@ -191,11 +198,12 @@ them, such as `LANGFLOW_BASE_URL` and `LANGFLOW_API_KEY`.
 
 A name has 2 to 20 characters: a to z, 0 to 9 and -. It starts with a
 letter and is not the name of one of kp's own commands, such as `status`.
-A course has at most 20 commands. Your students see the commands before they install the course.
+A course has at most 20 commands. Your students see the commands before
+they install the course.
 
 ## See the course as your students will
 
-Run this in the course folder:
+**Run this in the course folder:**
 
 ```sh
 kp course preview
@@ -210,7 +218,7 @@ student would, run `kp course preview --fresh`.
 
 ## Build and publish
 
-Run this in the course folder:
+**Run this in the course folder:**
 
 ```sh
 kp course build
@@ -220,8 +228,8 @@ kingo-pod shows what is new, changed or gone since your last build, and
 asks. Then it writes the course package `<course>.kp` into the course
 folder, signed with your signing key, and shows the key's fingerprint.
 
-Put the package at any https address: on your website, or on GitHub. On
-GitHub:
+**Put the package at any https address:** on your website, or on GitHub.
+On GitHub:
 
 1. Open a repository of yours, click **Releases**, then **Draft a new
    release**.
@@ -232,15 +240,15 @@ GitHub:
    `https://github.com/<you>/<repository>/releases/latest/download/<course>.kp`.
    It stays the same for all your later releases.
 
-Give your students the address of the file itself. The address of a release
+**Give your students the address of the file itself.** The address of a release
 page (`…/releases/tag/v1.0.0`) does not work, and kingo-pod says so.
 
-Keep the hidden file `.kingo-pod-built` with the course folder, in git or
+**Keep the hidden file `.kingo-pod-built`** with the course folder, in git or
 in a shared folder. It remembers your last build and the key that signed it.
 
 ## Your students install the course
 
-Give your students two lines. The first installs kingo-pod, and is the
+**Give your students two lines.** The first installs kingo-pod, and is the
 same for every course. Students who have kingo-pod already skip it. On
 Windows, they paste it into Ubuntu.
 
@@ -254,25 +262,26 @@ The second installs your course. They type it in a new terminal window:
 kp install https://github.com/<you>/<repository>/releases/latest/download/<course>.kp
 ```
 
-Before they say yes, kingo-pod shows them the course's fingerprint, its
-apps and what they take on the disk, the keys it needs and its commands.
-Share your fingerprint, for example on your course page or on your first
-slide. If a student sees another fingerprint, the package does not come
-from you.
+**Share your fingerprint**, for example on your course page or on your
+first slide. Before they say yes, kingo-pod shows your students the
+course's fingerprint, its apps and what they take on the disk, the keys it
+needs and its commands. If a student sees another fingerprint, the package
+does not come from you.
 
 If a laptop has too little room for the apps, kingo-pod says how much room
 they need and downloads nothing.
 
-`kp install` also takes the package file itself. A course installed from a
-file gets no new version by itself, so prefer the address.
+**Prefer the address to the file:** `kp install` also takes the package
+file itself, but a course installed from a file gets no new version by
+itself.
 
 ## A new version
 
-1. In `kingo-pod-course.toml`, raise the version: `1.0.1` for a fix,
+1. **Raise the version** in `kingo-pod-course.toml`: `1.0.1` for a fix,
    `1.1.0` for new material. In `changes`, write one sentence on what is
    new.
-2. Run `kp course build`.
-3. Upload the new package under the same name, to the same place. On
+2. **Run `kp course build`.**
+3. **Upload the new package** under the same name, to the same place. On
    GitHub, make a new release and attach the new package.
 
 Each time a student starts Claude Code, kingo-pod looks at the address for
@@ -286,14 +295,14 @@ version.
 
 ## Your signing key
 
-Your signing key is the file `~/.config/kingo-pod/course-keys/<course>.key`.
-It is not in the course folder on purpose: colleagues who share the folder,
-or everyone who sees a public repository, would have your key too. Never
-upload it.
+**Never upload your signing key,** the file
+`~/.config/kingo-pod/course-keys/<course>.key`. It is not in the course
+folder on purpose: colleagues who share the folder, or everyone who sees a
+public repository, would have your key too.
 
-After the first install, your students' kingo-pod takes a new version only
-when the same key signed it. So keep a copy of the key in your password
-manager:
+**Keep a copy of the key in your password manager.** After the first
+install, your students' kingo-pod takes a new version only when the same
+key signed it:
 
 | Command | What it does |
 |---|---|
@@ -301,15 +310,15 @@ manager:
 | `kp course signing-keys add` | takes that line on another computer and puts the key in its place |
 | `kp course signing-keys` | lists the signing keys on this computer, with their fingerprints |
 
-If you lose the key and have no copy, delete `.kingo-pod-built` in the
+**If you lose the key** and have no copy, delete `.kingo-pod-built` in the
 course folder and build again: kingo-pod makes a new key. Give your
 students the new fingerprint. Each student then runs `kp install` with the
 address and `--new-key` once.
 
 ## A password for the course
 
-Anyone can download a package from a public place. To let only your
-students read the material, lock the course with a password:
+**Lock the course with a password** to let only your students read the
+material, since anyone can download a package from a public place:
 
 ```sh
 kp course build --password
@@ -324,7 +333,7 @@ at `kp update`.
 
 ## When a student is stuck
 
-Ask the student to send you what `kp status --all` shows. It names the
+**Ask the student for what `kp status --all` shows.** It names the
 versions, the folders, the settings, the last error and the names of the
 keys, never the keys themselves. `kp doctor` checks more, and says what
 to do. The answers to the students' own questions are in
