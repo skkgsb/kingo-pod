@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
@@ -151,18 +152,24 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 		a.writeRightClick(s.RightClick)
 	}
 
+	l, err := a.loadProjects()
+	if err == nil {
+		_, err = a.makePlayground(l)
+	}
+	if err != nil {
+		fmt.Fprintf(a.Err, "! %v. kpc tries again when you start it outside a project's folder.\n", err)
+	}
+
 	fmt.Fprintln(a.Out, "\n✓ kingo-pod is set up. To change the setup later, run: kp setup")
 	fmt.Fprintln(a.Out, "  Next, open a new terminal: only a new one knows kingo-pod's commands.")
-	if l, err := a.loadProjects(); err == nil && len(l.Projects) > 0 {
-		fmt.Fprintln(a.Out, "  There, type: kpc")
-		return nil
+	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) == 0 {
+		fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
 	}
-	fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
-	next := newPractice
+	next := "kpc"
 	if len(f.OfKind(keys.ForAgents...)) == 0 {
-		next += ", then " + addKey(ownKeyName)
+		next = addKey(ownKeyName) + ", then kpc"
 	}
-	fmt.Fprintln(a.Out, "  Without a course: "+next+", then kpc")
+	fmt.Fprintf(a.Out, "  For your own work: %s. It opens your playground, %s.\n", next, playground)
 	return nil
 }
 

@@ -130,23 +130,36 @@ func (a *App) setBrowser(l *project.List, p *project.Project, on bool) error {
 
 func (a *App) loadProjects() (*project.List, error) { return project.Load(a.Places.ProjectsFile()) }
 
-// newPractice makes a first project, for a student without a course.
-const newPractice = "kp projects new ~/projects/practice"
+// playground is the student's own project for anything: kp setup makes
+// it, and kpc opens it outside a project's folder while they have used no
+// other project without a course (Frank, 11 Dec 2026: "das standard
+// project … sollte sowas wie die spielwiese sein, oder das eigene digital
+// brain etc; nie der kurs").
+const playground = "~/projects/kp-playground"
 
 func (a *App) saveProjects(l *project.List) error { return l.Save(a.Places.ProjectsFile()) }
 
-// The project used last: kc opens it when the student is in no project's
-// folder (Skizze, "Befehle").
-func (a *App) lastFile() string { return filepath.Join(a.Places.State, "last-project") }
+// The project used last, of all, and of those without a course: kp up, kp
+// undo and the course's commands take the first when the student is in no
+// project's folder (Skizze, "Befehle"), kpc the second.
+func (a *App) lastFile() string    { return filepath.Join(a.Places.State, "last-project") }
+func (a *App) lastOwnFile() string { return filepath.Join(a.Places.State, "last-own-project") }
 
-func (a *App) last() string {
-	data, _ := os.ReadFile(a.lastFile())
+func (a *App) last() string    { return readLine(a.lastFile()) }
+func (a *App) lastOwn() string { return readLine(a.lastOwnFile()) }
+
+func readLine(file string) string {
+	data, _ := os.ReadFile(file)
 	return strings.TrimSpace(string(data))
 }
 
-func (a *App) setLast(id string) {
-	if os.MkdirAll(a.Places.State, 0o700) == nil {
-		os.WriteFile(a.lastFile(), []byte(id+"\n"), 0o600)
+func (a *App) setLast(p *project.Project) {
+	if os.MkdirAll(a.Places.State, 0o700) != nil {
+		return
+	}
+	os.WriteFile(a.lastFile(), []byte(p.ID+"\n"), 0o600)
+	if p.Course == "" {
+		os.WriteFile(a.lastOwnFile(), []byte(p.ID+"\n"), 0o600)
 	}
 }
 
@@ -207,9 +220,9 @@ func isDir(p string) bool {
 
 // projectFor is the project kc or ko opens. With a folder: the project that
 // holds it; a folder that is none becomes one, after one question (Skizze,
-// "Agenten": "Make 'Desktop' a kingo project?"). Without: the project of the
-// folder the student is in, else the one used last, else the folder the
-// student is in. nil and no error: the student said no.
+// "Agenten": "Make 'Desktop' a kingo project?"). Without: see pickOwn; when
+// that is none, kc makes the playground. nil and no error: the student
+// said no.
 func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 	l, err := a.loadProjects()
 	if err != nil {
@@ -228,23 +241,25 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 		return p, l, nil
 	}
 	if want == "" {
-		p, why := a.pick(l, cwd)
+		p, why := a.pickOwn(l, cwd)
+		if p == nil {
+			if p, err = a.makePlayground(l); err != nil {
+				return nil, nil, err
+			}
+			why = inPlayground
+		}
 		switch why {
 		case movedFolder:
 			fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
 		case usedLast:
-			fmt.Fprintf(a.Err, "kingo-pod opens %s (%s), the project that you used last.\n", p.Name, a.short(p.Dir))
+			fmt.Fprintf(a.Err, "kingo-pod opens %s (%s), the project without a course that you used last.%s\n", p.Name, a.short(p.Dir), a.forCourse(l))
+		case inPlayground:
+			fmt.Fprintf(a.Err, "kingo-pod opens your playground, %s (%s).%s\n", p.Name, a.short(p.Dir), a.forCourse(l))
 		}
-		if p != nil {
-			return open(p)
-		}
-		want = cwd
+		return open(p)
 	}
 	res, err := folder.Check(want, env)
 	if err != nil {
-		if len(l.Projects) == 0 {
-			return nil, nil, fmt.Errorf("%w\nTo start, make a project: "+newPractice, err)
-		}
 		return nil, nil, err
 	}
 	if res.Warning != "" {
@@ -280,15 +295,51 @@ const (
 	inFolder
 	movedFolder
 	usedLast
+	inPlayground
 )
 
 func (r reason) String() string {
-	return [...]string{"", "you are in its folder", "you are in its folder, which moved", "it is the project you used last"}[r]
+	return [...]string{"", "you are in its folder", "you are in its folder, which moved",
+		"it is the project without a course that you used last", "it is your playground"}[r]
 }
 
-// pick is the project kc opens without a folder, and why: the one whose
-// folder the student is in, else the one used last; nil if none.
-func (a *App) pick(l *project.List, cwd string) (*project.Project, reason) {
+// pick is the project kp up, kp undo and the course's commands take
+// without a folder: the one whose folder the student is in, else the one
+// used last, a course's too; nil if none.
+func (a *App) pick(l *project.List, cwd string) *project.Project {
+	if p, _ := a.here(l, cwd); p != nil {
+		return p
+	}
+	if p := l.ByID(a.last()); p != nil && isDir(p.Dir) {
+		return p
+	}
+	return nil
+}
+
+// pickOwn is the project kc opens without a folder, and why: the one whose
+// folder the student is in, else the one without a course used last, else
+// the playground; never a course's outside its folder (Frank, 11 Dec
+// 2026). nil if the playground is no project yet.
+func (a *App) pickOwn(l *project.List, cwd string) (*project.Project, reason) {
+	if p, why := a.here(l, cwd); p != nil {
+		return p, why
+	}
+	// last-project too: kingo-pod 2.0.0-rc.21 and older wrote only that
+	for _, id := range []string{a.lastOwn(), a.last()} {
+		if p := l.ByID(id); p != nil && p.Course == "" && isDir(p.Dir) {
+			return p, usedLast
+		}
+	}
+	if real, err := filepath.EvalSymlinks(a.full(playground)); err == nil {
+		if p, _ := l.Find(real, a.Places.Home); p != nil && p.Dir == real {
+			return p, inPlayground
+		}
+	}
+	return nil, none
+}
+
+// here is the project whose folder the student is in, and why; nil if none.
+func (a *App) here(l *project.List, cwd string) (*project.Project, reason) {
 	if real, err := filepath.EvalSymlinks(cwd); err == nil && cwd != "" {
 		if p, moved := l.Find(real, a.Places.Home); p != nil {
 			if moved {
@@ -297,10 +348,44 @@ func (a *App) pick(l *project.List, cwd string) (*project.Project, reason) {
 			return p, inFolder
 		}
 	}
-	if p := l.ByID(a.last()); p != nil && isDir(p.Dir) {
-		return p, usedLast
-	}
 	return nil, none
+}
+
+// makePlayground makes the playground a project, and its folder if it is
+// missing: kp setup and kc, without questions. Its agents take the key kc
+// gives them at their first start.
+func (a *App) makePlayground(l *project.List) (*project.Project, error) {
+	res, err := a.newFolder(a.full(playground), playground)
+	if err != nil {
+		return nil, fmt.Errorf("kingo-pod could not make your playground, %s: %w", playground, err)
+	}
+	if p, moved := l.Find(res.Dir, a.Places.Home); p != nil && p.Dir == res.Dir {
+		if moved {
+			return p, a.saveProjects(l)
+		}
+		return p, nil
+	}
+	return a.makeProject(l, projectToMake{dir: res.Dir, playground: true})
+}
+
+// forCourse says how to open the course, when kpc opens a project of the
+// student's own outside a folder: until kingo-pod 2.0.0-rc.21, kpc opened
+// the course there after kp install. Only with one course's project.
+func (a *App) forCourse(l *project.List) string {
+	var only *project.Project
+	for i, p := range l.Projects {
+		if p.Course == "" {
+			continue
+		}
+		if only != nil {
+			return ""
+		}
+		only = &l.Projects[i]
+	}
+	if only == nil {
+		return ""
+	}
+	return " Your course opens with: kpc " + quoteArg(a.short(only.Dir))
 }
 
 // quoteArg quotes a folder for the shell when it needs it.
@@ -319,6 +404,9 @@ type projectToMake struct {
 	// course is the course, by the name kingo keeps it under. A course's
 	// project gets its keys from install, or from kc at the first start
 	course string
+	// playground: kingo-pod makes it unasked, so it asks for no key and it
+	// does not count as used
+	playground bool
 }
 
 // makeProject turns a checked folder into a project: kingo's files and the
@@ -333,7 +421,7 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 		name = filepath.Base(dir)
 	}
 	var key *keys.Key
-	if np.course == "" {
+	if np.course == "" && !np.playground {
 		key, err = a.pickKey(f, np.key, nil, "claude", name, func(example string) string {
 			return fmt.Sprintf("kp projects new %s --key %q", quoteArg(a.short(dir)), example) // a line to paste
 		})
@@ -370,8 +458,12 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	if err := a.saveProjects(l); err != nil {
 		return nil, err
 	}
-	a.setLast(p.ID)
 	a.Log.Info("new project", "id", p.ID)
+	if np.playground {
+		fmt.Fprintf(a.Out, "✓ kingo-pod made your playground, %s: a project of your own, for anything.\n", a.short(dir))
+		return l.ByID(p.ID), nil
+	}
+	a.setLast(p)
 	fmt.Fprintf(a.Out, "✓ %s is a kingo-pod project now (%s).\n", name, a.short(dir))
 	return l.ByID(p.ID), nil
 }
@@ -584,8 +676,10 @@ func (a *App) forget(l *project.List, id string) error {
 			fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
 		}
 	}
-	if a.last() == id {
-		os.Remove(a.lastFile())
+	for _, f := range []string{a.lastFile(), a.lastOwnFile()} {
+		if readLine(f) == id {
+			os.Remove(f)
+		}
 	}
 	a.Log.Info("removed project", "id", id)
 	return nil
@@ -594,7 +688,7 @@ func (a *App) forget(l *project.List, id string) error {
 // writeProjects prints the list.
 func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 	if len(l.Projects) == 0 {
-		fmt.Fprintln(w, "You have no projects yet. Make one: "+newPractice)
+		fmt.Fprintln(w, "You have no projects yet. Type kpc: it makes your playground, "+playground+", and opens it.")
 		return
 	}
 	fmt.Fprintln(w, "Your projects")

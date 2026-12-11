@@ -217,7 +217,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
-	a.setLast(p.ID)
+	a.setLast(p)
 
 	s, err := settings.Load(a.Places.SettingsFile())
 	if err != nil {

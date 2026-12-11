@@ -457,7 +457,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 		return nil, err
 	}
 	a.moveMoments(p) // when it had no course before
-	a.setLast(p.ID)
+	a.setLast(p)
 	a.getApps(ctx, p)
 	fmt.Fprintf(a.Out, "\nOpen it with: kpc %s\n", quoteArg(a.short(p.Dir)))
 	return p, nil

@@ -11,6 +11,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/backup"
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
@@ -43,7 +44,7 @@ func subjects(t *testing.T, dir string) []string {
 
 func TestProjectsNew(t *testing.T) {
 	l := newLaptop(t)
-	if r := l.run("", "projects"); r.code != 0 || !strings.Contains(r.out, "You have no projects yet. Make one: kp projects new ~/projects/practice") {
+	if r := l.run("", "projects"); r.code != 0 || !strings.Contains(r.out, "You have no projects yet. Type kpc: it makes your playground, ~/projects/kp-playground, and opens it.") {
 		t.Errorf("no projects: %d %q", r.code, r.out)
 	}
 	l.run(goodKey+"\n", "keys", "add", "course key")
@@ -113,7 +114,7 @@ func TestKcWithoutFolder(t *testing.T) {
 	l.env["KINGO_DRY_RUN"] = "1"
 	// in no project's folder: the one used last
 	r := l.run("", "kpc")
-	if r.code != 0 || !strings.Contains(r.out, "in "+b+":") || !strings.Contains(r.err, "kingo-pod opens other (~/projects/other), the project that you used last.") {
+	if r.code != 0 || !strings.Contains(r.out, "in "+b+":") || !strings.Contains(r.err, "kingo-pod opens other (~/projects/other), the project without a course that you used last.\n") {
 		t.Errorf("last: %d %q\n%s", r.code, r.err, r.out)
 	}
 	// in a project's folder, also deeper: that one
@@ -125,6 +126,63 @@ func TestKcWithoutFolder(t *testing.T) {
 	l.cwd = l.places.Home
 	if r := l.run("", "kpc"); !strings.Contains(r.out, "in "+a+":") {
 		t.Errorf("practice is the last one now:\n%s", r.out)
+	}
+}
+
+// kpc outside a project's folder never opens a course's project, though it
+// was used last: the project without a course used last, else the
+// playground, which kpc makes (Frank, 11 Dec 2026: "nie der kurs"). The
+// course's commands still take the project used last, the course's too.
+func TestKcNeverTheCourse(t *testing.T) {
+	l := newLaptop(t)
+	own := practice(t, l)
+	cdir := newProject(t, l, "ai-mba-2027")
+	installCourse(t, l, cdir, "ai-mba-2027", "1.0.0", "First.", map[string]string{
+		course.SpecFile: withCommand("ai-mba-2027"), "commands/hello.sh": "echo hello\n"})
+	l.env["KINGO_DRY_RUN"] = "1"
+	for _, dir := range []string{own, cdir} {
+		if r := l.run("", "kpc", dir); r.code != 0 {
+			t.Fatalf("kpc %s: %d %q", dir, r.code, r.err)
+		}
+	}
+	l.cwd = l.places.Home
+	delete(l.env, "KINGO_DRY_RUN")
+	if r := l.run("", "hello"); r.code != 0 || len(l.exec) == 0 {
+		t.Errorf("the course's command outside its folder: %d %q", r.code, r.err)
+	}
+	l.env["KINGO_DRY_RUN"] = "1"
+	r := l.run("", "status")
+	contains(t, "status", r.out, "  kpc opens  practice, because it is the project without a course that you used last\n",
+		" · its project: ~/projects/ai-mba-2027\n")
+	r = l.run("", "kpc")
+	if r.code != 0 || !strings.Contains(r.out, "in "+own+":") ||
+		!strings.Contains(r.err, "kingo-pod opens practice (~/projects/practice), the project without a course that you used last. Your course opens with: kpc ~/projects/ai-mba-2027\n") {
+		t.Errorf("after the course: %d %q\n%s", r.code, r.err, r.out)
+	}
+
+	// none without a course used last: the playground, made by kpc
+	ids := map[string]string{}
+	for _, p := range projects(t, l).Projects {
+		ids[p.Dir] = p.ID
+	}
+	os.Remove(filepath.Join(l.places.State, "last-own-project"))
+	os.WriteFile(filepath.Join(l.places.State, "last-project"), []byte(ids[cdir]+"\n"), 0o600)
+	pg := filepath.Join(l.places.Home, "projects", "kp-playground")
+	r = l.run("", "kpc")
+	if r.code != 0 || !strings.Contains(r.out, "in "+pg+":") ||
+		!strings.Contains(r.out, "✓ kingo-pod made your playground, ~/projects/kp-playground: a project of your own, for anything.\n") ||
+		!strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground). Your course opens with: kpc ~/projects/ai-mba-2027\n") {
+		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "in "+pg+":") || strings.Contains(r.out, "made your playground") || len(projects(t, l).Projects) != 3 {
+		t.Errorf("the playground again: %d %q\n%s", r.code, r.err, r.out)
+	}
+
+	// kingo-pod 2.0.0-rc.21 wrote only last-project
+	os.Remove(filepath.Join(l.places.State, "last-own-project"))
+	os.WriteFile(filepath.Join(l.places.State, "last-project"), []byte(ids[own]+"\n"), 0o600)
+	if r := l.run("", "kpc"); !strings.Contains(r.out, "in "+own+":") {
+		t.Errorf("last-project of rc.21: %q\n%s", r.err, r.out)
 	}
 }
 

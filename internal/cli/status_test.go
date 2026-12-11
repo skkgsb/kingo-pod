@@ -87,11 +87,10 @@ func TestStatusFresh(t *testing.T) {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 	contains(t, "status", r.out,
-		"✗ 3 things need you:\n",
-		"  1. ✗ You have no project yet. Make one: kp projects new ~/projects/practice\n",
-		`  2. ✗ You have no key for the model yet. Add one: kp keys add "my own OpenRouter key"`,
-		"  3. ! kingo-pod is not set up yet, so kpc is not in your terminal. Set it up: kp setup\n",
-		"  kpc opens  nothing yet\n",
+		"✗ 2 things need you:\n",
+		`  1. ✗ You have no key for the model yet. Add one: kp keys add "my own OpenRouter key"`,
+		"  2. ! kingo-pod is not set up yet, so kpc is not in your terminal. Set it up: kp setup\n",
+		"  kpc opens  your playground, ~/projects/kp-playground, which it makes first\n",
 		"  Laptop     Mac · macOS 27.2.1 · Apple M3\n",
 		"  Memory     ████████░░░░░░░░  8 GB of 16 GB in use\n",
 		"  Storage    ██████████░░░░░░  200 GB free of 500 GB\n",
@@ -121,21 +120,21 @@ func TestStatusReady(t *testing.T) {
 		"  Folder     ~/projects/practice\n",
 		"  AI         GLM 5.3 Flash, paid with your key\n",
 		"  Your key   course key: $7.40 of $10 left this week (checked today 11:40)\n",
-		"  Also       hw3 · all: kp projects\n",
+		"  Also       kp-playground, hw3 · all: kp projects\n",
 		"kingo-pod 2.0.0-rc.1, the newest\n")
 	if strings.Contains(r.out, "kpcl") {
 		t.Errorf("a login line without a login:\n%s", r.out)
 	}
 
-	// elsewhere: the project used last
+	// elsewhere: the project without a course used last
 	l.cwd = l.places.Home
 	os.MkdirAll(filepath.Join(l.places.Share, "agents", "claude-login", "shared"), 0o700)
 	os.WriteFile(filepath.Join(l.places.Share, "agents", "claude-login", "shared", ".credentials.json"), []byte(`{"claudeAiOauth":{"accessToken":"sk-ant-oat01-aaa"}}`), 0o600)
 	r = l.run("", "status")
 	contains(t, "status elsewhere", r.out,
-		"  kpc opens  hw3, because it is the project you used last\n",
+		"  kpc opens  hw3, because it is the project without a course that you used last\n",
 		"             with kpcl: your own Claude account\n",
-		"  Also       practice · all: kp projects\n")
+		"  Also       practice, kp-playground · all: kp projects\n")
 }
 
 func TestStatusNeeds(t *testing.T) {
@@ -207,7 +206,7 @@ func TestStatusAll(t *testing.T) {
 		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcyl kpoy\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
-		"kpc opens    practice, because it is the project you used last\n",
+		"kpc opens    practice, because it is the project without a course that you used last\n",
 		"Keys         course key (openrouter) · added today 11:40 · checked today 11:40: $7.40 of $10 left this week\n",
 		"Login        no Claude login\n",
 		"Places       ~/.config/kingo-pod · ~/.local/share/kingo-pod · ~/.local/state/kingo-pod · ~/.cache/kingo-pod\n",
@@ -264,7 +263,7 @@ func TestDoctor(t *testing.T) {
 		"✓ OpenCode "+versions.Version("opencode")+"\n",
 		`✓ Your key "course key" works. It has $7.40 of $10 left this week`,
 		"✓ Your disk is encrypted\n",
-		"✓ Your project's folder is there\n",
+		"✓ The folders of your 2 projects are there\n",
 		"✓ 3 right-click entries\n",
 		"\n✓ Everything works.\n")
 
@@ -486,10 +485,18 @@ func TestStatusAsKcDoes(t *testing.T) {
 	l.cwd = filepath.Join(l.places.Home, "thesis")
 	os.MkdirAll(l.cwd, 0o755)
 	r := l.run("", "status")
-	contains(t, "status", r.out, "  kpc opens  a new project in ~/thesis, after asking you\n")
-	if strings.Contains(r.out, "no project yet") {
-		t.Errorf("no project, though kpc makes one here:\n%s", r.out)
+	contains(t, "status", r.out, "  kpc opens  your playground, ~/projects/kp-playground, which it makes first\n")
+	l.env["KINGO_DRY_RUN"] = "1"
+	l.run(goodKey+"\n", "keys", "add", "mine")
+	pg := filepath.Join(l.places.Home, "projects", "kp-playground")
+	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "in "+pg+":") || !strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground).\n") {
+		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
 	}
+	if _, err := os.Stat(filepath.Join(l.places.Home, "thesis", "AGENTS.md")); err == nil {
+		t.Error("kpc made ~/thesis a project")
+	}
+	r = l.run("", "status")
+	contains(t, "status", r.out, "  kpc opens  kp-playground, because it is the project without a course that you used last\n")
 
 	// a project kc would refuse: its folder is the home folder now
 	id := "abcdefghij"
