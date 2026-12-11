@@ -16,8 +16,9 @@ import (
 )
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
-// of 7q). A course key, the key kp names "course key" (or "course key 2",
-// newKeyName) and tells students to use, takes the course's model: the
+// of 7q). A course key, the key kp names "OpenRouter course key" (or
+// "OpenRouter course key 2", newKeyName) and tells students to use, takes
+// the course's model: the
 // model of the course whose project takes it, or of the one course on the
 // laptop; the course pays, so the student cannot change it. Every other
 // OpenRouter key is the student's own: the model chosen for it
@@ -26,14 +27,18 @@ import (
 // elsewhere. A course names its model in the line of its OpenRouter key.
 
 // courseKeyName is the name kp gives a course's OpenRouter key, and the
-// one the workbooks and kp's own hints use.
-const courseKeyName = "course key"
+// one the workbooks and kp's own hints use. Up to 2.0.0-rc.21 it was
+// "course key", which Frank found ambiguous (11 Dec 2026): a key of that
+// name, on a laptop from before, is a course key too (oldCourseKeyName).
+const courseKeyName = "OpenRouter course key"
+
+const oldCourseKeyName = "course key"
 
 // addCourseKey is the command that adds it.
 const addCourseKey = `kp keys add "` + courseKeyName + `"`
 
 // courseKeyID: a course key's ID, as newKeyName numbers them.
-var courseKeyID = regexp.MustCompile("^" + regexp.QuoteMeta(keys.ID(courseKeyName)) + `(-[0-9]+)?$`)
+var courseKeyID = regexp.MustCompile("^(" + regexp.QuoteMeta(keys.ID(courseKeyName)) + "|" + regexp.QuoteMeta(keys.ID(oldCourseKeyName)) + `)(-[0-9]+)?$`)
 
 // isCourseKey reports whether name is a course key's name.
 func isCourseKey(name string) bool { return courseKeyID.MatchString(keys.ID(name)) }
@@ -294,7 +299,7 @@ func (a *App) compactNote(tokens int) {
 // courseKeyError says that the course key name takes the course's model
 // m, and how to use another one.
 func courseKeyError(name string, m keyModel) error {
-	return fmt.Errorf("your key %q is a course key, so its agents take the course's model, %s. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>", name, m)
+	return fmt.Errorf("your key %q is an OpenRouter course key, so its agents take the course's model, %s. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>", name, m)
 }
 
 // changeModel saves the choice of the key id: m, or none for Model{}.
@@ -357,7 +362,7 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	now := ms.of(k, nil)
 	switch {
 	case now.From == fromCourse && id == "" && !a.interactive():
-		fmt.Fprintf(a.Out, "Your key %q is a course key. Its agents take the course's model, %s.\n", k.Name, now)
+		fmt.Fprintf(a.Out, "Your key %q is an OpenRouter course key. Its agents take the course's model, %s.\n", k.Name, now)
 		a.compactNote(now.Context)
 		return nil
 	case now.From == fromCourse:

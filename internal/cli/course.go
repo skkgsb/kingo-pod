@@ -118,7 +118,7 @@ func (a *App) sayNewKey(name, keyPath string) {
 	fmt.Fprintf(a.Out, "✓ kingo-pod made your signing key for %s and saved it in %s.\n", name, a.short(keyPath))
 	fmt.Fprintln(a.Out, "  Keep a copy in a safe place, such as your password manager. Without it,")
 	fmt.Fprintln(a.Out, "  no new version reaches the students who installed the course.")
-	fmt.Fprintf(a.Out, "  This command shows the key as one line of text for your password manager:\n    kp course keys show %s\n", name)
+	fmt.Fprintf(a.Out, "  This command shows the key as one line of text for your password manager:\n    kp course signing-keys show %s\n", name)
 }
 
 // courseBuild makes <course>.kingo in the course folder (plan of step 3,
@@ -163,7 +163,7 @@ func (a *App) courseBuild(ctx context.Context, args []string, newPassword bool) 
 			// a key from the other computer must come first: a new key
 			// locks out the students who have the course (Frank, 4 Dec
 			// 2026, on building on another computer)
-			what = fmt.Sprintf("This computer has no signing key for %s yet, so kingo-pod makes a new one. If you built this course on another computer before, choose No and add that key first: kp course keys add", c.Name)
+			what = fmt.Sprintf("This computer has no signing key for %s yet, so kingo-pod makes a new one. If you built this course on another computer before, choose No and add that key first: kp course signing-keys add", c.Name)
 		}
 		yes, err := a.confirmWith(fmt.Sprintf("Build %s.kp?", c.Name), what)
 		if err != nil {
@@ -281,12 +281,12 @@ func (a *App) buildKey(name, keyPath string, last *course.Built) (*course.Key, e
 	key, err := course.LoadKey(keyPath, name)
 	switch {
 	case err != nil && last != nil:
-		return nil, fmt.Errorf("%w. The last package of %s was signed with the key %s. The next package must be signed with the same key, or your students' kingo-pod does not take it. If you have the key in your password manager, add it with: kp course keys add",
+		return nil, fmt.Errorf("%w. The last package of %s was signed with the key %s. The next package must be signed with the same key, or your students' kingo-pod does not take it. If you have the key in your password manager, add it with: kp course signing-keys add",
 			err, name, course.FingerprintOf(last.Public))
 	case err != nil:
 		return nil, err
 	case last != nil && course.FingerprintOf(last.Public) != course.Fingerprint(key.Public):
-		return nil, fmt.Errorf("your signing key for %s is not the one that signed the last package, so your students' kingo-pod would not take the new package. Your key has the fingerprint %s. The last package was signed with the key that has the fingerprint %s. If you have the right key in your password manager, put it in place with: kp course keys add --replace",
+		return nil, fmt.Errorf("your signing key for %s is not the one that signed the last package, so your students' kingo-pod would not take the new package. Your key has the fingerprint %s. The last package was signed with the key that has the fingerprint %s. If you have the right key in your password manager, put it in place with: kp course signing-keys add --replace",
 			name, course.Fingerprint(key.Public), course.FingerprintOf(last.Public))
 	}
 	return key, nil

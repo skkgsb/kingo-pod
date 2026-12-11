@@ -43,7 +43,7 @@ var keyHeader = template.Must(template.New("").Parse(
 # kingo-pod takes only packages signed with it.
 #
 # Keep a copy in a safe place, such as your password manager. This command
-# shows the key as one line of text for it: kp course keys show {{.Course}}
+# shows the key as one line of text for it: kp course signing-keys show {{.Course}}
 # Never share the key, and never put it in git or in the course folder.
 # Without it, no new version reaches the students who installed the course:
 # they would have to install it again.

@@ -154,7 +154,7 @@ the new terminal window and press Enter. kingo-pod asks, in this order:
    install it. Press Enter for yes.
 2. **Where the course's project should be.** Press Enter for the folder
    that kingo-pod shows, such as `~/ai-mba-2027`.
-3. **Your course key from OpenRouter,** if the course needs one. Your
+3. **Your OpenRouter course key,** if the course needs one. Your
    teacher gives you this key. Paste it and press Enter. You see stars or dots in place of the key: that is on
    purpose. If you added a key before, kingo-pod asks whether to use it:
    press Enter for yes.
@@ -214,12 +214,12 @@ Eight short commands start an agent. `kp help` lists them too.
 
 | Command | What it starts |
 |---|---|
-| `kpc` | Claude Code with your course key (OpenRouter) |
-| `kpo` | OpenCode with your course key (OpenRouter) |
-| `kpcy` | Claude Code with your course key; it acts without asking ("yolo") |
-| `kpoy` | OpenCode with your course key; it acts without asking ("yolo") |
-| `kpx` | Codex with your course key (OpenRouter) |
-| `kpxy` | Codex with your course key; it acts without asking ("yolo") |
+| `kpc` | Claude Code with your OpenRouter course key |
+| `kpo` | OpenCode with your OpenRouter course key |
+| `kpcy` | Claude Code with your OpenRouter course key; it acts without asking ("yolo") |
+| `kpoy` | OpenCode with your OpenRouter course key; it acts without asking ("yolo") |
+| `kpx` | Codex with your OpenRouter course key |
+| `kpxy` | Codex with your OpenRouter course key; it acts without asking ("yolo") |
 | `kpcl` | Claude Code with your Claude login (see [Your Claude subscription](#your-claude-subscription)) |
 | `kpcyl` | Claude Code with your Claude login; it acts without asking |
 
@@ -254,8 +254,8 @@ n8n and Langflow never show the keys stored in them, but the agent can still
 get at them. It can build a workflow that uses a key and shows it in its
 result or sends it elsewhere. In Langflow, it can also run code that reads
 the stored keys. No workflow needs to show or send a key: one that does is
-very bad design. So give the course only the course key from your teacher,
-which has a limit on what it may spend, and never a key of your own that
+very bad design. So give the course only the OpenRouter course key from your
+teacher, which has a limit on what it may spend, and never a key of your own that
 you use for other things.
 
 ### More folders for the agent
@@ -465,11 +465,11 @@ keys. kingo-pod says so when you add a key, and `kp doctor` says it too.
 Device encryption); on Windows Pro, BitLocker does the same. kingo-pod looks
 at the Windows drive that holds Ubuntu, usually C:.
 
-In the course, Claude Code, OpenCode and Codex use the course's model through
-**OpenRouter**, and your **course key** pays. Your teacher gives you this
-key, with a limit on what it may spend. The model is **GLM 5.3 Flash**,
-unless your teacher chose another one. Your course key always
-takes the course's model.
+In the course, Claude Code, OpenCode and Codex use the course's model, and
+your **OpenRouter course key** pays. Your teacher gives you this key, with
+a limit on what it may spend. The model is **GLM 5.3 Flash**, unless your
+teacher chose another one. Your OpenRouter course key always takes the
+course's model.
 
 **A long session costs more.** At each step, the agent sends the whole
 session so far to the model, and your key pays for all of it. So start a
@@ -529,7 +529,7 @@ before each command.
   login, so kingo-pod does not start a second one.
 - To go back to the course's model, start with `kpc`. Both ways stay set
   up, side by side.
-- Your apps still use your course key.
+- Your apps still use your OpenRouter course key.
 - To log out, run `kp login logout`: kingo-pod then forgets your login.
   `kp login` shows whether this laptop has your login.
 
@@ -549,14 +549,14 @@ key pays.
    kingo-pod says that Anthropic keeps what your agent sends with this key
    for up to 30 days.
 3. Give the key to your project: run `kp projects`, pick the project, choose
-   **Choose its keys**, and tick the new key beside your course key (one
-   key of each kind). kingo-pod then asks which kind the agents should use:
+   **Choose its keys**, and tick the new key beside your OpenRouter course
+   key (one key of each kind). kingo-pod then asks which kind the agents should use:
    choose **Anthropic's**.
 4. Start Claude Code with `kpc`. Type `/model` to pick another of Anthropic's
    models.
 
 To go back to the course's model, choose **Choose its keys** again and
-pick OpenRouter's. Your apps keep your course key either way.
+pick OpenRouter's. Your apps keep your OpenRouter course key either way.
 
 Other providers, such as a model on your own laptop or a server of your
 company, do not work with kingo-pod.

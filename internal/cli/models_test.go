@@ -122,10 +122,11 @@ func TestKeysModelRefuses(t *testing.T) {
 	if r := l.run("", "keys", "model", "x", "claude sonnet"); r.code != 2 || !strings.Contains(r.err, `"claude sonnet" is not the ID of a model`) {
 		t.Errorf("letters: %d %q", r.code, r.err)
 	}
-	// a course key, before the key is asked for
-	for _, name := range []string{"course key", "course key 2"} {
+	// a course key, before the key is asked for; "course key" was its name
+	// up to rc.21
+	for _, name := range []string{"OpenRouter course key", "openrouter course key 2", "course key", "course key 2"} {
 		r := l.run(goodKey+"\n", "keys", "add", name, "--model", "openai/gpt-oss-20b")
-		if r.code != 1 || !strings.Contains(r.err, `your key "`+name+`" is a course key, so its agents take the course's model, GLM 5.3 Flash. Nothing changed. To use another model, add a key of your own with it`) {
+		if r.code != 1 || !strings.Contains(r.err, `your key "`+name+`" is an OpenRouter course key, so its agents take the course's model, GLM 5.3 Flash. Nothing changed. To use another model, add a key of your own with it`) {
 			t.Errorf("%s: %d %q", name, r.code, r.err)
 		}
 	}
@@ -311,7 +312,7 @@ func TestCourseContextAlone(t *testing.T) {
 	if conf := openCode(t, l, courseDir); conf["model"] != "openrouter/z-ai/glm-5.3-flash" || openCodeContext(conf, "z-ai/glm-5.3-flash") != float64(200000) {
 		t.Errorf("OpenCode: %v", conf)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
+	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is an OpenRouter course key. Its agents take the course's model, GLM 5.3 Flash.\n  They compact a session at 200000 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -350,14 +351,14 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	if _, settings := startEnv(t, l, practice); settings["ANTHROPIC_MODEL"] != "openai/gpt-oss-20b" {
 		t.Errorf("elsewhere: %v", settings)
 	}
-	want := `kp: your key "course key" is a course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
+	want := `kp: your key "course key" is an OpenRouter course key, so its agents take the course's model, openai/gpt-oss-20b. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>` + "\n"
 	if r := l.run("", "keys", "model", "course key", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("model: %d %q", r.code, r.err)
 	}
 	if r := l.run(goodKey+"\n", "keys", "add", "course key", "--replace", "--model", "openai/gpt-oss-20b"); r.code != 1 || r.err != want {
 		t.Errorf("add: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is a course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
+	if r := l.run("", "keys", "model", "course key"); r.code != 0 || r.out != "Your key \"course key\" is an OpenRouter course key. Its agents take the course's model, openai/gpt-oss-20b.\n  They compact a session at 131072 tokens.\n" {
 		t.Errorf("show: %d %q %q", r.code, r.out, r.err)
 	}
 	// a course key that no project takes: the one course kp installed on

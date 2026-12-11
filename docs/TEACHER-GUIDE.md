@@ -84,8 +84,8 @@ Langflow gets the key as a global variable named like its kind, such as
 `openrouter`. n8n gets it as a credential named like its provider, such as
 `OpenRouter (your key)`. A flow or a workflow can read the key there.
 
-The students call this OpenRouter key their **course key**, and you give
-it to them. In the OpenRouter account that pays for the course, make one
+kingo-pod calls this key the **OpenRouter course key**, and you give it to
+your students. In the OpenRouter account that pays for the course, make one
 key for each student, each with a credit limit, and give each student
 their own. Each key then pays only for one student's work, and you can
 stop one key alone. Keep the limit small: the agent can get at a key that
@@ -93,7 +93,7 @@ n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
 
-With the course key, the agents take the model GLM 5.3 Flash. To give
+With the OpenRouter course key, the agents take the model GLM 5.3 Flash. To give
 them another model, name it by its ID on
 [openrouter.ai/models](https://openrouter.ai/models), with how many tokens it
 holds (its context there):
@@ -291,9 +291,9 @@ manager:
 
 | Command | What it does |
 |---|---|
-| `kp course keys show <course>` | shows the key as one line of text, for your password manager |
-| `kp course keys add` | takes that line on another computer and puts the key in its place |
-| `kp course keys` | lists the signing keys on this computer, with their fingerprints |
+| `kp course signing-keys show <course>` | shows the key as one line of text, for your password manager |
+| `kp course signing-keys add` | takes that line on another computer and puts the key in its place |
+| `kp course signing-keys` | lists the signing keys on this computer, with their fingerprints |
 
 If you lose the key and have no copy, delete `.kingo-pod-built` in the
 course folder and build again: kingo-pod makes a new key. Give your

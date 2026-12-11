@@ -42,7 +42,7 @@ func TestSetupFirstTime(t *testing.T) {
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
 			"  There, install your course with the line from your teacher: kp install <address>\n" +
-			`  Without a course: kp projects new ~/projects/practice, then kp keys add "course key", then kpc` + "\n",
+			`  Without a course: kp projects new ~/projects/practice, then kp keys add "OpenRouter course key", then kpc` + "\n",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("lacks %q:\n%s\n%s", want, r.out, r.err)

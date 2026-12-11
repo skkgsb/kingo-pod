@@ -250,7 +250,7 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 func TestKeysWithoutKeys(t *testing.T) {
 	l := newLaptop(t)
 	r := l.run("", "keys")
-	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "course key"`) {
+	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter course key"`) {
 		t.Errorf("%d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "help"); !strings.Contains(r.out, "kp keys") {

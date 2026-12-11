@@ -150,7 +150,7 @@
     <p>Like a stamp, your key makes a pattern of its own. No other key makes the same pattern.</p>
     <p>You need this key to make a legitimate change to this course. The kingo-pod of your students only accepts a new version if it carries the pattern of your key.</p>
     <p class="rule">Do not share the key with others. Never upload it. Keep a copy of it in your password manager.</p>
-    <p>This command shows the key as one line of text, which you can copy into your password manager: <code>kp course keys show {{COURSE}}</code></p>
+    <p>This command shows the key as one line of text, which you can copy into your password manager: <code>kp course signing-keys show {{COURSE}}</code></p>
   </div>
   <div class="card sig">
     <h4>The signature is like the wax that seals the parcel</h4>
@@ -176,17 +176,17 @@
 <ol>
   <li><b>Your course folder.</b> It contains a hidden file called <code>.kingo-pod-built</code>. This file remembers which versions you built and which key sealed them. Dropbox and git copy this file together with the folder.</li>
   <li><b>Your signing key.</b> On your first computer, run this command:
-    <pre>kp course keys show {{COURSE}}</pre>
+    <pre>kp course signing-keys show {{COURSE}}</pre>
     kingo-pod shows your key as one line of text. The line begins with <code>kingo-pod-key:{{COURSE}}:</code>. Copy the whole line into your password manager.<br>
     On the other computer, run this command:
-    <pre>kp course keys add</pre>
+    <pre>kp course signing-keys add</pre>
     Paste the line from your password manager and press Enter. kingo-pod puts the key in its place and shows its fingerprint. It is the same fingerprint as on your first computer.</li>
 </ol>
 <p>Suppose the other computer has your course folder, but not your key. Then <code>kp course build</code> stops and tells you to add the key. It does not make a new key, because the kingo-pod of your students would not accept packages with a new key.</p>
-<p>The command <code>kp course keys</code> lists the signing keys on a computer, with their fingerprints.</p>
+<p>The command <code>kp course signing-keys</code> lists the signing keys on a computer, with their fingerprints.</p>
 
 <h3>If you lose your signing key</h3>
-<p>Without your signing key, no new version reaches your students. If you have a copy in your password manager, add it again with <code>kp course keys add</code>.</p>
+<p>Without your signing key, no new version reaches your students. If you have a copy in your password manager, add it again with <code>kp course signing-keys add</code>.</p>
 <p>If you have no copy, you make a new key. To do so, delete the hidden file <code>.kingo-pod-built</code> in your course folder. Then run <code>kp course build</code> again. kingo-pod makes a new key and shows its fingerprint.</p>
 <p>Then tell your students about the new key, and give them the new fingerprint. Each student runs this line once to accept the new key:</p>
 <pre>kp install https://example.com/{{COURSE}}.kp --new-key</pre>

@@ -89,7 +89,7 @@ func TestStatusFresh(t *testing.T) {
 	contains(t, "status", r.out,
 		"✗ 3 things need you:\n",
 		"  1. ✗ You have no project yet. Make one: kp projects new ~/projects/practice\n",
-		`  2. ✗ You have no key for the model yet. Add one: kp keys add "course key"`,
+		`  2. ✗ You have no key for the model yet. Add one: kp keys add "OpenRouter course key"`,
 		"  3. ! kingo-pod is not set up yet, so kpc is not in your terminal. Set it up: kp setup\n",
 		"  kpc opens  nothing yet\n",
 		"  Laptop     Mac · macOS 27.2.1 · Apple M3\n",

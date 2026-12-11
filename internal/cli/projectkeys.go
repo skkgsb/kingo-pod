@@ -231,7 +231,7 @@ func agentLabel(kind, name string, m keyModel) string {
 }
 
 // projectKeysLine says which keys a project uses, and, with two kinds the
-// agents can use, which they take: "keys: course key, claude · agents:
+// agents can use, which they take: "keys: OpenRouter course key, claude · agents:
 // Anthropic's".
 func projectKeysLine(p project.Project, f *keys.File) string {
 	names := projectKeyNames(p, f)

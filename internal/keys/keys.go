@@ -99,7 +99,7 @@ func CheckValue(value string) error {
 	return nil
 }
 
-// Key is one key with its short name ("course key", "my own").
+// Key is one key with its short name ("OpenRouter course key", "my own").
 type Key struct {
 	Name  string `toml:"name"`
 	Kind  string `toml:"kind"`
@@ -190,7 +190,7 @@ func ID(name string) string {
 func CheckName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errors.New("a key needs a short name, for example \"course key\"")
+		return errors.New("a key needs a short name, for example \"OpenRouter course key\"")
 	}
 	if len([]rune(name)) > 32 {
 		return fmt.Errorf("%q is too long. A name has at most 32 characters", name)

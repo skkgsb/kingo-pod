@@ -274,6 +274,9 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 	root.SetOut(a.Out)
 	root.SetErr(a.Err)
 	root.SetVersionTemplate("kingo-pod {{.Version}}\n")
+	// cobra's last line of a help, shorter, so that it fits 80 columns
+	// also as "kp course signing-keys [command] --help"
+	root.SetUsageTemplate(strings.Replace(root.UsageTemplate(), "for more information about a command.", "for more about a command.", 1))
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{fmt.Sprintf("%s. See: kp help", err)}
 	})

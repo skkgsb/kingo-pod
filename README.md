@@ -125,9 +125,9 @@ the students' kingo-pod finds the new version, at the next `kpc` or with
   your students' kingo-pod shows the same at the first install, so that
   they can compare. Keep your signing key (`~/.config/kingo-pod/course-keys/<course>.key`) in a safe
   place and never upload it: without it, no new version reaches your
-  students. `kp course keys show <course>` shows it as one line of text
-  for your password manager; on another computer, `kp course keys add`
-  takes the line and puts the key in its place. `kp course keys` lists
+  students. `kp course signing-keys show <course>` shows it as one line of text
+  for your password manager; on another computer, `kp course signing-keys add`
+  takes the line and puts the key in its place. `kp course signing-keys` lists
   the signing keys on a computer.
 - **The name.** A student's kingo-pod keeps one course per name, so give
   yours its program and year (`ai-mba-2027`).
@@ -578,8 +578,9 @@ repository kingo-pod does not commit.
 Each project has its key for the model; with one key there is nothing to
 choose, with more `kp projects` or `--key` picks it.
 
-A course key, the OpenRouter key kp names "course key" (or "course key
-2", …) and tells students to use, takes the course's model: that of the
+A course key, the OpenRouter key kp names "OpenRouter course key" (or
+"OpenRouter course key 2", …; up to rc.21 "course key", which still
+counts) and tells students to use, takes the course's model: that of the
 course whose project takes it, or of the one course kp installed on the
 laptop (a teacher's preview does not count), else GLM 5.3 Flash. The
 course pays, so `kp keys` refuses another model for it.

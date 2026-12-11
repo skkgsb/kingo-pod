@@ -175,7 +175,7 @@ func TestKeyLine(t *testing.T) {
 	}
 	data, _ := os.ReadFile(other)
 	if !strings.Contains(string(data), "added to this computer by kingo-pod on 30 November 2026") ||
-		!strings.Contains(string(data), "kp course keys show abp-fmba-2027") {
+		!strings.Contains(string(data), "kp course signing-keys show abp-fmba-2027") {
 		t.Errorf("saved file:\n%s", data)
 	}
 	if fi, _ := os.Stat(other); fi.Mode().Perm() != 0o600 {
