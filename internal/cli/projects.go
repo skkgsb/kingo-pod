@@ -161,11 +161,11 @@ func (a *App) last() string {
 
 // setLast puts p first among the projects used last.
 func (a *App) setLast(p *project.Project) {
-	a.writeUsed(append([]string{p.ID}, a.usedBut(p.ID)...))
+	a.writeUsed(append([]string{p.ID}, without(a.used(), p.ID)...))
 }
 
-func (a *App) usedBut(id string) []string {
-	return slices.DeleteFunc(a.used(), func(u string) bool { return u == id })
+func without(ids []string, id string) []string {
+	return slices.DeleteFunc(ids, func(u string) bool { return u == id })
 }
 
 func (a *App) writeUsed(ids []string) {
@@ -262,17 +262,19 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 			}
 			why = inPlayground
 		}
-		hint := ""
-		if c := a.courseUsedLast(l); c != "" {
-			hint = " Your course opens with: " + c
+		hint := func() string {
+			if c := a.courseLine(l, true); c != "" {
+				return " Your course opens with: " + c
+			}
+			return ""
 		}
 		switch why {
 		case movedFolder:
 			fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
 		case usedLast:
-			fmt.Fprintf(a.Err, "kingo-pod opens %s (%s), the project without a course that you used last.%s\n", p.Name, a.short(p.Dir), hint)
+			fmt.Fprintf(a.Err, "kingo-pod opens %s (%s), the project without a course that you used last.%s\n", p.Name, a.short(p.Dir), hint())
 		case inPlayground:
-			fmt.Fprintf(a.Err, "kingo-pod opens your playground, %s (%s).%s\n", p.Name, a.short(p.Dir), hint)
+			fmt.Fprintf(a.Err, "kingo-pod opens your playground, %s (%s).%s\n", p.Name, a.short(p.Dir), hint())
 		}
 		return open(p)
 	}
@@ -302,6 +304,9 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 		return nil, nil, nil
 	}
 	p, err := a.makeProject(l, projectToMake{dir: res.Dir})
+	if err == nil {
+		a.setLast(p) // also when the start stops later, such as for a key
+	}
 	return p, l, err
 }
 
@@ -323,13 +328,15 @@ func (r reason) String() string {
 
 // pick is the project kp up, kp undo and the course's commands take
 // without a folder: the one whose folder the student is in, else the one
-// used last, a course's too; nil if none.
+// used last whose folder is there, a course's too; nil if none.
 func (a *App) pick(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
 	}
-	if p := l.ByID(a.last()); p != nil && isDir(p.Dir) {
-		return p
+	for _, id := range a.used() {
+		if p := l.ByID(id); p != nil && isDir(p.Dir) {
+			return p
+		}
 	}
 	return nil
 }
@@ -398,13 +405,20 @@ func (a *App) projectAt(l *project.List, want string, np projectToMake) (p *proj
 	return p, err == nil, err
 }
 
-// courseUsedLast is the line that opens the course's project used last, if
-// it is the project used last: kpc opens a project of the student's own
-// outside a folder, and until kingo-pod 2.0.0-rc.21 it opened the course
-// there after kp install. "" if not.
-func (a *App) courseUsedLast(l *project.List) string {
-	if p := a.pick(l, ""); p != nil && p.Course != "" {
-		return "kpc " + quoteArg(a.short(p.Dir))
+// courseLine is the line that opens the course's project used last, ""
+// if none; latest: only if it is the project used last. kpc names it when
+// it opens a project of the student's own outside a folder: until
+// kingo-pod 2.0.0-rc.21, it opened the course there after kp install.
+func (a *App) courseLine(l *project.List, latest bool) string {
+	for _, id := range a.used() {
+		p := l.ByID(id)
+		switch {
+		case p == nil || !isDir(p.Dir):
+		case p.Course != "":
+			return "kpc " + quoteArg(a.short(p.Dir))
+		case latest:
+			return ""
+		}
 	}
 	return ""
 }
@@ -688,8 +702,8 @@ func (a *App) forget(l *project.List, id string) error {
 			fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
 		}
 	}
-	if slices.Contains(a.used(), id) {
-		a.writeUsed(a.usedBut(id))
+	if u := a.used(); slices.Contains(u, id) {
+		a.writeUsed(without(u, id))
 	}
 	a.Log.Info("removed project", "id", id)
 	return nil

@@ -169,18 +169,20 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 	}
 	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) == 0 {
 		fmt.Fprintln(a.Out, "  There, install your course with the line from your teacher: kp install <address>")
-	} else if c := a.courseUsedLast(l); c != "" {
+	} else if c := a.courseLine(l, false); c != "" {
 		fmt.Fprintln(a.Out, "  For your course: "+c)
 	}
 	next := "kpc"
 	if len(f.OfKind(keys.ForAgents...)) == 0 {
 		next = addKey(ownKeyName) + ", then kpc"
 	}
-	opens := "your playground, " + playground
-	if p, why := a.pickOwn(l, ""); why == usedLast {
-		opens = fmt.Sprintf("%s (%s), the project without a course that you used last", p.Name, a.short(p.Dir))
+	switch p, why := a.pickOwn(l, ""); why {
+	case usedLast:
+		next += fmt.Sprintf(". It opens %s (%s), the project without a course that you used last", p.Name, a.short(p.Dir))
+	case inPlayground:
+		next += ". It opens your playground, " + playground
 	}
-	fmt.Fprintf(a.Out, "  For your own work: %s. It opens %s.\n", next, opens)
+	fmt.Fprintf(a.Out, "  For your own work: %s.\n", next)
 	return nil
 }
 

@@ -150,6 +150,15 @@ func TestKcNeverTheCourse(t *testing.T) {
 	if r := l.run("", "hello"); r.code != 0 || len(l.exec) == 0 {
 		t.Errorf("the course's command outside its folder: %d %q", r.code, r.err)
 	}
+	// a project used last that is gone: the next one on the list
+	last := filepath.Join(l.places.State, "last-project")
+	before := read(t, last)
+	os.WriteFile(last, []byte("abcdefghij\n"+before), 0o600)
+	l.exec = nil
+	if r := l.run("", "hello"); r.code != 0 || len(l.exec) == 0 {
+		t.Errorf("past a project that is gone: %d %q", r.code, r.err)
+	}
+	os.WriteFile(last, []byte(before), 0o600)
 	l.env["KINGO_DRY_RUN"] = "1"
 	r := l.run("", "status")
 	contains(t, "status", r.out, "  kpc opens  practice, because it is the project without a course that you used last\n",
@@ -161,7 +170,6 @@ func TestKcNeverTheCourse(t *testing.T) {
 	}
 
 	// none without a course used last: the playground, made by kpc
-	last := filepath.Join(l.places.State, "last-project")
 	os.WriteFile(last, []byte(project.ReadID(cdir)+"\n"), 0o600)
 	pg := filepath.Join(l.places.Home, "projects", "kp-playground")
 	r = l.run("", "kpc")
