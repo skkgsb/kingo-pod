@@ -424,6 +424,31 @@ func TestCourseKeyOnlyOpenRouter(t *testing.T) {
 	if _, err := os.Stat(l.places.KeysFile()); err == nil {
 		t.Error("kp kept a key")
 	}
+	// an Anthropic key that has the name from before keeps it, and can be
+	// replaced
+	f := &keys.File{}
+	f.Put(keys.Key{Name: "course key", Kind: "anthropic", Value: anthropicKey})
+	if err := f.Save(l.places.KeysFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r = l.run(anthropicKey+"\n", "keys", "add", "course key", "--replace"); r.code != 0 {
+		t.Errorf("replace: %d %q", r.code, r.err)
+	}
+}
+
+// Without a terminal, kp projects new names all the keys it could take, and
+// a line to paste with an OpenRouter key as the example.
+func TestPickKeyWithoutTerminal(t *testing.T) {
+	l := newLaptop(t)
+	for _, k := range []struct{ value, name string }{{anthropicKey, "claude"}, {goodKey, "a"}, {goodKey, "b"}} {
+		if r := l.run(k.value+"\n", "keys", "add", k.name); r.code != 0 {
+			t.Fatalf("%s: %d %q", k.name, r.code, r.err)
+		}
+	}
+	r := l.run("", "projects", "new", "~/projects/thesis")
+	if r.code != 1 || !strings.Contains(r.err, `you have 3 keys for the model, "claude", "a" and "b". Say which one thesis should use: kp projects new ~/projects/thesis --key "a"`) {
+		t.Errorf("%d %q", r.code, r.err)
+	}
 }
 
 // Keys of any kind: OpenRouter's and Anthropic's kingo tells by their

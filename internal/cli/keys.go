@@ -271,18 +271,22 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	return nil
 }
 
-// keyKind is what a key is for: what the student said (--kind), else what
-// its beginning says, else what the student answers.
-// courseKeyKind refuses a key of another kind under a course key's name:
-// a course key is the OpenRouter key of the course, and takes its model.
+// courseKeyKind refuses a new key of another kind under a course key's
+// name: a course key is the OpenRouter key of the course, and takes its
+// model. A key that has such a name already keeps it (and its kind, below).
 func courseKeyKind(f *keys.File, name, kind string) error {
 	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
+		return nil
+	}
+	if _, existed := f.Find(name); existed {
 		return nil
 	}
 	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",
 		name, keys.KindName(kind), addKey(newKeyName(f, kind)))
 }
 
+// keyKind is what a key is for: what the student said (--kind), else what
+// its beginning says, else what the student answers.
 func (a *App) keyKind(name, value, given string) (string, error) {
 	seen, err := keys.KindOf(value)
 	switch {
@@ -400,7 +404,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		list = []keys.Key{k}
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. "+a.addOne(f))
+		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil
 	}
 	failed := false
@@ -511,7 +515,7 @@ func (a *App) noKey(f *keys.File, name string) error {
 // of each OpenRouter key (ms).
 func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *models) {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(w, "You have no keys yet. "+a.addOne(f))
+		fmt.Fprintln(w, a.noKeysYet(f))
 		return
 	}
 	if f.Seal != nil {

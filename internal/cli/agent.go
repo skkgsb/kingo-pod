@@ -366,14 +366,14 @@ func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.Fil
 	if err != nil {
 		return keys.Key{}, nil, nil, err
 	}
-	picked, err := a.pickKey(f, "", p, agentName, p.Name, "kp projects, then "+p.Name+", then Choose its keys")
+	picked, err := a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err
 	case picked == nil && agentName != "claude" && slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "anthropic" }):
 		return keys.Key{}, nil, nil, errOnlyAnthropic(agentName, addKey(a.keyNameFor(f)))
 	case picked == nil:
-		return keys.Key{}, nil, nil, errors.New("you " + noKeyYet + a.addOne(f))
+		return keys.Key{}, nil, nil, errors.New("you " + a.noKeyYet(f))
 	}
 	giveKey(p, *picked)
 	return *picked, f, checks, nil

@@ -144,6 +144,12 @@ func TestKeyNameFor(t *testing.T) {
 			t.Errorf("a course on the laptop and the course key %q: %q", have, got)
 		}
 	}
+	for have, want := range map[string]string{"course key": "OpenRouter course key", "OpenRouter course key": "OpenRouter course key 2"} {
+		f := &keys.File{Keys: []keys.Key{{Name: have, Kind: "anthropic"}}}
+		if got := a.keyNameFor(f); got != want {
+			t.Errorf("a course on the laptop and an Anthropic key named %q: %q", have, got)
+		}
+	}
 	both := &keys.File{Keys: []keys.Key{{Name: "OpenRouter course key", Kind: "openrouter"}, {Name: "my own OpenRouter key", Kind: "openrouter"}}}
 	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
 		t.Errorf("with a course key and a key of one's own: %q", got)

@@ -62,9 +62,10 @@ func agentKey(f *keys.File, p *project.Project, agent string) (k *keys.Key, choo
 
 // pickKey is the key the agent takes in p (nil: a new project): the one
 // the student named, of any kind; else agentKey's; else the student
-// chooses among the keys the agent can use. nil and no error: no key yet;
-// kc says what to do.
-func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName, hint string) (*keys.Key, error) {
+// chooses among the keys the agent can use; without a terminal, hint says
+// how, with one of them as the example. nil and no error: no key yet; kc
+// says what to do.
+func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
 	if name != "" {
 		k, ok := f.Find(name)
 		if !ok {
@@ -79,10 +80,16 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 	mine := f.OfKind(agentKinds(agent)...)
 	if !a.interactive() {
 		names := make([]string, len(mine))
+		example := mine[0] // for the hint: an OpenRouter key if there is one
 		for i, k := range mine {
 			names[i] = fmt.Sprintf("%q", k.Name)
+			if k.Kind == "openrouter" && example.Kind != "openrouter" {
+				example = k
+			}
 		}
-		return nil, fmt.Errorf("you have %d keys for the model, %s. Say which one %s should use: %s", len(mine), strings.Join(names, " and "), projectName, hint)
+		last := len(names) - 1
+		return nil, fmt.Errorf("you have %d keys for the model, %s and %s. Say which one %s should use: %s",
+			len(mine), strings.Join(names[:last], ", "), names[last], projectName, hint(example.Name))
 	}
 	picked, err := a.chooseKey(fmt.Sprintf("Which key should %s use?", projectName), mine)
 	if err != nil {
@@ -131,7 +138,7 @@ func keyNameWidth(list []keys.Key) int {
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
 	if len(f.Keys) == 0 {
-		fmt.Fprintln(a.Out, "You have no keys yet. "+a.addOne(f))
+		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil
 	}
 	var list []choice

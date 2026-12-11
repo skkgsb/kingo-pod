@@ -270,7 +270,7 @@ func (a *App) keyFinding(lk *looked) finding {
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
 	case lk.key == nil:
-		return finding{bad, "You " + noKeyYet + a.addOne(lk.keys)}
+		return finding{bad, "You " + a.noKeyYet(lk.keys)}
 	}
 	k := lk.key
 	c, ok := lk.checks[k.ID()]

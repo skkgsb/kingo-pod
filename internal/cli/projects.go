@@ -334,11 +334,9 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	}
 	var key *keys.Key
 	if np.course == "" {
-		hint := "kp projects new " + quoteArg(a.short(dir))
-		if mine := f.OfKind(agentKinds("claude")...); len(mine) > 0 {
-			hint += fmt.Sprintf(" --key %q", mine[0].Name) // a line to paste, with one of the names
-		}
-		key, err = a.pickKey(f, np.key, nil, "claude", name, hint)
+		key, err = a.pickKey(f, np.key, nil, "claude", name, func(example string) string {
+			return fmt.Sprintf("kp projects new %s --key %q", quoteArg(a.short(dir)), example) // a line to paste
+		})
 		if err != nil {
 			return nil, err
 		}
