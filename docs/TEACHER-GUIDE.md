@@ -7,6 +7,11 @@ package, and put that file on the web. Your students install kingo-pod
 with one line, then your course with another, and each of them gets the
 same setup.
 
+![Your course folder becomes one signed file, ai-mba-2027.kp, which kp
+course build makes; you put it on the web, on your website or in a GitHub
+release, and your students install it with kp install and its
+address.](img/teacher-overview.svg)
+
 > **Jump to:** [Before you start](#before-you-start) ·
 > [Make a course](#make-a-course) ·
 > [Fill the course folder](#fill-the-course-folder) ·
@@ -73,6 +78,14 @@ hidden files. `kp course build` names what stays out. A course holds at most
 1024 MB, and its package at most 512 MB. Videos and zipped files hardly
 shrink in the package.
 
+**See what goes where,** with the folders that [Apps](#apps) and
+[Commands for your students](#commands-for-your-students) add:
+
+![What goes where: course-material, ai-briefing and ai-skills go into each
+student's project; course-data, app-templates and mail-case into the
+course's apps; kingo-pod-course.toml and commands into kingo-pod itself;
+other files and hidden files stay out.](img/teacher-course-folder.svg)
+
 ## Keys and the model
 
 **Name the keys the course needs** in the section `[keys]`. kingo-pod asks
@@ -97,6 +110,11 @@ only for one student's work, and you can stop one key alone. Keep the
 limit small: the agent can get at a key that n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
+
+![One OpenRouter course key per student, each with a credit limit. On a
+student's laptop, kp install keeps it outside the project; the agents use it
+in the sandbox and never see it; n8n and Langflow hold it if the course
+gives it to them, and the agent can get at it there.](img/teacher-keys.svg)
 
 **To choose another model** than GLM 5.3 Flash, which the agents take with
 the OpenRouter course key, name it by its ID on
@@ -284,6 +302,10 @@ itself.
 3. **Upload the new package** under the same name, to the same place. On
    GitHub, make a new release and attach the new package.
 
+![You raise the version, run kp course build and upload the package to the
+same address. At each kpc start, kingo-pod looks there: it puts the new
+version in first, or it waits for kp update.](img/teacher-new-version.svg)
+
 Each time a student starts Claude Code, kingo-pod looks at the address for
 a new version and puts it in first. If the student changed a file of
 `course-material/`, kingo-pod keeps that file in `kingo-saved/` before it
@@ -294,6 +316,10 @@ before it loads new course data. kingo-pod never goes back to a lower
 version.
 
 ## Your signing key
+
+![Your signing key is the stamp, which only you have; the signature is the
+seal on each package you build; the fingerprint is the pattern you share
+with your students.](img/teacher-signing-key.svg)
 
 **Never upload your signing key,** the file
 `~/.config/kingo-pod/course-keys/<course>.key`. It is not in the course
@@ -323,6 +349,10 @@ material, since anyone can download a package from a public place:
 ```sh
 kp course build --password
 ```
+
+![With a password, the course's name, version and fingerprint stay readable;
+everything else, the material, the data and the apps, needs the
+password.](img/teacher-password.svg)
 
 kingo-pod makes a password, or you type your own. Your students type it
 once, when they install the course. All students get the same password, so

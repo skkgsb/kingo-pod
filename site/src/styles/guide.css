@@ -19,6 +19,14 @@
 .prose .cmd { margin: 10px 0 14px; }
 .prose blockquote { margin: 16px 0; padding: 10px 16px; background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; }
 .prose blockquote p { margin: 6px 0; }
+/* A figure (docs/img): the wide one, or in a narrow column the one for a phone */
+.prose .figure { margin: 18px 0 22px; container-type: inline-size; }
+.prose .figure svg { display: block; width: 100%; height: auto; }
+.prose .figure .narrow { display: none; max-width: 420px; margin: 0 auto; }
+@container (max-width: 679px) {
+  .prose .figure .wide:has(+ .narrow) { display: none; }
+  .prose .figure .narrow { display: block; }
+}
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; margin: 14px 0; font-size: 15.5px; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule-soft); }
 .prose th { border-bottom: 2px solid var(--rule); }

@@ -1,6 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+
 // The guides are the files docs/*-GUIDE.md, read where they live. Each is
 // named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
 export const GUIDES = "*-GUIDE.md";
+
+// The figures of the guides, made by site/scripts/figures.py.
+const IMG = new URL("../../../docs/img/", import.meta.url);
 
 const BASE = "/kingo-pod/";
 const REPO = "https://github.com/skkgsb/kingo-pod/blob/main/docs/";
@@ -24,8 +29,8 @@ function laptopOf(words) {
 // What the website changes in a guide, which stays plain markdown for
 // GitHub: the "Jump to:" lines give way to the page's own list; a shell
 // line becomes a box with a Copy button, as on the landing page; a link to
-// another file of docs/ goes to its page here, or else to GitHub; and a
-// part for one laptop is marked, so that the switch at the top shows only
+// another file of docs/ goes to its page here, or else to GitHub; a figure
+// of docs/img goes into the page; and a part for one laptop is marked, so that the switch at the top shows only
 // the parts for the reader's laptop (site/README.md has the rules). A
 // visitor of the HTML that Astro's markdown processor, Sätteri, makes of a
 // guide. It also marks where each chapter begins, for chapters() below.
@@ -57,6 +62,15 @@ export const guidesPlugin = {
         if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
+    {
+      filter: ["p"],
+      visit(node, ctx) {
+        const kids = node.children.filter((c) => c.type !== "text" || c.value.trim());
+        const src = kids.length === 1 && kids[0].tagName === "img" ? String(kids[0].properties.src ?? "") : "";
+        const m = src.match(/^img\/([\w-]+)\.svg$/);
+        if (m) ctx.replaceNode(node, figure(m[1]));
+      },
+    },
   ],
   // A heading for one laptop marks its whole section, up to the next heading
   // of the same rank or higher; in the text for both, walk() marks the
@@ -83,6 +97,24 @@ export const guidesPlugin = {
     }
   },
 };
+
+// A figure: a paragraph that is only ![…](img/<name>.svg). GitHub shows
+// that file. Here the page holds the figure itself, so that the page's
+// colors and its light/dark switch reach it, and with it <name>-narrow.svg
+// for a phone, if there is one (src/styles/guide.css shows one of the two).
+// A figure is for both laptops, so the build stops at one that names one.
+function figure(name) {
+  const svg = (file) => readFileSync(new URL(file, IMG), "utf8");
+  const wide = svg(`${name}.svg`);
+  const narrow = existsSync(new URL(`${name}-narrow.svg`, IMG)) ? svg(`${name}-narrow.svg`) : "";
+  for (const s of [wide, narrow]) {
+    const words = s.replace(/<style>[\s\S]*?<\/style>/, "").match(/>[^<]+<|aria-label="[^"]*"/g)?.join(" ") ?? "";
+    const hit = words.match(ONE_LAPTOP);
+    if (hit) throw new Error(`docs/img/${name}: a figure names one laptop: "${hit[0]}" (site/README.md, "Mac or Windows")`);
+  }
+  const value = `<figure class="figure"><div class="wide">${wide}</div>${narrow && `<div class="narrow">${narrow}</div>`}</figure>`;
+  return { type: "raw", value };
+}
 
 // Words that name one laptop, which text for both must not have.
 // (A name of two words may wrap across lines.)

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="372" viewBox="0 0 860 372" role="img" aria-label="One OpenRouter course key per student, each with a credit limit; kingo-pod keeps it outside the project; the agents use it through the sandbox without seeing it; n8n and Langflow hold it when the course gives it to them, and the agent can get at it there">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .ic .dot { fill: var(--line); }
+.fig .ic.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="860" height="372" rx="12"/>
+<defs><marker id="ah-teacher-keys" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<g class="node">
+<rect class="box soft" x="10" y="92" width="170" height="150" rx="14"/>
+<g class="ic" transform="translate(79,108) scale(1.33333)"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></g>
+<text x="95" y="168" class="t" text-anchor="middle">OpenRouter</text>
+<text x="95" y="192" class="s" text-anchor="middle">the course&#x27;s</text>
+<text x="95" y="213" class="s" text-anchor="middle">account, yours</text>
+</g>
+<text x="305" y="42" class="s" text-anchor="middle">one key per student,</text>
+<text x="305" y="62" class="s" text-anchor="middle">each with a limit</text>
+<g class="node"><rect class="box soft" x="230" y="92" width="150" height="40" rx="10"/><g class="ic" transform="translate(240,101) scale(0.916667)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g><text x="270" y="112" class="s ink" text-anchor="start">student 1</text><rect class="gauge" x="270" y="119" width="96" height="5" rx="2.5"/><rect class="gaugefill" x="270" y="119" width="33.6" height="5" rx="2.5"/></g>
+<g class="node"><rect class="box soft" x="230" y="144" width="150" height="40" rx="10"/><g class="ic" transform="translate(240,153) scale(0.916667)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g><text x="270" y="164" class="s ink" text-anchor="start">student 2</text><rect class="gauge" x="270" y="171" width="96" height="5" rx="2.5"/><rect class="gaugefill" x="270" y="171" width="67.2" height="5" rx="2.5"/></g>
+<g class="node"><rect class="box soft" x="230" y="196" width="150" height="40" rx="10"/><g class="ic" transform="translate(240,205) scale(0.916667)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g><text x="270" y="216" class="s ink" text-anchor="start">student 3 …</text><rect class="gauge" x="270" y="223" width="96" height="5" rx="2.5"/><rect class="gaugefill" x="270" y="223" width="14.4" height="5" rx="2.5"/></g>
+<path class="arr" d="M182 167 L226 167" marker-end="url(#ah-teacher-keys)"/>
+<rect class="laptop" x="432" y="10" width="418" height="352" rx="18"/>
+<g class="ic mute" transform="translate(446,20) scale(1)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g>
+<text x="478" y="38" class="s" text-anchor="start">a student&#x27;s laptop</text>
+<g class="node"><rect class="box" x="491" y="52" width="300" height="84" rx="12"/><g class="ic" transform="translate(505,80) scale(1.16667)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g><text x="545" y="79" class="t" text-anchor="start">OpenRouter course key</text><text x="545" y="102" class="s" text-anchor="start"><tspan class="m">kp install</tspan> asks for it and</text><text x="545" y="122" class="s" text-anchor="start">keeps it outside the project</text></g>
+<path class="arr" d="M382 167 C434.5 167 434.5 94 487 94" marker-end="url(#ah-teacher-keys)"/>
+<rect class="sandbox" x="444" y="184" width="194" height="164" rx="15"/>
+<g class="node">
+<rect class="box" x="446" y="186" width="190" height="160" rx="14"/>
+<g class="ic" transform="translate(525,202) scale(1.33333)"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></g>
+<text x="541" y="262" class="t" text-anchor="middle">The agents</text>
+<text x="541" y="286" class="s" text-anchor="middle">Claude Code, OpenCode</text>
+<text x="541" y="307" class="s" text-anchor="middle">and Codex use it</text>
+<text x="541" y="328" class="s" text-anchor="middle">and never see it</text>
+</g>
+<g class="node">
+<rect class="box" x="646" y="186" width="190" height="160" rx="14"/>
+<g class="ic" transform="translate(725,202) scale(1.33333)"><rect width="8" height="8" x="3" y="3" rx="2" /> <path d="M7 11v4a2 2 0 0 0 2 2h4" /> <rect width="8" height="8" x="13" y="13" rx="2" /></g>
+<text x="741" y="262" class="t" text-anchor="middle">n8n, Langflow</text>
+<text x="741" y="286" class="s" text-anchor="middle">hold it if the course</text>
+<text x="741" y="307" class="s" text-anchor="middle">gives it to them, and</text>
+<text x="741" y="328" class="s" text-anchor="middle">the agent can get at it</text>
+</g>
+<g class="ic" transform="translate(806,196) scale(0.833333)"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></g>
+<path class="arr" d="M581 138 L541 180" marker-end="url(#ah-teacher-keys)"/>
+<path class="arr if" d="M701 138 L741 180" marker-end="url(#ah-teacher-keys)"/>
+</svg>

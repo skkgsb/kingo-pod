@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="364" viewBox="0 0 360 364" role="img" aria-label="Your signing key is the stamp, the signature is the seal on the package, and the fingerprint is the pattern you share">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .ic .dot { fill: var(--line); }
+.fig .ic.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="360" height="364" rx="12"/>
+<defs><marker id="ah-teacher-signing-key-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<g class="node">
+<rect class="box soft" x="20" y="8" width="320" height="96" rx="14"/>
+<g class="ic" transform="translate(38,40) scale(1.33333)"><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13" /> <path d="M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z" /> <path d="M5 22h14" /></g>
+<text x="86" y="36" class="t" text-anchor="start">Your signing key</text>
+<text x="86" y="58" class="s" text-anchor="start">is the stamp:</text>
+<text x="86" y="80" class="s" text-anchor="start">only you have it</text>
+</g>
+<g class="node">
+<rect class="box soft" x="20" y="134" width="320" height="96" rx="14"/>
+<g class="ic" transform="translate(38,166) scale(1.33333)"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></g>
+<g class="seal"><circle cx="66" cy="194" r="10"/><path d="M61.5 194 l3.2 3.2 l6 -6.2"/></g>
+<text x="86" y="162" class="t" text-anchor="start">The signature</text>
+<text x="86" y="184" class="s" text-anchor="start">is the seal on each</text>
+<text x="86" y="206" class="s" text-anchor="start">package you build</text>
+</g>
+<path class="arr" d="M180 108 L180 130" marker-end="url(#ah-teacher-signing-key-narrow)"/>
+<g class="node">
+<rect class="box soft" x="20" y="260" width="320" height="96" rx="14"/>
+<g class="ic" transform="translate(38,292) scale(1.33333)"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" /> <path d="M14 13.12c0 2.38 0 6.38-1 8.88" /> <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" /> <path d="M2 12a10 10 0 0 1 18-6" /> <path d="M2 16h.01" /> <path d="M21.8 16c.2-2 .131-5.354 0-6" /> <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" /> <path d="M8.65 22c.21-.66.45-1.32.57-2" /> <path d="M9 6.8a6 6 0 0 1 9 5.2v2" /></g>
+<text x="86" y="288" class="t" text-anchor="start">The fingerprint</text>
+<text x="86" y="310" class="s" text-anchor="start"><tspan class="m">3ab7 c9af 6bc1 …</tspan></text>
+<text x="86" y="332" class="s" text-anchor="start">share it with your students</text>
+</g>
+<path class="arr" d="M180 234 L180 256" marker-end="url(#ah-teacher-signing-key-narrow)"/>
+</svg>

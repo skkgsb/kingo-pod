@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="570" viewBox="0 0 360 570" role="img" aria-label="Your course folder becomes one signed file, the web holds it, and your students install it with kp install">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .ic .dot { fill: var(--line); }
+.fig .ic.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="360" height="570" rx="12"/>
+<defs><marker id="ah-teacher-overview-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<g class="node">
+<rect class="box" x="20" y="8" width="320" height="104" rx="14"/>
+<g class="ic" transform="translate(38,44) scale(1.33333)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g>
+<text x="86" y="40" class="t" text-anchor="start">Your course folder</text>
+<text x="86" y="62" class="s" text-anchor="start">material, AI briefing,</text>
+<text x="86" y="84" class="s" text-anchor="start">skills and apps</text>
+</g>
+<g class="node">
+<rect class="box" x="20" y="158" width="320" height="104" rx="14"/>
+<g class="ic" transform="translate(38,194) scale(1.33333)"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" /></g>
+<g class="seal"><circle cx="66" cy="222" r="10"/><path d="M61.5 222 l3.2 3.2 l6 -6.2"/></g>
+<text x="86" y="190" class="t tm" text-anchor="start">ai-mba-2027.kp</text>
+<text x="86" y="212" class="s" text-anchor="start"><tspan class="m">kp course build</tspan> makes</text>
+<text x="86" y="234" class="s" text-anchor="start">it and signs it</text>
+</g>
+<path class="arr" d="M180 115 L180 154" marker-end="url(#ah-teacher-overview-narrow)"/>
+<g class="step"><circle cx="180" cy="134.5" r="13"/><text x="180" y="139.5" text-anchor="middle">1</text></g>
+<g class="node">
+<rect class="box" x="20" y="308" width="320" height="104" rx="14"/>
+<g class="ic" transform="translate(38,344) scale(1.33333)"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></g>
+<text x="86" y="340" class="t" text-anchor="start">The web</text>
+<text x="86" y="362" class="s" text-anchor="start">your website, or</text>
+<text x="86" y="384" class="s" text-anchor="start">a GitHub release</text>
+</g>
+<path class="arr" d="M180 265 L180 304" marker-end="url(#ah-teacher-overview-narrow)"/>
+<g class="step"><circle cx="180" cy="284.5" r="13"/><text x="180" y="289.5" text-anchor="middle">2</text></g>
+<g class="node">
+<rect class="box" x="20" y="458" width="320" height="104" rx="14"/>
+<g class="ic" transform="translate(38,494) scale(1.33333)"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z" /> <path d="M20.054 15.987H3.946" /></g>
+<text x="86" y="490" class="t" text-anchor="start">Your students</text>
+<text x="86" y="512" class="s" text-anchor="start"><tspan class="m">kp install &lt;address&gt;</tspan></text>
+<text x="86" y="534" class="s" text-anchor="start">on each laptop</text>
+</g>
+<path class="arr" d="M180 415 L180 454" marker-end="url(#ah-teacher-overview-narrow)"/>
+<g class="step"><circle cx="180" cy="434.5" r="13"/><text x="180" y="439.5" text-anchor="middle">3</text></g>
+</svg>
