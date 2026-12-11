@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="592" viewBox="0 0 360 592">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="360" height="592" rx="12"/>
+<defs><marker id="ah-student-start-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text x="20" y="24" class="s ink" text-anchor="start">At every start of an agent:</text>
+<path class="brace" d="M20 156 h-8 V468 h8"/>
+<text x="196" y="144" class="s" text-anchor="start">in a course&#x27;s project</text>
+<g class="node">
+<rect class="box" x="28" y="40" width="312" height="80" rx="14"/>
+<g class="icon" transform="translate(46,64) scale(1.33333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
+<text x="94" y="60" class="t" text-anchor="start">Your key</text>
+<text x="94" y="82" class="s" text-anchor="start">kingo-pod checks</text>
+<text x="94" y="104" class="s" text-anchor="start">it first</text>
+</g>
+<g class="node">
+<rect class="box" x="28" y="156" width="312" height="80" rx="14"/>
+<g class="icon" transform="translate(46,180) scale(1.33333)"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" /></g>
+<text x="94" y="176" class="t" text-anchor="start">The apps</text>
+<text x="94" y="198" class="s" text-anchor="start">it starts the</text>
+<text x="94" y="220" class="s" text-anchor="start">course&#x27;s apps</text>
+</g>
+<path class="arr" d="M184 124 L184 152" marker-end="url(#ah-student-start-narrow)"/>
+<g class="node">
+<rect class="box" x="28" y="272" width="312" height="80" rx="14"/>
+<g class="icon" transform="translate(46,296) scale(1.33333)"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></g>
+<text x="94" y="292" class="t" text-anchor="start">New files</text>
+<text x="94" y="314" class="s" text-anchor="start">it puts in the</text>
+<text x="94" y="336" class="s" text-anchor="start">course&#x27;s new files</text>
+</g>
+<path class="arr" d="M184 240 L184 268" marker-end="url(#ah-student-start-narrow)"/>
+<g class="node">
+<rect class="box" x="28" y="388" width="312" height="80" rx="14"/>
+<g class="icon" transform="translate(46,412) scale(1.33333)"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></g>
+<text x="94" y="408" class="t" text-anchor="start">A save</text>
+<text x="94" y="430" class="s" text-anchor="start">of your project,</text>
+<text x="94" y="452" class="s" text-anchor="start">for <tspan class="m">kp undo</tspan></text>
+</g>
+<path class="arr" d="M184 356 L184 384" marker-end="url(#ah-student-start-narrow)"/>
+<g class="node">
+<rect class="box" x="28" y="504" width="312" height="80" rx="14"/>
+<g class="icon" transform="translate(46,528) scale(1.33333)"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></g>
+<text x="94" y="524" class="t" text-anchor="start">The agent</text>
+<text x="94" y="546" class="s" text-anchor="start">starts in your</text>
+<text x="94" y="568" class="s" text-anchor="start">project</text>
+</g>
+<path class="arr" d="M184 472 L184 500" marker-end="url(#ah-student-start-narrow)"/>
+</svg>

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="440" viewBox="0 0 360 440">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="360" height="440" rx="12"/>
+<defs><marker id="ah-student-commands-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="box" x="35" y="10" width="44" height="40" rx="10"/><text x="57" y="37" class="code" text-anchor="middle">kp</text>
+<text x="92" y="37" class="t" text-anchor="middle">+</text>
+<rect class="box" x="105" y="10" width="96" height="40" rx="10"/><text x="153" y="37" class="code" text-anchor="middle">c·o·x</text>
+<text x="214" y="37" class="t" text-anchor="middle">+</text>
+<rect class="box opt" x="227" y="10" width="36" height="40" rx="10"/><text x="245" y="37" class="code" text-anchor="middle">y</text>
+<text x="276" y="37" class="t" text-anchor="middle">+</text>
+<rect class="box opt" x="289" y="10" width="36" height="40" rx="10"/><text x="307" y="37" class="code" text-anchor="middle">l</text>
+<text x="20" y="78" class="s ink" text-anchor="start"><tspan class="m">kp</tspan></text>
+<text x="70" y="78" class="s ink" text-anchor="start">kingo-pod</text>
+<text x="20" y="100" class="s ink" text-anchor="start"><tspan class="m">c o x</tspan></text>
+<text x="70" y="100" class="s ink" text-anchor="start">Claude Code, OpenCode, Codex</text>
+<text x="20" y="122" class="s ink" text-anchor="start"><tspan class="m">y</tspan></text>
+<text x="70" y="122" class="s ink" text-anchor="start">acts without asking</text>
+<text x="20" y="144" class="s ink" text-anchor="start"><tspan class="m">l</tspan></text>
+<text x="70" y="144" class="s ink" text-anchor="start">with your Claude login</text>
+<text x="178" y="190" class="s ink" text-anchor="middle">asks first</text>
+<text x="286" y="168" class="s ink" text-anchor="middle">acts without</text>
+<text x="286" y="190" class="s ink" text-anchor="middle">asking</text>
+<text x="20" y="227" class="s ink" text-anchor="start">Claude Code</text>
+<rect class="row" x="128" y="202" width="100" height="40" rx="8"/>
+<text x="178" y="229" class="code" text-anchor="middle">kpc</text>
+<rect class="row" x="236" y="202" width="100" height="40" rx="8"/>
+<text x="286" y="229" class="code" text-anchor="middle">kpcy</text>
+<text x="20" y="275" class="s ink" text-anchor="start">OpenCode</text>
+<rect class="row" x="128" y="250" width="100" height="40" rx="8"/>
+<text x="178" y="277" class="code" text-anchor="middle">kpo</text>
+<rect class="row" x="236" y="250" width="100" height="40" rx="8"/>
+<text x="286" y="277" class="code" text-anchor="middle">kpoy</text>
+<text x="20" y="323" class="s ink" text-anchor="start">Codex</text>
+<rect class="row" x="128" y="298" width="100" height="40" rx="8"/>
+<text x="178" y="325" class="code" text-anchor="middle">kpx</text>
+<rect class="row" x="236" y="298" width="100" height="40" rx="8"/>
+<text x="286" y="325" class="code" text-anchor="middle">kpxy</text>
+<text x="20" y="371" class="s ink" text-anchor="start">Claude Code</text>
+<text x="20" y="391" class="s" text-anchor="start">with login</text>
+<rect class="row" x="128" y="358" width="100" height="40" rx="8"/>
+<text x="178" y="385" class="code" text-anchor="middle">kpcl</text>
+<rect class="row" x="236" y="358" width="100" height="40" rx="8"/>
+<text x="286" y="385" class="code" text-anchor="middle">kpcyl</text>
+<text x="20" y="424" class="s" text-anchor="start">Without <tspan class="m">l</tspan>: your OpenRouter course key</text>
+</svg>

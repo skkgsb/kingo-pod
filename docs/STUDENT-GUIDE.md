@@ -15,6 +15,12 @@ session, so you can always go back.
 You install it once, with one line, and your course with another. After
 that, one short command starts the agent: `kpc`.
 
+![On your laptop, the agent works in a sandbox with your project. The
+course's apps run beside it and share files-for-apps/ with the project. The
+agent looks things up on the web, and kingo-pod adds your key on the way to
+the model, so the agent never sees it. Your other files are out of its
+reach.](img/student-laptop.svg)
+
 > **Jump to:** [Before you start](#before-you-start) ·
 > [Install](#install-kingo-pod-and-your-course) ·
 > [Start working](#start-working) · [The apps](#the-apps-of-your-course) ·
@@ -90,6 +96,10 @@ is too old for the apps, and kingo-pod says so.
 
 kingo-pod comes first, with one line that is the same for everyone. Your
 course comes after it, with a line from your teacher.
+
+![You install kingo-pod with one line, the same for everyone, then your
+course with the line from your teacher; then kpc starts the
+agent.](img/student-install.svg)
 
 **On a Mac,** open the **Terminal** app (press ⌘ Space, type *Terminal*,
 press Enter).
@@ -212,11 +222,20 @@ At every start, kingo-pod first checks your key. For a course's project, it
 also starts the course's apps, puts in the course's new files, and saves the
 project. Then the agent starts.
 
+![At every start of an agent, kingo-pod checks your key. In a course's
+project, it then starts the course's apps, puts in the course's new files
+and saves your project. Then the agent starts.](img/student-start.svg)
+
 **The first time, press Enter** at Claude Code's own questions: it asks you
 to pick a look for its text, and whether you trust this folder. **To end a
 session** with Claude Code, type `/exit`.
 
 Eight short commands start an agent. `kp help` lists them too.
+
+![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then y
+if the agent acts without asking, then l for your Claude login: kpc, kpcy,
+kpo, kpoy, kpx and kpxy use your OpenRouter course key, kpcl and kpcyl your
+Claude login.](img/student-commands.svg)
 
 | Command | What it starts |
 |---|---|
@@ -378,6 +397,11 @@ delete what is in this folder.
 
 ## Your project folder
 
+![Your project folder: your own files, the team folders and kingo-saved/ are
+yours; course-material/ and the from-kingo-pod/ folders are the course's;
+ai-memory/ and ai-sessions/ are the agent's; files-for-apps/ is shared with
+n8n and Langflow.](img/student-project-folder.svg)
+
 | Folder | What it holds |
 |---|---|
 | your own files | your work. kingo-pod keeps them in git, with a commit before and after each session |
@@ -412,6 +436,10 @@ moment** saves how it is now, before you try something risky. The entry
 **the beginning** starts n8n, Langflow or the course's data anew, as at the
 start of the course. A project without a course has these moments too, for
 its files.
+
+![kingo-pod saves your project before each session, and when you save a
+moment yourself; kp undo takes you back to one of them, with everything or a
+part, and saves how it is now first.](img/student-undo.svg)
 
 These commands find out what is wrong:
 

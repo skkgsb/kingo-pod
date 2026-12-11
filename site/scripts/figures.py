@@ -24,7 +24,10 @@ IMG = ROOT / "docs" / "img"
 SITE_CSS = ROOT / "site" / "src" / "styles" / "site.css"
 
 ICONS = {
+    "ban": '<circle cx="12" cy="12" r="10" /> <path d="M4.929 4.929 19.07 19.071" />',
+    "bot": '<path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" />',
     "boxes": '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" />',
+    "brain": '<path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294" /> <path d="M17.996 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.465" /> <path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.465" /> <path d="M6.004 5.125a4 4 0 0 0-2.526 5.77" />',
     "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />',
     "eye": '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
     "fingerprint": '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" /> <path d="M14 13.12c0 2.38 0 6.38-1 8.88" /> <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" /> <path d="M2 12a10 10 0 0 1 18-6" /> <path d="M2 16h.01" /> <path d="M21.8 16c.2-2 .131-5.354 0-6" /> <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" /> <path d="M8.65 22c.21-.66.45-1.32.57-2" /> <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />',
@@ -37,6 +40,7 @@ ICONS = {
     "lock": '<rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" />',
     "package": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />',
     "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" />',
+    "save": '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" />',
     "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />',
     "square-terminal": '<path d="m7 11 2-2-2-2" /> <path d="M11 13h4" /> <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />',
     "stamp": '<path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13" /> <path d="M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z" /> <path d="M5 22h14" />',
@@ -89,6 +93,13 @@ svg:root .paper { fill: var(--bg); }
 .fig .gauge { fill: var(--rule-soft); }
 .fig .gaugefill { fill: var(--green); }
 .fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 """.replace("PALETTE", palette())
 
 
@@ -427,6 +438,305 @@ def new_version(narrow):
                            arrow(484, 180, 536, 240, curve=True)])
 
 
+
+# The guide for students --------------------------------------------------------
+
+def both_ways(x1, y1, x2, y2):
+    """An arrow with a head at each end: both sides read and write."""
+    return f'<path class="arr" d="M{x1:g} {y1:g} L{x2:g} {y2:g}" marker-start="url(#AH)" marker-end="url(#AH)"/>'
+
+
+def step_badge(cx, cy, n):
+    """A green step number, as arrow() draws one, on a box."""
+    return (f'<g class="num"><circle cx="{cx:g}" cy="{cy:g}" r="13"/>'
+            f'<text x="{cx:g}" y="{cy + 5:g}" text-anchor="middle">{n}</text></g>')
+
+
+def your_laptop(x, y, w, h, label_end=None):
+    """The laptop's frame, labelled at the top left, or ending at label_end."""
+    if label_end is None:
+        label = icon("laptop", x + 14, y + 10, 24, "icon mute") + text(x + 46, y + 28, "your laptop", "s", "start")
+    else:
+        label = icon("laptop", label_end - 108, y + 10, 22, "icon mute") + text(label_end, y + 26, "your laptop", "s", "end")
+    return f'<rect class="laptop" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="18"/>' + label
+
+
+# The student's laptop: the sandbox, the project, the apps, the key ------------------
+
+THE_AGENT = ("bot", "The agent", ["Claude Code, OpenCode", "or Codex"])
+
+
+def your_project(x, y, w):
+    return "\n".join(['<g class="node">', f'<rect class="box" x="{x:g}" y="{y:g}" width="{w:g}" height="142" rx="14"/>',
+                      icon("folder-open", x + 16, y + 14, 26), text(x + 54, y + 34, "Your project", "t", "start"),
+                      text(x + 16, y + 62, "`~/ai-mba-2027`", "s ink", "start"),
+                      text(x + 16, y + 84, "the agent reads and changes it", "s", "start"),
+                      folder_row(x + 12, y + 98, w - 24, 30, "files-for-apps/"), "</g>"])
+
+
+def key_badge(cx, cy):
+    return f'<circle class="keybadge" cx="{cx:g}" cy="{cy:g}" r="17"/>' + icon("key-round", cx - 10, cy - 10, 20)
+
+
+THE_MODEL = ("brain", "The model", ["at OpenRouter, such", "as GLM 5.3 Flash"])
+THE_WEB = ("globe", "The web", ["the agent looks", "things up there"])
+
+
+def other_files(x, y, w, h, line):
+    return ('<g class="node">' + f'<rect class="box soft" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="14"/>'
+            + icon("ban", x + 14, y + (h - 24) / 2, 24, "icon mute") + line + "</g>")
+
+
+def student_laptop(narrow):
+    if narrow:
+        return student_laptop_narrow()
+    body = [your_laptop(10, 10, 606, 452),
+            '<rect class="sandbox" x="28" y="56" width="312" height="310" rx="15"/>',
+            icon("shield-check", 42, 66, 20), text(70, 82, "the sandbox", "s", "start"),
+            node(44, 96, 280, 96, *THE_AGENT, narrow=True),
+            your_project(44, 206, 280),
+            node(376, 236, 222, 140, "boxes", "The course's apps", ["n8n, Langflow and", "the database"]),
+            both_ways(314, 319, 372, 319),
+            arrow(324, 172, 372, 280, curve=True),
+            arrow(324, 112, 636, 46, curve=True),
+            arrow(324, 144, 636, 144),
+            key_badge(478, 144),
+            text(478, 184, "kingo-pod adds your key"), text(478, 204, "on the way out"),
+            node(640, 6, 214, 80, *THE_WEB, narrow=True),
+            node(640, 100, 214, 88, *THE_MODEL, narrow=True),
+            other_files(28, 390, 570, 56, text(80, 424, "Your other files", "t", "start")
+                        + text(226, 424, "the agent cannot read or change them", "s", "start"))]
+    return 472, "\n".join(body)
+
+
+def student_laptop_narrow():
+    body = [node(12, 8, 164, 136, *THE_MODEL),
+            node(184, 8, 164, 136, *THE_WEB),
+            arrow(94, 310, 94, 148),
+            arrow(266, 310, 266, 148),
+            key_badge(94, 190),
+            text(118, 180, "kingo-pod adds", "s", "start"), text(118, 200, "your key on", "s", "start"),
+            text(118, 220, "the way out", "s", "start"),
+            your_laptop(8, 230, 344, 548, label_end=228),
+            '<rect class="sandbox" x="16" y="272" width="328" height="300" rx="15"/>',
+            icon("shield-check", 120, 282, 20), text(146, 298, "the sandbox", "s", "start"),
+            node(28, 312, 304, 84, *THE_AGENT, narrow=True),
+            your_project(28, 410, 304),
+            both_ways(180, 540, 180, 602),
+            node(28, 606, 304, 84, "boxes", "The course's apps", ["n8n, Langflow and the", "database"], narrow=True),
+            # the agent reaches the apps: along the right side, past the project
+            '<path class="arr" d="M332 354 H348 V648 H336" marker-end="url(#AH)"/>',
+            other_files(20, 704, 320, 62, text(70, 730, "Your other files", "t", "start")
+                        + text(70, 752, "the agent cannot reach them", "s", "start"))]
+    return 788, "\n".join(body)
+
+
+# Install: kingo-pod, then the course, then kpc ------------------------------------------
+
+INSTALL = [("square-terminal", "kingo-pod", ["one line, the same for", "everyone: `curl … | sh`", "then open a new", "terminal window"], False, "t"),
+           ("package", "Your course", ["the line from your teacher:", "`kp install <address>`", "it asks for your", "OpenRouter course key"], True, "t"),
+           ("bot", "kpc", ["starts the agent", "in your project"], False, "t tm")]
+
+
+def student_install(narrow):
+    if narrow:
+        h, body = chain(INSTALL, True, 320, 124, 36, 20, 14)
+        badges = [step_badge(42, 36 + i * 160, i + 1) for i in range(3)]
+    else:
+        h, body = chain(INSTALL, False, 250, 178, 40, 15, 14)
+        badges = [step_badge(37 + i * 290, 36, i + 1) for i in range(3)]
+    return h, body + "\n" + "\n".join(badges)
+
+
+# What happens at each start of kpc ----------------------------------------------------
+
+START = [("key-round", "Your key", ["kingo-pod checks", "it first"], False, "t"),
+         ("boxes", "The apps", ["it starts the", "course's apps"], False, "t"),
+         ("refresh-cw", "New files", ["it puts in the", "course's new files"], False, "t"),
+         ("save", "A save", ["of your project,", "for `kp undo`"], False, "t"),
+         ("bot", "The agent", ["starts in your", "project"], False, "t")]
+
+
+def student_start(narrow):
+    if narrow:
+        h, body = chain(START, True, 312, 80, 36, 28, 40)
+        return h, "\n".join([text(20, 24, "At every start of an agent:", "s ink", "start"),
+                             '<path class="brace" d="M20 156 h-8 V468 h8"/>',
+                             text(196, 144, "in a course's project", "s", "start"), body])
+    _, body = chain(START, False, 152, 134, 20, 10, 50)
+    return 194, "\n".join([text(10, 26, "At every start of an agent:", "s ink", "start"),
+                           '<path class="brace" d="M182 44 V36 H678 V44"/>',
+                           text(430, 26, "in a course's project"), body])
+
+
+# The eight commands: kp, the agent, y, l -----------------------------------------------
+
+# a part of a command: wide, narrow, what it says, whether it may be left out
+PARTS = [("kp", "kp", "kingo-pod", False), ("c · o · x", "c·o·x", "the agent", False),
+         ("y", "y", "acts without asking", True), ("l", "l", "your Claude login", True)]
+AGENTS = [("Claude Code", "kpc", "kpcy"), ("OpenCode", "kpo", "kpoy"), ("Codex", "kpx", "kpxy")]
+LOGIN = ("kpcl", "kpcyl")
+
+
+def part_chip(x, y, w, h, s, opt):
+    return (f'<rect class="box{" opt" if opt else ""}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="10"/>'
+            + text(x + w / 2, y + h / 2 + 7, s, "code"))
+
+
+def student_commands(narrow):
+    if narrow:
+        return student_commands_narrow()
+    body, x = [], 85
+    for (s, _, label, opt), w in zip(PARTS, [110, 170, 170, 150]):
+        body += [part_chip(x, 14, w, 44, s, opt), text(x + w / 2, 82, label)]
+        if s != "l":
+            body.append(text(x + w + 15, 42, "+", "t"))
+        x += w + 30
+    body += [text(295, 124, "asks first", "s ink"), text(455, 124, "acts without asking", "s ink")]
+    rows = [(label, a, b, 136 + 52 * i) for i, (label, a, b) in enumerate(AGENTS)] + [("Claude Code", *LOGIN, 304)]
+    for label, a, b, ry in rows:
+        body.append(text(20, ry + 28, label, "t", "start"))
+        for cx, cmd in ((295, a), (455, b)):
+            body += [f'<rect class="row" x="{cx - 75}" y="{ry}" width="150" height="44" rx="8"/>', text(cx, ry + 30, cmd, "code")]
+    body += ['<path class="brace" d="M545 136 h8 V284 h-8"/>', text(566, 215, "with your OpenRouter course key", "s ink", "start"),
+             '<path class="brace" d="M545 304 h8 V348 h-8"/>', text(566, 331, "with your Claude login", "s ink", "start")]
+    return 360, "\n".join(body)
+
+
+def student_commands_narrow():
+    body, x = [], 35
+    for (_, s, label, opt), w in zip(PARTS, [44, 96, 36, 36]):
+        body.append(part_chip(x, 10, w, 40, s, opt))
+        if s != "l":
+            body.append(text(x + w + 13, 37, "+", "t"))
+        x += w + 26
+    for i, (code, label) in enumerate([("kp", "kingo-pod"), ("c o x", "Claude Code, OpenCode, Codex"),
+                                       ("y", "acts without asking"), ("l", "with your Claude login")]):
+        body += [text(20, 78 + 22 * i, f"`{code}`", "s ink", "start"), text(70, 78 + 22 * i, label, "s ink", "start")]
+    body += [text(178, 190, "asks first", "s ink"), text(286, 168, "acts without", "s ink"), text(286, 190, "asking", "s ink")]
+    rows = [(label, a, b, 202 + 48 * i) for i, (label, a, b) in enumerate(AGENTS)] + [("Claude Code", *LOGIN, 358)]
+    for label, a, b, ry in rows:
+        if ry == 358:
+            body += [text(20, ry + 13, label, "s ink", "start"), text(20, ry + 33, "with login", "s", "start")]
+        else:
+            body.append(text(20, ry + 25, label, "s ink", "start"))
+        for cx, cmd in ((178, a), (286, b)):
+            body += [f'<rect class="row" x="{cx - 50}" y="{ry}" width="100" height="40" rx="8"/>', text(cx, ry + 27, cmd, "code")]
+    body.append(text(20, 424, "Without `l`: your OpenRouter course key", "s", "start"))
+    return 440, "\n".join(body)
+
+
+# Your project folder: whose each folder is ----------------------------------------------
+
+PROJECT_GROUPS = [
+    (["your own files", "ai-briefing/team/", "ai-skills/team/", "kingo-saved/"],
+     ("user", "Yours", ["your work, in git: a commit", "before and after each session;", "`kingo-saved/`: your version of", "a file that kingo-pod replaced"])),
+    (["course-material/", "ai-briefing/from-kingo-pod/", "ai-skills/from-kingo-pod/"],
+     ("package", "The course's", ["each new version brings new files;", "`course-material/` is read only:", "copy a file before you change it"])),
+    (["ai-memory/", "ai-sessions/"],
+     ("bot", "The agent's", ["its notes for the next session,", "and its conversations with you"])),
+    (["files-for-apps/"],
+     ("boxes", "Shared with the apps", ["n8n and Langflow read and", "write the files in it"])),
+]
+
+
+def project_row(x, y, w, h, name):
+    """A folder, or the student's own files, which are no one folder."""
+    if name.endswith("/"):
+        return folder_row(x, y, w, h, name)
+    return f'<rect class="row" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="6"/>' + text(x + 12, y + h / 2 + 5, name, "s ink", "start")
+
+
+def student_project_folder(narrow):
+    if narrow:
+        return student_project_folder_narrow()
+    row, ggap, lx, lw, top = 33, 16, 10, 300, 70
+    body, spans = [], []
+    y = top
+    for rows, _ in PROJECT_GROUPS:
+        y0 = y
+        for r in rows:
+            body.append(project_row(lx + 14, y, lw - 28, row - 6, r))
+            y += row
+        spans.append((y0, y - 6))
+        y += ggap
+    lh = y - ggap - 6
+    body.insert(0, target(lx, 14, lw, "folder-open", "Your project", [], 0, h=lh) + text(lx + 172, 45, "`~/ai-mba-2027`", "s", "start"))
+    rx, rw, bottom = 470, 380, 0
+    for (y0, y1), (_, (ic, t, subs)) in zip(spans, PROJECT_GROUPS):
+        mid, h = (y0 + y1) / 2, target_height(subs)
+        by = max(mid - h / 2, 14, bottom + 14)
+        bottom = by + h
+        body.append(target(rx, by, rw, ic, t, subs, 52))
+        body.append(f'<path class="brace" d="M{lx + lw + 6} {y0:g} h8 V{y1:g} h-8"/>')
+        body.append(arrow(lx + lw + 16, mid, rx - 5, by + h / 2, curve=True))
+    return max(lh + 14, bottom) + 14, "\n".join(body)
+
+
+def student_project_folder_narrow():
+    x, w = 20, 320
+    body = [target(x, 8, w, "folder-open", "Your project", [], 0, cls="box soft", h=48) + text(x + 160, 39, "`~/ai-mba-2027`", "s", "start")]
+    y = 70
+    for rows, (ic, t, subs) in PROJECT_GROUPS:
+        h = 44 + 30 * len(rows) + 8 + 21 * len(subs) + 8
+        g = ['<g class="node">', f'<rect class="box" x="{x}" y="{y:g}" width="{w}" height="{h:g}" rx="14"/>',
+             icon(ic, x + 14, y + 12, 26), text(x + 50, y + 31, t, "t", "start")]
+        g += [project_row(x + 12, y + 44 + 30 * j, w - 24, 26, r) for j, r in enumerate(rows)]
+        sy = y + 44 + 30 * len(rows) + 22
+        g += [text(x + 16, sy + 21 * k, s, "s", "start") for k, s in enumerate(subs)]
+        g.append("</g>")
+        body.append("\n".join(g))
+        y += h + 14
+    return y, "\n".join(body)
+
+
+# Saved moments and kp undo ----------------------------------------------------------------
+
+GOES_BACK = "everything, your files, n8n, Langflow, or one workflow, flow or file"
+
+
+def student_undo(narrow):
+    if narrow:
+        return student_undo_narrow()
+    body = ['<circle class="saved" cx="40" cy="36" r="7"/>',
+            text(56, 41, "a saved moment: your files, n8n's workflows and Langflow's flows", "s", "start"),
+            '<path class="tl" d="M30 150 H830"/>']
+    for x0, x1 in ((214, 346), (374, 506)):
+        body += [f'<rect class="sess" x="{x0}" y="138" width="{x1 - x0}" height="24" rx="12"/>', text((x0 + x1) / 2, 155, "a session", "s ink")]
+    for x, label, cls in [(70, "the beginning", "nowring"), (200, "before a session", "saved"), (360, "before a session", "saved"),
+                          (590, "+ Save this moment", "saved"), (800, "now", "nowring")]:
+        body += [f'<circle class="{cls}" cx="{x}" cy="150" r="9"/>', text(x, 124, label, "t" if label == "now" else "s ink")]
+    body += ['<path class="arr" d="M800 164 C760 250 400 250 360 166" marker-end="url(#AH)"/>',
+             text(580, 252, "kp undo", "tm"),
+             '<g class="node"><rect class="box soft" x="120" y="268" width="620" height="84" rx="14"/>'
+             + text(140, 292, "You pick what goes back:", "t", "start") + text(140, 316, GOES_BACK, "s ink", "start")
+             + text(140, 338, "kingo-pod first saves how it is now, so you can undo an undo too.", "s", "start") + "</g>"]
+    return 362, "\n".join(body)
+
+
+def student_undo_narrow():
+    body = ['<circle class="saved" cx="30" cy="20" r="6"/>',
+            text(44, 25, "saved: your files, workflows and flows", "s", "start"),
+            '<path class="tl" d="M40 60 V410"/>']
+    for y0, y1 in ((152, 208), (232, 288)):
+        body += [f'<rect class="sess" x="31" y="{y0}" width="18" height="{y1 - y0}" rx="9"/>', text(60, (y0 + y1) / 2 + 5, "a session", "s", "start")]
+    for y, label, cls in [(70, "the beginning", "nowring"), (140, "before a session", "saved"), (220, "before a session", "saved"),
+                          (330, "+ Save this moment", "saved"), (400, "now", "nowring")]:
+        body += [f'<circle class="{cls}" cx="40" cy="{y}" r="9"/>', text(60, y + 5, label, "t" if label == "now" else "s ink", "start")]
+    lines = ["everything, your files, n8n,", "Langflow, or one workflow,", "flow or file"]
+    body += ['<path class="arr" d="M100 400 C300 400 300 220 196 220" marker-end="url(#AH)"/>',
+             text(272, 314, "kp undo", "tm", "start"),
+             '<g class="node"><rect class="box soft" x="20" y="440" width="320" height="160" rx="14"/>'
+             + text(36, 464, "You pick what goes back:", "t", "start")
+             + "".join(text(36, 488 + 21 * i, s, "s ink", "start") for i, s in enumerate(lines))
+             + text(36, 556, "kingo-pod first saves how it is", "s", "start")
+             + text(36, 577, "now, so you can undo an undo.", "s", "start") + "</g>"]
+    return 612, "\n".join(body)
+
+
+# into FIGURES
+
+
 FIGURES = {
     "teacher-overview": overview,
     "teacher-signing-key": signing_key,
@@ -434,6 +744,12 @@ FIGURES = {
     "teacher-course-folder": course_folder,
     "teacher-keys": keys,
     "teacher-new-version": new_version,
+    "student-laptop": student_laptop,
+    "student-install": student_install,
+    "student-start": student_start,
+    "student-commands": student_commands,
+    "student-project-folder": student_project_folder,
+    "student-undo": student_undo,
 }
 
 

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="362" viewBox="0 0 860 362">
+<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
+<style>
+svg:root { color-scheme: light dark;
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
+  --green: light-dark(#60bb32, #7fcf45);
+  --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
+.fig .paper { fill: none; }
+svg:root .paper { fill: var(--bg); }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+.fig .t { font-size: 16.5px; font-weight: 800; }
+.fig .tm { font-family: var(--mono); font-size: 15.5px; fill: var(--accent); }
+.fig .s { font-size: 14px; fill: var(--muted); }
+.fig .s.ink { fill: var(--ink); }
+.fig .m { font-family: var(--mono); font-size: 13px; fill: var(--accent); }
+.fig .box { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .box.soft { fill: var(--accent-soft); stroke: var(--rule); }
+.fig .row { fill: var(--code); }
+.fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
+.fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
+.fig .arr.if { stroke-dasharray: 6 5; }
+.fig .ahp { fill: var(--line); }
+.fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
+.fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fig .gauge { fill: var(--rule-soft); }
+.fig .gaugefill { fill: var(--green); }
+.fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+.fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
+.fig .box.opt { stroke-dasharray: 6 5; }
+.fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
+.fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
+.fig .nowring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
+.fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
+.fig .keybadge { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
+</style>
+<rect class="paper" width="860" height="362" rx="12"/>
+<defs><marker id="ah-student-undo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<circle class="saved" cx="40" cy="36" r="7"/>
+<text x="56" y="41" class="s" text-anchor="start">a saved moment: your files, n8n&#x27;s workflows and Langflow&#x27;s flows</text>
+<path class="tl" d="M30 150 H830"/>
+<rect class="sess" x="214" y="138" width="132" height="24" rx="12"/>
+<text x="280" y="155" class="s ink" text-anchor="middle">a session</text>
+<rect class="sess" x="374" y="138" width="132" height="24" rx="12"/>
+<text x="440" y="155" class="s ink" text-anchor="middle">a session</text>
+<circle class="nowring" cx="70" cy="150" r="9"/>
+<text x="70" y="124" class="s ink" text-anchor="middle">the beginning</text>
+<circle class="saved" cx="200" cy="150" r="9"/>
+<text x="200" y="124" class="s ink" text-anchor="middle">before a session</text>
+<circle class="saved" cx="360" cy="150" r="9"/>
+<text x="360" y="124" class="s ink" text-anchor="middle">before a session</text>
+<circle class="saved" cx="590" cy="150" r="9"/>
+<text x="590" y="124" class="s ink" text-anchor="middle">+ Save this moment</text>
+<circle class="nowring" cx="800" cy="150" r="9"/>
+<text x="800" y="124" class="t" text-anchor="middle">now</text>
+<path class="arr" d="M800 164 C760 250 400 250 360 166" marker-end="url(#ah-student-undo)"/>
+<text x="580" y="252" class="tm" text-anchor="middle">kp undo</text>
+<g class="node"><rect class="box soft" x="120" y="268" width="620" height="84" rx="14"/><text x="140" y="292" class="t" text-anchor="start">You pick what goes back:</text><text x="140" y="316" class="s ink" text-anchor="start">everything, your files, n8n, Langflow, or one workflow, flow or file</text><text x="140" y="338" class="s" text-anchor="start">kingo-pod first saves how it is now, so you can undo an undo too.</text></g>
+</svg>
