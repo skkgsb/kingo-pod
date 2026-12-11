@@ -6,22 +6,27 @@
 Each figure comes twice: wide (860 wide, for the text of a page) and narrow
 (360 wide, for a phone). GitHub shows the wide one; the website puts both
 into the page and shows one by the width (src/lib/guides.mjs). A file
-carries its own colors, the website's, light or dark as the reader's
-system is; in the website's page, the page's colors and its switch count.
-The text in a figure is English and names no laptop, as the text for both
-laptops in a guide (site/README.md). Icons: Lucide 1.89.0 (lucide.dev, ISC
-License, Copyright (c) 2026 Lucide Icons and Contributors).
+carries its own colors, the website's (read from src/styles/site.css),
+light or dark as the reader's system is; in the website's page, the page's
+colors and its switch count. What a figure shows, for a screen reader, is
+the alt text in the guide. The text in a figure is English and names no
+laptop, as the text for both laptops in a guide (site/README.md). Icons:
+Lucide 1.89.0 (lucide.dev, ISC License, Copyright (c) 2026 Lucide Icons
+and Contributors).
 """
 import html
+import re
 import sys
 from pathlib import Path
 
-IMG = Path(__file__).resolve().parents[2] / "docs" / "img"
+ROOT = Path(__file__).resolve().parents[2]
+IMG = ROOT / "docs" / "img"
+SITE_CSS = ROOT / "site" / "src" / "styles" / "site.css"
 
 ICONS = {
     "boxes": '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" />',
     "circle-check": '<circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" />',
-    "eye-off": '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" />',
+    "eye": '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" />',
     "fingerprint": '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" /> <path d="M14 13.12c0 2.38 0 6.38-1 8.88" /> <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" /> <path d="M2 12a10 10 0 0 1 18-6" /> <path d="M2 16h.01" /> <path d="M21.8 16c.2-2 .131-5.354 0-6" /> <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" /> <path d="M8.65 22c.21-.66.45-1.32.57-2" /> <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />',
     "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />',
     "folder-open": '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />',
@@ -41,17 +46,20 @@ ICONS = {
     "workflow": '<rect width="8" height="8" x="3" y="3" rx="2" /> <path d="M7 11v4a2 2 0 0 0 2 2h4" /> <rect width="8" height="8" x="13" y="13" rx="2" />',
 }
 
-# The colors are the website's (src/styles/site.css). svg:root is the
-# figure as a file of its own; in the website's page, the page's own
-# variables and its light/dark switch count.
+# The website's colors that the figures use. svg:root is the figure as a
+# file of its own; in the website's page, the page's own variables and its
+# light/dark switch count.
+COLORS = ["bg", "bg-soft", "ink", "muted", "rule", "rule-soft", "accent", "accent-soft", "code", "line", "green"]
+
+
+def palette():
+    found = dict(re.findall(r"--([\w-]+): (light-dark\([^;]+\));", SITE_CSS.read_text(encoding="utf-8")))
+    return "\n  ".join(f"--{c}: {found[c]};" for c in COLORS)
+
+
 STYLE = """
 svg:root { color-scheme: light dark;
-  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
-  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
-  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
-  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
-  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
-  --green: light-dark(#60bb32, #7fcf45);
+  PALETTE
   --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
 .fig .paper { fill: none; }
@@ -67,24 +75,24 @@ svg:root .paper { fill: var(--bg); }
 .fig .row { fill: var(--code); }
 .fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
 .fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
-.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.fig .ic .dot { fill: var(--line); }
-.fig .ic.mute { stroke: var(--muted); }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
 .fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
 .fig .arr.if { stroke-dasharray: 6 5; }
 .fig .ahp { fill: var(--line); }
 .fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
-.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
-.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
 .fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
 .fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .fig .gauge { fill: var(--rule-soft); }
 .fig .gaugefill { fill: var(--green); }
 .fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
-"""
+""".replace("PALETTE", palette())
 
 
-def icon(name, x, y, size=32, cls="ic"):
+def icon(name, x, y, size=32, cls="icon"):
     return f'<g class="{cls}" transform="translate({x:g},{y:g}) scale({size / 24:g})">{ICONS[name]}</g>'
 
 
@@ -101,6 +109,9 @@ def rich(s):
 def text(x, y, s, cls="s", anchor="middle"):
     return f'<text x="{x:g}" y="{y:g}" class="{cls}" text-anchor="{anchor}">{rich(s)}</text>'
 
+
+# A box and the texts in it are one <g class="node">, so that a check in
+# the browser can find the box of a text.
 
 def node(x, y, w, h, ic, title, subs, *, narrow=False, cls="box", tcls="t", badge=False):
     """A box: icon on top and the text centered (wide), or icon left and text left (narrow)."""
@@ -123,6 +134,20 @@ def node(x, y, w, h, ic, title, subs, *, narrow=False, cls="box", tcls="t", badg
     return "\n".join(g)
 
 
+def target_height(subs):
+    return 50 + 22 * len(subs)
+
+
+def target(x, y, w, ic, title, subs, indent, *, cls="box", h=None):
+    """A box with a small icon and the title on top, then a line each:
+    where a group of folders goes, or a folder itself."""
+    g = ['<g class="node">', f'<rect class="{cls}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h or target_height(subs):g}" rx="14"/>',
+         icon(ic, x + 14, y + 12, 26), text(x + 50, y + 31, title, "t", "start")]
+    g += [text(x + indent, y + 56 + 22 * i, s, "s ink", "start") for i, s in enumerate(subs)]
+    g.append("</g>")
+    return "\n".join(g)
+
+
 def seal(cx, cy, r=10):
     """The green seal of a signed package: a disc with a check."""
     return (f'<g class="seal"><circle cx="{cx:g}" cy="{cy:g}" r="{r:g}"/>'
@@ -139,17 +164,32 @@ def arrow(x1, y1, x2, y2, step=None, curve=False, cls="arr"):
     out = [f'<path class="{cls}" d="{d}" marker-end="url(#AH)"/>']
     if step is not None:
         bx, by = (x1 + x2) / 2, (y1 + y2) / 2
-        out.append(f'<g class="step"><circle cx="{bx:g}" cy="{by:g}" r="13"/>'
+        out.append(f'<g class="num"><circle cx="{bx:g}" cy="{by:g}" r="13"/>'
                    f'<text x="{bx:g}" y="{by + 5:g}" text-anchor="middle">{step}</text></g>')
     return "\n".join(out)
 
 
-def svg(name, w, h, body, label):
-    """The file: its colors, a marker for the arrows, named after it (two
-    figures in one page need two names), and what it shows for a screen
-    reader."""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="{w:g}" height="{h:g}" viewBox="0 0 {w:g} {h:g}" '
-            f'role="img" aria-label="{html.escape(label)}">\n'
+def chain(items, narrow, w, h, gap, x0, y0, *, cls="box", steps=False):
+    """Boxes in a row (wide) or a column (narrow), with an arrow from each
+    to the next, numbered for steps. Gives the figure's height and body."""
+    body = []
+    for i, (ic, title, subs, badge, tcls) in enumerate(items):
+        x, y = (x0, y0 + i * (h + gap)) if narrow else (x0 + i * (w + gap), y0)
+        body.append(node(x, y, w, h, ic, title, subs, narrow=narrow, cls=cls, tcls=tcls, badge=badge))
+        if i:
+            step = i if steps else None
+            if narrow:
+                body.append(arrow(x + w / 2, y - gap + 4, x + w / 2, y - 4, step=step))
+            else:
+                body.append(arrow(x - gap + 4, y + h / 2, x - 4, y + h / 2, step=step))
+    n = len(items)
+    return (y0 + n * h + (n - 1) * gap + 8 if narrow else 2 * y0 + h), "\n".join(body)
+
+
+def svg(name, w, h, body):
+    """The file: its colors, and a marker for the arrows, named after it
+    (two figures in one page need two names)."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="{w:g}" height="{h:g}" viewBox="0 0 {w:g} {h:g}">\n'
             "<!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->\n"
             f"<style>{STYLE}</style>\n"
             f'<rect class="paper" width="{w:g}" height="{h:g}" rx="12"/>\n'
@@ -157,6 +197,8 @@ def svg(name, w, h, body, label):
             'orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>\n'
             + body.replace("url(#AH)", f"url(#ah-{name})") + "\n</svg>\n")
 
+
+# Each figure below gives its height and its body: wide, or narrow=True.
 
 # The overview: course folder → package → web → students ------------------------
 
@@ -166,67 +208,42 @@ OVERVIEW = [
     ("globe", "The web", ["your website, or", "a GitHub release"], False, "t"),
     ("laptop", "Your students", ["`kp install <address>`", "on each laptop"], False, "t"),
 ]
-OVERVIEW_LABEL = "Your course folder becomes one signed file, the web holds it, and your students install it with kp install"
 
 
-def overview_wide(name):
-    w, gap, x0, y = 180, 40, 10, 14
-    body = []
-    for i, (ic, t, subs, badge, tcls) in enumerate(OVERVIEW):
-        x = x0 + i * (w + gap)
-        body.append(node(x, y, w, 152, ic, t, subs, badge=badge, tcls=tcls))
-        if i:
-            body.append(arrow(x - gap + 3, y + 76, x - 4, y + 76, step=i))
-    return svg(name, 860, 180, "\n".join(body), OVERVIEW_LABEL)
-
-
-def overview_narrow(name):
-    w, h, gap, x, y0 = 320, 104, 46, 20, 8
-    body = []
-    for i, (ic, t, subs, badge, tcls) in enumerate(OVERVIEW):
-        y = y0 + i * (h + gap)
-        body.append(node(x, y, w, h, ic, t, subs, narrow=True, badge=badge, tcls=tcls))
-        if i:
-            body.append(arrow(x + w / 2, y - gap + 3, x + w / 2, y - 4, step=i))
-    return svg(name, 360, y0 + 4 * h + 3 * gap + 8, "\n".join(body), OVERVIEW_LABEL)
+def overview(narrow):
+    if narrow:
+        return chain(OVERVIEW, True, 320, 104, 46, 20, 8, steps=True)
+    return chain(OVERVIEW, False, 180, 152, 40, 10, 14, steps=True)
 
 
 # The signing key: stamp, seal, fingerprint -------------------------------------
 
-SEAL = [
-    ("stamp", "Your signing key", ["is the stamp:", "only you have it"], False),
-    ("package", "The signature", ["is the seal on each", "package you build"], True),
-    ("fingerprint", "The fingerprint", ["`3ab7 c9af 6bc1 …`", "share it with your students"], False),
-]
-SEAL_LABEL = "Your signing key is the stamp, the signature is the seal on the package, and the fingerprint is the pattern you share"
+KEY = ("stamp", "Your signing key", ["is the stamp:", "only you have it"])
+SIGNATURE = ("package", "The signature", ["is the seal on each package you build"])
+FINGERPRINT = ("fingerprint", "The fingerprint", ["of your key, `3ab7 c9af 6bc1 …`:", "share it with your students"])
 
 
-def seal_wide(name):
-    w, gap, x0, y = 248, 56, 2, 10
-    body = []
-    for i, (ic, t, subs, badge) in enumerate(SEAL):
-        x = x0 + i * (w + gap)
-        body.append(node(x, y, w, 146, ic, t, subs, badge=badge, cls="box soft"))
-        if i:
-            body.append(arrow(x - gap + 6, y + 73, x - 6, y + 73))
-    return svg(name, 860, 166, "\n".join(body), SEAL_LABEL)
-
-
-def seal_narrow(name):
-    w, h, gap, x, y0 = 320, 96, 30, 20, 8
-    body = []
-    for i, (ic, t, subs, badge) in enumerate(SEAL):
-        y = y0 + i * (h + gap)
-        body.append(node(x, y, w, h, ic, t, subs, narrow=True, badge=badge, cls="box soft"))
-        if i:
-            body.append(arrow(x + w / 2, y - gap + 4, x + w / 2, y - 4))
-    return svg(name, 360, y0 + 3 * h + 2 * gap + 8, "\n".join(body), SEAL_LABEL)
+def signing_key(narrow):
+    """The key makes the signature and has the fingerprint: an arrow from it to each."""
+    if narrow:
+        x, w = 20, 320
+        return 346, "\n".join([
+            node(x, 8, w, 84, *KEY, narrow=True, cls="box soft"),
+            arrow(180, 96, 180, 122),
+            node(x, 126, w, 96, *SIGNATURE[:2], ["is the seal on each", "package you build"], narrow=True, badge=True),
+            f'<path class="arr" d="M{x + w + 1} 50 H{x + w + 9} V290 H{x + w + 4}" marker-end="url(#AH)"/>',
+            node(x, 242, w, 96, *FINGERPRINT, narrow=True)])
+    return 208, "\n".join([
+        node(10, 31, 240, 146, *KEY, cls="box soft"),
+        node(380, 10, 470, 76, *SIGNATURE, narrow=True, badge=True),
+        node(380, 102, 470, 96, *FINGERPRINT, narrow=True),
+        arrow(254, 104, 376, 48, curve=True),
+        arrow(254, 104, 376, 150, curve=True)])
 
 
 # The password: what stays readable, what needs it --------------------------------
 
-LOCK_LABEL = "With a password, the package keeps its name, version and fingerprint readable; the rest needs the password"
-READABLE = ("eye-off", "Readable without it", ["the course's name, its", "version, its fingerprint"])
+READABLE = ("eye", "Readable without it", ["the course's name, its", "version, its fingerprint"])
 LOCKED = ("lock", "Needs the password", ["everything else: the", "material, data and apps"])
 
 
@@ -240,20 +257,16 @@ def lock_parcel(cx, cy):
     ])
 
 
-def lock_wide(name):
-    body = [lock_parcel(430, 66),
-            node(20, 16, 300, 110, *READABLE, narrow=True, cls="box soft"),
-            node(540, 16, 300, 110, *LOCKED, narrow=True),
-            arrow(322, 71, 378, 71),
-            arrow(538, 71, 482, 71)]
-    return svg(name, 860, 142, "\n".join(body), LOCK_LABEL)
-
-
-def lock_narrow(name):
-    body = [lock_parcel(180, 60),
-            node(20, 126, 320, 96, *READABLE, narrow=True, cls="box soft"),
-            node(20, 236, 320, 96, *LOCKED, narrow=True)]
-    return svg(name, 360, 342, "\n".join(body), LOCK_LABEL)
+def password(narrow):
+    if narrow:
+        return 342, "\n".join([lock_parcel(180, 60),
+                               node(20, 126, 320, 96, *READABLE, narrow=True, cls="box soft"),
+                               node(20, 236, 320, 96, *LOCKED, narrow=True)])
+    return 142, "\n".join([lock_parcel(430, 66),
+                           node(20, 16, 300, 110, *READABLE, narrow=True, cls="box soft"),
+                           node(540, 16, 300, 110, *LOCKED, narrow=True),
+                           arrow(322, 71, 378, 71),
+                           arrow(538, 71, 482, 71)])
 
 
 # The course folder: what goes where -------------------------------------------
@@ -266,74 +279,58 @@ GROUPS = [
     (["kingo-pod-course.toml", "commands/"],
      ("square-terminal", "kingo-pod itself", ["title, version, keys and apps", "`kp <command>` in the terminal"])),
 ]
-FOLDER_LABEL = "What goes where: from the course folder into each student's project, into the course's apps, and into kingo-pod itself; other files and hidden files stay out"
 
 
-def target(x, y, w, ic, title, subs, indent):
-    """A box that a group of folders goes to: icon and title, then a line each."""
-    h = 50 + 22 * len(subs)
-    g = ['<g class="node">', f'<rect class="box" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="14"/>',
-         icon(ic, x + 14, y + 12, 26), text(x + 50, y + 31, title, "t", "start")]
-    g += [text(x + indent, y + 56 + 22 * i, s, "s ink", "start") for i, s in enumerate(subs)]
-    g.append("</g>")
-    return "\n".join(g), h
+def folder_row(x, y, w, h, name):
+    return (f'<rect class="row" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="6"/>'
+            + text(x + 12, y + h / 2 + 5, f"`{name}`", "s ink", "start"))
 
 
-def folder_wide(name):
+def course_folder(narrow):
+    if narrow:
+        return course_folder_narrow()
     row, ggap, lx, lw, top = 33, 16, 10, 300, 70
     body, spans = [], []
     y = top
     for rows, _ in GROUPS:
         y0 = y
         for r in rows:
-            body.append(f'<rect class="row" x="{lx + 14:g}" y="{y:g}" width="{lw - 28:g}" height="{row - 6:g}" rx="6"/>')
-            body.append(text(lx + 26, y + 19.5, f"`{r}`", "s ink", "start"))
+            body.append(folder_row(lx + 14, y, lw - 28, row - 6, r))
             y += row
         spans.append((y0, y - 6))
         y += ggap
     body.append(text(lx + 26, y + 14, "other files and hidden", "s", "start"))
     body.append(text(lx + 26, y + 34, "files stay out", "s", "start"))
     lh = y + 50 - 14
-    body.insert(0, f'<g class="node"><rect class="box" x="{lx}" y="14" width="{lw}" height="{lh}" rx="14"/>'
-                + icon("folder", lx + 18, 26) + text(lx + 62, 48, "Your course folder", "t", "start") + "</g>")
+    body.insert(0, target(lx, 14, lw, "folder", "Your course folder", [], 0, h=lh))
     rx, rw, bottom = 470, 380, 0
     for (y0, y1), (_, (ic, t, subs)) in zip(spans, GROUPS):
-        mid = (y0 + y1) / 2
-        h = 50 + 22 * len(subs)
+        mid, h = (y0 + y1) / 2, target_height(subs)
         by = max(mid - h / 2, 14, bottom + 14)
-        box, h = target(rx, by, rw, ic, t, subs, 52)
         bottom = by + h
-        body.append(box)
+        body.append(target(rx, by, rw, ic, t, subs, 52))
         body.append(f'<path class="brace" d="M{lx + lw + 6} {y0:g} h8 V{y1:g} h-8"/>')
         body.append(arrow(lx + lw + 16, mid, rx - 5, by + h / 2, curve=True))
-    return svg(name, 860, max(lh, bottom) + 28, "\n".join(body), FOLDER_LABEL)
+    return max(lh, bottom) + 28, "\n".join(body)
 
 
-def folder_narrow(name):
-    x, w, y = 20, 320, 8
-    body = [f'<g class="node"><rect class="box soft" x="{x}" y="{y}" width="{w}" height="48" rx="14"/>'
-            + icon("folder", x + 14, y + 11, 26) + text(x + 50, y + 30, "Your course folder", "t", "start") + "</g>"]
-    y += 62
+def course_folder_narrow():
+    x, w = 20, 320
+    body = [target(x, 8, w, "folder", "Your course folder", [], 0, cls="box soft")]
+    y = 70
     for rows, (ic, t, subs) in GROUPS:
         for r in rows:
-            body.append(f'<rect class="row" x="{x + 10}" y="{y:g}" width="{w - 20}" height="27" rx="6"/>')
-            body.append(text(x + 22, y + 19, f"`{r}`", "s ink", "start"))
+            body.append(folder_row(x + 10, y, w - 20, 27, r))
             y += 32
         body.append(arrow(x + w / 2, y, x + w / 2, y + 30))
         y += 36
-        box, h = target(x, y, w, ic, t, subs, 16)
-        body.append(box)
-        y += h + 24
+        body.append(target(x, y, w, ic, t, subs, 16))
+        y += target_height(subs) + 24
     body.append(text(x + 10, y + 4, "Other files and hidden files stay out.", "s", "start"))
-    return svg(name, 360, y + 18, "\n".join(body), FOLDER_LABEL)
+    return y + 18, "\n".join(body)
 
 
 # Keys: one per student, and where it goes on the laptop ---------------------------
-
-KEYS_LABEL = ("One OpenRouter course key per student, each with a credit limit; kingo-pod keeps it outside the project; "
-              "the agents use it through the sandbox without seeing it; n8n and Langflow hold it when the course gives "
-              "it to them, and the agent can get at it there")
-
 
 def key_chip(x, y, name, fill):
     return (f'<g class="node"><rect class="box soft" x="{x:g}" y="{y:g}" width="150" height="40" rx="10"/>'
@@ -342,44 +339,44 @@ def key_chip(x, y, name, fill):
             + f'<rect class="gaugefill" x="{x + 40:g}" y="{y + 27:g}" width="{96 * fill:g}" height="5" rx="2.5"/></g>')
 
 
-def keys_wide(name):
+def laptop(x, y, w, h):
+    return "\n".join([f'<rect class="laptop" x="{x}" y="{y}" width="{w}" height="{h}" rx="18"/>',
+                      icon("laptop", x + 14, y + 10, 24, "icon mute"),
+                      text(x + 46, y + 28, "a student's laptop", "s", "start")])
+
+
+def keys(narrow):
+    if narrow:
+        return keys_narrow()
     body = [node(10, 92, 170, 150, "wallet", "OpenRouter", ["the course's", "account, yours"], cls="box soft"),
             text(305, 42, "one key per student,"), text(305, 62, "each with a limit")]
     for i, (n, f) in enumerate([("student 1", .35), ("student 2", .7), ("student 3 …", .15)]):
         body.append(key_chip(230, 92 + i * 52, n, f))
-    body.append(arrow(182, 167, 226, 167))
-    lx, ly, lw, lh = 432, 10, 418, 352
-    body += [f'<rect class="laptop" x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="18"/>',
-             icon("laptop", lx + 14, ly + 10, 24, "ic mute"),
-             text(lx + 46, ly + 28, "a student's laptop", "s", "start")]
+    lx, ly = 432, 10
     kx, ky, kw, kh = lx + 59, ly + 42, 300, 84
-    body.append(f'<g class="node"><rect class="box" x="{kx}" y="{ky}" width="{kw}" height="{kh}" rx="12"/>'
-                + icon("key-round", kx + 14, ky + 28, 28)
-                + text(kx + 54, ky + 27, "OpenRouter course key", "t", "start")
-                + text(kx + 54, ky + 50, "`kp install` asks for it and", "s", "start")
-                + text(kx + 54, ky + 70, "keeps it outside the project", "s", "start") + "</g>")
-    body.append(arrow(382, 167, kx - 4, ky + kh / 2, curve=True))
     ax, aw, ay, ah = lx + 14, 190, ly + 176, 160
     bx = ax + aw + 10
-    body += [f'<rect class="sandbox" x="{ax - 2}" y="{ay - 2}" width="{aw + 4}" height="{ah + 4}" rx="15"/>',
+    body += [arrow(182, 167, 226, 167),
+             laptop(lx, ly, 418, 352),
+             node(kx, ky, kw, kh, "key-round", "OpenRouter course key", ["`kp install` asks for it and", "keeps it outside the project"], narrow=True),
+             arrow(382, 167, kx - 4, ky + kh / 2, curve=True),
+             f'<rect class="sandbox" x="{ax - 2}" y="{ay - 2}" width="{aw + 4}" height="{ah + 4}" rx="15"/>',
              node(ax, ay, aw, ah, "shield-check", "The agents", ["Claude Code, OpenCode", "and Codex use it", "and never see it"]),
              node(bx, ay, aw, ah, "workflow", "n8n, Langflow", ["hold it if the course", "gives it to them, and", "the agent can get at it"]),
              icon("triangle-alert", bx + aw - 30, ay + 10, 20),
              arrow(kx + 90, ky + kh + 2, ax + aw / 2, ay - 6),
              arrow(kx + kw - 90, ky + kh + 2, bx + aw / 2, ay - 6, cls="arr if")]
-    return svg(name, 860, 372, "\n".join(body), KEYS_LABEL)
+    return 372, "\n".join(body)
 
 
-def keys_narrow(name):
+def keys_narrow():
     x, w, ly = 20, 320, 206
     body = [node(x, 8, w, 84, "wallet", "OpenRouter", ["the course's account, yours:", "one key per student"], narrow=True, cls="box soft"),
             arrow(180, 96, 180, 122)]
     for i, (n, f) in enumerate([("student 1", .35), ("student 2", .7)]):
         body.append(key_chip(x + i * 170, 126, n, f))
     body += [text(180, 190, "each with a credit limit"),
-             f'<rect class="laptop" x="8" y="{ly}" width="344" height="474" rx="18"/>',
-             icon("laptop", 22, ly + 10, 24, "ic mute"),
-             text(54, ly + 28, "a student's laptop", "s", "start"),
+             laptop(8, ly, 344, 474),
              arrow(180, 194, 180, ly + 44),
              node(x, ly + 48, w, 84, "key-round", "OpenRouter course key", ["`kp install` asks for it, and", "keeps it outside the project"], narrow=True),
              arrow(180, ly + 136, 180, ly + 164),
@@ -389,19 +386,19 @@ def keys_narrow(name):
              f'<path class="arr if" d="M{x + w + 1} {ly + 90} H{x + w + 7} V{ly + 385} H{x + w + 4}" marker-end="url(#AH)"/>',
              node(x, ly + 310, w, 150, "workflow", "n8n, Langflow", ["hold it if the course gives", "it to them: n8n as a credential,", "Langflow as a global variable.", "The agent can get at it there."], narrow=True),
              icon("triangle-alert", x + w - 32, ly + 320, 20)]
-    return svg(name, 360, ly + 488, "\n".join(body), KEYS_LABEL)
+    return ly + 488, "\n".join(body)
 
 
 # A new version: your three steps, then what kingo-pod does --------------------------
 
-NEW_LABEL = "You raise the version, build and upload it to the same address; at each kpc start kingo-pod looks, and puts the new version in first, or it waits for kp update"
 YOU = ["`1` raise the version", "`2` `kp course build`", "`3` upload it to the", "    same address"]
-LOOK = ("refresh-cw", "At each `kpc` start", ["kingo-pod looks at", "the address"])
+LOOK = ("refresh-cw", "At each start", ["of an agent, kingo-pod", "looks at the address"])
 NOW = ("circle-check", "It puts it in first", ["a file of `course-material/`", "that the student changed", "goes to `kingo-saved/`"])
-WAIT = ("hourglass", "It waits for `kp update`", ["when it needs a newer kingo-pod,", "a new key or a password, or", "changes apps, data or commands"])
+WAIT = ("hourglass", "It waits for `kp update`", ["when it needs a newer kingo-pod,", "a new key or a new password, or", "changes apps, data or commands"])
 
 
 def you(x, y, w, h, lines):
+    """Your steps; a line that starts with spaces goes on the step above."""
     g = ['<g class="node">', f'<rect class="box soft" x="{x}" y="{y}" width="{w}" height="{h}" rx="14"/>',
          icon("user", x + 16, y + 16, 26), text(x + 52, y + 35, "You", "t", "start")]
     for i, s in enumerate(lines):
@@ -411,52 +408,51 @@ def you(x, y, w, h, lines):
     return "\n".join(g)
 
 
-def new_wide(name):
-    body = [you(10, 70, 220, 190, YOU),
-            node(290, 95, 190, 140, *LOOK),
-            arrow(234, 165, 286, 165),
-            node(540, 10, 310, 140, *NOW, narrow=True),
-            node(540, 170, 310, 140, *WAIT, narrow=True, cls="box soft"),
-            arrow(484, 150, 536, 80, curve=True),
-            arrow(484, 180, 536, 240, curve=True)]
-    return svg(name, 860, 320, "\n".join(body), NEW_LABEL)
-
-
-def new_narrow(name):
-    x, w = 20, 320
-    body = [you(x, 8, w, 150, YOU[:2] + ["`3` upload it to the same address"]),
-            arrow(180, 162, 180, 190),
-            node(x, 194, w, 84, *LOOK, narrow=True),
-            arrow(180, 282, 180, 310),
-            node(x, 314, w, 110, *NOW, narrow=True),
-            text(180, 446, "or"),
-            node(x, 460, w, 110, *WAIT, narrow=True, cls="box soft")]
-    return svg(name, 360, 580, "\n".join(body), NEW_LABEL)
+def new_version(narrow):
+    if narrow:
+        x, w = 20, 320
+        return 580, "\n".join([you(x, 8, w, 150, YOU[:2] + ["`3` upload it to the same address"]),
+                               arrow(180, 162, 180, 190),
+                               node(x, 194, w, 84, *LOOK, narrow=True),
+                               arrow(180, 282, 180, 310),
+                               node(x, 314, w, 110, *NOW, narrow=True),
+                               text(180, 446, "or"),
+                               node(x, 460, w, 110, *WAIT, narrow=True, cls="box soft")])
+    return 320, "\n".join([you(10, 70, 220, 190, YOU),
+                           node(290, 95, 190, 140, *LOOK),
+                           arrow(234, 165, 286, 165),
+                           node(540, 10, 310, 140, *NOW, narrow=True),
+                           node(540, 170, 310, 140, *WAIT, narrow=True, cls="box soft"),
+                           arrow(484, 150, 536, 80, curve=True),
+                           arrow(484, 180, 536, 240, curve=True)])
 
 
 FIGURES = {
-    "teacher-overview": (overview_wide, overview_narrow),
-    "teacher-signing-key": (seal_wide, seal_narrow),
-    "teacher-password": (lock_wide, lock_narrow),
-    "teacher-course-folder": (folder_wide, folder_narrow),
-    "teacher-keys": (keys_wide, keys_narrow),
-    "teacher-new-version": (new_wide, new_narrow),
+    "teacher-overview": overview,
+    "teacher-signing-key": signing_key,
+    "teacher-password": password,
+    "teacher-course-folder": course_folder,
+    "teacher-keys": keys,
+    "teacher-new-version": new_version,
 }
 
 
 def main():
     files = {}
-    for name, (wide, narrow) in FIGURES.items():
-        files[f"{name}.svg"] = wide(name)
-        files[f"{name}-narrow.svg"] = narrow(f"{name}-narrow")
-    if sys.argv[1:] == ["--check"]:
-        stale = [f for f, s in files.items() if not (IMG / f).exists() or (IMG / f).read_text() != s]
+    for name, draw in FIGURES.items():
+        for file, w, narrow in [(name, 860, False), (f"{name}-narrow", 360, True)]:
+            files[f"{file}.svg"] = svg(file, w, *draw(narrow))
+    args = sys.argv[1:]
+    if args not in ([], ["--check"]):
+        sys.exit("usage: python3 -I site/scripts/figures.py [--check]")
+    if args:
+        stale = [f for f, s in files.items() if not (IMG / f).exists() or (IMG / f).read_text(encoding="utf-8") != s]
         if stale:
             sys.exit(f"docs/img: {', '.join(stale)} differ from site/scripts/figures.py; run it")
         return
     IMG.mkdir(exist_ok=True)
     for f, s in files.items():
-        (IMG / f).write_text(s)
+        (IMG / f).write_text(s, encoding="utf-8")
     print(f"docs/img: {len(files)} files")
 
 

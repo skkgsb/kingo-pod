@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="320" viewBox="0 0 860 320" role="img" aria-label="You raise the version, build and upload it to the same address; at each kpc start kingo-pod looks, and puts the new version in first, or it waits for kp update">
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="320" viewBox="0 0 860 320">
 <!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
 <style>
 svg:root { color-scheme: light dark;
-  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
-  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
-  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
-  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
-  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
   --green: light-dark(#60bb32, #7fcf45);
   --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
@@ -23,15 +28,15 @@ svg:root .paper { fill: var(--bg); }
 .fig .row { fill: var(--code); }
 .fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
 .fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
-.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.fig .ic .dot { fill: var(--line); }
-.fig .ic.mute { stroke: var(--muted); }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
 .fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
 .fig .arr.if { stroke-dasharray: 6 5; }
 .fig .ahp { fill: var(--line); }
 .fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
-.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
-.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
 .fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
 .fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .fig .gauge { fill: var(--rule-soft); }
@@ -42,7 +47,7 @@ svg:root .paper { fill: var(--bg); }
 <defs><marker id="ah-teacher-new-version" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
 <g class="node">
 <rect class="box soft" x="10" y="70" width="220" height="190" rx="14"/>
-<g class="ic" transform="translate(26,86) scale(1.08333)"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></g>
+<g class="icon" transform="translate(26,86) scale(1.08333)"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></g>
 <text x="62" y="105" class="t" text-anchor="start">You</text>
 <text x="28" y="142" class="s ink" text-anchor="start"><tspan class="m">1</tspan> raise the version</text>
 <text x="28" y="168" class="s ink" text-anchor="start"><tspan class="m">2</tspan> <tspan class="m">kp course build</tspan></text>
@@ -51,15 +56,15 @@ svg:root .paper { fill: var(--bg); }
 </g>
 <g class="node">
 <rect class="box" x="290" y="95" width="190" height="140" rx="14"/>
-<g class="ic" transform="translate(369,111) scale(1.33333)"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></g>
-<text x="385" y="171" class="t" text-anchor="middle">At each <tspan class="m">kpc</tspan> start</text>
-<text x="385" y="195" class="s" text-anchor="middle">kingo-pod looks at</text>
-<text x="385" y="216" class="s" text-anchor="middle">the address</text>
+<g class="icon" transform="translate(369,111) scale(1.33333)"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></g>
+<text x="385" y="171" class="t" text-anchor="middle">At each start</text>
+<text x="385" y="195" class="s" text-anchor="middle">of an agent, kingo-pod</text>
+<text x="385" y="216" class="s" text-anchor="middle">looks at the address</text>
 </g>
 <path class="arr" d="M234 165 L286 165" marker-end="url(#ah-teacher-new-version)"/>
 <g class="node">
 <rect class="box" x="540" y="10" width="310" height="140" rx="14"/>
-<g class="ic" transform="translate(558,64) scale(1.33333)"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></g>
+<g class="icon" transform="translate(558,64) scale(1.33333)"><circle cx="12" cy="12" r="10" /> <path d="m16 9-5.5 5.5L8 12" /></g>
 <text x="606" y="49" class="t" text-anchor="start">It puts it in first</text>
 <text x="606" y="71" class="s" text-anchor="start">a file of <tspan class="m">course-material/</tspan></text>
 <text x="606" y="93" class="s" text-anchor="start">that the student changed</text>
@@ -67,10 +72,10 @@ svg:root .paper { fill: var(--bg); }
 </g>
 <g class="node">
 <rect class="box soft" x="540" y="170" width="310" height="140" rx="14"/>
-<g class="ic" transform="translate(558,224) scale(1.33333)"><path d="M5 22h14" /> <path d="M5 2h14" /> <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" /> <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" /></g>
+<g class="icon" transform="translate(558,224) scale(1.33333)"><path d="M5 22h14" /> <path d="M5 2h14" /> <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" /> <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" /></g>
 <text x="606" y="209" class="t" text-anchor="start">It waits for <tspan class="m">kp update</tspan></text>
 <text x="606" y="231" class="s" text-anchor="start">when it needs a newer kingo-pod,</text>
-<text x="606" y="253" class="s" text-anchor="start">a new key or a password, or</text>
+<text x="606" y="253" class="s" text-anchor="start">a new key or a new password, or</text>
 <text x="606" y="275" class="s" text-anchor="start">changes apps, data or commands</text>
 </g>
 <path class="arr" d="M484 150 C510 150 510 80 536 80" marker-end="url(#ah-teacher-new-version)"/>

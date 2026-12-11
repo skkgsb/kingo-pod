@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="446" viewBox="0 0 860 446" role="img" aria-label="What goes where: from the course folder into each student&#x27;s project, into the course&#x27;s apps, and into kingo-pod itself; other files and hidden files stay out">
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="860" height="446" viewBox="0 0 860 446">
 <!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
 <style>
 svg:root { color-scheme: light dark;
-  --bg: light-dark(#fdfdfd, #0d1626); --bg-soft: light-dark(#fff, #121f33);
-  --ink: light-dark(#0b1a2e, #d3ddea); --muted: light-dark(#5a6878, #93a6bf);
-  --rule: light-dark(#c3d3e8, #2b4063); --rule-soft: light-dark(#e5eaf1, #1c2a40);
-  --accent: light-dark(#10427a, #8db8f0); --accent-soft: light-dark(#eef3fa, #16263e);
-  --code: light-dark(#f0f3f7, #192840); --line: light-dark(#10427a, #6f95c9);
+  --bg: light-dark(#fdfdfd, #0d1626);
+  --bg-soft: light-dark(#fff, #121f33);
+  --ink: light-dark(#0b1a2e, #d3ddea);
+  --muted: light-dark(#5a6878, #93a6bf);
+  --rule: light-dark(#c3d3e8, #2b4063);
+  --rule-soft: light-dark(#e5eaf1, #1c2a40);
+  --accent: light-dark(#10427a, #8db8f0);
+  --accent-soft: light-dark(#eef3fa, #16263e);
+  --code: light-dark(#f0f3f7, #192840);
+  --line: light-dark(#10427a, #6f95c9);
   --green: light-dark(#60bb32, #7fcf45);
   --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace; }
@@ -23,15 +28,15 @@ svg:root .paper { fill: var(--bg); }
 .fig .row { fill: var(--code); }
 .fig .laptop { fill: none; stroke: var(--rule); stroke-width: 2; }
 .fig .sandbox { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 8 6; }
-.fig .ic { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.fig .ic .dot { fill: var(--line); }
-.fig .ic.mute { stroke: var(--muted); }
+.fig .icon { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fig .icon .dot { fill: var(--line); }
+.fig .icon.mute { stroke: var(--muted); }
 .fig .arr { fill: none; stroke: var(--line); stroke-width: 2.2; }
 .fig .arr.if { stroke-dasharray: 6 5; }
 .fig .ahp { fill: var(--line); }
 .fig .brace { fill: none; stroke: var(--rule); stroke-width: 2; }
-.fig .step circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
-.fig .step text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
+.fig .num circle { fill: var(--green); stroke: var(--bg); stroke-width: 3; }
+.fig .num text { fill: #0b1a2e; font-size: 14px; font-weight: 800; }
 .fig .seal circle { fill: var(--green); stroke: var(--bg-soft); stroke-width: 2.5; }
 .fig .seal path { fill: none; stroke: #0b1a2e; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .fig .gauge { fill: var(--rule-soft); }
@@ -40,28 +45,24 @@ svg:root .paper { fill: var(--bg); }
 </style>
 <rect class="paper" width="860" height="446" rx="12"/>
 <defs><marker id="ah-teacher-course-folder" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<g class="node"><rect class="box" x="10" y="14" width="300" height="418" rx="14"/><g class="ic" transform="translate(28,26) scale(1.33333)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g><text x="72" y="48" class="t" text-anchor="start">Your course folder</text></g>
-<rect class="row" x="24" y="70" width="272" height="27" rx="6"/>
-<text x="36" y="89.5" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan></text>
-<rect class="row" x="24" y="103" width="272" height="27" rx="6"/>
-<text x="36" y="122.5" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/</tspan></text>
-<rect class="row" x="24" y="136" width="272" height="27" rx="6"/>
-<text x="36" y="155.5" class="s ink" text-anchor="start"><tspan class="m">ai-skills/</tspan></text>
-<rect class="row" x="24" y="185" width="272" height="27" rx="6"/>
-<text x="36" y="204.5" class="s ink" text-anchor="start"><tspan class="m">course-data/</tspan></text>
-<rect class="row" x="24" y="218" width="272" height="27" rx="6"/>
-<text x="36" y="237.5" class="s ink" text-anchor="start"><tspan class="m">app-templates/</tspan></text>
-<rect class="row" x="24" y="251" width="272" height="27" rx="6"/>
-<text x="36" y="270.5" class="s ink" text-anchor="start"><tspan class="m">mail-case/</tspan></text>
-<rect class="row" x="24" y="300" width="272" height="27" rx="6"/>
-<text x="36" y="319.5" class="s ink" text-anchor="start"><tspan class="m">kingo-pod-course.toml</tspan></text>
-<rect class="row" x="24" y="333" width="272" height="27" rx="6"/>
-<text x="36" y="352.5" class="s ink" text-anchor="start"><tspan class="m">commands/</tspan></text>
+<g class="node">
+<rect class="box" x="10" y="14" width="300" height="418" rx="14"/>
+<g class="icon" transform="translate(24,26) scale(1.08333)"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></g>
+<text x="60" y="45" class="t" text-anchor="start">Your course folder</text>
+</g>
+<rect class="row" x="24" y="70" width="272" height="27" rx="6"/><text x="36" y="88.5" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan></text>
+<rect class="row" x="24" y="103" width="272" height="27" rx="6"/><text x="36" y="121.5" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/</tspan></text>
+<rect class="row" x="24" y="136" width="272" height="27" rx="6"/><text x="36" y="154.5" class="s ink" text-anchor="start"><tspan class="m">ai-skills/</tspan></text>
+<rect class="row" x="24" y="185" width="272" height="27" rx="6"/><text x="36" y="203.5" class="s ink" text-anchor="start"><tspan class="m">course-data/</tspan></text>
+<rect class="row" x="24" y="218" width="272" height="27" rx="6"/><text x="36" y="236.5" class="s ink" text-anchor="start"><tspan class="m">app-templates/</tspan></text>
+<rect class="row" x="24" y="251" width="272" height="27" rx="6"/><text x="36" y="269.5" class="s ink" text-anchor="start"><tspan class="m">mail-case/</tspan></text>
+<rect class="row" x="24" y="300" width="272" height="27" rx="6"/><text x="36" y="318.5" class="s ink" text-anchor="start"><tspan class="m">kingo-pod-course.toml</tspan></text>
+<rect class="row" x="24" y="333" width="272" height="27" rx="6"/><text x="36" y="351.5" class="s ink" text-anchor="start"><tspan class="m">commands/</tspan></text>
 <text x="36" y="396" class="s" text-anchor="start">other files and hidden</text>
 <text x="36" y="416" class="s" text-anchor="start">files stay out</text>
 <g class="node">
 <rect class="box" x="470" y="58.5" width="380" height="116" rx="14"/>
-<g class="ic" transform="translate(484,70.5) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
+<g class="icon" transform="translate(484,70.5) scale(1.08333)"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></g>
 <text x="520" y="89.5" class="t" text-anchor="start">Each student&#x27;s project</text>
 <text x="522" y="114.5" class="s ink" text-anchor="start"><tspan class="m">course-material/</tspan> read only</text>
 <text x="522" y="136.5" class="s ink" text-anchor="start"><tspan class="m">ai-briefing/from-kingo-pod/</tspan></text>
@@ -71,7 +72,7 @@ svg:root .paper { fill: var(--bg); }
 <path class="arr" d="M326 116.5 C395.5 116.5 395.5 116.5 465 116.5" marker-end="url(#ah-teacher-course-folder)"/>
 <g class="node">
 <rect class="box" x="470" y="188.5" width="380" height="116" rx="14"/>
-<g class="ic" transform="translate(484,200.5) scale(1.08333)"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" /></g>
+<g class="icon" transform="translate(484,200.5) scale(1.08333)"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" /></g>
 <text x="520" y="219.5" class="t" text-anchor="start">The course&#x27;s apps</text>
 <text x="522" y="244.5" class="s ink" text-anchor="start">tables in the database <tspan class="m">classroom</tspan></text>
 <text x="522" y="266.5" class="s ink" text-anchor="start">workflows in n8n, flows in Langflow</text>
@@ -81,7 +82,7 @@ svg:root .paper { fill: var(--bg); }
 <path class="arr" d="M326 231.5 C395.5 231.5 395.5 246.5 465 246.5" marker-end="url(#ah-teacher-course-folder)"/>
 <g class="node">
 <rect class="box" x="470" y="318.5" width="380" height="94" rx="14"/>
-<g class="ic" transform="translate(484,330.5) scale(1.08333)"><path d="m7 11 2-2-2-2" /> <path d="M11 13h4" /> <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></g>
+<g class="icon" transform="translate(484,330.5) scale(1.08333)"><path d="m7 11 2-2-2-2" /> <path d="M11 13h4" /> <rect width="18" height="18" x="3" y="3" rx="2" ry="2" /></g>
 <text x="520" y="349.5" class="t" text-anchor="start">kingo-pod itself</text>
 <text x="522" y="374.5" class="s ink" text-anchor="start">title, version, keys and apps</text>
 <text x="522" y="396.5" class="s ink" text-anchor="start"><tspan class="m">kp &lt;command&gt;</tspan> in the terminal</text>

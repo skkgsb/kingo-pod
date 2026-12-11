@@ -303,8 +303,9 @@ itself.
    GitHub, make a new release and attach the new package.
 
 ![You raise the version, run kp course build and upload the package to the
-same address. At each kpc start, kingo-pod looks there: it puts the new
-version in first, or it waits for kp update.](img/teacher-new-version.svg)
+same address. Each time a student starts an agent, kingo-pod looks there: it
+puts the new version in first, or it waits for kp
+update.](img/teacher-new-version.svg)
 
 Each time a student starts Claude Code, kingo-pod looks at the address for
 a new version and puts it in first. If the student changed a file of
@@ -317,9 +318,9 @@ version.
 
 ## Your signing key
 
-![Your signing key is the stamp, which only you have; the signature is the
-seal on each package you build; the fingerprint is the pattern you share
-with your students.](img/teacher-signing-key.svg)
+![Your signing key is the stamp, which only you have. It makes the
+signature, the seal on each package you build, and it has a fingerprint,
+which you share with your students.](img/teacher-signing-key.svg)
 
 **Never upload your signing key,** the file
 `~/.config/kingo-pod/course-keys/<course>.key`. It is not in the course

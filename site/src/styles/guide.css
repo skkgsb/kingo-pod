@@ -24,7 +24,7 @@
 .prose .figure svg { display: block; width: 100%; height: auto; }
 .prose .figure .narrow { display: none; max-width: 420px; margin: 0 auto; }
 @container (max-width: 679px) {
-  .prose .figure .wide:has(+ .narrow) { display: none; }
+  .prose .figure .wide { display: none; }
   .prose .figure .narrow { display: block; }
 }
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; margin: 14px 0; font-size: 15.5px; }

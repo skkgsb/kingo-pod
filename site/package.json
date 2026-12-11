@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "astro dev --force",
-    "build": "astro build --force",
+    "build": "python3 -I scripts/figures.py --check && astro build --force",
     "preview": "astro preview"
   },
   "dependencies": {

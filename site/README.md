@@ -47,13 +47,13 @@ it a `###` heading) and at a link with `#` to no heading of the guide.
 **Figures.** `scripts/figures.py` draws the figures of the guides and
 writes them to `../docs/img`: `<name>.svg`, 860 wide, and
 `<name>-narrow.svg`, 360 wide, for a phone. Change a figure there and run
-`python3 -I scripts/figures.py`; the build checks that the files match it.
-A guide shows one with a paragraph of its own,
+`python3 -I scripts/figures.py`; `npm run build` checks that the files
+match it. A guide shows one with a paragraph of its own,
 `![what it shows](img/<name>.svg)`. GitHub shows that file, in the
 colors of the reader's system. The website puts both files into the page,
 in the page's colors, and shows the narrow one when the column is narrower
-than 680 pixels. A figure's text is for both laptops, and the build stops at
-one that names one.
+than 680 pixels. The words in a figure and its alt text count as text of
+the guide for the rules on laptops above.
 
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.
@@ -66,4 +66,5 @@ npm install && npm run dev
 
 opens it at <http://localhost:4321/kingo-pod/>. `npm run dev` and
 `npm run build` run Astro with `--force`: Astro keeps the guides it
-rendered and would not see a change in `src/lib/guides.mjs`.
+rendered and would not see a change in `src/lib/guides.mjs` or in
+`../docs/img`.
