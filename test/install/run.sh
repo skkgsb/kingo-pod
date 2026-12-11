@@ -72,8 +72,10 @@ for name in nono claude opencode; do
 done
 [ ! -e "$HOME/.local/share/kingo-pod/programs/codex" ] || fail "kingo setup got Codex, which comes with the first kpx"
 grep -q "There, install your course with the line from your teacher: kp install <address>" "$work/out" || fail "setup names no next step"
+grep -q "For your own work: kp keys add \"my own OpenRouter key\", then kpc. It opens your playground, ~/projects/kp-playground." "$work/out" || fail "setup names no playground"
+[ -f "$HOME/projects/kp-playground/AGENTS.md" ] || fail "setup made no playground"
 project=$HOME/projects/practice
-[ ! -e "$project" ] || fail "setup made a project; that is kp projects new's"
+[ ! -e "$project" ] || fail "setup made a project besides the playground"
 echo "== a project without a course"
 "$kingo" projects new "$project"
 [ -f "$project/AGENTS.md" ] || fail "no project"
@@ -102,7 +104,7 @@ echo "== kp status and kp doctor"
 # GitHub's install.sh would name the last release: this build is the newest
 export KINGO_UPDATE_FROM="file://$work/install.sh"
 "$kingo" status | tee "$work/status"
-grep -q "^  kpc opens  practice, because it is the project you used last$" "$work/status" || fail "status: kpc opens"
+grep -q "^  kpc opens  practice, because it is the project without a course that you used last$" "$work/status" || fail "status: kpc opens"
 grep -q "You have no key for the model yet" "$work/status" || fail "status: the key"
 grep -q "^kingo-pod $version, the newest$" "$work/status" || fail "status: the newest"
 "$kingo" status --all | tee "$work/all"
