@@ -686,6 +686,15 @@ func (a *App) forget(l *project.List, id string) error {
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
+	if u := a.used(); slices.Contains(u, id) {
+		a.writeUsed(without(u, id))
+	}
+	a.Log.Info("removed project", "id", id)
+	if !project.ValidID(id) {
+		// an ID kingo-pod does not make (projects.toml changed by hand):
+		// "" would name the folders of every project below
+		return nil
+	}
 	for _, pattern := range []string{
 		filepath.Join(a.Places.Share, "agents", "*", id),
 		filepath.Join(a.Places.Cache, "agents", "*", id),
@@ -697,15 +706,10 @@ func (a *App) forget(l *project.List, id string) error {
 		}
 	}
 	os.Remove(a.Places.Written(id))
-	if dir, err := a.ownBackups(id); err == nil { // never with an ID kingo-pod does not make
-		if err := backup.Remove(dir); err != nil {
-			fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
-		}
+	dir := a.Places.ProjectBackups(id)
+	if err := backup.Remove(dir); err != nil {
+		fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
 	}
-	if u := a.used(); slices.Contains(u, id) {
-		a.writeUsed(without(u, id))
-	}
-	a.Log.Info("removed project", "id", id)
 	return nil
 }
 

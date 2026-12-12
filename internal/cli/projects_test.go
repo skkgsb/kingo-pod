@@ -452,9 +452,17 @@ func TestProjectsRemove(t *testing.T) {
 	}
 
 	// an ID kingo-pod does not make (projects.toml changed by hand) deletes
-	// no folder of backups
-	other := filepath.Join(l.places.BackupsOfProjects(), "abcdefgh23")
-	os.MkdirAll(other, 0o700)
+	// no folder of backups, of an agent or of the sandbox: "" would name
+	// those of every project
+	others := []string{
+		filepath.Join(l.places.BackupsOfProjects(), "abcdefgh23"),
+		filepath.Join(l.places.Share, "agents", "claude", "abcdefgh23"),
+		filepath.Join(l.places.Cache, "agents", "codex", "abcdefgh23"),
+		filepath.Join(l.places.State, "sandbox", "abcdefgh23"),
+	}
+	for _, d := range others {
+		os.MkdirAll(d, 0o700)
+	}
 	odd := filepath.Join(l.places.Home, "odd")
 	os.MkdirAll(odd, 0o755)
 	list = projects(t, l)
@@ -463,8 +471,10 @@ func TestProjectsRemove(t *testing.T) {
 	if r := l.run("", "projects", "remove", odd, "--yes"); r.code != 0 {
 		t.Fatalf("odd: %d %q", r.code, r.err)
 	}
-	if _, err := os.Stat(other); err != nil {
-		t.Errorf("another project's backups went: %v", err)
+	for _, d := range others {
+		if _, err := os.Stat(d); err != nil {
+			t.Errorf("another project's folder went: %v", err)
+		}
 	}
 }
 
