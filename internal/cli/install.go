@@ -416,9 +416,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 			if err != nil {
 				return nil, err
 			}
-			for _, k := range given {
-				giveKey(p, k)
-			}
+			a.giveKeys(l, p, given)
 			if err := a.saveProjects(l); err != nil {
 				return nil, err
 			}
@@ -466,9 +464,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 			return nil, err
 		}
 	}
-	for _, k := range given {
-		giveKey(p, k)
-	}
+	a.giveKeys(l, p, given)
 	if err := a.saveProjects(l); err != nil {
 		return nil, err
 	}
@@ -642,6 +638,23 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 		}
 	}
 	return out, nil
+}
+
+// giveKeys gives the project p of l the keys given (models.giveKey),
+// with the course's newest version, which kp install put there just now,
+// and the keys p had before.
+func (a *App) giveKeys(l *project.List, p *project.Project, given []keys.Key) {
+	if len(given) == 0 {
+		return
+	}
+	f, _, err := a.loadKeys() // courseKeys saved the new ones
+	if err != nil {
+		f = &keys.File{Keys: given}
+	}
+	ms, _ := a.loadModels(l, nil)
+	for _, k := range given {
+		ms.giveKey(f, p, k)
+	}
 }
 
 // newKeyName is the name for a new key of kind, other than OpenRouter's

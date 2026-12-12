@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
@@ -104,11 +105,22 @@ func TestAgentKeyNamed(t *testing.T) {
 	if k, _ := agentKey(f, &project.Project{Keys: both}, nil, usable("claude")); keyName(k) != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("without the course: %s", keyName(k))
 	}
-	if got := agentChoices(&project.Project{Keys: both}, []string{"kt"}); strings.Join(got, " ") != "kt openrouter" {
-		t.Errorf("agentChoices: %v", got)
-	}
-	if got := agentsKind(project.Project{Keys: both}, []string{"kt"}); got != "kt" {
+	if got := agentsKind(project.Project{Keys: both}, []string{"kt", "openrouter"}); got != "kt" {
 		t.Errorf("agentsKind: %q", got)
+	}
+	if got := agentsKind(project.Project{Keys: both, Agents: "openrouter"}, []string{"kt", "openrouter"}); got != "openrouter" {
+		t.Errorf("agentsKind, chosen: %q", got)
+	}
+}
+
+// noCourses tells the models of keys on a laptop without courses.
+func noCourses() *models {
+	return &models{
+		projects:  func() *project.List { return nil },
+		courses:   func() map[string]*course.Spec { return nil },
+		installed: func() []course.Install { return nil },
+		hasCourse: func(string) bool { return false },
+		readErr:   func(string) error { return nil },
 	}
 }
 
@@ -128,18 +140,20 @@ func TestKeysByKind(t *testing.T) {
 
 // A second kind of key changes nothing for the agents.
 func TestGiveKey(t *testing.T) {
+	f, ms := someKeys(), noCourses()
+	key := func(name string) keys.Key { k, _ := f.Find(name); return k }
 	p := &project.Project{Keys: map[string]string{"anthropic": "claude"}}
-	giveKey(p, keys.Key{Name: "course key", Kind: "openrouter"})
+	ms.giveKey(f, p, key("course key"))
 	if p.Agents != "anthropic" || p.Keys["openrouter"] != "course-key" {
 		t.Errorf("%+v", p)
 	}
 	p = &project.Project{Keys: map[string]string{"openrouter": "course-key"}}
-	giveKey(p, keys.Key{Name: "claude", Kind: "anthropic"})
+	ms.giveKey(f, p, key("claude"))
 	if p.Agents != "" {
 		t.Errorf("OpenRouter's stays without a word: %+v", p)
 	}
 	p = &project.Project{Keys: map[string]string{"anthropic": "claude"}}
-	giveKey(p, keys.Key{Name: "naver", Kind: "naver"})
+	ms.giveKey(f, p, key("naver"))
 	if p.Agents != "" {
 		t.Errorf("a key the agents cannot use: %+v", p)
 	}
@@ -157,7 +171,7 @@ func TestProjectKeysLine(t *testing.T) {
 		{project.Project{Keys: map[string]string{"openrouter": "course-key", "anthropic": "claude"}}, "keys: claude, course key · agents: OpenRouter's"},
 		{project.Project{Keys: map[string]string{"openrouter": "course-key", "anthropic": "claude"}, Agents: "anthropic"}, "keys: claude, course key · agents: Anthropic's"},
 	} {
-		if got := projectKeysLine(c.p, f); got != c.want {
+		if got := projectKeysLine(c.p, f, noCourses()); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.p, got, c.want)
 		}
 	}

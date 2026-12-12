@@ -222,18 +222,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		case km.CourseErr != nil: // a course key's only (ofCourse)
 			// here, after the start took a new version of the course,
 			// which may be readable
-			return unreadCourse(key.Name, km)
+			return unreadCourse(key, km)
 		case err != nil:
 			fmt.Fprintf(a.Err, "! %v.\n", err)
 		}
 		req.Model = km.Model
 		// the provider of the key, at the addresses of the course's newest
-		// version; a key of a kind kp does not know never goes elsewhere
-		var known bool
-		if req.Provider, known = provider.Builtin(key.Kind); !known {
-			req.Provider = km.Provider
-		}
-		if km.From != fromCourse && !known {
+		// version; a key whose provider kp does not know goes nowhere
+		if req.Provider = ms.providerOf(key, p); req.Provider.Kind == "" {
 			return fmt.Errorf("kingo-pod does not know where your key %q goes: no course on this laptop names a provider of the kind %s for the agents now", key.Name, key.Kind)
 		}
 	}
@@ -392,29 +388,32 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName string) (ke
 	if err != nil {
 		return keys.Key{}, nil, nil, err
 	}
-	picked, err := a.pickKey(f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
+	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err
 	case picked == nil:
-		return keys.Key{}, nil, nil, a.noAgentKey(f, l, p, agentName)
+		return keys.Key{}, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
-	giveKey(p, *picked)
+	ms.giveKey(f, p, *picked)
 	return *picked, f, checks, nil
 }
 
 // noAgentKey says why the agent found no key in p that it can use, and
-// what to do: the provider that p's course names does not offer the
-// agent's API (plan "Anbieter mit Adresse"), Anthropic's keys are for
-// Claude Code only, or there is no key yet.
-func (a *App) noAgentKey(f *keys.File, l *project.List, p *project.Project, agent string) error {
-	ms, _ := a.loadModels(l, nil)
+// what to do, for the first of the student's keys that tells: kp cannot
+// read the course that says where the key goes; the provider that its
+// course names does not offer the agent's API (plan "Anbieter mit
+// Adresse"); Anthropic's keys are for Claude Code only. Else there is no
+// key yet.
+func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
 	api := provider.AgentAPI(agent)
-	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
-		if k, ok := f.Find(p.Keys[kind]); ok && k.Kind == kind {
-			if km := ms.named(k, p); km.From == fromCourse && !km.Provider.Speaks(api) {
-				return errors.New(notOffered(agent, km))
-			}
+	for _, k := range f.Keys {
+		switch km := ms.named(k, p); {
+		case km.CourseErr != nil:
+			return unreadCourse(k, km)
+		case km.Provider.Named() && !km.Provider.Speaks(api):
+			return errors.New(notOffered(agent, km))
 		}
 	}
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {

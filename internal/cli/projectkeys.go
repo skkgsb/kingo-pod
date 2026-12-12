@@ -53,11 +53,11 @@ func agentKey(f *keys.File, p *project.Project, first []string, usable func(keys
 // agent can use, only after a question: when k is a course's (Frank, 12
 // Dec 2026: "Einmal nachfragen"). nil p: the playground kpc makes first.
 // Once p has the key, kp asks no more.
-func (a *App) askFirst(l *project.List, p *project.Project, k *keys.Key) bool {
+func (a *App) askFirst(ms *models, l *project.List, p *project.Project, k *keys.Key) bool {
 	if k == nil || p != nil && (p.Course != "" || p.Keys[k.Kind] == k.ID() || !a.isPlayground(l, p)) {
 		return false
 	}
-	return a.coursesKey(l, *k)
+	return a.coursesKey(ms, l, *k)
 }
 
 // coursesKey reports whether k is a course's: an OpenRouter key under a
@@ -65,10 +65,11 @@ func (a *App) askFirst(l *project.List, p *project.Project, k *keys.Key) bool {
 // one's own), the key of a provider a course names under the name kp
 // install gave it ("KT ai-mba-2027 key"), or one that a course's project
 // uses.
-func (a *App) coursesKey(l *project.List, k keys.Key) bool {
+func (a *App) coursesKey(ms *models, l *project.List, k keys.Key) bool {
 	id := k.ID()
+	_, known := provider.Builtin(k.Kind)
 	return k.Kind == "openrouter" && a.isCourseKey(k.Name) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id }) ||
-		k.Kind != "openrouter" && namedAfterCourse(k, a.coursesHere()) != ""
+		!known && namedAfterCourse(k, ms.courses()) != ""
 }
 
 // isPlayground reports whether p is the playground, as kc finds it
@@ -79,9 +80,9 @@ func (a *App) isPlayground(l *project.List, p *project.Project) bool {
 }
 
 // confirmCourseKey asks whether the playground p in l may use k, the key
-// of a course; without a terminal, it may not. A yes is kept at once, also
-// when the start stops later.
-func (a *App) confirmCourseKey(l *project.List, k keys.Key, p *project.Project, agent string) (*keys.Key, error) {
+// of a course, one of f's; without a terminal, it may not. A yes is kept
+// at once, also when the start stops later.
+func (a *App) confirmCourseKey(ms *models, f *keys.File, l *project.List, k keys.Key, p *project.Project, agent string) (*keys.Key, error) {
 	own := "Add a key of your own: " + addKey(ownKeyName)
 	if agent == "claude" {
 		own += ". Or start with kpcl, for your Claude subscription"
@@ -97,7 +98,7 @@ func (a *App) confirmCourseKey(l *project.List, k keys.Key, p *project.Project, 
 	case !yes:
 		return nil, errors.New("nothing changed. " + own)
 	}
-	giveKey(p, k)
+	ms.giveKey(f, p, k)
 	if err := a.saveProjects(l); err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not keep your answer: %v. It asks again next time.\n", err)
 	}
@@ -110,7 +111,7 @@ func (a *App) confirmCourseKey(l *project.List, k keys.Key, p *project.Project, 
 // chooses among the keys the agent can use; without a terminal, hint says
 // how, with one of them as the example. nil and no error: no key yet; kc
 // says what to do.
-func (a *App) pickKey(f *keys.File, l *project.List, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
+func (a *App) pickKey(ms *models, f *keys.File, l *project.List, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
 	if name != "" {
 		k, ok := f.Find(name)
 		if !ok {
@@ -118,15 +119,14 @@ func (a *App) pickKey(f *keys.File, l *project.List, name string, p *project.Pro
 		}
 		return &k, nil
 	}
-	ms, _ := a.loadModels(l, nil) // a broken models.toml counts at the start
-	usable := ms.canUse(agent, p)
-	k, choose := agentKey(f, p, ms.courseKinds(p), usable)
+	k, choose := ms.agentKey(f, p, agent)
 	switch {
-	case !choose && p != nil && a.askFirst(l, p, k):
-		return a.confirmCourseKey(l, *k, p, agent)
+	case !choose && p != nil && a.askFirst(ms, l, p, k):
+		return a.confirmCourseKey(ms, f, l, *k, p, agent)
 	case !choose:
 		return k, nil
 	}
+	usable := ms.canUse(agent, p)
 	mine := slices.DeleteFunc(slices.Clone(f.Keys), func(k keys.Key) bool { return !usable(k) })
 	if !a.interactive() {
 		names := make([]string, len(mine))
@@ -214,8 +214,8 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 	p.Keys = chosen
 	p.Agents = ""
 	ms, _ := a.loadModels(l, nil) // a broken models.toml: the labels say so
-	first := ms.courseKinds(p)
-	if both := agentChoices(p, first); len(both) > 1 {
+	both := ms.agentKinds(f, p)
+	if len(both) > 1 {
 		var list []choice
 		for _, kind := range both {
 			k, _ := f.Find(p.Keys[kind])
@@ -240,7 +240,7 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 		fmt.Fprintf(a.Out, "✓ %s uses the key %q now.\n", p.Name, names[0])
 	default:
 		fmt.Fprintf(a.Out, "✓ %s uses the keys %s now.\n", p.Name, quotedList(names))
-		if kind := agentsKind(*p, first); kind != "" {
+		if kind := agentsKind(*p, both); kind != "" {
 			k, _ := f.Find(p.Keys[kind])
 			fmt.Fprintf(a.Out, "  Its agents use the %s key.\n", ms.kindName(k, p))
 		}
@@ -281,25 +281,11 @@ func keysByKind(f *keys.File, picked []string) (map[string]string, error) {
 	return out, nil
 }
 
-// agentChoices are the kinds of the project's keys that the agents can
-// use, in kingo's order: those of the providers that the project's course
-// names for its agents (first), then those kp knows, OpenRouter's first.
-// The first is the one they take when the student chose none.
-func agentChoices(p *project.Project, first []string) []string {
-	var out []string
-	for _, kind := range slices.Concat(first, keys.ForAgents) {
-		if p.Keys[kind] != "" && !slices.Contains(out, kind) {
-			out = append(out, kind)
-		}
-	}
-	return out
-}
-
 // agentLabel says what the agents get with a key of kind, the key name;
 // with an OpenRouter key, or one of a provider a course names, the model m.
 func agentLabel(kind, name string, m keyModel) string {
 	switch {
-	case m.Provider.Named() && m.From == fromCourse:
+	case m.Provider.Named():
 		return fmt.Sprintf("%s's: the course's model, %s (key %q)", m.Provider.Name, m, name)
 	case kind == "openrouter" && m.Course != "":
 		return fmt.Sprintf("OpenRouter's: the course's model, %s (key %q)", m, name)
@@ -314,7 +300,7 @@ func agentLabel(kind, name string, m keyModel) string {
 // projectKeysLine says which keys a project uses, and, with two kinds the
 // agents can use, which they take: "keys: OpenRouter ai-mba-2027 key, claude · agents:
 // Anthropic's".
-func projectKeysLine(p project.Project, f *keys.File) string {
+func projectKeysLine(p project.Project, f *keys.File, ms *models) string {
 	names := projectKeyNames(p, f)
 	switch len(names) {
 	case 0:
@@ -323,8 +309,9 @@ func projectKeysLine(p project.Project, f *keys.File) string {
 		return "key: " + names[0]
 	}
 	s := "keys: " + strings.Join(names, ", ")
-	if kind := agentsKind(p, nil); kind != "" {
-		s += " · agents: " + keys.KindName(kind) + "'s"
+	if kind := agentsKind(p, ms.agentKinds(f, &p)); kind != "" {
+		k, _ := f.Find(p.Keys[kind])
+		s += " · agents: " + ms.kindName(k, &p) + "'s"
 	}
 	return s
 }
@@ -341,29 +328,12 @@ func projectKeyNames(p project.Project, f *keys.File) []string {
 }
 
 // agentsKind is the kind of key p's agents take when p has keys of two
-// kinds they can use (agentChoices, with first); else "".
-func agentsKind(p project.Project, first []string) string {
-	both := agentChoices(&p, first)
-	if len(both) < 2 {
+// kinds they can use (kinds, as models.agentKinds gives them); else "".
+func agentsKind(p project.Project, kinds []string) string {
+	if len(kinds) < 2 {
 		return ""
 	}
-	return cmp.Or(p.Agents, both[0])
-}
-
-// giveKey makes k the project's key of its kind. The agents keep the kind
-// they took before: a key of a second kind, which ko or kingo keys add
-// gives a project, changes nothing for kc until the student says so
-// (kingo projects, then Keys).
-func giveKey(p *project.Project, k keys.Key) {
-	if p.Keys == nil {
-		p.Keys = map[string]string{}
-	}
-	if _, had := p.Keys[k.Kind]; !had && p.Agents == "" && slices.Contains(keys.ForAgents, k.Kind) {
-		if before := agentChoices(p, nil); len(before) == 1 && before[0] != provider.OpenRouter.Kind {
-			p.Agents = before[0]
-		}
-	}
-	p.Keys[k.Kind] = k.ID()
+	return cmp.Or(p.Agents, kinds[0])
 }
 
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode

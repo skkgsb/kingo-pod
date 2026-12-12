@@ -356,8 +356,6 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
-	case len(prov.Bases) == 0:
-		return Plan{}, fmt.Errorf("kingo-pod knows no address for a key of the kind %q", prov.Kind)
 	case !prov.Speaks(api):
 		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
@@ -371,11 +369,13 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, errors.New("the project has no valid ID")
 	}
 	if r.Model.ID != "" {
-		check := r.Model.Check
+		var err error
 		if prov.Named() {
-			check = func() error { return r.Model.CheckAt(prov.Name) }
+			err = r.Model.CheckAt(prov.Name)
+		} else {
+			err = r.Model.Check()
 		}
-		if err := check(); err != nil {
+		if err != nil {
 			return Plan{}, err
 		}
 	}

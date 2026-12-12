@@ -173,8 +173,9 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 		fmt.Fprintln(a.Out, "  For your course: "+c)
 	}
 	next := "kpc"
-	if len(f.OfKind(keys.ForAgents...)) == 0 {
-		next = addKey(ownKeyName) + ", then kpc"
+	ms, _ := a.loadModels(l, nil)
+	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return ms.providerOf(k, nil).ForAgents() }) {
+		next = addKey(ownKeyName) + ", then kpc" // also a course's KT key counts
 	}
 	switch p, why := a.pickOwn(l, ""); why {
 	case usedLast:

@@ -197,7 +197,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
-	lk.askKey = a.askFirst(lk.projects, lk.p, lk.key)
+	lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -595,7 +595,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 	}
 	var projects []string
 	for _, p := range lk.projects.Projects {
-		projects = append(projects, p.Name+" · "+a.projectLine(p, lk.keys)+" · id "+p.ID)
+		projects = append(projects, p.Name+" · "+a.projectLine(p, lk.keys, lk.models)+" · id "+p.ID)
 	}
 	rows("Projects", projects)
 	if lk.p != nil {

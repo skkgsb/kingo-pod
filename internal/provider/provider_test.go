@@ -68,8 +68,17 @@ func TestForAgent(t *testing.T) {
 		"gemini":   nil,
 		"":         nil,
 	} {
-		if got := ForAgent(agent); !slices.Equal(got, want) {
+		var got []string
+		for _, p := range Builtins() {
+			if p.Speaks(AgentAPI(agent)) {
+				got = append(got, p.Kind)
+			}
+		}
+		if !slices.Equal(got, want) {
 			t.Errorf("%q: %v, want %v", agent, got, want)
+		}
+		if a := AgentAPI(agent); a != "" && AgentOf(a) != agent {
+			t.Errorf("%q: AgentOf(%s) = %q", agent, a, AgentOf(a))
 		}
 	}
 	if !slices.Equal(ForAgents(), []string{"openrouter", "anthropic"}) {

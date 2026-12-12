@@ -355,7 +355,7 @@ func (a *App) saveKey(ctx context.Context, f *keys.File, checks keys.Checks, k k
 	case errors.Is(cerr, errUnchecked):
 		fmt.Fprintf(a.Out, "  kingo-pod cannot ask %s whether the key works. It keeps the key as you gave it.\n", who)
 	case errors.Is(cerr, keys.ErrOffline):
-		fmt.Fprintf(a.Out, "! kingo-pod could not reach %s. It checks the key at your next start.\n", keys.KindName(k.Kind))
+		fmt.Fprintf(a.Out, "! kingo-pod could not reach %s. It checks the key at your next start.\n", who)
 	case errors.Is(cerr, keys.ErrWorkspace):
 		fmt.Fprintf(a.Out, "! %v.\n", cerr)
 	default:
@@ -396,8 +396,9 @@ func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	if err != nil || len(picked) == 0 {
 		return
 	}
+	ms, _ := a.loadModels(l, nil)
 	for _, id := range picked {
-		giveKey(l.ByID(id), k)
+		ms.giveKey(f, l.ByID(id), k)
 	}
 	if err := a.saveProjects(l); err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not save your projects: %v\n", err)
@@ -424,6 +425,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		return nil
 	}
 	failed := false
+	ms, _ := a.loadModels(nil, nil) // the name a course gives a provider
 	for _, k := range list {
 		credit, err := a.checkKey(ctx, f, k, checks, 10*time.Second)
 		switch {
@@ -434,7 +436,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		case err == nil:
 			fmt.Fprintf(a.Out, "✓ Your key %q has %s.\n", k.Name, credit)
 		case errors.Is(err, errUnchecked):
-			fmt.Fprintf(a.Out, "· kingo-pod cannot ask %s whether your key %q works.\n", k.Kind, k.Name)
+			fmt.Fprintf(a.Out, "· kingo-pod cannot ask %s whether your key %q works.\n", ms.kindName(k, nil), k.Name)
 		case errors.Is(err, keys.ErrRejected):
 			failed = true
 			fmt.Fprintf(a.Out, "✗ %s does not accept your key %q. Replace it: kp keys add %q --replace\n", keys.KindName(k.Kind), k.Name, k.Name)

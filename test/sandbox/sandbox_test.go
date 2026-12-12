@@ -685,10 +685,11 @@ func (w *world) checkFolders(line func(string) string) {
 	}
 }
 
-// addCourse makes a course as a teacher does, installs its file as a
-// student does, and gives the practice project the course, so that the
-// next start puts its briefing and material there (plan of step 3).
-func (w *world) addCourse() {
+// addCourse makes a course as a teacher does (edit changes it before the
+// build), installs its file as a student does, and gives the practice
+// project the course, so that the next start puts its briefing and
+// material there (plan of step 3).
+func (w *world) addCourse(edit ...func(src string)) {
 	w.t.Helper()
 	src := filepath.Join(w.home, "courses", "ci-course")
 	for _, args := range [][]string{{"course", "new", src}} {
@@ -698,18 +699,27 @@ func (w *world) addCourse() {
 	}
 	os.WriteFile(filepath.Join(src, "ai-briefing", "about-the-course.md"), []byte("The course's rule: "+courseMark+"\n"), 0o644)
 	os.WriteFile(filepath.Join(src, "course-material", "welcome.md"), []byte("Welcome: "+materialMark+"\n"), 0o644)
+	for _, e := range edit {
+		e(src)
+	}
 	for _, args := range [][]string{{"course", "build", src}, {"install", filepath.Join(src, "ci-course.kp")}} {
 		if out, err := w.kingo("", time.Minute, args...); err != nil {
 			w.t.Fatalf("%v: %v\n%s", args, err, out)
 		}
 	}
+	w.practice(func(p *project.Project) { p.Course = "ci-course" })
+}
+
+// practice changes the practice project in kingo-pod's list of projects.
+func (w *world) practice(change func(*project.Project)) {
+	w.t.Helper()
 	list, err := project.Load(w.places.ProjectsFile())
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	for i := range list.Projects {
 		if list.Projects[i].Dir == w.project {
-			list.Projects[i].Course = "ci-course"
+			change(&list.Projects[i])
 		}
 	}
 	if err := list.Save(w.places.ProjectsFile()); err != nil {

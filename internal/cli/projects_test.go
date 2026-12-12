@@ -228,6 +228,7 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 	// by its name, only an OpenRouter key: an older Anthropic "course key" is one's own
 	list := projects(t, l)
 	a, _ := l.app()
+	ms, _ := a.loadModels(list, nil)
 	for k, want := range map[keys.Key]bool{
 		{Name: "OpenRouter course key", Kind: "openrouter"}:      true,
 		{Name: "OpenRouter ai-mba-2027 key", Kind: "openrouter"}: true,
@@ -235,7 +236,7 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 		{Name: "course key", Kind: "anthropic"}:                  false,
 		{Name: "mine", Kind: "openrouter"}:                       false,
 	} {
-		if got := a.coursesKey(list, k); got != want {
+		if got := a.coursesKey(ms, list, k); got != want {
 			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)
 		}
 	}

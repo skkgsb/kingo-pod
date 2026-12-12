@@ -40,9 +40,9 @@ import (
 
 // ForAgents are the kinds of the providers kp knows whose keys it can give
 // the agents; nono's proxy puts the key into the agent's requests
-// (internal/sandbox). Which agent takes which: provider.ForAgent. A
-// provider that a course names by its addresses is one more (cli,
-// models.canUse).
+// (internal/sandbox). Which agent takes which: the APIs each provider
+// speaks. A provider that a course names by its addresses is one more
+// (cli, models.providerOf).
 var ForAgents = provider.ForAgents()
 
 // KindName is how kingo names a kind in a sentence: "OpenRouter", or the

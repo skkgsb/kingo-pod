@@ -202,10 +202,7 @@ func checkModel(kind string, use Use) error {
 		case use.Context == 0:
 			return fmt.Errorf(noContext+"kp cannot look it up at %s", kind, use.Model, use.Name)
 		}
-		if err := keys.CheckModelAt(use.Model, use.Name); err != nil {
-			return err
-		}
-		return keys.CheckContext(use.Model, use.Context)
+		return use.model().CheckAt(use.Name)
 	}
 	switch {
 	case use.Model == "" && use.Context == 0:

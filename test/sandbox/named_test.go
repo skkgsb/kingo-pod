@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakemodel"
 )
@@ -78,42 +79,23 @@ func TestNamedProviderInTheSandbox(t *testing.T) {
 	}
 }
 
-// addNamedCourse makes a course whose key is KT's (ktLine), as a teacher
-// does, installs it as a student does, adds the course's KT key, and gives
-// the practice project the course and that key.
+// addNamedCourse makes the course with KT's key (ktLine) and installs it
+// (addCourse), adds the course's KT key, and gives the practice project
+// that key.
 func (w *world) addNamedCourse() {
 	w.t.Helper()
-	src := filepath.Join(w.home, "courses", "ci-course")
-	if out, err := w.kingo("", time.Minute, "course", "new", src); err != nil {
-		w.t.Fatalf("course new: %v\n%s", err, out)
-	}
-	spec := filepath.Join(src, "kingo-course.toml")
-	data, _ := os.ReadFile(spec)
-	s := strings.Replace(string(data), "\nopenrouter = { for = [\"agents\"] }\n", "\n"+ktLine+"\n", 1)
-	if s == string(data) {
-		w.t.Fatalf("no line for OpenRouter's key in %s:\n%s", spec, data)
-	}
-	os.WriteFile(spec, []byte(s), 0o644)
-	for _, args := range [][]string{{"course", "build", src}, {"install", filepath.Join(src, "ci-course.kp")}} {
-		if out, err := w.kingo("", time.Minute, args...); err != nil {
-			w.t.Fatalf("%v: %v\n%s", args, err, out)
+	w.addCourse(func(src string) {
+		spec := filepath.Join(src, course.SpecFile)
+		data, _ := os.ReadFile(spec)
+		s := strings.Replace(string(data), "\nopenrouter = { for = [\"agents\"] }\n", "\n"+ktLine+"\n", 1)
+		if s == string(data) {
+			w.t.Fatalf("no line for OpenRouter's key in %s:\n%s", spec, data)
 		}
-	}
+		os.WriteFile(spec, []byte(s), 0o644)
+	})
 	if out, err := w.kingo(ktKey+"\n", time.Minute, "keys", "add", "KT ci-course key", "--kind", "kt"); err != nil {
 		w.t.Fatalf("keys add: %v\n%s", err, out)
 	}
-	list, err := project.Load(w.places.ProjectsFile())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	for i := range list.Projects {
-		if p := &list.Projects[i]; p.Dir == w.project {
-			p.Course = "ci-course"
-			p.Keys = map[string]string{"kt": "kt-ci-course-key"}
-		}
-	}
-	if err := list.Save(w.places.ProjectsFile()); err != nil {
-		w.t.Fatal(err)
-	}
+	w.practice(func(p *project.Project) { p.Keys = map[string]string{"kt": "kt-ci-course-key"} })
 	w.key = ktKey
 }

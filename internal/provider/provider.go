@@ -186,19 +186,6 @@ func Builtin(kind string) (Provider, bool) {
 	return Provider{}, false
 }
 
-// ForAgent are the kinds of the providers kp knows whose keys the agent
-// can use, OpenRouter first: Claude Code takes both, OpenCode and Codex
-// only OpenRouter's.
-func ForAgent(agent string) []string {
-	var out []string
-	for _, p := range Builtins() {
-		if p.Speaks(AgentAPI(agent)) {
-			out = append(out, p.Kind)
-		}
-	}
-	return out
-}
-
 // ForAgents are the kinds of the providers kp knows whose keys one agent
 // or another can use, OpenRouter first.
 func ForAgents() []string {
