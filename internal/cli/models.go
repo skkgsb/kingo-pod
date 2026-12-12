@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
@@ -67,22 +69,28 @@ func (a *App) keyNameFor(f *keys.File) string {
 	return freeName(f, ownKeyName)
 }
 
-// courseNames are the courses kp installed, in the order it installed
-// them (courses.toml); when kp cannot read that list, the folders of the
-// courses on this laptop, without a teacher's previews.
+// courseNames are the courses on this laptop as hasCourse finds them, so
+// that a name kp proposes is a course key's (isCourseKey): first those
+// courses.toml lists, in the order kp installed them, then the other
+// folders of courses, by name. A teacher's preview and a folder kp is
+// filling (its name starts with a dot) are no course names.
 func (a *App) courseNames() []string {
 	var names []string
+	seen := map[string]bool{}
+	add := func(c string) {
+		if !seen[c] && course.CheckName(c) == nil && a.hasCourse(c) {
+			names = append(names, c)
+		}
+		seen[c] = true
+	}
 	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err == nil {
 		for _, in := range list.Courses {
-			names = append(names, in.Name)
+			add(in.Name)
 		}
-		return names
 	}
 	entries, _ := os.ReadDir(a.Places.Courses())
 	for _, e := range entries {
-		if e.IsDir() && !course.IsPreview(e.Name()) {
-			names = append(names, e.Name())
-		}
+		add(e.Name())
 	}
 	return names
 }
@@ -132,9 +140,13 @@ func keyCourse(name string, has func(folder string) bool) (string, bool) {
 }
 
 // hasCourse: kp keeps a course in the folder at (a course's, or a
-// teacher's preview's), also when its newest version cannot be read: its
-// key stays the course's.
-func (a *App) hasCourse(at string) bool { return isDir(a.Places.Course(at)) }
+// teacher's preview's): the folder holds a version, also one that cannot
+// be read, so its key stays the course's. A folder without a version, as
+// a first install leaves it after a wrong password or a no, is no course.
+func (a *App) hasCourse(at string) bool {
+	entries, _ := os.ReadDir(a.Places.Course(at))
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() && version.Valid(e.Name()) })
+}
 
 // isCourseKey reports whether name is a course key's name.
 func (a *App) isCourseKey(name string) bool {
@@ -271,7 +283,9 @@ func (m *models) courseOf(name string, here *project.Project) string {
 	if takes(here) {
 		return here.Course
 	}
-	if at, _ := keyCourse(name, m.hasCourse); at != "" && m.courses()[at] != nil {
+	// also when its newest version cannot be read: the key pays for that
+	// course, never for another (third code review)
+	if at, _ := keyCourse(name, m.hasCourse); at != "" {
 		return at
 	}
 	if l := m.projects(); l != nil {

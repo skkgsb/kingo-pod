@@ -114,7 +114,19 @@ func TestCourseKeyName(t *testing.T) {
 			t.Errorf("%q: %q %v", name, c, ok)
 		}
 	}
-	for _, name := range []string{"my own", "OpenRouter course keys", "course", "course key x", "OpenRouter key", "OpenRouter work key", "OpenRouter ai-mba-2028 key"} {
+	// a first install that stopped (a wrong password, a no) leaves the
+	// folder without a version: no course (third code review); a version
+	// that cannot be read still counts
+	if err := os.MkdirAll(l.places.Course("om-2027"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(l.places.Course("bi-2027"), "1.0.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !a.isCourseKey("OpenRouter bi-2027 key") {
+		t.Error("a course whose version cannot be read lost its key")
+	}
+	for _, name := range []string{"my own", "OpenRouter course keys", "course", "course key x", "OpenRouter key", "OpenRouter work key", "OpenRouter ai-mba-2028 key", "OpenRouter om-2027 key"} {
 		if a.isCourseKey(name) {
 			t.Errorf("%q is a course key", name)
 		}
@@ -175,14 +187,44 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("two courses: the first kp installed: %q", got)
 	}
-	// kp cannot read courses.toml: the courses' folders, by name
+	// only a course that counts for a course key (hasCourse), so that the
+	// name kp proposes is one (third code review): courses.toml lists one
+	// whose folder went, a first install left a folder without a version,
+	// a preview kp was filling left its dot folder
+	in.Courses = slices.Insert(in.Courses, 0, course.Install{Name: "aa-gone", Version: "1.0.0"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{l.places.Course("aa-stopped"), filepath.Join(l.places.Courses(), ".aa-preview-123", "1.0.0")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
+		t.Errorf("courses that do not count: %q", got)
+	}
+	// courses.toml lacks a course whose folder is there: it comes after
+	// the listed ones
+	installCourse(t, l, "", "aa-copied", "1.0.0", "First.", nil)
+	if got := a.keyNameFor(both); got != "OpenRouter abp key" {
+		t.Errorf("a course folder courses.toml does not list: %q", got)
+	}
+	two := &keys.File{Keys: append(both.Keys, keys.Key{Name: "OpenRouter abp key", Kind: "openrouter"})}
+	if got := a.keyNameFor(two); got != "OpenRouter aa-copied key" {
+		t.Errorf("after the listed courses: %q", got)
+	}
+	// without courses.toml, or when kp cannot read it: the courses'
+	// folders, by name
 	if err := os.Remove(l.places.CoursesFile()); err != nil {
 		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter aa-copied key" {
+		t.Errorf("no courses.toml: %q", got)
 	}
 	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.keyNameFor(none); got != "OpenRouter abp key" {
+	if got := a.keyNameFor(both); got != "OpenRouter aa-copied key" {
 		t.Errorf("kp cannot tell: %q", got)
 	}
 }
@@ -561,6 +603,33 @@ func TestCourseKeyByItsName(t *testing.T) {
 	}
 	if r := l.run("", "keys", "model", "OpenRouter course-a key", "z-ai/glm-5.3-flash"); r.code != 1 || !strings.Contains(r.err, "is your course's OpenRouter key") {
 		t.Errorf("keys model: %d %q", r.code, r.err)
+	}
+}
+
+// A key named after a course whose newest version cannot be read stays
+// that course's; it never takes the one other course on the laptop
+// (third code review).
+func TestCourseKeyOfAnUnreadableCourse(t *testing.T) {
+	l := newLaptop(t)
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1.0.0"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
+	if err := os.MkdirAll(filepath.Join(l.places.Course("abp-preview"), "1.0.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := l.app()
+	m, err := a.loadModels(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.courseOf("OpenRouter abp key", nil); got != "abp-preview" {
+		t.Errorf("the course of the key: %q", got)
+	}
+	if got := m.courseOf("OpenRouter course key", nil); got != "ai-mba-2027" {
+		t.Errorf("a name from before: %q", got)
 	}
 }
 
