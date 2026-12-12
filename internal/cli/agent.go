@@ -209,7 +209,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 		switch {
 		case km.From == fromBroken:
 			return err
-		case km.From == fromCourse && km.CourseErr != nil:
+		case km.CourseErr != nil: // a course key's only (ofCourse)
 			// here, after the start took a new version of the course,
 			// which may be readable
 			return unreadCourse(key.Name, km)

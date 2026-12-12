@@ -308,8 +308,7 @@ func TestInstallWithPassword(t *testing.T) {
 		t.Errorf("three wrong: %d %s", r.code, r.err)
 	}
 	// not even the empty folder (Frank, 12 Dec 2026: install cleans up)
-	if _, err := os.Stat(l.places.Course("om-2027")); !errors.Is(err, fs.ErrNotExist) {
-		left, _ := os.ReadDir(l.places.Course("om-2027"))
+	if left, err := os.ReadDir(l.places.Course("om-2027")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("left behind: %v %v", err, left)
 	}
 	r = l.run("wrong-one\nthe-right-password\n", "install", file)

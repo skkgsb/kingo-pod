@@ -237,7 +237,11 @@ type models struct {
 // when needed). err says that models.toml cannot be read; then of says so
 // for every key of one's own.
 func (a *App) loadModels(l *project.List, courses func() map[string]*course.Spec) (*models, error) {
-	m := &models{projects: func() *project.List { return l }, courses: courses, hasCourse: a.hasCourse, readErr: a.courseReadErr}
+	m := &models{projects: func() *project.List { return l }, courses: courses, hasCourse: a.hasCourse}
+	m.readErr = func(at string) error {
+		_, err := course.Installed(a.Places.Courses(), at)
+		return err
+	}
 	if l == nil {
 		m.projects = sync.OnceValue(a.projectsOrNil)
 	}
@@ -320,13 +324,6 @@ func (m *models) ofCourse(name string, from modelFrom) keyModel {
 		km.CourseErr = m.readErr(name)
 	}
 	return km
-}
-
-// courseReadErr is why kp cannot read the newest version of the course in
-// folder; nil when it can, or when the course is not on this laptop.
-func (a *App) courseReadErr(folder string) error {
-	_, err := course.Installed(a.Places.Courses(), folder)
-	return err
 }
 
 // of is the model the agents take with the key k in here (the project of
@@ -433,8 +430,6 @@ func (a *App) compactNote(tokens int) {
 	}
 }
 
-// courseKeyError says that the course key name takes the course's model
-// m, and how to use another one.
 // unreadCourse is why kpc does not start with the course key name: kp
 // cannot read the course of m (m.CourseErr), so it does not know the
 // course's model, and kingo-pod's own on the course's key would be a
@@ -444,6 +439,8 @@ func unreadCourse(name string, m keyModel) error {
 		"The agents do not start with this key until kingo-pod can read the course. Send these lines and the output of kp status --all to your teacher", name, m.Course, m.CourseErr)
 }
 
+// courseKeyError says that the course key name takes the course's model
+// m, and how to use another one.
 func courseKeyError(name string, m keyModel) error {
 	return fmt.Errorf("your key %q is your course's OpenRouter key, so its agents take the course's model, %s. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>", name, m)
 }
@@ -507,7 +504,7 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	ms, _ := a.loadModels(nil, nil)
 	now := ms.of(k, nil)
 	switch {
-	case now.From == fromCourse && now.CourseErr != nil:
+	case now.CourseErr != nil: // a course key's only (ofCourse)
 		return unreadCourse(k.Name, now)
 	case now.From == fromCourse && id == "" && !a.interactive():
 		fmt.Fprintf(a.Out, "Your key %q is your course's OpenRouter key. Its agents take the course's model, %s.\n", k.Name, now)
