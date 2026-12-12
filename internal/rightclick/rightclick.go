@@ -29,16 +29,25 @@ type Entry struct{ Name, Title string }
 
 // Entries are the entries of step 2, in the order of the menu (Skizze,
 // Runde 29); the two for OpenCode with login come with `kpol`, after v2.0.0;
-// the two for Codex since 8 Dec 2026.
+// the two for Codex since 8 Dec 2026, those with r (the last session) since
+// 12 Dec 2026.
 var Entries = []Entry{
 	{"kpc", "kingo-pod: Claude Code"},
 	{"kpcy", "kingo-pod: Claude Code, no questions"},
 	{"kpcl", "kingo-pod: Claude Code, with login"},
 	{"kpcyl", "kingo-pod: Claude Code, with login, no questions"},
+	{"kpcr", "kingo-pod: Claude Code, last session"},
+	{"kpcyr", "kingo-pod: Claude Code, no questions, last session"},
+	{"kpclr", "kingo-pod: Claude Code, with login, last session"},
+	{"kpcylr", "kingo-pod: Claude Code, with login, no questions, last session"},
 	{"kpo", "kingo-pod: OpenCode"},
 	{"kpoy", "kingo-pod: OpenCode, no questions"},
+	{"kpor", "kingo-pod: OpenCode, last session"},
+	{"kpoyr", "kingo-pod: OpenCode, no questions, last session"},
 	{"kpx", "kingo-pod: Codex"},
 	{"kpxy", "kingo-pod: Codex, no questions"},
+	{"kpxr", "kingo-pod: Codex, last session"},
+	{"kpxyr", "kingo-pod: Codex, no questions, last session"},
 }
 
 // Title is the entry's text in the menu.

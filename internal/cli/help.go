@@ -60,12 +60,14 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 			{"kpxy", "start Codex with your API key; it acts without asking (yolo)"},
 			{"kpcl", "start Claude Code with your Claude login"},
 			{"kpcyl", "start Claude Code with your login; it acts without asking (yolo)"},
+			{"kpcr", "Claude Code goes on with your last session"},
 		} {
 			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
 		}
 		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "  --continue: the agent goes on with your last session (after kpc, kpo, kpx)")
+		fmt.Fprintln(w, "  r at the end of a shortcut is --continue: kpor, kpxr, kpcyr, kpcylr")
 		// by name (Frank, 12 Dec 2026), each on a line of its own
 		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names")
 		fmt.Fprintln(w, "  --yolo: it acts without asking (kp claude --yolo is kpcy)")

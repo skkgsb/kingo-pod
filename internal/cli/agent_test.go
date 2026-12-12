@@ -306,6 +306,11 @@ func TestAgentsByName(t *testing.T) {
 		{[]string{"kpcl", dir, "--yolo"}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions"}, nil, open},
 		{[]string{"opencode", dir, "--continue"}, []string{"/kingo-opencode-course-key.json", " --continue\n"}, []string{"--auto"}, ""},
 		{[]string{"opencode", dir, "--yolo", "--continue", "run", "hi"}, []string{" run --auto --continue hi\n"}, nil, open},
+		// r is --continue (Frank, 12 Dec 2026: every combination)
+		{[]string{"kpcr", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", " --continue -p hi"}, []string{"--dangerously"}, ""},
+		{[]string{"kpcylr", dir}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions", " --continue"}, nil, open},
+		{[]string{"kpor", dir, "run", "hi"}, []string{" run --continue hi\n"}, []string{"--auto"}, ""},
+		{[]string{"kpxyr", dir, "hi"}, []string{" resume --last hi\n"}, nil, open},
 		// the agents' own switches go on, with kp's line, and no y
 		{[]string{"kpc", dir, "-p", "--dangerously-skip-permissions", "x"}, []string{"-p --dangerously-skip-permissions x"}, nil,
 			"The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it. For the open laptop: kp claude --yolo (kpcy)."},

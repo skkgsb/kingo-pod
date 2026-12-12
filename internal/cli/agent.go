@@ -37,25 +37,35 @@ import (
 )
 
 // The shortcuts (Skizze, "Befehle"): kpc Claude Code, kpo OpenCode, kpx
-// Codex (Frank, 8 Dec 2026); y: no questions before commands; l: with the
-// student's own login.
+// Codex (Frank, 8 Dec 2026), and letters after them for kp's own
+// switches: y --yolo (no questions before commands, the open laptop), l
+// --login (the student's own login, Claude Code only), r --continue (the
+// project's last session; Frank, 12 Dec 2026: every combination).
 var shortcuts = []struct {
 	name, agent string
-	yolo, login bool
+	switches    string // what the letters stand for
 }{
-	{"kpc", "claude", false, false},
-	{"kpcy", "claude", true, false},
-	{"kpcl", "claude", false, true},
-	{"kpcyl", "claude", true, true},
-	{"kpo", "opencode", false, false},
-	{"kpoy", "opencode", true, false},
-	{"kpx", "codex", false, false},
-	{"kpxy", "codex", true, false},
+	{"kpc", "claude", ""},
+	{"kpcy", "claude", "--yolo"},
+	{"kpcl", "claude", "--login"},
+	{"kpcyl", "claude", "--yolo --login"},
+	{"kpcr", "claude", "--continue"},
+	{"kpcyr", "claude", "--yolo --continue"},
+	{"kpclr", "claude", "--login --continue"},
+	{"kpcylr", "claude", "--yolo --login --continue"},
+	{"kpo", "opencode", ""},
+	{"kpoy", "opencode", "--yolo"},
+	{"kpor", "opencode", "--continue"},
+	{"kpoyr", "opencode", "--yolo --continue"},
+	{"kpx", "codex", ""},
+	{"kpxy", "codex", "--yolo"},
+	{"kpxr", "codex", "--continue"},
+	{"kpxyr", "codex", "--yolo --continue"},
 }
 
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
-	start := func(name, agent string, yolo, login bool) *cobra.Command {
+	start := func(name, agent string, switches []string) *cobra.Command {
 		own := " [--yolo]"
 		if agent == "claude" {
 			own += " [--login]" // l: Claude Code only
@@ -66,16 +76,16 @@ func (a *App) agentCmds() []*cobra.Command {
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
 			RunE: func(c *cobra.Command, args []string) error {
-				return a.startAgent(c.Context(), agent, yolo, login, args)
+				return a.startAgent(c.Context(), agent, slices.Concat(switches, args))
 			},
 		}
 	}
 	for _, s := range shortcuts {
-		out = append(out, start(s.name, s.agent, s.yolo, s.login))
-		if !s.yolo && !s.login {
+		out = append(out, start(s.name, s.agent, strings.Fields(s.switches)))
+		if s.switches == "" {
 			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
 			// opencode kpo, kp codex kpx; --yolo and --login make y and l
-			out = append(out, start(s.agent, s.agent, false, false))
+			out = append(out, start(s.agent, s.agent, nil))
 		}
 	}
 	out = append(out, &cobra.Command{
@@ -145,12 +155,12 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
-func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, args []string) error {
+func (a *App) startAgent(ctx context.Context, name string, args []string) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
-	yolo, login, args = yolo || opts.yolo, login || opts.login, opts.rest
+	yolo, login, args := opts.yolo, opts.login, opts.rest
 	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
 		return usageError{err.Error()}
 	}

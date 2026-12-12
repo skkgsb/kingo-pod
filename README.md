@@ -54,11 +54,12 @@ Mac program itself, so macOS shows no warning.
 `kp setup` asks about the laptop only:
 
 - on a Mac, the right-click entries for a folder in the Finder, under
-  Quick Actions: "kingo-pod: Claude Code" (`kpc`), "…, no questions" (`kpcy`),
-  "…, with login" (`kpcl`), "…, with login, no questions" (`kpcyl`),
-  "kingo-pod: OpenCode" (`kpo`), "…, no questions" (`kpoy`),
-  "kingo-pod: Codex" (`kpx`), "…, no questions" (`kpxy`); ticked at first:
-  `kpc`, `kpcyl`, `kpoy`
+  Quick Actions, one for each shortcut: "kingo-pod: Claude Code" (`kpc`),
+  "…, no questions" (`kpcy`), "…, with login" (`kpcl`), "…, with login,
+  no questions" (`kpcyl`), "…, last session" (`kpcr`) and so on to
+  "…, with login, no questions, last session" (`kpcylr`), the same for
+  OpenCode (`kpo`, `kpoy`, `kpor`, `kpoyr`) and Codex (`kpx` to `kpxyr`);
+  ticked at first: `kpc`, `kpcyl`, `kpoy`
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
@@ -68,7 +69,8 @@ Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts `kpc kpcy kpcl kpcyl kpo kpoy kpx kpxy`, and Tab completion. It keeps a copy of
+shortcuts (`kpc`, `kpo`, `kpx`, and with y, l and r after them, from
+`kpcy` to `kpxyr`), and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 Last, it makes the playground, `~/projects/kp-playground`: a project of the
@@ -541,7 +543,10 @@ projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 
 The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
-opencode` is `kpo`, `kp codex` is `kpx`. kp takes its own options before the
+opencode` is `kpo`, `kp codex` is `kpx`, and the letters after a shortcut
+are kp's switches, in this order: y `--yolo`, l `--login`, r `--continue`
+(every combination: `kpclr` is `kp claude --login --continue`). The guide
+explains the names first, then the shortcuts. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
 `kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
 the project's last session (Claude Code and OpenCode with their own
