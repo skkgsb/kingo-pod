@@ -135,8 +135,10 @@ func keyCourse(name string, has func(folder string) bool) (string, bool) {
 // hasCourse: kp keeps a course in the folder at (a course's, or a
 // teacher's preview's): the folder holds a version (course.Newest), also
 // one that cannot be read, or it is a folder kp cannot look into; either
-// way its key stays the course's. A folder without a version, as a first
-// install leaves it after a wrong password or a no, is no course.
+// way its key stays the course's. A folder without a version is no
+// course: kp install removes the one a first install leaves after a
+// wrong password or a no, but not when the install is killed, nor what a
+// kp before 12 Dec 2026 left.
 func (a *App) hasCourse(at string) bool {
 	v, err := course.Newest(a.Places.Courses(), at)
 	return v != "" || err != nil && isDir(a.Places.Course(at))
@@ -178,7 +180,7 @@ func (m keyModel) String() string {
 	case m.From == fromBroken:
 		return "the model that models.toml names, which kingo-pod cannot read"
 	case m.CourseErr != nil:
-		return "the model that the course names, which kingo-pod cannot read"
+		return "unknown while kingo-pod cannot read the course"
 	case m.ID == "":
 		return keys.KingoModelName
 	case m.Name != "":
@@ -313,7 +315,8 @@ func (m *models) ofCourse(name string, from modelFrom) keyModel {
 	km := keyModel{From: from, Course: name}
 	if s := m.courses()[name]; s != nil {
 		km.Model = s.Model()
-	} else if name != "" {
+	} else if name != "" && from == fromCourse {
+		// a key of one's own takes kingo-pod's model then, as it says
 		km.CourseErr = m.readErr(name)
 	}
 	return km
@@ -432,6 +435,15 @@ func (a *App) compactNote(tokens int) {
 
 // courseKeyError says that the course key name takes the course's model
 // m, and how to use another one.
+// unreadCourse is why kpc does not start with the course key name: kp
+// cannot read the course of m (m.CourseErr), so it does not know the
+// course's model, and kingo-pod's own on the course's key would be a
+// choice nobody made (Frank, 12 Dec 2026).
+func unreadCourse(name string, m keyModel) error {
+	return fmt.Errorf("your key %q is the course %s's OpenRouter key, and kingo-pod cannot read that course on this laptop (%v), so it does not know the course's model. "+
+		"The agents do not start with this key until kingo-pod can read the course. Send these lines and the output of kp status --all to your teacher", name, m.Course, m.CourseErr)
+}
+
 func courseKeyError(name string, m keyModel) error {
 	return fmt.Errorf("your key %q is your course's OpenRouter key, so its agents take the course's model, %s. Nothing changed. To use another model, add a key of your own with it, then pick that key for your project in kp projects (Choose its keys): kp keys add <name> --model <ID>", name, m)
 }
@@ -495,6 +507,8 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	ms, _ := a.loadModels(nil, nil)
 	now := ms.of(k, nil)
 	switch {
+	case now.From == fromCourse && now.CourseErr != nil:
+		return unreadCourse(k.Name, now)
 	case now.From == fromCourse && id == "" && !a.interactive():
 		fmt.Fprintf(a.Out, "Your key %q is your course's OpenRouter key. Its agents take the course's model, %s.\n", k.Name, now)
 		a.compactNote(now.Context)

@@ -307,8 +307,7 @@ func TestInstallWithPassword(t *testing.T) {
 		!strings.Contains(r.err, "that is not the password of om-2027 either") {
 		t.Errorf("three wrong: %d %s", r.code, r.err)
 	}
-	// not even the empty folder: it made "OpenRouter om-2027 key" a
-	// course key (third code review)
+	// not even the empty folder (Frank, 12 Dec 2026: install cleans up)
 	if _, err := os.Stat(l.places.Course("om-2027")); !errors.Is(err, fs.ErrNotExist) {
 		left, _ := os.ReadDir(l.places.Course("om-2027"))
 		t.Errorf("left behind: %v %v", err, left)

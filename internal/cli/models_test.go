@@ -615,6 +615,9 @@ func TestCourseKeyByItsName(t *testing.T) {
 	if r := l.run("", "keys"); !strings.Contains(r.out, "unknown: kingo-pod cannot read the course course-a") {
 		t.Errorf("keys with an unreadable course: %q %q", r.out, r.err)
 	}
+	if r := l.run("", "keys", "model", "OpenRouter course-a key"); r.code != 1 || !strings.Contains(r.err, "The agents do not start with this key until kingo-pod can read the course") {
+		t.Errorf("keys model with an unreadable course: %d %q", r.code, r.err)
+	}
 }
 
 // A key named after a course whose newest version cannot be read stays
