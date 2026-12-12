@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
 
 // The course's commands for the students' terminal (Skizze, "Kurs machen":
@@ -29,15 +31,14 @@ type Command struct {
 
 // KingoCommands are the names of kingo's own commands, and of those the
 // Skizze plans: no command of a course may have one, since kingo's own
-// come first (a test of the command line keeps the list complete).
-var KingoCommands = []string{
-	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "install",
-	"kpc", "kpcl", "kpclr", "kpcr", "kpcy", "kpcyl", "kpcylr", "kpcyr", "keys",
-	"kpo", "kpol", "kpor", "kpoy", "kpoyl", "kpoyr", "kpx", "kpxl", "kpxr", "kpxy", "kpxyl", "kpxyr",
+// come first (a test of the command line keeps the list complete). The
+// shortcuts come with those that l brings for OpenCode and Codex later.
+var KingoCommands = slices.Concat([]string{
+	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "install", "keys",
 	"listen-check", "login", "logs", "mailbox", "opencode",
 	"projects", "right-click", "sandbox-exec", "setup", "status", "undo", "uninstall",
 	"up", "update", "version",
-}
+}, shortcut.Reserved())
 
 // CheckCommandName says whether name can be the name of a course's
 // command: a to z, 0 to 9 and -, from a letter to a letter or digit, at

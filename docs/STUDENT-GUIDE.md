@@ -272,6 +272,7 @@ login.](img/student-commands.svg)
 | `kpc` | `kp claude` |
 | `kpcy` | `kp claude --yolo` |
 | `kpcl` | `kp claude --login` |
+| `kpcyl` | `kp claude --yolo --login` |
 | `kpcr` | `kp claude --continue` |
 | `kpclr` | `kp claude --login --continue` |
 | `kpo`, `kpoy`, `kpor` | `kp opencode`, with `--yolo`, with `--continue` |

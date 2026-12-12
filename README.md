@@ -545,7 +545,9 @@ a course's too: "run `kp undo` in a second terminal" finds the course.
 The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
 opencode` is `kpo`, `kp codex` is `kpx`, and the letters after a shortcut
 are kp's switches, in this order: y `--yolo`, l `--login`, r `--continue`
-(every combination: `kpclr` is `kp claude --login --continue`). The guide
+(every combination: `kpclr` is `kp claude --login --continue`; one list,
+`internal/shortcut`, makes the commands, the shell's lines, the right-click
+entries and the names a course may not take). The guide
 explains the names first, then the shortcuts. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
 `kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
@@ -553,9 +555,11 @@ the project's last session (Claude Code and OpenCode with their own
 `--continue`, Codex with `resume --last`). The rest goes to the agent; kp
 stops before it starts anything when Claude Code's `--yolo` or `--login`,
 or Codex's `--continue`, come after the agent's options, where the agent
-does not know them. The agent's own switches for acting without asking
-(`--dangerously-skip-permissions`, Claude Code's `--permission-mode
-bypassPermissions`, OpenCode's `--auto`, Codex's `--yolo`,
+does not know them (after a `--` they are the agent's to hand on). The
+agent's own switches for acting without asking
+(`--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`,
+Claude Code's `--permission-mode bypassPermissions` and `auto`,
+OpenCode's `--auto`, Codex's `--yolo`,
 `--dangerously-bypass-approvals-and-sandbox`, `-a never` and `-c
 approval_policy=never`) go on, and kp says so in a line that names `--yolo`
 for the open laptop: without y the laptop stays closed (the CI's sandbox
@@ -732,6 +736,6 @@ opens it; a copy of the file is useless on any other Mac.
 
 What an agent started with `kpc`, `kpo` or `kpx` can and cannot reach, and what stays
 shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With y (`kpcy`,
-`kpcyl`, `kpoy`, `kpxy`) the agent asks nothing, and this laptop is open to it: every
+`kpoy`, `kpxy` and every shortcut with y) the agent asks nothing, and this laptop is open to it: every
 port, to connect and to listen, and look and clickthrough without their
 locks ("The open laptop" there).

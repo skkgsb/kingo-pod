@@ -60,7 +60,6 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 			{"kpxy", "start Codex with your API key; it acts without asking (yolo)"},
 			{"kpcl", "start Claude Code with your Claude login"},
 			{"kpcyl", "start Claude Code with your login; it acts without asking (yolo)"},
-			{"kpcr", "Claude Code goes on with your last session"},
 		} {
 			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
 		}

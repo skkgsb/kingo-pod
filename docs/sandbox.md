@@ -165,13 +165,16 @@ it, and kingo-pod writes it again at every start. kingo-pod gives nono its path,
 it needs no place in nono's own folder (`~/.config/nono/profiles/`), which
 stays for profiles you write yourself.
 
-## The open laptop: kpcy, kpcyl, kpoy, kpxy
+## The open laptop: y (`--yolo`)
 
 With y the agent asks nothing before a command (Claude Code's
 `--dangerously-skip-permissions`, OpenCode's `--auto`, Codex's approval
 policy `never`), and kingo-pod opens this
-laptop to it (Frank, 2 Dec 2026). Without y it asks first, and the laptop
-stays closed as above. Why: a web app has a frontend and a backend on two
+laptop to it (Frank, 2 Dec 2026): `kpcy`, `kpoy`, `kpxy` and every shortcut
+with y. Without y it asks first, and the laptop stays closed as above. The
+agent's own switch for acting without asking (such as
+`--dangerously-skip-permissions`) goes on, and kp says so, but the laptop
+stays closed then too. Why: a web app has a frontend and a backend on two
 ports, and the agent tests it as a developer would, with curl and its own
 Playwright scripts, past the one dev port.
 

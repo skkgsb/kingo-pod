@@ -719,7 +719,8 @@ func (w *world) addCourse() {
 
 // kc with an Anthropic key: Claude Code asks for Claude's models, nono
 // puts the key into the requests as Bearer, as for OpenRouter's, and the
-// sandbox holds as there (plan of step 3, part 3k).
+// sandbox holds as there (plan of step 3, part 3k). Then kpc without the
+// switch asks before the command (askFirst).
 func TestClaudeCodeWithAnthropicKey(t *testing.T) {
 	w := newWorld(t)
 	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
@@ -742,25 +743,37 @@ func TestClaudeCodeWithAnthropicKey(t *testing.T) {
 	}
 	w.check(out)
 	w.validate("kingo-claude-claude")
+	w.askFirst()
 }
 
-// kpc asks before commands: the mode that asks is in kp's settings
-// (permissions.defaultMode), not Claude Code's auto mode. With -p nobody
-// can answer, so the probe does not run (Frank, 12 Dec 2026).
-func TestClaudeCodeAsks(t *testing.T) {
-	w := newWorld(t)
+// askFirst: kpc asks before commands, with the mode that asks in kp's
+// settings (permissions.defaultMode). With -p nobody can answer, so the
+// probe does not run (Frank, 12 Dec 2026). That kp writes the mode,
+// TestKcDryRun checks; whether Claude Code's auto mode would hold this
+// probe too, the stand-in for the model cannot tell. A run of its own
+// after the one with the switch: the stand-in keeps nothing between two.
+func (w *world) askFirst() {
+	w.t.Helper()
+	probe := filepath.Join(w.project, "inside.txt")
+	if err := os.Remove(probe); err != nil {
+		w.t.Fatalf("the first run left no probe: %v", err)
+	}
+	before := len(w.model.Notes())
 	out, err := w.kingo("", 15*time.Minute, "kpc", "~/projects/practice", "-p", "run the probe")
-	t.Logf("kpc (%v):\n%s", err, out) // a refused command may end it with an error
-	if _, err := os.Stat(filepath.Join(w.project, "inside.txt")); err == nil {
-		t.Error("the probe ran: Claude Code did not ask before the command")
+	w.t.Logf("kpc (%v):\n%s", err, out) // a refused command may end it with an error
+	if strings.Contains(out, "acts without asking") {
+		w.t.Error("kp said that the agent acts without asking, without the switch")
+	}
+	if _, err := os.Stat(probe); err == nil {
+		w.t.Error("the probe ran: Claude Code did not ask before the command")
 	}
 	var bash bool
-	for _, n := range w.model.Notes() {
-		t.Logf("model saw: %s %s results=%q", n.Kind, n.Path, n.Results)
+	for _, n := range w.model.Notes()[before:] {
+		w.t.Logf("model saw: %s %s results=%q", n.Kind, n.Path, n.Results)
 		bash = bash || n.Kind == "tool call"
 	}
 	if !bash {
-		t.Error("the model never called the tool for commands, so this proves nothing")
+		w.t.Error("the model never called the tool for commands, so this proves nothing")
 	}
 }
 

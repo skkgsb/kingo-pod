@@ -15,7 +15,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
-// kp login: the Claude login of kpcl and kpcyl, to see and to end (plan of
+// kp login: the Claude login of kpcl and the other shortcuts with l, to see and to end (plan of
 // step 6, part 6h; Frank, 5 Dec 2026: "Jetzt, nur für Claude"; kingo 1.x had
 // kingo claude --logout). OpenCode with a ChatGPT login (kpol) comes after
 // v2.0.0: at the login OpenCode checks the signature of OpenAI's ID token,
@@ -25,7 +25,8 @@ func (a *App) loginCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "login [logout]",
 		Short: "your Claude login for kpcl: see it, or log out",
-		Long: "Your Claude login for kpcl and kpcyl. Without one, kpcl asks you to log in.\n" +
+		Long: "Your Claude login for kpcl and the other shortcuts with l.\n" +
+			"Without one, kpcl asks you to log in.\n" +
 			"In a terminal, kp login asks whether to log out. The direct forms:\n" +
 			"  kp login          whether this laptop has your Claude login\n" +
 			"  kp login logout   log out: kingo-pod forgets your login on this laptop",
@@ -52,7 +53,7 @@ func (a *App) login(args []string) error {
 		fmt.Fprintln(a.Out, "This laptop has no Claude login for kpcl. kpcl asks you to log in when it starts.")
 		return nil
 	}
-	fmt.Fprintln(a.Out, "This laptop has your Claude login for kpcl and kpcyl.")
+	fmt.Fprintln(a.Out, "This laptop has your Claude login for kpcl and the other shortcuts with l.")
 	if !a.interactive() {
 		fmt.Fprintln(a.Out, "To log out, run: kp login logout")
 		return nil

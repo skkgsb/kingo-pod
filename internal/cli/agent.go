@@ -32,42 +32,16 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
-
-// The shortcuts (Skizze, "Befehle"): kpc Claude Code, kpo OpenCode, kpx
-// Codex (Frank, 8 Dec 2026), and letters after them for kp's own
-// switches: y --yolo (no questions before commands, the open laptop), l
-// --login (the student's own login, Claude Code only), r --continue (the
-// project's last session; Frank, 12 Dec 2026: every combination).
-var shortcuts = []struct {
-	name, agent string
-	switches    string // what the letters stand for
-}{
-	{"kpc", "claude", ""},
-	{"kpcy", "claude", "--yolo"},
-	{"kpcl", "claude", "--login"},
-	{"kpcyl", "claude", "--yolo --login"},
-	{"kpcr", "claude", "--continue"},
-	{"kpcyr", "claude", "--yolo --continue"},
-	{"kpclr", "claude", "--login --continue"},
-	{"kpcylr", "claude", "--yolo --login --continue"},
-	{"kpo", "opencode", ""},
-	{"kpoy", "opencode", "--yolo"},
-	{"kpor", "opencode", "--continue"},
-	{"kpoyr", "opencode", "--yolo --continue"},
-	{"kpx", "codex", ""},
-	{"kpxy", "codex", "--yolo"},
-	{"kpxr", "codex", "--continue"},
-	{"kpxyr", "codex", "--yolo --continue"},
-}
 
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, switches []string) *cobra.Command {
 		own := " [--yolo]"
-		if agent == "claude" {
+		if _, ok := shortcut.For(agent, false, true, false); ok {
 			own += " [--login]" // l: Claude Code only
 		}
 		return &cobra.Command{
@@ -80,12 +54,13 @@ func (a *App) agentCmds() []*cobra.Command {
 			},
 		}
 	}
-	for _, s := range shortcuts {
-		out = append(out, start(s.name, s.agent, strings.Fields(s.switches)))
-		if s.switches == "" {
+	for _, s := range shortcut.All {
+		out = append(out, start(s.Name, s.Agent, s.Switches))
+		if len(s.Switches) == 0 {
 			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
-			// opencode kpo, kp codex kpx; --yolo and --login make y and l
-			out = append(out, start(s.agent, s.agent, nil))
+			// opencode kpo, kp codex kpx; --yolo, --login and --continue
+			// make y, l and r
+			out = append(out, start(s.Agent, s.Agent, nil))
 		}
 	}
 	out = append(out, &cobra.Command{

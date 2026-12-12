@@ -14,13 +14,12 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
 
 // RightClickEntries are the right-click entries step 2 can offer, in menu
-// order. The two OpenCode entries with login come with `kpol`, after
-// v2.0.0 (Skizze, "kpol: P1 scheitert schon im Quellcode").
-var RightClickEntries = []string{"kpc", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr",
-	"kpo", "kpoy", "kpor", "kpoyr", "kpx", "kpxy", "kpxr", "kpxyr"}
+// order: every shortcut (Frank, 12 Dec 2026).
+var RightClickEntries = shortcut.Names()
 
 // Settings are the choices `kingo setup` changes (Skizze, Runden 29–34).
 type Settings struct {

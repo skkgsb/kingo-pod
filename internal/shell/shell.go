@@ -24,6 +24,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/block"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
 
 // The marks of kingo's block. kingo 1.x used "# >>> kingo shortcuts >>>";
@@ -41,8 +42,7 @@ const skip = "KINGO2_PROBE"
 
 // Names are what the block defines, in its order: kingo itself (so that an
 // old alias or function named kingo does not hide it), and the shortcuts.
-var Names = []string{"kp", "kpc", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr",
-	"kpo", "kpoy", "kpor", "kpoyr", "kpx", "kpxy", "kpxr", "kpxyr"}
+var Names = append([]string{"kp"}, shortcut.Names()...)
 
 // UnknownShellError: kingo writes its lines for zsh and bash only.
 type UnknownShellError struct{ Shell string }

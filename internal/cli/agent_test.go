@@ -13,10 +13,6 @@ import (
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
-	"github.com/skkgsb/kingo-pod/v2/internal/course"
-	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
-	"github.com/skkgsb/kingo-pod/v2/internal/settings"
-	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -316,6 +312,10 @@ func TestAgentsByName(t *testing.T) {
 			"The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it. For the open laptop: kp claude --yolo (kpcy)."},
 		{[]string{"claude", dir, "--permission-mode", "bypassPermissions"}, []string{"--permission-mode bypassPermissions"}, nil, "(--permission-mode bypassPermissions)"},
 		{[]string{"kpcl", dir, "--permission-mode=bypassPermissions"}, nil, nil, "kp claude --yolo --login (kpcyl)"},
+		{[]string{"kpcr", dir, "--dangerously-skip-permissions"}, nil, nil, "kp claude --yolo --continue (kpcyr)"},
+		{[]string{"kpc", dir, "--permission-mode", "auto"}, []string{"--permission-mode auto"}, nil, "(--permission-mode auto)"},
+		{[]string{"kpc", dir, "--allow-dangerously-skip-permissions"}, nil, nil, "(--allow-dangerously-skip-permissions)"},
+		{[]string{"kpor", dir, "--auto"}, nil, nil, "kp opencode --yolo --continue (kpoyr)"},
 		{[]string{"kpo", dir, "run", "--auto", "x"}, []string{" run --auto x\n"}, nil, "(--auto), and this laptop stays closed to it. For the open laptop: kp opencode --yolo (kpoy)."},
 		{[]string{"kpx", dir, "exec", "--dangerously-bypass-approvals-and-sandbox", "x"}, nil, nil, "kp codex --yolo (kpxy)"},
 		{[]string{"codex", dir, "-m", "x", "--yolo"}, nil, nil, "(--yolo)"},
@@ -325,6 +325,8 @@ func TestAgentsByName(t *testing.T) {
 		// another mode of the student's own goes on, without a line
 		{[]string{"claude", dir, "--permission-mode", "plan"}, []string{"--permission-mode plan"}, nil, ""},
 		{[]string{"kpc", dir, "--auto"}, nil, nil, ""},
+		// after --, what the agent hands on: kp's switches are no mistake there
+		{[]string{"claude", dir, "mcp", "add", "s", "--", "t", "--login"}, []string{" mcp add s -- t --login"}, nil, ""},
 	} {
 		r := l.run("", c.args...)
 		if r.code != 0 {
@@ -749,30 +751,5 @@ func TestDevPortNeverAnAppPort(t *testing.T) {
 	p = readJSON(t, profileFile(t, l, "kingo-claude-course-key"))
 	if rules := fmt.Sprint(p["unsafe_macos_seatbelt_rules"]); strings.Contains(rules, strconv.Itoa(n8nPort)) {
 		t.Errorf("the sandbox opens n8n's port %d: %s", n8nPort, rules)
-	}
-}
-
-// Each list of the shortcuts names the same ones, in the same order: the
-// lines for the terminal, the right-click entries step 2 offers, their
-// titles, and the commands a course may not take (the code review of 8a:
-// they are copied by hand).
-func TestShortcutListsAgree(t *testing.T) {
-	var names []string
-	for _, s := range shortcuts {
-		names = append(names, s.name)
-	}
-	var titles []string
-	for _, e := range rightclick.Entries {
-		titles = append(titles, e.Name)
-	}
-	for what, list := range map[string][]string{"shell.Names": shell.Names[1:], "settings.RightClickEntries": settings.RightClickEntries, "rightclick.Entries": titles} {
-		if !slices.Equal(list, names) {
-			t.Errorf("%s: %v, the shortcuts: %v", what, list, names)
-		}
-	}
-	for _, n := range names {
-		if !slices.Contains(course.KingoCommands, n) {
-			t.Errorf("course.KingoCommands lacks %s", n)
-		}
 	}
 }

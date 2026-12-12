@@ -30,14 +30,10 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
-
-// shortcuts are the agents kingo starts, with the shortcut that starts
-// each, as the student types it. Their names as students read them are
-// the programs' labels (versions.Label).
-var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
 
 // claudeWindowMax is the most that Claude Code takes as
 // CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
@@ -83,7 +79,8 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcuts[r.Agent] + " --read <folder> or --write <folder> does.")
+		plain, _ := shortcut.For(r.Agent, false, false, false)
+		b.WriteString(" The sandbox opens no other folder; a new start with " + plain.Name + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {
@@ -241,15 +238,17 @@ func claudeCacheName(dir string) string {
 // and --dangerously-skip-permissions hidden (packages/cli/src/commands/
 // commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
 // shared_options.rs), and -a never or -c approval_policy=never, which
-// kpxy sets (Askless).
+// kpxy sets (askless). For Claude Code also the switch that offers the
+// skip in the session, and its auto mode, where a model decides instead of
+// the student (kp's settings start the mode that asks: claudePermissions).
 var asklessSwitches = map[string][]string{
-	"claude":   {"--dangerously-skip-permissions", "--permission-mode=bypassPermissions"},
+	"claude":   {"--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions", "--permission-mode=auto"},
 	"opencode": {"--auto", "--yolo", "--dangerously-skip-permissions"},
 	"codex":    {"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--ask-for-approval=never", "-a=never"},
 }
 
-// Askless finds such a switch in args, as the student typed it.
-func Askless(agent string, args []string) string {
+// askless finds such a switch in args, as the student typed it.
+func askless(agent string, args []string) string {
 	for i, a := range args {
 		got, gotValue, eq := strings.Cut(a, "=")
 		if !eq && i+1 < len(args) {
@@ -278,16 +277,18 @@ func Askless(agent string, args []string) string {
 // stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the CI's
 // sandbox tests use). "" for none.
 func AsklessNote(r Request) string {
-	sw := Askless(r.Agent, r.Args)
-	if sw == "" || r.Yolo {
+	sw := askless(r.Agent, r.Args)
+	open, ok := shortcut.For(r.Agent, true, r.Login, r.Continue)
+	if sw == "" || r.Yolo || !ok {
 		return ""
 	}
-	y, l := " --yolo", "y"
-	if r.Login {
-		y, l = y+" --login", l+"l"
-	}
-	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s%s (%s%s).", sw, r.Agent, y, shortcuts[r.Agent], l)
+	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
 }
+
+// notTheirs are kp's switches that the agent itself does not know:
+// Claude Code neither --yolo nor --login, Codex no --continue; OpenCode
+// has all three of its own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}}
 
 // CheckLine checks what needs no key and no project, so that kp says it
 // before anything else (and Build once more): l for Claude Code only,
@@ -295,22 +296,24 @@ func AsklessNote(r Request) string {
 // after the agent's options, where the agent does not know them.
 func CheckLine(r Request) error {
 	name := versions.Label(r.Agent)
+	_, known := shortcut.For(r.Agent, false, false, false)
+	_, login := shortcut.For(r.Agent, false, true, false)
 	switch {
-	case shortcuts[r.Agent] == "":
+	case !known:
 		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && r.Agent != "claude":
+	case r.Login && !login:
 		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
 	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
 		// opencode(): the root and run have sessions
 		// (packages/cli/src/commands/commands.ts: --continue)
 		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
 	}
-	// Claude Code knows neither --yolo nor --login, Codex no --continue;
-	// OpenCode has all three of its own
-	if i := slices.IndexFunc(r.Args, func(a string) bool {
-		return r.Agent == "claude" && (a == "--yolo" || a == "--login") || r.Agent == "codex" && a == "--continue"
-	}); i >= 0 {
-		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", r.Args[i], r.Agent, r.Args[i])
+	own := r.Args // the agent's options; after --, what it hands on (claude mcp add <name> -- <command> …)
+	if i := slices.Index(own, "--"); i >= 0 {
+		own = own[:i]
+	}
+	if i := slices.IndexFunc(own, func(a string) bool { return slices.Contains(notTheirs[r.Agent], a) }); i >= 0 {
+		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", own[i], r.Agent, own[i])
 	}
 	return nil
 }
