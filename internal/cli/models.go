@@ -14,7 +14,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
-	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
@@ -43,7 +42,7 @@ func courseKeyName(c string) string { return "OpenRouter " + c + " key" }
 const ownKeyName = "my own OpenRouter key"
 
 // keyNameFor is the name kp proposes for a new OpenRouter key: the course
-// key's of the first course kp installed (courseNames) that has no
+// key's of the first course on this laptop (courseNames) that has no
 // OpenRouter key under its name yet, else ownKeyName, as it is once a key
 // has a name from before, which counts for every course; numbered when it
 // is taken (freeName).
@@ -69,30 +68,24 @@ func (a *App) keyNameFor(f *keys.File) string {
 	return freeName(f, ownKeyName)
 }
 
-// courseNames are the courses on this laptop as hasCourse finds them, so
-// that a name kp proposes is a course key's (isCourseKey): first those
-// courses.toml lists, in the order kp installed them, then the other
+// courseNames are the courses kp installed, in the order it installed
+// them (courses.toml), as far as they count for a course key (hasCourse),
+// so that a name kp proposes is one; when kp cannot read that list, the
 // folders of courses, by name. A teacher's preview and a folder kp is
 // filling (its name starts with a dot) are no course names.
 func (a *App) courseNames() []string {
 	var names []string
-	seen := map[string]bool{}
-	add := func(c string) {
-		if !seen[c] && course.CheckName(c) == nil && a.hasCourse(c) {
-			names = append(names, c)
-		}
-		seen[c] = true
-	}
 	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err == nil {
 		for _, in := range list.Courses {
-			add(in.Name)
+			names = append(names, in.Name)
+		}
+	} else {
+		entries, _ := os.ReadDir(a.Places.Courses())
+		for _, e := range entries {
+			names = append(names, e.Name())
 		}
 	}
-	entries, _ := os.ReadDir(a.Places.Courses())
-	for _, e := range entries {
-		add(e.Name())
-	}
-	return names
+	return slices.DeleteFunc(names, func(c string) bool { return course.CheckName(c) != nil || !a.hasCourse(c) })
 }
 
 // noKeyYet is the text about a missing key that kpc and kp status share.
@@ -140,12 +133,13 @@ func keyCourse(name string, has func(folder string) bool) (string, bool) {
 }
 
 // hasCourse: kp keeps a course in the folder at (a course's, or a
-// teacher's preview's): the folder holds a version, also one that cannot
-// be read, so its key stays the course's. A folder without a version, as
-// a first install leaves it after a wrong password or a no, is no course.
+// teacher's preview's): the folder holds a version (course.Newest), also
+// one that cannot be read, or it is a folder kp cannot look into; either
+// way its key stays the course's. A folder without a version, as a first
+// install leaves it after a wrong password or a no, is no course.
 func (a *App) hasCourse(at string) bool {
-	entries, _ := os.ReadDir(a.Places.Course(at))
-	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() && version.Valid(e.Name()) })
+	v, err := course.Newest(a.Places.Courses(), at)
+	return v != "" || err != nil && isDir(a.Places.Course(at))
 }
 
 // isCourseKey reports whether name is a course key's name.

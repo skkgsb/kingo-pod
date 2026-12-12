@@ -98,6 +98,10 @@ func TestCourseKeyName(t *testing.T) {
 	a, _ := l.app()
 	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
 	installCourse(t, l, "", "abp-preview", "1.0.0", "First.", nil) // a teacher's preview
+	// a first install that stopped (a wrong password, a no) leaves the
+	// folder without a version: no course (third code review); a version
+	// that cannot be read still counts
+	mkdirs(t, l.places.Course("om-2027"), filepath.Join(l.places.Course("bi-2027"), "1.0.0"))
 	f := &keys.File{Keys: []keys.Key{{Name: "OpenRouter ai-mba-2027 key", Kind: "anthropic"}}}
 	if got := freeName(f, courseKeyName("ai-mba-2027")); got != "OpenRouter ai-mba-2027 key 2" {
 		t.Errorf("taken: %q", got)
@@ -107,24 +111,12 @@ func TestCourseKeyName(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"OpenRouter ai-mba-2027 key": "ai-mba-2027", "OpenRouter ai-mba-2027 key 2": "ai-mba-2027",
-		"OpenRouter abp key": "abp-preview",
-		"course key":         "", "OpenRouter course key": "", "OpenRouter Course Key 3": "",
+		"OpenRouter abp key": "abp-preview", "OpenRouter bi-2027 key": "bi-2027",
+		"course key": "", "OpenRouter course key": "", "OpenRouter Course Key 3": "",
 	} {
 		if c, ok := keyCourse(name, a.hasCourse); !ok || c != want {
 			t.Errorf("%q: %q %v", name, c, ok)
 		}
-	}
-	// a first install that stopped (a wrong password, a no) leaves the
-	// folder without a version: no course (third code review); a version
-	// that cannot be read still counts
-	if err := os.MkdirAll(l.places.Course("om-2027"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(l.places.Course("bi-2027"), "1.0.0"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if !a.isCourseKey("OpenRouter bi-2027 key") {
-		t.Error("a course whose version cannot be read lost its key")
 	}
 	for _, name := range []string{"my own", "OpenRouter course keys", "course", "course key x", "OpenRouter key", "OpenRouter work key", "OpenRouter ai-mba-2028 key", "OpenRouter om-2027 key"} {
 		if a.isCourseKey(name) {
@@ -151,16 +143,7 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
 		t.Errorf("a teacher's preview: %q", got)
 	}
-	in := &course.Installs{}
-	install := func(c string) {
-		t.Helper()
-		in.Put(course.Install{Name: c, Version: "1.0.0"})
-		if err := in.Save(l.places.CoursesFile()); err != nil {
-			t.Fatal(err)
-		}
-		installCourse(t, l, "", c, "1.0.0", "First.", nil)
-	}
-	install("ai-mba-2027")
+	installListed(t, l, "ai-mba-2027")
 	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("a course on the laptop: %q", got)
 	}
@@ -180,7 +163,7 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
 		t.Errorf("with a course key and a key of one's own: %q", got)
 	}
-	install("abp")
+	installListed(t, l, "abp")
 	if got := a.keyNameFor(both); got != "OpenRouter abp key" {
 		t.Errorf("a second course: %q", got)
 	}
@@ -189,43 +172,60 @@ func TestKeyNameFor(t *testing.T) {
 	}
 	// only a course that counts for a course key (hasCourse), so that the
 	// name kp proposes is one (third code review): courses.toml lists one
-	// whose folder went, a first install left a folder without a version,
-	// a preview kp was filling left its dot folder
+	// whose folder went; a folder that courses.toml does not list (an
+	// install stopped at its question), a folder without a version and a
+	// preview kp was filling are not installed
+	in, err := course.LoadInstalls(l.places.CoursesFile())
+	if err != nil {
+		t.Fatal(err)
+	}
 	in.Courses = slices.Insert(in.Courses, 0, course.Install{Name: "aa-gone", Version: "1.0.0"})
 	if err := in.Save(l.places.CoursesFile()); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{l.places.Course("aa-stopped"), filepath.Join(l.places.Courses(), ".aa-preview-123", "1.0.0")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	installCourse(t, l, "", "aa-stopped", "1.0.0", "First.", nil)
+	mkdirs(t, l.places.Course("aa-empty"), filepath.Join(l.places.Courses(), ".aa-preview-123", "1.0.0"))
 	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("courses that do not count: %q", got)
 	}
-	// courses.toml lacks a course whose folder is there: it comes after
-	// the listed ones
-	installCourse(t, l, "", "aa-copied", "1.0.0", "First.", nil)
-	if got := a.keyNameFor(both); got != "OpenRouter abp key" {
-		t.Errorf("a course folder courses.toml does not list: %q", got)
-	}
 	two := &keys.File{Keys: append(both.Keys, keys.Key{Name: "OpenRouter abp key", Kind: "openrouter"})}
-	if got := a.keyNameFor(two); got != "OpenRouter aa-copied key" {
-		t.Errorf("after the listed courses: %q", got)
+	if got := a.keyNameFor(two); got != "my own OpenRouter key 2" {
+		t.Errorf("every installed course has its key: %q", got)
 	}
-	// without courses.toml, or when kp cannot read it: the courses'
-	// folders, by name
+	// kp cannot read courses.toml: the courses' folders, by name
 	if err := os.Remove(l.places.CoursesFile()); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.keyNameFor(none); got != "OpenRouter aa-copied key" {
-		t.Errorf("no courses.toml: %q", got)
+	mkdirs(t, l.places.CoursesFile())
+	if got := a.keyNameFor(two); got != "OpenRouter aa-stopped key" {
+		t.Errorf("kp cannot tell: %q", got)
 	}
-	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil {
+}
+
+// installListed installs the courses as kp does: listed in courses.toml,
+// in this order, and unpacked in their folders.
+func installListed(t *testing.T, l *laptop, names ...string) {
+	t.Helper()
+	in, err := course.LoadInstalls(l.places.CoursesFile())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := a.keyNameFor(both); got != "OpenRouter aa-copied key" {
-		t.Errorf("kp cannot tell: %q", got)
+	for _, c := range names {
+		in.Put(course.Install{Name: c, Version: "1.0.0"})
+		installCourse(t, l, "", c, "1.0.0", "First.", nil)
+	}
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mkdirs makes the folders.
+func mkdirs(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -611,15 +611,8 @@ func TestCourseKeyByItsName(t *testing.T) {
 // (third code review).
 func TestCourseKeyOfAnUnreadableCourse(t *testing.T) {
 	l := newLaptop(t)
-	in := &course.Installs{}
-	in.Put(course.Install{Name: "ai-mba-2027", Version: "1.0.0"})
-	if err := in.Save(l.places.CoursesFile()); err != nil {
-		t.Fatal(err)
-	}
-	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
-	if err := os.MkdirAll(filepath.Join(l.places.Course("abp-preview"), "1.0.0"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	installListed(t, l, "ai-mba-2027")
+	mkdirs(t, filepath.Join(l.places.Course("abp-preview"), "1.0.0"))
 	a, _ := l.app()
 	m, err := a.loadModels(nil, nil)
 	if err != nil {
