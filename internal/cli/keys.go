@@ -344,14 +344,16 @@ func (a *App) saveKey(ctx context.Context, f *keys.File, checks keys.Checks, k k
 		return err
 	}
 	checks.Save(a.checksFile())
-	fmt.Fprintf(a.Out, "✓ kingo-pod saved your %s key %q (%s).\n", keys.KindName(k.Kind), k.Name, keys.Mask(k.Value))
+	ms, _ := a.loadModels(nil, nil)
+	who := ms.kindName(k, nil) // "KT" for the provider a course names
+	fmt.Fprintf(a.Out, "✓ kingo-pod saved your %s key %q (%s).\n", who, k.Name, keys.Mask(k.Value))
 	switch {
 	case cerr == nil && credit.Known:
 		fmt.Fprintf(a.Out, "  It has %s.\n", credit)
 	case cerr == nil:
-		fmt.Fprintf(a.Out, "  %s accepts it.\n", keys.KindName(k.Kind))
+		fmt.Fprintf(a.Out, "  %s accepts it.\n", who)
 	case errors.Is(cerr, errUnchecked):
-		fmt.Fprintf(a.Out, "  kingo-pod cannot ask %s whether the key works. It keeps the key as you gave it.\n", k.Kind)
+		fmt.Fprintf(a.Out, "  kingo-pod cannot ask %s whether the key works. It keeps the key as you gave it.\n", who)
 	case errors.Is(cerr, keys.ErrOffline):
 		fmt.Fprintf(a.Out, "! kingo-pod could not reach %s. It checks the key at your next start.\n", keys.KindName(k.Kind))
 	case errors.Is(cerr, keys.ErrWorkspace):

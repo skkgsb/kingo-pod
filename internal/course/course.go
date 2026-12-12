@@ -277,7 +277,12 @@ func (u Use) model() keys.Model {
 // Model is the model the course names for its agents, with its context;
 // the zero Model for kingo-pod's own (part 7q), and kingo-pod's by its ID
 // for a context alone (part 8c).
-func (s Spec) Model() keys.Model { return s.Keys["openrouter"].model() }
+func (s Spec) Model() keys.Model { return s.ModelOf(provider.OpenRouter.Kind) }
+
+// ModelOf is the model the line of the key kind names, with its context,
+// as Model says it: for a provider the course names, its model at that
+// provider (Parse made sure the line names one for the agents).
+func (s Spec) ModelOf(kind string) keys.Model { return s.Keys[kind].model() }
 
 // Course is a course folder and what its kingo-course.toml says.
 type Course struct {

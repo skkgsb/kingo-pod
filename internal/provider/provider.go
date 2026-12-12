@@ -38,11 +38,27 @@ var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Re
 // AgentAPI is the API the agent speaks, "" for a name kp does not know.
 func AgentAPI(agent string) API { return agentAPIs[agent] }
 
+// AgentOf is the agent that speaks a ("codex"), "" for none.
+func AgentOf(a API) string {
+	for agent, api := range agentAPIs {
+		if api == a {
+			return agent
+		}
+	}
+	return ""
+}
+
 // agentNames: the name of the agent that speaks each API.
 var agentNames = map[API]string{Messages: "Claude Code", Chat: "OpenCode", Responses: "Codex"}
 
 // Agent is the name of the agent that speaks a: "Claude Code".
 func (a API) Agent() string { return agentNames[a] }
+
+// apiTitles: how kp names each API in a sentence.
+var apiTitles = map[API]string{Messages: "Anthropic's Messages API", Chat: "OpenAI's Chat Completions API", Responses: "OpenAI's Responses API"}
+
+// Title is how kp names a in a sentence: "OpenAI's Responses API".
+func (a API) Title() string { return apiTitles[a] }
 
 // known names the APIs kp knows, with their agents, for a sentence:
 // "anthropic (Claude Code), openai-chat (OpenCode) and openai-responses
@@ -86,6 +102,10 @@ type Provider struct {
 	Prefix string
 	Check  Check
 }
+
+// Named reports whether p is a provider that a course or a student names
+// by the addresses of its APIs, not one kp knows.
+func (p Provider) Named() bool { return p.Kind != "" && p.Address == "" }
 
 // Speaks reports whether p speaks a.
 func (p Provider) Speaks(a API) bool { _, ok := p.Bases[a]; return ok }

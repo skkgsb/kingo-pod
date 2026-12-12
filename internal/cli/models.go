@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -28,6 +29,15 @@ import (
 // (models.toml) counts everywhere; without one it takes the course's
 // model in a course's project and kingo-pod's own (keys.KingoModel)
 // elsewhere. A course names its model in the line of its OpenRouter key.
+//
+// A key of another kind than kp knows goes to the provider a course on
+// this laptop names for that kind by its addresses, with the model the
+// course names for it (plan "Anbieter mit Adresse", part C): the course
+// whose project takes the key in the project at hand, else the course it
+// is named after ("KT ai-mba-2027 key"), else a course whose project
+// takes it, else the one course here that names such a provider. Two
+// courses may each name the kind kt for another server; the key of each
+// goes to its own.
 
 // courseKeyName is the name kp gives the OpenRouter key of the course c,
 // and the one the workbooks and kp's own hints use: "OpenRouter
@@ -173,6 +183,11 @@ type keyModel struct {
 	// its newest version, so the model it names is unknown; kpc stops a
 	// start with the course's key then (Frank, 12 Dec 2026)
 	CourseErr error
+	// Provider is the provider the course Course names for a key of a
+	// kind that kp does not know (named); the zero Provider for
+	// OpenRouter's and Anthropic's keys, and for a key that no course here
+	// names a provider for.
+	Provider provider.Provider
 }
 
 // String is the model as the student reads it.
@@ -328,11 +343,11 @@ func (m *models) ofCourse(name string, from modelFrom) keyModel {
 }
 
 // of is the model the agents take with the key k in here (the project of
-// this start; nil: in no project); noModel for a key that is not
-// OpenRouter's.
+// this start; nil: in no project); noModel for an Anthropic key, and for a
+// key of another kind that no course here names a model for.
 func (m *models) of(k keys.Key, here *project.Project) keyModel {
 	if k.Kind != "openrouter" {
-		return keyModel{}
+		return m.named(k, here)
 	}
 	if _, ok := keyCourse(k.Name, m.hasCourse); ok {
 		return m.courseKey(k.Name, here)
@@ -345,6 +360,128 @@ func (m *models) of(k keys.Key, here *project.Project) keyModel {
 		return keyModel{Model: c, From: fromChoice}
 	}
 	return m.inProject(here)
+}
+
+// named is the provider and the model of a key of a kind kp does not
+// know, from the course namedCourse finds: fromCourse with the model the
+// course names for its agents, noModel with the provider alone for a key
+// that is not for them, and the zero keyModel without such a course.
+func (m *models) named(k keys.Key, here *project.Project) keyModel {
+	if _, known := provider.Builtin(k.Kind); known {
+		return keyModel{}
+	}
+	at := m.namedCourse(k, here)
+	if at == "" {
+		return keyModel{}
+	}
+	s := m.courses()[at]
+	p, _ := s.Provider(k.Kind)
+	if !slices.Contains(s.Keys[k.Kind].For, "agents") {
+		return keyModel{Provider: p}
+	}
+	return keyModel{Model: s.ModelOf(k.Kind), From: fromCourse, Course: at, Provider: p}
+}
+
+// namedCourse is the course on this laptop, by its folder, whose provider
+// a key of k's kind goes to in here (the project of this start, or nil):
+// the order is in the comment at the top; "" for none.
+func (m *models) namedCourse(k keys.Key, here *project.Project) string {
+	courses := m.courses()
+	names := func(at string) bool { s := courses[at]; return s != nil && s.Keys[k.Kind].Named() }
+	id := k.ID()
+	takes := func(p *project.Project) bool {
+		return p != nil && p.Course != "" && p.Keys[k.Kind] == id && names(p.Course)
+	}
+	if takes(here) {
+		return here.Course
+	}
+	if at := namedAfterCourse(k, courses); at != "" {
+		return at
+	}
+	if l := m.projects(); l != nil {
+		for i := range l.Projects {
+			if p := &l.Projects[i]; takes(p) {
+				return p.Course
+			}
+		}
+	}
+	var all []string
+	for at := range courses {
+		if names(at) {
+			all = append(all, at)
+		}
+	}
+	if len(all) == 1 {
+		return all[0]
+	}
+	return ""
+}
+
+// namedAfterCourse is the course of courses, by its folder, that the key k
+// of a provider it names is named after, as kp install named it: "KT
+// ai-mba-2027 key", or with a number (namedLike); a course before its
+// preview; "" for none.
+func namedAfterCourse(k keys.Key, courses map[string]*course.Spec) string {
+	for _, at := range slices.Sorted(maps.Keys(courses)) {
+		s := courses[at]
+		if s == nil || !s.Keys[k.Kind].Named() {
+			continue
+		}
+		if name, _ := s.CourseKeyName(k.Kind, strings.TrimSuffix(at, course.PreviewSuffix)); namedLike(k.Name, name) {
+			return at
+		}
+	}
+	return ""
+}
+
+// canUse says whether the agent can use a key in here: one of a provider
+// kp knows that speaks the agent's API (provider.ForAgent), or of one a
+// course names that speaks it, with the model the course names for its
+// agents.
+func (m *models) canUse(agent string, here *project.Project) func(keys.Key) bool {
+	api := provider.AgentAPI(agent)
+	return func(k keys.Key) bool {
+		if p, ok := provider.Builtin(k.Kind); ok {
+			return p.Speaks(api)
+		}
+		km := m.named(k, here)
+		return km.From == fromCourse && km.Provider.Speaks(api)
+	}
+}
+
+// courseKinds are the kinds of the providers that the course of here
+// names for its agents, A to Z: its agents take their keys before
+// OpenRouter's (agentKey), as the course chose them.
+func (m *models) courseKinds(here *project.Project) []string {
+	if here == nil || here.Course == "" {
+		return nil
+	}
+	s := m.courses()[here.Course]
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, kind := range slices.Sorted(maps.Keys(s.Keys)) {
+		if u := s.Keys[kind]; u.Named() && slices.Contains(u.For, "agents") {
+			out = append(out, kind)
+		}
+	}
+	return out
+}
+
+// agentKey is the key the agent takes in here without asking (agentKey),
+// with what m knows of the courses.
+func (m *models) agentKey(f *keys.File, here *project.Project, agent string) (*keys.Key, bool) {
+	return agentKey(f, here, m.courseKinds(here), m.canUse(agent, here))
+}
+
+// kindName is how kp names the provider of k in a sentence: the name a
+// course gives it ("KT"), else keys.KindName.
+func (m *models) kindName(k keys.Key, here *project.Project) string {
+	if p := m.named(k, here).Provider; p.Kind != "" {
+		return p.Name
+	}
+	return keys.KindName(k.Kind)
 }
 
 // inProject is the model of a key of one's own without a choice in here:

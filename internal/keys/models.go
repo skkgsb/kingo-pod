@@ -101,6 +101,16 @@ func (m Model) Check() error {
 	return CheckContext(m.ID, m.Context)
 }
 
+// CheckAt says whether m can be a model of the agents at the provider
+// named, one a course names by its address: an ID as CheckModelAt takes
+// it, and a context as Check does.
+func (m Model) CheckAt(named string) error {
+	if err := CheckModelAt(m.ID, named); err != nil {
+		return err
+	}
+	return CheckContext(m.ID, m.Context)
+}
+
 // CheckContext says whether tokens can be the context of the model id.
 func CheckContext(id string, tokens int) error {
 	if tokens < MinContext || tokens > maxContext {

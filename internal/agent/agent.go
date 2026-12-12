@@ -7,7 +7,7 @@
 // 2.1.283 and newer start in auto mode, where GLM refused the homework's
 // flow; now in the settings, claudePermissions), a config folder of
 // kingo's own (the student's ~/.claude stays untouched), GLM through
-// OpenRouter, and the sandbox around it all.
+// OpenRouter, a provider by its address, and the sandbox around it all.
 package agent
 
 import (
@@ -51,14 +51,16 @@ type Request struct {
 	Dir      string   // the project folder, already checked
 	Args     []string // passed on to the agent
 	KeyID    string   // the key for the model (not with Login)
-	// KeyKind is the kind of that key, one of the providers kp knows
-	// (internal/provider): "openrouter" (the course's model, or the key's:
-	// Model) or "anthropic" (Claude's models, through Anthropic's API;
-	// Claude Code only). "" is openrouter.
-	KeyKind string
-	// Model is the OpenRouter model of the key (part 7q), with where to
-	// compact (keys.Model.Context); the zero Model for kingo-pod's own
-	// (keys.KingoModel).
+	// Provider is the provider of that key (internal/provider): OpenRouter
+	// (the course's model, or the key's: Model), Anthropic (Claude's
+	// models, through Anthropic's API; Claude Code only), or one a course
+	// names by the addresses of its APIs, with the course's Model (plan
+	// "Anbieter mit Adresse", part C). The zero Provider is none, which
+	// Build refuses: a key whose provider kp does not know goes nowhere.
+	Provider provider.Provider
+	// Model is the model of the key (part 7q), with where to compact
+	// (keys.Model.Context): OpenRouter's, or the one a course names for
+	// its provider; the zero Model for kingo-pod's own (keys.KingoModel).
 	Model keys.Model
 	ID    string // the project's ID: it names the agent's own folders
 	// Read and Write are more folders for this start, checked, full paths:
@@ -126,19 +128,18 @@ const openNote = "The student started you without questions, and this laptop is 
 
 // anthropic reports whether the agent reaches Claude's models with an
 // Anthropic key.
-func (r Request) anthropic() bool { return !r.Login && r.KeyKind == provider.Anthropic.Kind }
+func (r Request) anthropic() bool { return !r.Login && r.Provider.Kind == provider.Anthropic.Kind }
 
-// keyProvider is the provider of the key: OpenRouter for "" and for a
-// login, which has no key; the zero Provider for a kind kp does not know.
+// keyProvider is the provider of the key: OpenRouter for a login, which
+// has no key.
 func (r Request) keyProvider() provider.Provider {
 	if r.Login {
 		return provider.OpenRouter
 	}
-	p, _ := provider.Builtin(cmp.Or(r.KeyKind, provider.OpenRouter.Kind))
-	return p
+	return r.Provider
 }
 
-// model is the OpenRouter model the agent takes.
+// model is the model the agent takes.
 func (r Request) model() string { return cmp.Or(r.Model.ID, keys.KingoModel) }
 
 // compactAt is how many tokens a session may hold before the agent
@@ -153,7 +154,7 @@ type Env struct {
 	Nono     string // the fixed copy of nono
 	Program  string // the fixed copy of the agent
 	NonoList bool   // show nono's list after a session that failed
-	Upstream string // the model's address; "" means OpenRouter
+	Upstream string // a test's model in place of the provider's address; "" for none
 	// UpstreamCA: a test's CA for Upstream (a file), "" for the system's
 	UpstreamCA string
 	Parent     []string // the environment kingo was started with
@@ -349,22 +350,32 @@ func Build(r Request, e Env) (Plan, error) {
 	}
 	name := versions.Label(r.Agent)
 	prov := r.keyProvider()
+	api := provider.AgentAPI(r.Agent)
 	switch {
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
-		return Plan{}, fmt.Errorf("kingo-pod cannot give the agents a key of the kind %q", r.KeyKind)
-	case !prov.Speaks(provider.AgentAPI(r.Agent)):
-		return Plan{}, fmt.Errorf("%s cannot take a key for %s", name, prov.Name)
+		return Plan{}, errors.New("kingo-pod knows no provider for the key")
+	case len(prov.Bases) == 0:
+		return Plan{}, fmt.Errorf("kingo-pod knows no address for a key of the kind %q", prov.Kind)
+	case !prov.Speaks(api):
+		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
-		return Plan{}, errors.New("only an OpenRouter key takes a model of OpenRouter")
+		return Plan{}, errors.New("a login and an Anthropic key take Claude's models, not a model that kingo-pod names")
+	case prov.Named() && r.Model.ID == "":
+		// kp cannot look one up there; the course's line names it
+		return Plan{}, fmt.Errorf("kingo-pod knows no model of %s for the agents", prov.Name)
 	case r.Agent == "opencode" && e.ServerPort == 0:
 		return Plan{}, errors.New("kingo-pod has no port for OpenCode's server")
 	case !project.ValidID(r.ID):
 		return Plan{}, errors.New("the project has no valid ID")
 	}
 	if r.Model.ID != "" {
-		if err := r.Model.Check(); err != nil {
+		check := r.Model.Check
+		if prov.Named() {
+			check = func() error { return r.Model.CheckAt(prov.Name) }
+		}
+		if err := check(); err != nil {
 			return Plan{}, err
 		}
 	}
@@ -645,7 +656,9 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	// Anthropic's API takes its keys as Bearer too, where nono puts the
 	// key Claude Code holds a stand-in for (platform.claude.com/docs, API
 	// overview, "Authentication": x-api-key is the "Legacy fallback"). So
-	// the route is OpenRouter's, to another address (kingo 1.4).
+	// the route is OpenRouter's, to another address (kingo 1.4); and the
+	// same for a provider a course names, at the address of its Messages
+	// API.
 	p.Profile = sandbox.Spec{
 		Name: name, Agent: "claude", Way: sandbox.Login, Writable: writable,
 		Upstream: upstream(e, r.keyProvider().Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
@@ -764,19 +777,39 @@ func claudeEnv(r Request) map[string]string {
 	return env
 }
 
-// openRouter is OpenCode's provider openrouter: nono's proxy for the route
+// openCodeNamed is the name in OpenCode's config of the provider a course
+// names: not the course's word for it, which may be the name of a provider
+// that OpenCode knows (deepseek), whose settings OpenCode would mix in
+// (2.4.3, config/plugin/provider.ts: overlayProvider).
+const openCodeNamed = "kingo-pod"
+
+// openCodeProvider is the key's provider in OpenCode's config, and its name
+// there: for OpenRouter, OpenCode's own provider openrouter; for one a
+// course names, a provider of OpenCode's package for the Chat Completions
+// API, which OpenCode brings along, so it downloads nothing (2.4.3,
+// core/src/provider.ts: builtins), with nono's stand-in for the key in
+// OPENROUTER_API_KEY (env: OpenCode reads the key there,
+// config/plugin/provider.ts). Both go to nono's proxy for the route
 // "openrouter" (OPENROUTER_BASE_URL; OpenCode reads {env:…} in its config,
 // docs, "config"). A model the key or the course chose is named there too,
 // with where to compact (compactAt): OpenCode then knows it even if its own
-// list of models does not (2.4.3, schema/src/config/provider.ts: models,
+// list of models does not (schema/src/config/provider.ts: models,
 // limit.context; config/plugin/provider.ts: "They can recreate or
-// re-enable a model").
-func openRouter(r Request) map[string]any {
+// re-enable a model"); a model it does not know takes tools
+// (schema/src/model.ts: the capabilities' default).
+func openCodeProvider(r Request) (string, map[string]any) {
 	p := map[string]any{"settings": map[string]any{"baseURL": "{env:OPENROUTER_BASE_URL}"}}
 	if r.Model.ID != "" {
 		p["models"] = map[string]any{r.Model.ID: map[string]any{"limit": map[string]any{"context": r.compactAt()}}}
 	}
-	return p
+	prov := r.keyProvider()
+	if !prov.Named() {
+		return "openrouter", p
+	}
+	p["name"] = prov.Name
+	p["package"] = "@opencode/ai/providers/openai-compatible"
+	p["env"] = []string{"OPENROUTER_API_KEY"}
+	return openCodeNamed, p
 }
 
 func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
@@ -832,13 +865,15 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		permissions = append(permissions, map[string]string{"action": tools.MCPServer + "_" + tools.RunCode, "resource": "*", "effect": "ask"})
 	}
 	config := filepath.Join(f.cfg, "opencode.json")
+	provName, prov := openCodeProvider(r)
+	model := provName + "/" + r.model()
 	set["OPENCODE_CONFIG"] = config
 	set["OPENCODE_DB"] = filepath.Join(sessions, "opencode.db")
 	set["OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"] = "1" // v2: skip every CLAUDE.md
 	set["OPENCODE_DISABLE_AUTOUPDATE"] = "1"         // a fixed copy
 
 	conf := map[string]any{
-		"model":        "openrouter/" + r.model(),
+		"model":        model,
 		"update":       "disable",
 		"instructions": instructions,
 		// OpenCode looks for SKILL.md in each folder named here, down to six
@@ -848,19 +883,19 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		// The titles of the sessions too: else OpenCode picks a model of
 		// its own on OpenRouter (openai/gpt-6-luna-pro, 30 Nov 2026). v2
 		// keeps v1's small_model as agents.title.model.
-		"agents": map[string]any{"title": map[string]any{"model": "openrouter/" + r.model()}},
+		"agents": map[string]any{"title": map[string]any{"model": model}},
 		// nono's proxy, and a model the key or the course chose
-		"providers": map[string]any{"openrouter": openRouter(r)},
+		"providers": map[string]any{provName: prov},
 		// v2 rules: the last matching rule wins, and the base allows all.
 		// koy keeps the rule and starts with --auto ("Auto-approve
 		// permissions that are not explicitly denied", opencode --help).
 		"permissions": permissions,
-		// Only OpenRouter: without a config OpenCode uses its own free
-		// models (opencode/big-pickle, OpenCode Zen), with no key at all
-		// (30 Nov). v2 keeps v1's enabled_providers as these policies.
+		// Only the key's provider: without a config OpenCode uses its own
+		// free models (opencode/big-pickle, OpenCode Zen), with no key at
+		// all (30 Nov). v2 keeps v1's enabled_providers as these policies.
 		"policies": []any{
 			map[string]string{"action": "provider.use", "resource": "*", "effect": "deny"},
-			map[string]string{"action": "provider.use", "resource": "openrouter", "effect": "allow"},
+			map[string]string{"action": "provider.use", "resource": provName, "effect": "allow"},
 		},
 	}
 	servers := map[string]any{}
@@ -886,7 +921,7 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		return nil, err
 	}
 	p.Files[config] = append(data, '\n')
-	p.Profile = openRouterProfile("opencode", r, e, f)
+	p.Profile = routeProfile("opencode", r, e, f)
 	port := strconv.Itoa(e.ServerPort)
 	p.inner = []string{"--opencode-server", port}
 	p.nonoFlags = []string{"--open-port", port} // that one port, nothing more
@@ -911,9 +946,10 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	return append(argv, rest...), nil
 }
 
-// openRouterProfile is the profile of an agent that asks OpenRouter's API
-// itself (OpenCode, Codex), through nono's route "openrouter".
-func openRouterProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
+// routeProfile is the profile of an agent that asks its provider's API
+// itself (OpenCode, Codex), through nono's route "openrouter", which takes
+// the key of any provider to the address of the agent's API.
+func routeProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
 	return sandbox.Spec{
 		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
 		Upstream: upstream(e, r.keyProvider().Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,

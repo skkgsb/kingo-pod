@@ -8,6 +8,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 func someKeys() *keys.File {
@@ -48,18 +49,66 @@ func TestAgentKey(t *testing.T) {
 		{nil, "claude", "-", true},
 		{&project.Project{Keys: map[string]string{"naver": "naver"}}, "claude", "-", true},
 	} {
-		k, choose := agentKey(f, c.p, c.agent)
+		k, choose := agentKey(f, c.p, nil, builtinFor(c.agent))
 		if keyName(k) != c.want || choose != c.choose {
 			t.Errorf("%+v %s: %s %v, want %s %v", c.p, c.agent, keyName(k), choose, c.want, c.choose)
 		}
 	}
 	// only one key the agent can use: that one
 	one := &keys.File{Keys: []keys.Key{{Name: "claude", Kind: "anthropic", Value: "x"}, {Name: "naver", Kind: "naver", Value: "n"}}}
-	if k, choose := agentKey(one, &project.Project{}, "claude"); keyName(k) != "claude" || choose {
+	if k, choose := agentKey(one, &project.Project{}, nil, builtinFor("claude")); keyName(k) != "claude" || choose {
 		t.Errorf("only one: %s %v", keyName(k), choose)
 	}
-	if k, choose := agentKey(one, &project.Project{}, "opencode"); k != nil || choose {
+	if k, choose := agentKey(one, &project.Project{}, nil, builtinFor("opencode")); k != nil || choose {
 		t.Errorf("opencode, only Anthropic's: %s %v", keyName(k), choose)
+	}
+}
+
+// builtinFor says whether the agent can use a key of a provider kp knows.
+func builtinFor(agent string) func(keys.Key) bool {
+	return func(k keys.Key) bool {
+		p, ok := provider.Builtin(k.Kind)
+		return ok && p.Speaks(provider.AgentAPI(agent))
+	}
+}
+
+// A course that names its provider for the agents: its key comes before
+// OpenRouter's, unless the student chose OpenRouter's; an agent whose API
+// it does not offer takes OpenRouter's (plan "Anbieter mit Adresse", part
+// C).
+func TestAgentKeyNamed(t *testing.T) {
+	f := &keys.File{Keys: []keys.Key{
+		{Name: "OpenRouter ai-mba-2027 key", Kind: "openrouter", Value: "sk-or-v1-a"},
+		{Name: "KT ai-mba-2027 key", Kind: "kt", Value: "kt-a"},
+	}}
+	// KT offers Claude Code's and OpenCode's APIs, not Codex's
+	usable := func(agent string) func(keys.Key) bool {
+		return func(k keys.Key) bool { return k.Kind == "kt" && agent != "codex" || builtinFor(agent)(k) }
+	}
+	both := map[string]string{"openrouter": "openrouter-ai-mba-2027-key", "kt": "kt-ai-mba-2027-key"}
+	for _, c := range []struct {
+		p     *project.Project
+		agent string
+		want  string
+	}{
+		{&project.Project{Keys: both, Course: "ai-mba-2027"}, "claude", "KT ai-mba-2027 key"},
+		{&project.Project{Keys: both, Course: "ai-mba-2027"}, "opencode", "KT ai-mba-2027 key"},
+		{&project.Project{Keys: both, Course: "ai-mba-2027"}, "codex", "OpenRouter ai-mba-2027 key"},
+		{&project.Project{Keys: both, Course: "ai-mba-2027", Agents: "openrouter"}, "claude", "OpenRouter ai-mba-2027 key"},
+	} {
+		if k, choose := agentKey(f, c.p, []string{"kt"}, usable(c.agent)); keyName(k) != c.want || choose {
+			t.Errorf("%+v %s: %s %v, want %s", c.p, c.agent, keyName(k), choose, c.want)
+		}
+	}
+	// a project without a course's word: KT's key only as one more kind
+	if k, _ := agentKey(f, &project.Project{Keys: both}, nil, usable("claude")); keyName(k) != "OpenRouter ai-mba-2027 key" {
+		t.Errorf("without the course: %s", keyName(k))
+	}
+	if got := agentChoices(&project.Project{Keys: both}, []string{"kt"}); strings.Join(got, " ") != "kt openrouter" {
+		t.Errorf("agentChoices: %v", got)
+	}
+	if got := agentsKind(project.Project{Keys: both}, []string{"kt"}); got != "kt" {
+		t.Errorf("agentsKind: %q", got)
 	}
 }
 
