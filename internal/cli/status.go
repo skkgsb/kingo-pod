@@ -112,6 +112,7 @@ type looked struct {
 
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
+	askKey    *keys.Key // a course's key, which the playground takes after a question
 
 	newer      newer
 	newest     update.Release
@@ -196,6 +197,9 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = agentKey(lk.keys, lk.p, "claude")
+	if a.askFirst(lk.p, lk.key) {
+		lk.askKey, lk.key = lk.key, nil
+	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -262,6 +266,8 @@ func (a *App) keyFinding(lk *looked) finding {
 		return finding{} // said already
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
+	case lk.askKey != nil:
+		return finding{good, fmt.Sprintf("kpc asks whether your playground may use %q, your course's key", lk.askKey.Name)}
 	case lk.key == nil:
 		return finding{bad, "You " + a.noKeyYet(lk.keys)}
 	}

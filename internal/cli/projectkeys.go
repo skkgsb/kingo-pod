@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -65,6 +66,48 @@ func agentKey(f *keys.File, p *project.Project, agent string) (k *keys.Key, choo
 // chooses among the keys the agent can use; without a terminal, hint says
 // how, with one of them as the example. nil and no error: no key yet; kc
 // says what to do.
+// askFirst reports whether the playground p takes k, the student's only
+// key, only after a question: when k is a course's, by its name or because
+// a course's project uses it (Frank, 12 Dec 2026: "Einmal nachfragen").
+// Once p has the key, kp asks no more.
+func (a *App) askFirst(p *project.Project, k *keys.Key) bool {
+	if k == nil || p == nil || p.Course != "" || p.Keys[k.Kind] == k.ID() || !a.isPlayground(p) {
+		return false
+	}
+	if isCourseKey(k.Name) {
+		return true
+	}
+	l, err := a.loadProjects()
+	return err == nil && slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == k.ID() })
+}
+
+// isPlayground reports whether p is the playground.
+func (a *App) isPlayground(p *project.Project) bool {
+	real, err := filepath.EvalSymlinks(a.full(playground))
+	return err == nil && p.Dir == real
+}
+
+// confirmCourseKey asks whether the project projectName may use k, the key
+// of a course; without a terminal, it may not.
+func (a *App) confirmCourseKey(k keys.Key, projectName, agent string) (*keys.Key, error) {
+	own := "Add a key of your own: " + addKey(ownKeyName)
+	if agent == "claude" {
+		own += ". Or start with kpcl, for your Claude subscription"
+	}
+	if !a.interactive() {
+		return nil, fmt.Errorf("your only key, %q, is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, projectName, own)
+	}
+	yes, err := a.confirmWith(fmt.Sprintf("Your only key, %q, is your course's. Should %s use it too?", k.Name, projectName),
+		"Your course's budget then pays for your work in "+projectName+". kingo-pod asks this once.")
+	switch {
+	case err != nil:
+		return nil, err
+	case !yes:
+		return nil, errors.New("nothing changed. " + own)
+	}
+	return &k, nil
+}
+
 func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
 	if name != "" {
 		k, ok := f.Find(name)

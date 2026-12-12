@@ -219,7 +219,9 @@ In that folder, `kpc` alone opens it too.
 **For your own work, type `kpc` alone.** Outside a project's folder, it
 opens the project of your own that you used last, at first your playground,
 `~/projects/kp-playground`. It never opens your course there, and it says
-which project it opens.
+which project it opens. If your only key is your OpenRouter course key,
+`kpc` asks once whether your playground may use it: your course's budget
+then pays for your own work.
 
 **To open another project**, add its folder, as in
 `kpc ~/projects/thesis`.

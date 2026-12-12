@@ -533,7 +533,10 @@ it is gone). It never opens a course's project there; with one course, it
 says how to open that: `kpc ~/ai-mba-2027`. The course is not the student's own
 space; the playground is, for trying things or as a "digital brain" (Frank,
 11 Dec 2026). The playground takes the key that `kpc` gives it at its first
-start, and counts as used only from then on. `kp up`, `kp undo`, `kp
+start, and counts as used only from then on. When that is the student's
+only key and a course's (by its name, or a course's project uses it), `kpc`
+asks first, once, as the course's budget would pay; without a terminal it
+does not take it (Frank, 12 Dec 2026: "Einmal nachfragen"). `kp up`, `kp undo`, `kp
 projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 

@@ -173,10 +173,23 @@ func TestKcNeverTheCourse(t *testing.T) {
 	os.WriteFile(last, []byte(project.ReadID(cdir)+"\n"), 0o600)
 	pg := filepath.Join(l.places.Home, "projects", "kp-playground")
 	r = l.run("", "kpc")
-	if r.code != 0 || !strings.Contains(r.out, "in "+pg+":") ||
+	// its only key, "course key", is a course's: without a terminal, the
+	// playground does not take it (Frank, 12 Dec 2026: "Einmal nachfragen")
+	if r.code == 0 || strings.Contains(r.out, "in "+pg+":") ||
 		!strings.Contains(r.out, "✓ kingo-pod made your playground, ~/projects/kp-playground: a project of your own, for anything.\n") ||
-		!strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground). Your course opens with: kpc ~/projects/ai-mba-2027\n") {
+		!strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground). Your course opens with: kpc ~/projects/ai-mba-2027\n") ||
+		!strings.Contains(r.err, `your only key, "course key", is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal. Add a key of your own: kp keys add "my own OpenRouter key". Or start with kpcl, for your Claude subscription`) {
 		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
+	}
+	// as after a yes: kpc asks no more
+	list := projects(t, l)
+	for i := range list.Projects {
+		if list.Projects[i].Dir == pg {
+			list.Projects[i].Keys = map[string]string{"openrouter": "course-key"}
+		}
+	}
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
 	}
 	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "in "+pg+":") || strings.Contains(r.out, "made your playground") || len(projects(t, l).Projects) != 3 {
 		t.Errorf("the playground again: %d %q\n%s", r.code, r.err, r.out)
@@ -193,6 +206,30 @@ func TestKcNeverTheCourse(t *testing.T) {
 	os.WriteFile(last, []byte(project.ReadID(cdir)+"\n"+project.ReadID(own)+"\n"), 0o600)
 	if r := l.run("", "kpc"); !strings.Contains(r.out, "in "+own+":") {
 		t.Errorf("the one before: %q\n%s", r.err, r.out)
+	}
+}
+
+// The playground asks before it takes a course's key, the student's only
+// key: a key that a course's project uses counts, whatever its name.
+// Other projects take the only key as before.
+func TestPlaygroundAsksForACourseKey(t *testing.T) {
+	l := newLaptop(t)
+	if r := l.run(goodKey+"\n", "keys", "add", "teacher"); r.code != 0 {
+		t.Fatalf("keys add: %q", r.err)
+	}
+	cdir := newProject(t, l, "ai-mba-2027")
+	installCourse(t, l, cdir, "ai-mba-2027", "1.0.0", "First.", nil)
+	l.env["KINGO_DRY_RUN"] = "1"
+	l.cwd = l.places.Home
+	if r := l.run("", "kpc"); r.code == 0 || !strings.Contains(r.err, `your only key, "teacher", is your course's.`) {
+		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  kp-playground, because it is your playground\n") || strings.Contains(r.out, "Your key") {
+		t.Errorf("status names the key:\n%s", r.out)
+	}
+	thesis := newProject(t, l, "thesis")
+	if r := l.run("", "kpc", thesis); r.code != 0 || !strings.Contains(r.out, "in "+thesis+":") {
+		t.Errorf("another project: %d %q", r.code, r.err)
 	}
 }
 

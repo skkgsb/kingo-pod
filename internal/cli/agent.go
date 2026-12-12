@@ -360,13 +360,19 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 }
 
 // findKey is the project's key for the agent: the project's, the only
-// one, or the one the student picks. It opens nothing.
+// one (in the playground, a course's after a question), or the one the
+// student picks. It opens nothing.
 func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
 		return keys.Key{}, nil, nil, err
 	}
-	picked, err := a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	var picked *keys.Key
+	if k, choose := agentKey(f, p, agentName); !choose && a.askFirst(p, k) {
+		picked, err = a.confirmCourseKey(*k, p.Name, agentName)
+	} else {
+		picked, err = a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	}
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err
