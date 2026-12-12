@@ -590,7 +590,10 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 			}
 			out = append(out, k)
 		default:
-			name := newKeyName(f, kind, c)
+			name := newKeyName(f, kind)
+			if kind == "openrouter" {
+				name = freeName(f, courseKeyName(c))
+			}
 			later := addKey(name)
 			if !slices.Contains(keys.Kinds, kind) { // kingo tells the others by their beginning
 				later += " --kind " + kind
@@ -618,16 +621,10 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 	return out, nil
 }
 
-// newKeyName is the name for a new key of kind for the course c:
-// "OpenRouter ai-mba-2027 key" for OpenRouter's (courseKeyName), else
-// "<kind> key"; with a number when the name is taken. Such an OpenRouter
-// key takes the course's model (keyCourse).
-func newKeyName(f *keys.File, kind, c string) string {
-	if kind == "openrouter" {
-		return freeName(f, courseKeyName(c))
-	}
-	return freeName(f, kind+" key")
-}
+// newKeyName is the name for a new key of kind, other than OpenRouter's
+// (courseKeyName, keyNameFor): "<kind> key", with a number when the name
+// is taken.
+func newKeyName(f *keys.File, kind string) string { return freeName(f, kind+" key") }
 
 // freeName is base, or base with a number when one of f's keys has it.
 func freeName(f *keys.File, base string) string {

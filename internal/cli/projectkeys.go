@@ -72,10 +72,11 @@ func (a *App) askFirst(l *project.List, p *project.Project, k *keys.Key) bool {
 }
 
 // coursesKey reports whether k is a course's: an OpenRouter key under a
-// course key's name, or one that a course's project uses.
+// course key's name (an older key of another kind under such a name is
+// one's own), or one that a course's project uses.
 func (a *App) coursesKey(l *project.List, k keys.Key) bool {
 	id := k.ID()
-	return a.namedCourseKey(k) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id })
+	return k.Kind == "openrouter" && a.isCourseKey(k.Name) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id })
 }
 
 // isPlayground reports whether p is the playground, as kc finds it

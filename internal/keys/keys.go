@@ -186,15 +186,20 @@ func ID(name string) string {
 	return strings.Join(strings.Fields(strings.ToLower(name)), "-")
 }
 
-// CheckName says whether a short name is fine: 1 to 32 letters, digits,
-// spaces or hyphens, with at least one letter or digit.
+// CheckName says whether a short name is fine: 1 to 48 letters, digits,
+// spaces or hyphens, with at least one letter or digit, and not the
+// beginning of a key (sk-). 48 holds a course key's name with the longest
+// course name, "OpenRouter <28> key 99".
 func CheckName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return errors.New("a key needs a short name, for example \"my own OpenRouter key\"")
 	}
-	if len([]rune(name)) > 32 {
-		return fmt.Errorf("%q is too long. A name has at most 32 characters", name)
+	if strings.HasPrefix(strings.ToLower(name), "sk-") { // not shown again
+		return errors.New("this looks like a key, not a name. Give the key a short name, such as \"my own OpenRouter key\", and paste the key when kingo-pod asks for it")
+	}
+	if len([]rune(name)) > 48 {
+		return fmt.Errorf("%q is too long. A name has at most 48 characters", name)
 	}
 	some := false
 	for _, r := range name {

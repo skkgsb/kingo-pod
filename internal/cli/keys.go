@@ -246,7 +246,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	if existed && old.Kind != kind {
-		other := newKeyName(f, kind, "")
+		other := newKeyName(f, kind)
 		if kind == "openrouter" {
 			other = a.keyNameFor(f)
 		}
@@ -287,7 +287,7 @@ func (a *App) courseKeyKind(f *keys.File, name, kind string) error {
 		return nil
 	}
 	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",
-		name, keys.KindName(kind), addKey(newKeyName(f, kind, "")))
+		name, keys.KindName(kind), addKey(newKeyName(f, kind)))
 }
 
 // keyKind is what a key is for: what the student said (--kind), else what

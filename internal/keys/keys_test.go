@@ -25,12 +25,12 @@ func TestID(t *testing.T) {
 }
 
 func TestCheckName(t *testing.T) {
-	for _, ok := range []string{"course key", "my-own", "Key 2", "키"} {
+	for _, ok := range []string{"course key", "my-own", "Key 2", "키", strings.Repeat("a", 48)} {
 		if err := CheckName(ok); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "   ", "---", "a/b", "sk-or-v1-0123456789abcdef0123456789", "x;rm"} {
+	for _, bad := range []string{"", "   ", "---", "a/b", "sk-or-v1-0123456789abcdef0123456789", "x;rm", strings.Repeat("a", 49)} {
 		if err := CheckName(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}

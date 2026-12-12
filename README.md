@@ -566,15 +566,17 @@ A course key, the OpenRouter key kp names after its course
 ("OpenRouter ai-mba-2027 key", or "OpenRouter ai-mba-2027 key 2", …;
 Frank, 12 Dec 2026) and tells students to use, takes the course's model:
 that of the course whose project takes it, else of the course it is named
-after, else of the one course kp installed on the laptop (a teacher's
-preview does not count), else GLM 5.3 Flash. "OpenRouter <course> key"
-counts only for a course on the laptop or its preview, so a key of one's
-own such as "OpenRouter work key" stays one's own. The names from before,
-"course key" (up to rc.21) and "OpenRouter course key", still count, for
-every course. The course pays, so `kp keys` refuses another model for it,
-and `kp keys add` keeps no other kind of key under its name. For a new
-OpenRouter key, kp proposes the name of the first installed course that
-has no key under its name yet (and no key under a name from before), in
+after (or of that course's preview, on a teacher's laptop), else of the one
+course kp installed on the laptop (a preview does not count here), else
+GLM 5.3 Flash. "OpenRouter <course> key" counts only for a course on the
+laptop or its preview, so a key of one's own such as "OpenRouter work key"
+stays one's own; a key name may have 48 characters, enough for the longest
+course name. The names from before, "course key" (up to rc.21) and
+"OpenRouter course key", still count, for every course. The course pays,
+so `kp keys` refuses another model for it, and `kp keys add` keeps no other
+kind of key under its name. For a new OpenRouter key, kp proposes the name
+of the first course on the laptop, by name and without previews, that has
+no key under its name yet (and none once a key has a name from before), in
 any project: the key works in every one, and `kp status` names the same
 key as `kpc`. Else it proposes "my own OpenRouter key" (`keyNameFor`).
 A course names its model in the line of its key, with how many tokens the

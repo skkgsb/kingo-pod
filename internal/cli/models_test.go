@@ -92,31 +92,25 @@ func TestKeysAddWithModel(t *testing.T) {
 // "OpenRouter ai-mba-2027 key" (Frank, 12 Dec 2026), with a number when the
 // name is taken. Such a key is a course key while the course is on the
 // laptop (or its preview), and so are the names from before; a key of
-// another kind is "<kind> key".
-func TestNewKeyName(t *testing.T) {
+// another kind is "<kind> key". The longest course name fits in a key's.
+func TestCourseKeyName(t *testing.T) {
 	l := newLaptop(t)
 	a, _ := l.app()
-	for _, c := range []string{"ai-mba-2027", "abp-preview"} {
-		if err := os.MkdirAll(l.places.Course(c), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f := &keys.File{}
-	if got := newKeyName(f, "openrouter", "ai-mba-2027"); got != "OpenRouter ai-mba-2027 key" || !a.isCourseKey(got) {
-		t.Errorf("first: %q", got)
-	}
-	f.Keys = []keys.Key{{Name: "OpenRouter ai-mba-2027 key", Kind: "anthropic"}}
-	if got := newKeyName(f, "openrouter", "ai-mba-2027"); got != "OpenRouter ai-mba-2027 key 2" || !a.isCourseKey(got) {
+	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
+	installCourse(t, l, "", "abp-preview", "1.0.0", "First.", nil) // a teacher's preview
+	f := &keys.File{Keys: []keys.Key{{Name: "OpenRouter ai-mba-2027 key", Kind: "anthropic"}}}
+	if got := freeName(f, courseKeyName("ai-mba-2027")); got != "OpenRouter ai-mba-2027 key 2" {
 		t.Errorf("taken: %q", got)
 	}
-	if got := newKeyName(f, "anthropic", "ai-mba-2027"); got != "anthropic key" || a.isCourseKey(got) {
+	if got := newKeyName(f, "anthropic"); got != "anthropic key" || a.isCourseKey(got) {
 		t.Errorf("anthropic: %q", got)
 	}
 	for name, want := range map[string]string{
-		"course key": "", "OpenRouter course key": "", "OpenRouter Course Key 3": "",
-		"OpenRouter abp key": "abp", // a teacher's preview
+		"OpenRouter ai-mba-2027 key": "ai-mba-2027", "OpenRouter ai-mba-2027 key 2": "ai-mba-2027",
+		"OpenRouter abp key": "abp-preview",
+		"course key":         "", "OpenRouter course key": "", "OpenRouter Course Key 3": "",
 	} {
-		if c, ok := a.keyCourse(name); !ok || c != want {
+		if c, ok := keyCourse(name, a.coursesHere); !ok || c != want {
 			t.Errorf("%q: %q %v", name, c, ok)
 		}
 	}
@@ -124,6 +118,9 @@ func TestNewKeyName(t *testing.T) {
 		if a.isCourseKey(name) {
 			t.Errorf("%q is a course key", name)
 		}
+	}
+	if err := keys.CheckName(courseKeyName(strings.Repeat("a", 28)) + " 99"); err != nil {
+		t.Errorf("the longest course name: %v", err)
 	}
 }
 
@@ -137,27 +134,11 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
 		t.Errorf("no course on the laptop: %q", got)
 	}
-	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil { // a folder in its place: unreadable
-		t.Fatal(err)
-	}
+	installCourse(t, l, "", "om-2027-preview", "1.0.0", "First.", nil)
 	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
-		t.Errorf("kp cannot tell: %q", got)
+		t.Errorf("a teacher's preview: %q", got)
 	}
-	if err := os.Remove(l.places.CoursesFile()); err != nil {
-		t.Fatal(err)
-	}
-	in := &course.Installs{}
-	install := func(c string) {
-		t.Helper()
-		in.Put(course.Install{Name: c, Version: "1"})
-		if err := in.Save(l.places.CoursesFile()); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(l.places.Course(c), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	install("ai-mba-2027")
+	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
 	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("a course on the laptop: %q", got)
 	}
@@ -177,7 +158,7 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
 		t.Errorf("with a course key and a key of one's own: %q", got)
 	}
-	install("abp")
+	installCourse(t, l, "", "abp", "1.0.0", "First.", nil)
 	if got := a.keyNameFor(both); got != "OpenRouter abp key" {
 		t.Errorf("a second course: %q", got)
 	}
@@ -534,20 +515,21 @@ func TestTwoCoursesOneKey(t *testing.T) {
 }
 
 // A course key named after its course takes that course's model outside
-// a course's project; in a course's project that takes it, the project's
-// course's, as one key may serve two courses.
+// a course's project, not the model of the first project that takes it;
+// in a course's project that takes it, the project's course's, as one key
+// may serve two courses.
 func TestCourseKeyByItsName(t *testing.T) {
 	l := newLaptop(t)
-	a := practice(t, l)
-	b := newProject(t, l, "hw3")
-	own := newProject(t, l, "thesis")
 	installed(t, l, "nono", "claude")
-	installCourse(t, l, a, "course-a", "1.0.0", "First version.", nil)
-	setKeyLine(t, filepath.Join(l.places.Courses(), "course-a", "1.0.0"), starterKeyLine, gptLine)
-	installCourse(t, l, b, "course-b", "1.0.0", "First version.", nil)
 	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter course-a key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
+	b := newProject(t, l, "hw3") // first: the old way would take its course's model
+	a := newProject(t, l, "practice")
+	own := newProject(t, l, "thesis")
+	installCourse(t, l, b, "course-b", "1.0.0", "First version.", nil)
+	installCourse(t, l, a, "course-a", "1.0.0", "First version.", nil)
+	setKeyLine(t, filepath.Join(l.places.Courses(), "course-a", "1.0.0"), starterKeyLine, gptLine)
 	if _, s := startEnv(t, l, b); s["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" {
 		t.Errorf("course-b's project: %v", s["ANTHROPIC_MODEL"])
 	}
