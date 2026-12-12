@@ -29,41 +29,37 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
-// Kinds are the kinds of key kingo knows: it tells them by their beginning
-// (KindOf) and asks the provider whether they work. A student may keep keys
-// of any other kind too (Frank, 30 Nov: "ANT, OpenAI, Naver etc"), for
-// Langflow and n8n (step 4); kingo keeps those as they are.
-var Kinds = []string{"openrouter", "anthropic"}
+// kingo knows the kinds of the providers in internal/provider: it tells
+// their keys by their beginning (KindOf) and asks the provider whether
+// they work. A student may keep keys of any other kind too (Frank, 30 Nov:
+// "ANT, OpenAI, Naver etc"), for Langflow and n8n (step 4); kingo keeps
+// those as they are.
 
 // ForAgents are the kinds of key kingo can give the agents. Each needs its
 // own route in nono's proxy (internal/sandbox), which puts the key into the
-// agent's requests. Claude Code takes both; OpenCode and Codex only openrouter.
-var ForAgents = []string{"openrouter", "anthropic"}
-
-// Names of the kinds kingo knows, as the students read them.
-var kindNames = map[string]string{"openrouter": "OpenRouter", "anthropic": "Anthropic"}
+// agent's requests. Which agent takes which: provider.ForAgent.
+var ForAgents = provider.ForAgents()
 
 // KindName is how kingo names a kind in a sentence: "OpenRouter", or the
 // kind itself for one it does not know.
 func KindName(kind string) string {
-	if n, ok := kindNames[kind]; ok {
-		return n
+	if p, ok := provider.Builtin(kind); ok {
+		return p.Name
 	}
 	return kind
 }
 
-// KindOf is the kind of a key by its beginning (sk-or-: OpenRouter's keys;
-// sk-ant-api: Anthropic's API keys), or "" when kingo cannot tell. A token
-// of a Claude login is no key for kingo: kcl keeps that one.
+// KindOf is the kind of a key by its beginning (provider.ByPrefix), or ""
+// when kingo cannot tell. A token of a Claude login is no key for kingo:
+// kcl keeps that one.
 func KindOf(value string) (string, error) {
-	switch {
-	case strings.HasPrefix(value, "sk-or-"):
-		return "openrouter", nil
-	case strings.HasPrefix(value, "sk-ant-api"):
-		return "anthropic", nil
-	case strings.HasPrefix(value, "sk-ant-"):
+	if p, ok := provider.ByPrefix(value); ok {
+		return p.Kind, nil
+	}
+	if strings.HasPrefix(value, "sk-ant-") {
 		return "", errors.New("this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpcl. Then Claude Code keeps the login itself")
 	}
 	return "", nil

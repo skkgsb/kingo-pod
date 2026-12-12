@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // OpenRouterURL answers questions about the key that asks
 // (openrouter.ai/docs, "Get current API key": GET /api/v1/key).
-const OpenRouterURL = "https://openrouter.ai/api/v1/key"
+var OpenRouterURL = provider.OpenRouter.Address + "/v1/key"
 
 // ErrRejected means the provider does not accept the key.
 var ErrRejected = errors.New("the provider does not accept this key")

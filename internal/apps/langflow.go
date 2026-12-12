@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 func init() {
@@ -74,7 +76,7 @@ const OpenRouterVariable = "OPEN_ROUTER_API_KEY"
 // langflowKinds are the second names of a kind of key in Langflow: the
 // OpenRouter key also by the name Workshop I's flows take (kingo 1.x;
 // part 7a).
-var langflowKinds = map[string][]string{"openrouter": {OpenRouterVariable}}
+var langflowKinds = map[string][]string{provider.OpenRouter.Kind: {OpenRouterVariable}}
 
 // langflowVar is a global variable as Langflow lists it.
 type langflowVar struct {

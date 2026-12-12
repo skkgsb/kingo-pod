@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -119,12 +119,19 @@ func (a *App) loadKeys() (*keys.File, keys.Checks, error) {
 
 func (a *App) checksFile() string { return filepath.Join(a.Places.State, "checks.toml") }
 
+// checked is the provider of kind, if kp knows how to check its keys.
+func checked(kind string) (provider.Provider, bool) {
+	p, ok := provider.Builtin(kind)
+	return p, ok && p.Check != 0
+}
+
 // checkKey asks the provider about one key and remembers what it said:
 // OpenRouter also says the credit, Anthropic only whether it takes the
 // key. Of any other kind kingo checks nothing (errUnchecked).
 func (a *App) checkKey(ctx context.Context, f *keys.File, k keys.Key, checks keys.Checks, wait time.Duration) (keys.Credit, error) {
 	var credit keys.Credit
-	if !slices.Contains(keys.Kinds, k.Kind) {
+	p, ok := checked(k.Kind)
+	if !ok {
 		return credit, errUnchecked
 	}
 	value, err := a.keyValue(ctx, f, k) // Touch ID, if it guards the key: before the clock runs
@@ -133,10 +140,10 @@ func (a *App) checkKey(ctx context.Context, f *keys.File, k keys.Key, checks key
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	switch k.Kind {
-	case "openrouter":
+	switch p.Check {
+	case provider.CreditCheck:
 		credit, err = keys.CheckOpenRouter(ctx, a.HTTP, a.OpenRouterURL, value)
-	case "anthropic":
+	case provider.AnthropicCheck:
 		err = keys.CheckAnthropic(ctx, a.HTTP, a.AnthropicURL, value)
 	}
 	switch {
@@ -542,8 +549,8 @@ func (a *App) keyLine(k keys.Key, checks keys.Checks, ms *models) string {
 		s += m + " · "
 	}
 	c, ok := checks[k.ID()]
-	switch {
-	case !slices.Contains(keys.Kinds, k.Kind):
+	switch _, known := checked(k.Kind); {
+	case !known:
 		return s + "kingo-pod does not check this kind"
 	case !ok:
 		return s + "not checked yet"
