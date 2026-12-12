@@ -396,7 +396,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 			}
 		}
 		if len(lacks.Keys) > 0 {
-			given, err := a.courseKeys(ctx, lacks)
+			given, err := a.courseKeys(ctx, name, lacks)
 			if err != nil {
 				return nil, err
 			}
@@ -429,7 +429,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 	if err != nil {
 		return nil, err
 	}
-	given, err := a.courseKeys(ctx, spec)
+	given, err := a.courseKeys(ctx, name, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -556,12 +556,12 @@ func (a *App) offerData(ctx context.Context, p *project.Project) {
 	}
 }
 
-// courseKeys are the student's keys for the kinds of key the course needs
-// (its [keys]): one of the kind kingo takes with the student's yes,
+// courseKeys are the student's keys for the kinds of key the course c
+// needs (its [keys]): one of the kind kingo takes with the student's yes,
 // several they choose from, none they may paste now (plan of step 3, gap
 // 5: "Use it for this course too?"). Without a terminal, kingo takes the
 // only one and leaves the rest to later.
-func (a *App) courseKeys(ctx context.Context, spec *course.Spec) ([]keys.Key, error) {
+func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]keys.Key, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
 		return nil, err
@@ -590,7 +590,7 @@ func (a *App) courseKeys(ctx context.Context, spec *course.Spec) ([]keys.Key, er
 			}
 			out = append(out, k)
 		default:
-			name := newKeyName(f, kind)
+			name := newKeyName(f, kind, c)
 			later := addKey(name)
 			if !slices.Contains(keys.Kinds, kind) { // kingo tells the others by their beginning
 				later += " --kind " + kind
@@ -618,13 +618,13 @@ func (a *App) courseKeys(ctx context.Context, spec *course.Spec) ([]keys.Key, er
 	return out, nil
 }
 
-// newKeyName is the name for a new key of kind: "OpenRouter course key" for
-// OpenRouter's, as the workbooks call it, else "<kind> key"; with a number
-// when the name is taken. Such an OpenRouter key takes the course's model
-// (isCourseKey).
-func newKeyName(f *keys.File, kind string) string {
+// newKeyName is the name for a new key of kind for the course c:
+// "OpenRouter ai-mba-2027 key" for OpenRouter's (courseKeyName), else
+// "<kind> key"; with a number when the name is taken. Such an OpenRouter
+// key takes the course's model (keyCourse).
+func newKeyName(f *keys.File, kind, c string) string {
 	if kind == "openrouter" {
-		return freeName(f, courseKeyName)
+		return freeName(f, courseKeyName(c))
 	}
 	return freeName(f, kind+" key")
 }

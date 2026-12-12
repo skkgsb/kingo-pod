@@ -261,7 +261,7 @@ func TestKeysWithoutKeys(t *testing.T) {
 	if err := in.Save(l.places.CoursesFile()); err != nil {
 		t.Fatal(err)
 	}
-	if r := l.run("", "keys"); r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter course key"`) {
+	if r := l.run("", "keys"); r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter ai-mba-2027 key"`) {
 		t.Errorf("with a course: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "help"); !strings.Contains(r.out, "kp keys") {

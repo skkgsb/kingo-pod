@@ -85,7 +85,7 @@ svg:root .paper { fill: var(--bg); }
 <rect class="row" x="380" y="304" width="150" height="44" rx="8"/>
 <text x="455" y="334" class="code" text-anchor="middle">kpcyl</text>
 <path class="brace" d="M545 136 h8 V284 h-8"/>
-<text x="566" y="215" class="s ink" text-anchor="start">with your OpenRouter course key</text>
+<text x="566" y="215" class="s ink" text-anchor="start">with your OpenRouter key</text>
 <path class="brace" d="M545 304 h8 V348 h-8"/>
 <text x="566" y="331" class="s ink" text-anchor="start">with your Claude login</text>
 </svg>

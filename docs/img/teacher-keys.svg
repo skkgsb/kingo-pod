@@ -70,7 +70,7 @@ svg:root .paper { fill: var(--bg); }
 <g class="node">
 <rect class="box" x="491" y="52" width="300" height="84" rx="14"/>
 <g class="icon" transform="translate(509,78) scale(1.33333)"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" class="dot" /></g>
-<text x="557" y="74" class="t" text-anchor="start">OpenRouter course key</text>
+<text x="557" y="74" class="t" text-anchor="start">OpenRouter ai-mba-2027 key</text>
 <text x="557" y="96" class="s" text-anchor="start"><tspan class="m">kp install</tspan> asks for it and</text>
 <text x="557" y="118" class="s" text-anchor="start">keeps it outside the project</text>
 </g>

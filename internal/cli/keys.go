@@ -173,7 +173,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	old, existed := f.Find(name)
-	if err := courseKeyKind(f, name, kind); err != nil {
+	if err := a.courseKeyKind(f, name, kind); err != nil {
 		return err
 	}
 	// What can be refused without the network comes before the model's
@@ -186,7 +186,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	case modelID == "":
 	case kind != "" && kind != "openrouter" || existed && old.Kind != "openrouter":
 		return usageError{"--model is for an OpenRouter key: the agents take its model"}
-	case isCourseKey(name):
+	case a.isCourseKey(name):
 		ms, _ := a.loadModels(nil, nil)
 		return courseKeyError(name, ms.courseKey(name, nil))
 	default:
@@ -242,11 +242,11 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	if kind, err = a.keyKind(name, value, kind); err != nil {
 		return err
 	}
-	if err := courseKeyKind(f, name, kind); err != nil {
+	if err := a.courseKeyKind(f, name, kind); err != nil {
 		return err
 	}
 	if existed && old.Kind != kind {
-		other := newKeyName(f, kind)
+		other := newKeyName(f, kind, "")
 		if kind == "openrouter" {
 			other = a.keyNameFor(f)
 		}
@@ -279,15 +279,15 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 // a course key is the OpenRouter key of the course, and takes its model.
 // An older key of that kind under such a name keeps it, and can be
 // replaced.
-func courseKeyKind(f *keys.File, name, kind string) error {
-	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
+func (a *App) courseKeyKind(f *keys.File, name, kind string) error {
+	if kind == "" || kind == "openrouter" || !a.isCourseKey(name) {
 		return nil
 	}
 	if old, existed := f.Find(name); existed && old.Kind == kind {
 		return nil
 	}
 	return fmt.Errorf("the name %q is for the OpenRouter key of your course, and this key is for %s. Nothing changed. Give it a name of its own: %s",
-		name, keys.KindName(kind), addKey(newKeyName(f, kind)))
+		name, keys.KindName(kind), addKey(newKeyName(f, kind, "")))
 }
 
 // keyKind is what a key is for: what the student said (--kind), else what

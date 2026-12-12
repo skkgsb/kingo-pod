@@ -68,8 +68,8 @@ svg:root .paper { fill: var(--bg); }
 <text x="430" y="90" class="t" text-anchor="middle">Your course</text>
 <text x="430" y="114" class="s" text-anchor="middle">the line from your teacher:</text>
 <text x="430" y="135" class="s" text-anchor="middle"><tspan class="m">kp install &lt;address&gt;</tspan></text>
-<text x="430" y="156" class="s" text-anchor="middle">it asks for your</text>
-<text x="430" y="177" class="s" text-anchor="middle">OpenRouter course key</text>
+<text x="430" y="156" class="s" text-anchor="middle">it asks for the course&#x27;s</text>
+<text x="430" y="177" class="s" text-anchor="middle">OpenRouter key</text>
 </g>
 <g class="num"><circle cx="327" cy="36" r="13"/><text x="327" y="41" text-anchor="middle">2</text></g>
 <path class="arr" d="M269 103 L301 103" marker-end="url(#ah-student-install)"/>

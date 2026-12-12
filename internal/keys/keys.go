@@ -99,7 +99,7 @@ func CheckValue(value string) error {
 	return nil
 }
 
-// Key is one key with its short name ("OpenRouter course key", "my own").
+// Key is one key with its short name ("OpenRouter ai-mba-2027 key", "my own").
 type Key struct {
 	Name  string `toml:"name"`
 	Kind  string `toml:"kind"`
@@ -170,8 +170,8 @@ func (f *File) FoundIn(k Key, data []byte) (found, checked bool) {
 }
 
 // ID is the key's name as kingo uses it in commands and profiles:
-// lower case, spaces as hyphens ("OpenRouter course key" →
-// "openrouter-course-key").
+// lower case, spaces as hyphens ("OpenRouter ai-mba-2027 key" →
+// "openrouter-ai-mba-2027-key").
 func (k Key) ID() string { return ID(k.Name) }
 
 // File is the content of keys.toml. With Seal, Touch ID guards the keys:
@@ -191,7 +191,7 @@ func ID(name string) string {
 func CheckName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errors.New("a key needs a short name, for example \"OpenRouter course key\"")
+		return errors.New("a key needs a short name, for example \"my own OpenRouter key\"")
 	}
 	if len([]rune(name)) > 32 {
 		return fmt.Errorf("%q is too long. A name has at most 32 characters", name)

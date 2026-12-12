@@ -90,5 +90,5 @@ svg:root .paper { fill: var(--bg); }
 <text x="178" y="386" class="code" text-anchor="middle">kpcl</text>
 <rect class="row" x="236" y="358" width="100" height="40" rx="8"/>
 <text x="286" y="386" class="code" text-anchor="middle">kpcyl</text>
-<text x="20" y="424" class="s" text-anchor="start">Without <tspan class="m">l</tspan>: your OpenRouter course key</text>
+<text x="20" y="424" class="s" text-anchor="start">Without <tspan class="m">l</tspan>: your OpenRouter key</text>
 </svg>
