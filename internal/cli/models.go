@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 
@@ -19,7 +17,7 @@ import (
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
 // of 7q). A course key, the key kp names after its course ("OpenRouter
-// ai-mba-2027 key", or "OpenRouter ai-mba-2027 key 2", newKeyName) and
+// ai-mba-2027 key", or "OpenRouter ai-mba-2027 key 2", courseKeyName) and
 // tells students to use, takes the course's model: the model of the course
 // whose project takes it, else of the course it is named after, else of
 // the one course on the laptop; the course pays, so the student cannot
@@ -43,10 +41,10 @@ func courseKeyName(c string) string { return "OpenRouter " + c + " key" }
 const ownKeyName = "my own OpenRouter key"
 
 // keyNameFor is the name kp proposes for a new OpenRouter key: the course
-// key's of the first course on this laptop (a teacher's preview does not
-// count) that has no OpenRouter key under its name yet, else ownKeyName,
-// as it is once a key has a name from before, which counts for every
-// course; numbered when it is taken (freeName).
+// key's of the first course kp installed (courseNames) that has no
+// OpenRouter key under its name yet, else ownKeyName, as it is once a key
+// has a name from before, which counts for every course; numbered when it
+// is taken (freeName).
 // The project at hand does not count: a course key works in every project,
 // and kp status names the same key as kpc in any folder.
 func (a *App) keyNameFor(f *keys.File) string {
@@ -61,12 +59,32 @@ func (a *App) keyNameFor(f *keys.File) string {
 			named[c] = true
 		}
 	}
-	for _, c := range slices.Sorted(maps.Keys(a.coursesHere())) {
-		if !course.IsPreview(c) && !named[c] {
+	for _, c := range a.courseNames() {
+		if !named[c] {
 			return freeName(f, courseKeyName(c))
 		}
 	}
 	return freeName(f, ownKeyName)
+}
+
+// courseNames are the courses kp installed, in the order it installed
+// them (courses.toml); when kp cannot read that list, the folders of the
+// courses on this laptop, without a teacher's previews.
+func (a *App) courseNames() []string {
+	var names []string
+	if list, err := course.LoadInstalls(a.Places.CoursesFile()); err == nil {
+		for _, in := range list.Courses {
+			names = append(names, in.Name)
+		}
+		return names
+	}
+	entries, _ := os.ReadDir(a.Places.Courses())
+	for _, e := range entries {
+		if e.IsDir() && !course.IsPreview(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	return names
 }
 
 // noKeyYet is the text about a missing key that kpc and kp status share.
@@ -95,28 +113,32 @@ func namedAfter(name string) (c string, ok bool) {
 	return m[1], true
 }
 
-// keyCourse says whether name is a course key's on this laptop, whose
-// courses here gives (coursesHere, read only when needed), and the folder
-// of the course it is named after: the course's, else its preview's (""
-// for a name from before). "OpenRouter <course> key" counts only for a
-// course here: a key of one's own such as "OpenRouter work key" stays
-// one's own.
-func keyCourse(name string, here func() map[string]*course.Spec) (string, bool) {
+// keyCourse says whether name is a course key's, and the folder of the
+// course it is named after: the course's, else its preview's, as has
+// finds them (hasCourse; "" for a name from before). "OpenRouter <course>
+// key" counts only for a course on this laptop: a key of one's own such as
+// "OpenRouter work key" stays one's own.
+func keyCourse(name string, has func(folder string) bool) (string, bool) {
 	c, ok := namedAfter(name)
 	if !ok || c == "" {
 		return "", ok
 	}
 	for _, at := range []string{c, c + course.PreviewSuffix} {
-		if here()[at] != nil {
+		if has(at) {
 			return at, true
 		}
 	}
 	return "", false
 }
 
+// hasCourse: kp keeps a course in the folder at (a course's, or a
+// teacher's preview's), also when its newest version cannot be read: its
+// key stays the course's.
+func (a *App) hasCourse(at string) bool { return isDir(a.Places.Course(at)) }
+
 // isCourseKey reports whether name is a course key's name.
 func (a *App) isCourseKey(name string) bool {
-	_, ok := keyCourse(name, a.coursesHere)
+	_, ok := keyCourse(name, a.hasCourse)
 	return ok
 }
 
@@ -189,6 +211,7 @@ type models struct {
 	projects  func() *project.List
 	courses   func() map[string]*course.Spec
 	installed func() []course.Install // the courses kp installed (courses.toml)
+	hasCourse func(folder string) bool
 }
 
 // loadModels reads the student's choices; l are the projects (nil: read
@@ -196,7 +219,7 @@ type models struct {
 // when needed). err says that models.toml cannot be read; then of says so
 // for every key of one's own.
 func (a *App) loadModels(l *project.List, courses func() map[string]*course.Spec) (*models, error) {
-	m := &models{projects: func() *project.List { return l }, courses: courses}
+	m := &models{projects: func() *project.List { return l }, courses: courses, hasCourse: a.hasCourse}
 	if l == nil {
 		m.projects = sync.OnceValue(a.projectsOrNil)
 	}
@@ -248,7 +271,7 @@ func (m *models) courseOf(name string, here *project.Project) string {
 	if takes(here) {
 		return here.Course
 	}
-	if at, _ := keyCourse(name, m.courses); at != "" {
+	if at, _ := keyCourse(name, m.hasCourse); at != "" && m.courses()[at] != nil {
 		return at
 	}
 	if l := m.projects(); l != nil {
@@ -283,7 +306,7 @@ func (m *models) of(k keys.Key, here *project.Project) keyModel {
 	if k.Kind != "openrouter" {
 		return keyModel{}
 	}
-	if _, ok := keyCourse(k.Name, m.courses); ok {
+	if _, ok := keyCourse(k.Name, m.hasCourse); ok {
 		return m.courseKey(k.Name, here)
 	}
 	c, chosen := m.chosen[k.ID()]

@@ -110,7 +110,7 @@ func TestCourseKeyName(t *testing.T) {
 		"OpenRouter abp key": "abp-preview",
 		"course key":         "", "OpenRouter course key": "", "OpenRouter Course Key 3": "",
 	} {
-		if c, ok := keyCourse(name, a.coursesHere); !ok || c != want {
+		if c, ok := keyCourse(name, a.hasCourse); !ok || c != want {
 			t.Errorf("%q: %q %v", name, c, ok)
 		}
 	}
@@ -125,8 +125,9 @@ func TestCourseKeyName(t *testing.T) {
 }
 
 // The name kp proposes for a new OpenRouter key (Frank, 11 and 12 Dec
-// 2026): the course key's of the first course without one, else "my own
-// OpenRouter key", which can take any model; numbered when it is taken.
+// 2026): the course key's of the first course kp installed without one,
+// else "my own OpenRouter key", which can take any model; numbered when it
+// is taken.
 func TestKeyNameFor(t *testing.T) {
 	l := newLaptop(t)
 	a, _ := l.app()
@@ -138,7 +139,16 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(none); got != "my own OpenRouter key" {
 		t.Errorf("a teacher's preview: %q", got)
 	}
-	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
+	in := &course.Installs{}
+	install := func(c string) {
+		t.Helper()
+		in.Put(course.Install{Name: c, Version: "1.0.0"})
+		if err := in.Save(l.places.CoursesFile()); err != nil {
+			t.Fatal(err)
+		}
+		installCourse(t, l, "", c, "1.0.0", "First.", nil)
+	}
+	install("ai-mba-2027")
 	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
 		t.Errorf("a course on the laptop: %q", got)
 	}
@@ -158,9 +168,22 @@ func TestKeyNameFor(t *testing.T) {
 	if got := a.keyNameFor(both); got != "my own OpenRouter key 2" {
 		t.Errorf("with a course key and a key of one's own: %q", got)
 	}
-	installCourse(t, l, "", "abp", "1.0.0", "First.", nil)
+	install("abp")
 	if got := a.keyNameFor(both); got != "OpenRouter abp key" {
 		t.Errorf("a second course: %q", got)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter ai-mba-2027 key" {
+		t.Errorf("two courses: the first kp installed: %q", got)
+	}
+	// kp cannot read courses.toml: the courses' folders, by name
+	if err := os.Remove(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.places.CoursesFile(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.keyNameFor(none); got != "OpenRouter abp key" {
+		t.Errorf("kp cannot tell: %q", got)
 	}
 }
 

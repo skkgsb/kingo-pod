@@ -187,15 +187,16 @@ func ID(name string) string {
 }
 
 // CheckName says whether a short name is fine: 1 to 48 letters, digits,
-// spaces or hyphens, with at least one letter or digit, and not the
-// beginning of a key (sk-). 48 holds a course key's name with the longest
-// course name, "OpenRouter <28> key 99".
+// spaces or hyphens, with at least one letter or digit; a word of more
+// than 32, or one that begins like a key (KindOf), looks like a key that
+// was pasted in the wrong place, and is not shown again. 48 holds a course
+// key's name with the longest course name, "OpenRouter <28> key 99".
 func CheckName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return errors.New("a key needs a short name, for example \"my own OpenRouter key\"")
 	}
-	if strings.HasPrefix(strings.ToLower(name), "sk-") { // not shown again
+	if kind, err := KindOf(name); kind != "" || err != nil || !strings.Contains(name, " ") && len([]rune(name)) > 32 {
 		return errors.New("this looks like a key, not a name. Give the key a short name, such as \"my own OpenRouter key\", and paste the key when kingo-pod asks for it")
 	}
 	if len([]rune(name)) > 48 {

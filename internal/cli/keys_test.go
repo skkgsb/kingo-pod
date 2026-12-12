@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
@@ -255,7 +256,11 @@ func TestKeysWithoutKeys(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "my own OpenRouter key"`) {
 		t.Errorf("%d %q %q", r.code, r.out, r.err)
 	}
-	installCourse(t, l, "", "ai-mba-2027", "1.0.0", "First.", nil)
+	in := &course.Installs{}
+	in.Put(course.Install{Name: "ai-mba-2027", Version: "1"})
+	if err := in.Save(l.places.CoursesFile()); err != nil {
+		t.Fatal(err)
+	}
 	if r := l.run("", "keys"); r.code != 0 || !strings.Contains(r.out, `You have no keys yet. Add one: kp keys add "OpenRouter ai-mba-2027 key"`) {
 		t.Errorf("with a course: %d %q %q", r.code, r.out, r.err)
 	}

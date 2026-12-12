@@ -246,9 +246,11 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	if existed && old.Kind != kind {
-		other := newKeyName(f, kind)
+		var other string
 		if kind == "openrouter" {
 			other = a.keyNameFor(f)
+		} else {
+			other = newKeyName(f, kind)
 		}
 		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
 			old.Name, keys.KindName(old.Kind), keys.KindName(kind), addKey(other))

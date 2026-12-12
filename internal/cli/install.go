@@ -590,9 +590,11 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 			}
 			out = append(out, k)
 		default:
-			name := newKeyName(f, kind)
+			var name string
 			if kind == "openrouter" {
 				name = freeName(f, courseKeyName(c))
+			} else {
+				name = newKeyName(f, kind)
 			}
 			later := addKey(name)
 			if !slices.Contains(keys.Kinds, kind) { // kingo tells the others by their beginning

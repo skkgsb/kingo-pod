@@ -570,8 +570,10 @@ after (or of that course's preview, on a teacher's laptop), else of the one
 course kp installed on the laptop (a preview does not count here), else
 GLM 5.3 Flash. "OpenRouter <course> key" counts only for a course on the
 laptop or its preview, so a key of one's own such as "OpenRouter work key"
-stays one's own; a key name may have 48 characters, enough for the longest
-course name. The names from before, "course key" (up to rc.21) and
+stays one's own. It counts while the course's folder is there, also when
+its newest version cannot be read. A key's name may have 48 characters,
+enough for the longest course name; a word of more than 32, or one that
+begins like a key, looks like a key pasted in the wrong place. The names from before, "course key" (up to rc.21) and
 "OpenRouter course key", still count, for every course. The course pays,
 so `kp keys` refuses another model for it, and `kp keys add` keeps no other
 kind of key under its name. For a new OpenRouter key, kp proposes the name
