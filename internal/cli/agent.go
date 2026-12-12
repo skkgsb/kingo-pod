@@ -367,12 +367,7 @@ func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.Fil
 	if err != nil {
 		return keys.Key{}, nil, nil, err
 	}
-	var picked *keys.Key
-	if k, choose := agentKey(f, p, agentName); !choose && a.askFirst(p, k) {
-		picked, err = a.confirmCourseKey(*k, p.Name, agentName)
-	} else {
-		picked, err = a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
-	}
+	picked, err := a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err

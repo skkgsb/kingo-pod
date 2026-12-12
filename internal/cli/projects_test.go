@@ -12,6 +12,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/backup"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
@@ -178,7 +179,7 @@ func TestKcNeverTheCourse(t *testing.T) {
 	if r.code == 0 || strings.Contains(r.out, "in "+pg+":") ||
 		!strings.Contains(r.out, "✓ kingo-pod made your playground, ~/projects/kp-playground: a project of your own, for anything.\n") ||
 		!strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground). Your course opens with: kpc ~/projects/ai-mba-2027\n") ||
-		!strings.Contains(r.err, `your only key, "course key", is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal. Add a key of your own: kp keys add "my own OpenRouter key". Or start with kpcl, for your Claude subscription`) {
+		!strings.Contains(r.err, `the key "course key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal. Add a key of your own: kp keys add "my own OpenRouter key". Or start with kpcl, for your Claude subscription`) {
 		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
 	}
 	// as after a yes: kpc asks no more
@@ -221,15 +222,27 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 	installCourse(t, l, cdir, "ai-mba-2027", "1.0.0", "First.", nil)
 	l.env["KINGO_DRY_RUN"] = "1"
 	l.cwd = l.places.Home
-	if r := l.run("", "kpc"); r.code == 0 || !strings.Contains(r.err, `your only key, "teacher", is your course's.`) {
+	if r := l.run("", "kpc"); r.code == 0 || !strings.Contains(r.err, `the key "teacher" is your course's.`) {
 		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
 	}
-	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  kp-playground, because it is your playground\n") || strings.Contains(r.out, "Your key") {
-		t.Errorf("status names the key:\n%s", r.out)
+	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  kp-playground, because it is your playground\n") ||
+		!strings.Contains(r.out, "  Your key   teacher: ") || !strings.Contains(r.out, " · kpc asks before your playground uses it, as it is your course's\n") {
+		t.Errorf("status:\n%s", r.out)
 	}
 	thesis := newProject(t, l, "thesis")
 	if r := l.run("", "kpc", thesis); r.code != 0 || !strings.Contains(r.out, "in "+thesis+":") {
 		t.Errorf("another project: %d %q", r.code, r.err)
+	}
+	// by its name, only an OpenRouter key: an older Anthropic "course key" is one's own
+	a, _ := l.app()
+	for k, want := range map[keys.Key]bool{
+		{Name: "OpenRouter course key", Kind: "openrouter"}: true,
+		{Name: "course key", Kind: "anthropic"}:             false,
+		{Name: "mine", Kind: "openrouter"}:                  false,
+	} {
+		if got := a.coursesKey(k); got != want {
+			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)
+		}
 	}
 }
 
