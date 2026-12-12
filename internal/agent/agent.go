@@ -3,10 +3,11 @@
 // profile. It starts nothing itself; the command line runs it.
 //
 // What it keeps from kingo 1.4 (cmd_claude): the variables that turn off
-// traffic the student did not ask for, --permission-mode default (Claude
-// Code 2.1.283 and newer start in auto mode, where GLM refused the
-// homework's flow), a config folder of kingo's own (the student's ~/.claude
-// stays untouched), GLM through OpenRouter, and the sandbox around it all.
+// traffic the student did not ask for, the mode that asks (Claude Code
+// 2.1.283 and newer start in auto mode, where GLM refused the homework's
+// flow; now in the settings, claudePermissions), a config folder of
+// kingo's own (the student's ~/.claude stays untouched), GLM through
+// OpenRouter, and the sandbox around it all.
 package agent
 
 import (
@@ -235,22 +236,20 @@ func claudeCacheName(dir string) string {
 }
 
 // asklessSwitches are the agents' own switches for acting without
-// asking ("" for every agent); one with =value counts with its value after
-// = or as the next word. --yolo is kp's own too, which kp takes only
-// before the agent's options. Claude Code's (CLI reference); OpenCode
-// 2.4's --auto, with --yolo and --dangerously-skip-permissions hidden
-// (packages/cli/src/commands/commands.ts); Codex 0.174's, with --yolo for
-// short (utils/cli/src/shared_options.rs), and -a never or -c
-// approval_policy=never, which kpxy sets (askless).
+// asking; one with =value counts with its value after = or as the next
+// word. Claude Code's (CLI reference); OpenCode 2.4's --auto, with --yolo
+// and --dangerously-skip-permissions hidden (packages/cli/src/commands/
+// commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
+// shared_options.rs), and -a never or -c approval_policy=never, which
+// kpxy sets (Askless).
 var asklessSwitches = map[string][]string{
-	"":         {"--yolo", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox"},
-	"claude":   {"--permission-mode=bypassPermissions"},
-	"opencode": {"--auto"},
-	"codex":    {"--ask-for-approval=never", "-a=never"},
+	"claude":   {"--dangerously-skip-permissions", "--permission-mode=bypassPermissions"},
+	"opencode": {"--auto", "--yolo", "--dangerously-skip-permissions"},
+	"codex":    {"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--ask-for-approval=never", "-a=never"},
 }
 
-// askless finds such a switch in args, as the student typed it.
-func askless(agent string, args []string) string {
+// Askless finds such a switch in args, as the student typed it.
+func Askless(agent string, args []string) string {
 	for i, a := range args {
 		got, gotValue, eq := strings.Cut(a, "=")
 		if !eq && i+1 < len(args) {
@@ -260,7 +259,7 @@ func askless(agent string, args []string) string {
 			strings.NewReplacer(" ", "", `"`, "", "'", "").Replace(gotValue) == "approval_policy=never" {
 			return got + " approval_policy=never"
 		}
-		for _, sw := range slices.Concat(asklessSwitches[""], asklessSwitches[agent]) {
+		for _, sw := range asklessSwitches[agent] {
 			name, value, valued := strings.Cut(sw, "=")
 			switch {
 			case got != name:
@@ -274,11 +273,26 @@ func askless(agent string, args []string) string {
 	return ""
 }
 
+// AsklessNote is kp's line before a start without y in which the agent's
+// own switch lets it act without asking: kp passes it on, and the laptop
+// stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the CI's
+// sandbox tests use). "" for none.
+func AsklessNote(r Request) string {
+	sw := Askless(r.Agent, r.Args)
+	if sw == "" || r.Yolo {
+		return ""
+	}
+	y, l := " --yolo", "y"
+	if r.Login {
+		y, l = y+" --login", l+"l"
+	}
+	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s%s (%s%s).", sw, r.Agent, y, shortcuts[r.Agent], l)
+}
+
 // CheckLine checks what needs no key and no project, so that kp says it
 // before anything else (and Build once more): l for Claude Code only,
-// --continue where the agent keeps sessions, and none of the agent's own
-// switches for acting without asking, which kingo-pod does not pass on
-// (Frank, 12 Dec 2026): y is kp's, as it opens the laptop too and says so.
+// --continue where the agent keeps sessions, and none of kp's own switches
+// after the agent's options, where the agent does not know them.
 func CheckLine(r Request) error {
 	name := versions.Label(r.Agent)
 	switch {
@@ -291,19 +305,12 @@ func CheckLine(r Request) error {
 		// (packages/cli/src/commands/commands.ts: --continue)
 		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
 	}
-	// kp's own after the agent's options, which the agent does not know:
-	// --login (kp's for Claude Code only), Codex's --continue
+	// Claude Code knows neither --yolo nor --login, Codex no --continue;
+	// OpenCode has all three of its own
 	if i := slices.IndexFunc(r.Args, func(a string) bool {
-		return a == "--login" && r.Agent == "claude" || a == "--continue" && r.Agent == "codex"
+		return r.Agent == "claude" && (a == "--yolo" || a == "--login") || r.Agent == "codex" && a == "--continue"
 	}); i >= 0 {
 		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", r.Args[i], r.Agent, r.Args[i])
-	}
-	if sw := askless(r.Agent, r.Args); sw != "" {
-		y, l := " --yolo", "y"
-		if r.Login {
-			y, l = y+" --login", l+"l"
-		}
-		return fmt.Errorf("kingo-pod does not pass %s to the agent. For an agent that asks no questions, start it with kp %s%s (%s%s); --yolo goes before the agent's own options. It can then reach every port on this laptop", sw, r.Agent, y, shortcuts[r.Agent], l)
 	}
 	return nil
 }
@@ -636,11 +643,8 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	if len(servers) > 0 {
 		argv = append(argv, "--mcp-config", mcpFile)
 	}
-	switch {
-	case r.Yolo:
+	if r.Yolo {
 		argv = append(argv, "--dangerously-skip-permissions")
-	case !slices.ContainsFunc(r.Args, func(a string) bool { return strings.HasPrefix(a, "--permission-mode") }):
-		argv = append(argv, "--permission-mode", "default")
 	}
 	// The more folders: Claude Code reads and edits there without asking
 	// ("--add-dir": "Add additional working directories for Claude to read
@@ -673,6 +677,14 @@ func claudePermissions(r Request, e Env) map[string]any {
 	if e.BrowserMCP != "" {
 		perms["allow"] = []string{"mcp__" + tools.MCPServer}
 		perms["ask"] = []string{"mcp__" + tools.MCPServer + "__" + tools.RunCode}
+	}
+	if !r.Yolo {
+		// The mode that asks: Claude Code 2.1.283 and newer start in auto
+		// mode, where a model decides which commands run, and GLM refused
+		// the homework's flow there (kingo 1.4). In the settings, not on
+		// the command line (Frank, 12 Dec 2026): a mode or a
+		// --dangerously-skip-permissions the student types wins by itself.
+		perms["defaultMode"] = "default"
 	}
 	return perms
 }

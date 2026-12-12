@@ -729,13 +729,39 @@ func TestClaudeCodeWithAnthropicKey(t *testing.T) {
 		t.Fatalf("keys add: %v\n%s", err, out)
 	}
 	w.key, w.claude = anthropicKey, true
-	out, err := w.kingo("", 15*time.Minute, append([]string{"kpc", "~/projects/practice"}, strict...)...)
+	// Claude Code's own switch, which wins over the mode in kp's settings
+	// as --permission-mode does (strict); kp says so, and the laptop stays
+	// closed (Frank, 12 Dec 2026)
+	out, err := w.kingo("", 15*time.Minute, "kpc", "~/projects/practice", "-p", "--dangerously-skip-permissions", "run the probe")
 	t.Logf("kpc:\n%s", out)
 	if err != nil {
 		t.Fatalf("kpc failed: %v", err)
 	}
+	if !strings.Contains(out, "The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it.") {
+		t.Errorf("kp did not say that the agent acts without asking")
+	}
 	w.check(out)
 	w.validate("kingo-claude-claude")
+}
+
+// kpc asks before commands: the mode that asks is in kp's settings
+// (permissions.defaultMode), not Claude Code's auto mode. With -p nobody
+// can answer, so the probe does not run (Frank, 12 Dec 2026).
+func TestClaudeCodeAsks(t *testing.T) {
+	w := newWorld(t)
+	out, err := w.kingo("", 15*time.Minute, "kpc", "~/projects/practice", "-p", "run the probe")
+	t.Logf("kpc (%v):\n%s", err, out) // a refused command may end it with an error
+	if _, err := os.Stat(filepath.Join(w.project, "inside.txt")); err == nil {
+		t.Error("the probe ran: Claude Code did not ask before the command")
+	}
+	var bash bool
+	for _, n := range w.model.Notes() {
+		t.Logf("model saw: %s %s results=%q", n.Kind, n.Path, n.Results)
+		bash = bash || n.Kind == "tool call"
+	}
+	if !bash {
+		t.Error("the model never called the tool for commands, so this proves nothing")
+	}
 }
 
 // commits checks kingo's commits around the session: the team's briefing

@@ -339,6 +339,8 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	if yolo {
 		fmt.Fprintln(a.Err, "  You started the agent with y. It asks no questions, and it can reach every port on this laptop.\n"+
 			"  Without y, the agent asks before it acts. Then it reaches only your dev server and the apps of the course.")
+	} else if note := agent.AsklessNote(req); note != "" {
+		fmt.Fprintln(a.Err, "  "+note)
 	}
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())
