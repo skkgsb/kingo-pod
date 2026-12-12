@@ -22,44 +22,42 @@ type Shortcut struct {
 	Switches []string // what the letters stand for: "--yolo", "--continue"
 }
 
-// letters are kp's switches by their letter, in the shortcuts' order.
-var letters = []struct {
+// letter is one of kp's switches by its letter.
+type letter struct {
 	letter byte
 	flag   string
-}{{'y', "--yolo"}, {'l', "--login"}, {'r', "--continue"}}
+}
 
-// agents are the agents with their letter, the letters of the switches
-// each takes, and those it takes later: l for OpenCode and Codex after
-// v2.0.0 (kpol, kpxl: Skizze, "kpol: P1 scheitert schon im Quellcode").
+// letters are kp's switches, in the shortcuts' order.
+var letters = []letter{{'y', "--yolo"}, {'l', "--login"}, {'r', "--continue"}}
+
+// agents are the agents with their letter and the letters of the switches
+// each takes now.
 var agents = []struct {
-	letter, agent, takes, later string
-}{{"c", "claude", "ylr", ""}, {"o", "opencode", "yr", "l"}, {"x", "codex", "yr", "l"}}
+	letter, agent, takes string
+}{{"c", "claude", "ylr"}, {"o", "opencode", "yr"}, {"x", "codex", "yr"}}
 
 // All are the shortcuts: per agent the plain one first, then y, l, yl, r,
 // yr, lr, ylr as far as the agent takes them (kpc, kpcy, kpcl, kpcyl, kpcr,
 // …), which is also the order of the right-click menu.
 var All = every(false)
 
-// every makes the shortcuts, with the later letters too if later.
-func every(later bool) []Shortcut {
+// every makes the shortcuts, with every letter for every agent if all.
+func every(all bool) []Shortcut {
 	var out []Shortcut
 	for _, a := range agents {
-		takes := a.takes
-		if later {
-			takes += a.later
-		}
-		var own []int // the agent's letters, as places in letters
-		for i, l := range letters {
-			if strings.IndexByte(takes, l.letter) >= 0 {
-				own = append(own, i)
+		var own []letter
+		for _, l := range letters {
+			if all || strings.IndexByte(a.takes, l.letter) >= 0 {
+				own = append(own, l)
 			}
 		}
 		for set := range 1 << len(own) {
 			s := Shortcut{Name: "kp" + a.letter, Agent: a.agent}
-			for bit, i := range own {
+			for bit, l := range own {
 				if set&(1<<bit) != 0 {
-					s.Name += string(letters[i].letter)
-					s.Switches = append(s.Switches, letters[i].flag)
+					s.Name += string(l.letter)
+					s.Switches = append(s.Switches, l.flag)
 				}
 			}
 			out = append(out, s)
@@ -68,8 +66,10 @@ func every(later bool) []Shortcut {
 	return out
 }
 
-// Reserved are All's names and those the later letters bring (kpol, kpolr,
-// …): no command of a course may take one.
+// Reserved are the names with every letter for every agent: All's, and
+// those that l brings for OpenCode and Codex after v2.0.0 (kpol, kpolr, …;
+// Skizze, "kpol: P1 scheitert schon im Quellcode"). No command of a
+// course may take one.
 func Reserved() []string { return names(every(true)) }
 
 // Names are All's names, in All's order.
@@ -83,14 +83,33 @@ func names(list []Shortcut) []string {
 	return out
 }
 
+// Plain is the agent's shortcut without letters ("kpc"), and "" for an
+// agent kingo-pod does not know.
+func Plain(agent string) string {
+	s, _ := For(agent, false, false, false)
+	return s.Name
+}
+
+// Takes says whether the agent takes the switch now ("--login": Claude
+// Code only).
+func Takes(agent, flag string) bool {
+	for _, a := range agents {
+		for _, l := range letters {
+			if a.agent == agent && l.flag == flag && strings.IndexByte(a.takes, l.letter) >= 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // For is the agent's shortcut with these of kp's switches, and false for
 // none (an unknown agent, or l for OpenCode).
 func For(agent string, yolo, login, cont bool) (Shortcut, bool) {
-	on := map[byte]bool{'y': yolo, 'l': login, 'r': cont}
 	var want []string
-	for _, l := range letters {
-		if on[l.letter] {
-			want = append(want, l.flag)
+	for i, on := range []bool{yolo, login, cont} { // in letters' order
+		if on {
+			want = append(want, letters[i].flag)
 		}
 	}
 	i := slices.IndexFunc(All, func(s Shortcut) bool { return s.Agent == agent && slices.Equal(s.Switches, want) })

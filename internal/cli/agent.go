@@ -41,7 +41,7 @@ func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, switches []string) *cobra.Command {
 		own := " [--yolo]"
-		if _, ok := shortcut.For(agent, false, true, false); ok {
+		if shortcut.Takes(agent, "--login") {
 			own += " [--login]" // l: Claude Code only
 		}
 		return &cobra.Command{
@@ -139,16 +139,17 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
 		return usageError{err.Error()}
 	}
-	p, l, made, err := a.projectFor(opts.want)
+	p, l, err := a.projectFor(opts.want)
 	if err != nil || p == nil {
 		return err
 	}
-	if made && opts.cont {
-		// a project made in this start has no session to go on with, and
-		// Claude Code would stop: "No conversation found to continue" (the
-		// right-click entry "last session" on a new folder; Frank, 12 Dec
-		// 2026: the agent starts without r, for a new project only)
-		fmt.Fprintln(a.Err, "kingo-pod starts a new session: the project is new and has no last one.")
+	if opts.cont && !agent.Started(a.Places, name, p.ID) {
+		// no session to go on with, and Claude Code would stop: "No
+		// conversation found to continue" (the playground, a course's
+		// project, the right-click entry "last session" on a new folder;
+		// Frank, 12 Dec 2026: at the agent's first start in the project,
+		// by kp's own folder, not by the agent's sessions)
+		fmt.Fprintln(a.Err, "kingo-pod starts a new session: "+versions.Label(name)+" has not run in this project yet.")
 		opts.cont = false
 	}
 	read, write, err := a.startFolders(l, p, opts.read, opts.write)

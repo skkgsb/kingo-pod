@@ -552,15 +552,16 @@ explains the names first, then the shortcuts. kp takes its own options before th
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
 `kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
 the project's last session (Claude Code and OpenCode with their own
-`--continue`, Codex with `resume --last`; in a project made in this start,
-kp leaves it out and says so, as Claude Code would stop without a session:
-Frank, 12 Dec 2026). The rest goes to the agent; kp
+`--continue`, Codex with `resume --last`; at the agent's first start in
+the project, which kp sees by its own folder for the agent and the
+project, kp leaves it out and says so, as Claude Code would stop without
+a session: Frank, 12 Dec 2026). The rest goes to the agent; kp
 stops before it starts anything when Claude Code's `--yolo` or `--login`,
 or Codex's `--continue`, come after the agent's options, where the agent
 does not know them (after a `--` they are the agent's to hand on). The
 agent's own switches for acting without asking
-(`--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`,
-Claude Code's `--permission-mode bypassPermissions` and `auto`,
+(`--dangerously-skip-permissions`, Claude Code's `--permission-mode
+bypassPermissions` and `auto`,
 OpenCode's `--auto`, Codex's `--yolo`,
 `--dangerously-bypass-approvals-and-sandbox`, `-a never` and `-c
 approval_policy=never`) go on, and kp says so in a line that names `--yolo`

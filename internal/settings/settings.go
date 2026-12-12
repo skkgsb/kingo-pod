@@ -17,10 +17,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
 
-// RightClickEntries are the right-click entries step 2 can offer, in menu
-// order: every shortcut (Frank, 12 Dec 2026).
-var RightClickEntries = shortcut.Names()
-
 // Settings are the choices `kingo setup` changes (Skizze, Runden 29–34).
 type Settings struct {
 	TabCompletion bool     `toml:"tab-completion" comment:"Tab completes kingo-pod's commands in the terminal."`
@@ -66,9 +62,10 @@ func Load(path string) (Settings, error) {
 			return Defaults(), fmt.Errorf("%s: %w", path, err)
 		}
 	}
+	entries := shortcut.Names() // every shortcut has one (Frank, 12 Dec 2026)
 	for _, e := range s.RightClick {
-		if !slices.Contains(RightClickEntries, e) {
-			return Defaults(), fmt.Errorf("%s names the right-click entry %q, which kingo-pod does not have. It has these entries: %s", path, e, strings.Join(RightClickEntries, " "))
+		if !slices.Contains(entries, e) {
+			return Defaults(), fmt.Errorf("%s names the right-click entry %q, which kingo-pod does not have. It has these entries: %s", path, e, strings.Join(entries, " "))
 		}
 	}
 	return s, nil

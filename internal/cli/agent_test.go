@@ -282,23 +282,38 @@ func TestKoAndKoy(t *testing.T) {
 	}
 }
 
-// r in a project made in this start: there is no session to go on with,
-// so the agent starts without --continue, and kp says so; the next start
-// goes on (Frank, 12 Dec 2026).
-func TestContinueInANewProject(t *testing.T) {
+// r at the agent's first start in a project: there is no session to go
+// on with, so the agent starts without --continue, and kp says so; the
+// next start goes on. Claude Code with the login and with a key count as
+// one, as they share the sessions (Frank, 12 Dec 2026).
+func TestContinueAtTheFirstStart(t *testing.T) {
 	l := newLaptop(t)
-	l.cwd = filepath.Join(l.places.Home, "thesis")
-	os.MkdirAll(l.cwd, 0o755)
+	dir := practice(t, l)
 	l.env["KINGO_DRY_RUN"] = "1"
-	l.run(goodKey+"\n", "keys", "add", "mine")
-	const said = "kingo-pod starts a new session: the project is new and has no last one."
-	r := l.run("", "kpcr")
-	if r.code != 0 || !strings.Contains(r.err, said) || strings.Contains(r.out, "--continue") {
-		t.Errorf("kpcr in the new playground: %d %q\n%s", r.code, r.err, r.out)
+	for _, c := range []struct {
+		args    []string
+		goes_on bool
+		agent   string
+	}{
+		{[]string{"kpcr", dir}, false, "Claude Code"},
+		{[]string{"kpcr", dir}, true, ""},
+		{[]string{"kpclr", dir}, true, ""},
+		{[]string{"opencode", "--continue", dir}, false, "OpenCode"},
+		{[]string{"kpor", dir}, true, ""},
+		{[]string{"kpxyr", dir}, false, "Codex"},
+		{[]string{"kpxr", dir}, true, ""},
+	} {
+		r := l.run("", c.args...)
+		said := c.agent != "" && strings.Contains(r.err, "kingo-pod starts a new session: "+c.agent+" has not run in this project yet.")
+		goesOn := strings.Contains(r.out, " --continue") || strings.Contains(r.out, " resume --last")
+		if r.code != 0 || goesOn != c.goes_on || said == c.goes_on || c.goes_on && strings.Contains(r.err, "starts a new session") {
+			t.Errorf("%q: %d %q\n%s", c.args, r.code, r.err, r.out)
+		}
 	}
-	r = l.run("", "kpcr")
-	if r.code != 0 || strings.Contains(r.err, said) || !strings.Contains(r.out, " --continue") {
-		t.Errorf("kpcr the second time: %d %q\n%s", r.code, r.err, r.out)
+	other := newProject(t, l, "thesis")
+	l.run("", "kpcl", other)
+	if r := l.run("", "kpcr", other); !strings.Contains(r.out, " --continue") {
+		t.Errorf("kpcr after kpcl: %q\n%s", r.err, r.out)
 	}
 }
 
@@ -309,6 +324,9 @@ func TestAgentsByName(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
 	l.env["KINGO_DRY_RUN"] = "1"
+	for _, a := range []string{"kpc", "kpo", "kpx"} {
+		l.run("", a, dir) // r goes on from the second start (TestContinueAtTheFirstStart)
+	}
 	const open = "it can reach every port on this laptop" // the y warning
 	for _, c := range []struct {
 		args       []string
@@ -334,7 +352,6 @@ func TestAgentsByName(t *testing.T) {
 		{[]string{"kpcl", dir, "--permission-mode=bypassPermissions"}, nil, nil, "kp claude --yolo --login (kpcyl)"},
 		{[]string{"kpcr", dir, "--dangerously-skip-permissions"}, nil, nil, "kp claude --yolo --continue (kpcyr)"},
 		{[]string{"kpc", dir, "--permission-mode", "auto"}, []string{"--permission-mode auto"}, nil, "(--permission-mode auto)"},
-		{[]string{"kpc", dir, "--allow-dangerously-skip-permissions"}, nil, nil, "(--allow-dangerously-skip-permissions)"},
 		{[]string{"kpor", dir, "--auto"}, nil, nil, "kp opencode --yolo --continue (kpoyr)"},
 		{[]string{"kpo", dir, "run", "--auto", "x"}, []string{" run --auto x\n"}, nil, "(--auto), and this laptop stays closed to it. For the open laptop: kp opencode --yolo (kpoy)."},
 		{[]string{"kpx", dir, "exec", "--dangerously-bypass-approvals-and-sandbox", "x"}, nil, nil, "kp codex --yolo (kpxy)"},
@@ -347,6 +364,9 @@ func TestAgentsByName(t *testing.T) {
 		{[]string{"kpc", dir, "--auto"}, nil, nil, ""},
 		// after --, what the agent hands on: kp's switches are no mistake there
 		{[]string{"claude", dir, "mcp", "add", "s", "--", "t", "--login"}, []string{" mcp add s -- t --login"}, nil, ""},
+		{[]string{"kpx", dir, "mcp", "add", "s", "--", "t", "--yolo"}, nil, nil, ""},
+		// with it, Claude Code still starts in the mode that asks
+		{[]string{"kpc", dir, "--allow-dangerously-skip-permissions"}, nil, nil, ""},
 	} {
 		r := l.run("", c.args...)
 		if r.code != 0 {

@@ -260,7 +260,7 @@ kp claude ~/ai-mba-2027 --login --continue
 is `kp opencode`, `kpx` is `kp codex`. A letter after it adds an option: y
 for `--yolo`, l for `--login`, r for `--continue` (r as in resume), in this
 order. So `kpclr` is `kp claude --login --continue`, and `kpcy` is
-`kp claude --yolo`. `kp help` lists them.
+`kp claude --yolo`. The figure shows all sixteen.
 
 ![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
 y if the agent acts without asking, l for your Claude login (only with c)

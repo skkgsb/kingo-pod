@@ -1,8 +1,11 @@
 package docs
 
 import (
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
 
 // The agents' copy of the guide shows no figure, and taking them out
@@ -16,5 +19,21 @@ func TestStudentGuideWithoutFigures(t *testing.T) {
 	}
 	if strings.Contains(StudentGuide, "\n\n\n") {
 		t.Error("taking a figure out left two blank lines")
+	}
+}
+
+// The figure of the commands shows every shortcut: figures.py writes its
+// table by hand, as Python cannot read the Go list.
+func TestCommandsFigureHasEveryShortcut(t *testing.T) {
+	for _, f := range []string{"img/student-commands.svg", "img/student-commands-narrow.svg"} {
+		svg, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range shortcut.Names() {
+			if !strings.Contains(string(svg), ">"+name+"<") {
+				t.Errorf("%s lacks %s (site/scripts/figures.py, ROWS)", f, name)
+			}
+		}
 	}
 }

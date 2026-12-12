@@ -79,8 +79,7 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		plain, _ := shortcut.For(r.Agent, false, false, false)
-		b.WriteString(" The sandbox opens no other folder; a new start with " + plain.Name + " --read <folder> or --write <folder> does.")
+		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcut.Plain(r.Agent) + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {
@@ -238,17 +237,20 @@ func claudeCacheName(dir string) string {
 // and --dangerously-skip-permissions hidden (packages/cli/src/commands/
 // commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
 // shared_options.rs), and -a never or -c approval_policy=never, which
-// kpxy sets (askless). For Claude Code also the switch that offers the
-// skip in the session, and its auto mode, where a model decides instead of
-// the student (kp's settings start the mode that asks: claudePermissions).
+// kpxy sets (askless). For Claude Code also its auto mode, where a model
+// decides instead of the student (kp's settings start the mode that asks:
+// claudePermissions); not --allow-dangerously-skip-permissions, with which
+// it still starts in the mode that asks.
 var asklessSwitches = map[string][]string{
-	"claude":   {"--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--permission-mode=bypassPermissions", "--permission-mode=auto"},
+	"claude":   {"--dangerously-skip-permissions", "--permission-mode=bypassPermissions", "--permission-mode=auto"},
 	"opencode": {"--auto", "--yolo", "--dangerously-skip-permissions"},
 	"codex":    {"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--ask-for-approval=never", "-a=never"},
 }
 
-// askless finds such a switch in args, as the student typed it.
+// askless finds such a switch among the agent's options, as the student
+// typed it.
 func askless(agent string, args []string) string {
+	args = agentOptions(args)
 	for i, a := range args {
 		got, gotValue, eq := strings.Cut(a, "=")
 		if !eq && i+1 < len(args) {
@@ -278,10 +280,10 @@ func askless(agent string, args []string) string {
 // sandbox tests use). "" for none.
 func AsklessNote(r Request) string {
 	sw := askless(r.Agent, r.Args)
-	open, ok := shortcut.For(r.Agent, true, r.Login, r.Continue)
-	if sw == "" || r.Yolo || !ok {
+	if sw == "" || r.Yolo {
 		return ""
 	}
+	open, _ := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
 	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
 }
 
@@ -296,26 +298,31 @@ var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"
 // after the agent's options, where the agent does not know them.
 func CheckLine(r Request) error {
 	name := versions.Label(r.Agent)
-	_, known := shortcut.For(r.Agent, false, false, false)
-	_, login := shortcut.For(r.Agent, false, true, false)
 	switch {
-	case !known:
+	case shortcut.Plain(r.Agent) == "":
 		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && !login:
+	case r.Login && !shortcut.Takes(r.Agent, "--login"):
 		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
 	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
 		// opencode(): the root and run have sessions
 		// (packages/cli/src/commands/commands.ts: --continue)
 		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
 	}
-	own := r.Args // the agent's options; after --, what it hands on (claude mcp add <name> -- <command> …)
-	if i := slices.Index(own, "--"); i >= 0 {
-		own = own[:i]
-	}
+	own := agentOptions(r.Args)
 	if i := slices.IndexFunc(own, func(a string) bool { return slices.Contains(notTheirs[r.Agent], a) }); i >= 0 {
 		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", own[i], r.Agent, own[i])
 	}
 	return nil
+}
+
+// agentOptions are the args up to a --: after it, what the agent hands on
+// (claude mcp add <name> -- <command> …), where kp's switches and the
+// agent's are no switches of the agent.
+func agentOptions(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
 }
 
 // Build works out the plan.
@@ -367,7 +374,7 @@ func Build(r Request, e Env) (Plan, error) {
 	// 30 Nov: "1. A"). One folder each per project. The conversations live
 	// in the project (ai-sessions/), so they stay when kingo's folders go.
 	f := folders{
-		cfg:   filepath.Join(e.Places.Share, "agents", kind, key),
+		cfg:   configDir(e.Places, kind, key),
 		cache: filepath.Join(e.Places.Cache, "agents", kind, key),
 	}
 	f.tmp = filepath.Join(f.cache, "tmp")
@@ -501,6 +508,29 @@ type folders struct {
 	cfg   string // settings and login: <data>/agents/<kind>/<project>
 	cache string // temp files and caches: <cache>/agents/<kind>/<project>
 	tmp   string // TMPDIR, inside cache
+}
+
+// configDir is the agent's folder for settings and login in one project:
+// kind is the agent, or claude-login for Claude Code with the login.
+func configDir(p places.Places, kind, id string) string {
+	return filepath.Join(p.Share, "agents", kind, id)
+}
+
+// Started says whether the agent has started in the project before: kp
+// makes its folder there at each start (Build), and keeps it until the
+// project goes. Claude Code with the login counts too: both find their
+// sessions in the project's ai-sessions/claude.
+func Started(p places.Places, agent, id string) bool {
+	kinds := []string{agent}
+	if agent == "claude" {
+		kinds = append(kinds, "claude-login")
+	}
+	for _, k := range kinds {
+		if fi, err := os.Stat(configDir(p, k, id)); err == nil && fi.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // LoginDir holds the login of kcl, one for all projects.
@@ -656,7 +686,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	for _, d := range slices.Concat(r.Read, r.Write) {
 		argv = append(argv, "--add-dir="+d)
 	}
-	if note := r.startNote(e); note != "" && !slices.ContainsFunc(r.Args, func(a string) bool { return strings.Contains(a, "system-prompt") }) {
+	if note := r.startNote(e); note != "" && !slices.ContainsFunc(agentOptions(r.Args), func(a string) bool { return strings.Contains(a, "system-prompt") }) {
 		argv = append(argv, "--append-system-prompt", note)
 	}
 	if r.Continue {

@@ -26,13 +26,21 @@ func TestAll(t *testing.T) {
 		}
 	}
 	reserved := Reserved()
-	for _, n := range append(want, "kpol", "kpoyl", "kpolr", "kpoylr", "kpxl", "kpxyl", "kpxlr", "kpxylr") {
-		if !slices.Contains(reserved, n) {
-			t.Errorf("Reserved lacks %s: %v", n, reserved)
-		}
+	slices.Sort(reserved)
+	all := []string{"kpc", "kpcl", "kpclr", "kpcr", "kpcy", "kpcyl", "kpcylr", "kpcyr",
+		"kpo", "kpol", "kpolr", "kpor", "kpoy", "kpoyl", "kpoylr", "kpoyr",
+		"kpx", "kpxl", "kpxlr", "kpxr", "kpxy", "kpxyl", "kpxylr", "kpxyr"}
+	if !slices.Equal(reserved, all) {
+		t.Errorf("Reserved: %v, want %v", reserved, all)
 	}
-	if len(reserved) != 24 {
-		t.Errorf("Reserved: %d names, want 24: %v", len(reserved), reserved)
+}
+
+func TestPlainAndTakes(t *testing.T) {
+	if Plain("codex") != "kpx" || Plain("gemini") != "" {
+		t.Errorf("Plain: %q %q", Plain("codex"), Plain("gemini"))
+	}
+	if !Takes("claude", "--login") || Takes("opencode", "--login") || !Takes("codex", "--continue") || Takes("gemini", "--yolo") {
+		t.Error("Takes: l is Claude Code's only, r every agent's, and no unknown agent's")
 	}
 }
 

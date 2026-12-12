@@ -587,7 +587,6 @@ ROWS = [("Claude Code", ("kpc", "kpcy", "kpcr", "kpcyr"), False),
         ("Claude Code", ("kpcl", "kpcyl", "kpclr", "kpcylr"), True)]
 # the columns' heads: the session above, then whether the agent asks
 SESSIONS = ["a new session", "your last session: r"]
-EXAMPLE = "`kpclr`: Claude Code (c) with your Claude login (l), in your last session (r)"
 
 
 def part_chip(x, y, w, h, s, opt):
@@ -613,11 +612,13 @@ def row_tops(top, step, apart):
     return [top + step * i + (apart if login else 0) for i, (*_, login) in enumerate(ROWS)]
 
 
-def command_row(ry, h, cols, w, names, cls="code"):
+def command_row(ry, h, cols, w, names, cls="code", down=8):
+    """The commands of a row, each in its box; down puts the text on the
+    box's middle (8 for code's size, 6 for tm's)."""
     out = []
     for cx, name in zip(cols, names):
         out += [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
-                text(cx, ry + h / 2 + (8 if cls == "code" else 6), name, cls)]
+                text(cx, ry + h / 2 + down, name, cls)]
     return out
 
 
@@ -648,7 +649,7 @@ def student_commands(narrow):
              text(645, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
              f'<path class="brace" d="M624 {tops[3]} h8 V{tops[3] + 44} h-8"/>',
              text(645, tops[3] + 27, "with your Claude login", "s ink", "start"),
-             text(20, tops[3] + 82, EXAMPLE, "s ink", "start")]
+             text(20, tops[3] + 82, "`kpclr`: Claude Code (c) with your Claude login (l), in your last session (r)", "s ink", "start")]
     return tops[3] + 100, "\n".join(body)
 
 
@@ -661,7 +662,7 @@ def student_commands_narrow():
     tops = row_tops(282, 66, 12)
     for (label, names, login), ry in zip(ROWS, tops):
         body.append(text(20, ry + 14, label + (", with login" if login else ""), "s ink", "start"))
-        body += command_row(ry + 22, 36, cols, 74, names, "tm")
+        body += command_row(ry + 22, 36, cols, 74, names, "tm", 6)
     end = tops[3] + 58
     body += [text(20, end + 28, "Without `l`: your OpenRouter key", "s", "start"),
              text(20, end + 52, "`kpclr`: Claude Code, login, last session", "s", "start")]
