@@ -14,6 +14,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"; code review
@@ -30,11 +31,11 @@ import (
 
 // courseKeyName is the name kp gives the OpenRouter key of the course c,
 // and the one the workbooks and kp's own hints use: "OpenRouter
-// ai-mba-2027 key" (Frank, 12 Dec 2026: "Mit dem Kursnamen"; "OpenRouter
-// course key" read like a placeholder). The names before, "course key" (up
-// to 2.0.0-rc.21) and "OpenRouter course key" (11 Dec 2026), name a course
-// key too, for every course (courseKeyID).
-func courseKeyName(c string) string { return "OpenRouter " + c + " key" }
+// ai-mba-2027 key" (course.KeyName; Frank, 12 Dec 2026: "Mit dem
+// Kursnamen"; "OpenRouter course key" read like a placeholder). The names
+// before, "course key" (up to 2.0.0-rc.21) and "OpenRouter course key" (11
+// Dec 2026), name a course key too, for every course (courseKeyID).
+func courseKeyName(c string) string { return course.KeyName(provider.OpenRouter.Name, c) }
 
 // ownKeyName is the name kp proposes for an OpenRouter key of one's own
 // (Frank, 11 Dec 2026): a key named like the course key takes the

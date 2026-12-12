@@ -1,12 +1,15 @@
 // Package provider describes the providers of models whose keys kingo-pod
-// gives the agents: where a provider's API is, which of the three APIs it
+// gives the agents: where a provider's APIs are, which of the three APIs it
 // speaks, how its keys begin and how kp asks whether a key works. kp knows
 // two of them, OpenRouter and Anthropic, and the rest of kp asks this table
 // instead of naming them itself (Frank, 12 Dec 2026: "allgemeiner weg,
-// bitte planen"; plan "Anbieter mit Adresse", part A).
+// bitte planen"; plan "Anbieter mit Adresse", part A). A course names
+// any other by the address of each API it offers (part B; Frank, 13 Dec
+// 2026: "Je API eine").
 package provider
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +27,9 @@ const (
 	// Responses is OpenAI's Responses API (POST /v1/responses): Codex.
 	Responses API = "openai-responses"
 )
+
+// APIs are the APIs kp knows, in the order it names them.
+var APIs = []API{Messages, Chat, Responses}
 
 // agentAPIs: the API of each agent.
 var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Responses}
@@ -50,28 +56,35 @@ type Provider struct {
 	Kind string
 	// Name is how kp names it in a sentence ("OpenRouter").
 	Name string
-	// Address is where its API is, before /v1: https, no slash at the end.
+	// Address is where the API of a provider kp knows is, before /v1, and
+	// its check: https, no slash at the end. "" for one a course names.
 	Address string
-	// APIs are the APIs kp asks it in: they say which agents can use its
-	// keys.
-	APIs []API
+	// Bases are the addresses of the APIs kp asks it in, each as an agent
+	// that speaks the API takes it (Base): they say which agents can use
+	// its keys.
+	Bases map[API]string
 	// Prefix is how its keys begin, "" when they do not tell.
 	Prefix string
 	Check  Check
 }
 
 // Speaks reports whether p speaks a.
-func (p Provider) Speaks(a API) bool { return slices.Contains(p.APIs, a) }
+func (p Provider) Speaks(a API) bool { _, ok := p.Bases[a]; return ok }
 
 // Base is the address an agent that speaks a goes to, which nono's proxy
-// takes on to the provider: Claude Code adds /v1/messages itself, so its
-// address ends before /v1; OpenCode and Codex add only what comes after
-// /v1.
-func (p Provider) Base(a API) string {
-	if a == Messages {
-		return p.Address
+// takes on to the provider: Claude Code adds /v1/messages to it itself,
+// OpenCode /chat/completions and Codex /responses.
+func (p Provider) Base(a API) string { return p.Bases[a] }
+
+// Hosts are the servers of p's APIs, each once, in the order of APIs.
+func (p Provider) Hosts() []string {
+	var out []string
+	for _, a := range APIs {
+		if u, err := url.Parse(p.Bases[a]); err == nil && u.Hostname() != "" && !slices.Contains(out, u.Hostname()) {
+			out = append(out, u.Hostname())
+		}
 	}
-	return p.Address + "/v1"
+	return out
 }
 
 // Host is the host of p's address, the one place n8n may send its key to
@@ -84,22 +97,36 @@ func (p Provider) Host() string {
 	return u.Hostname()
 }
 
+// builtin is p, a provider kp knows, with the bases of the APIs it speaks
+// at its address: Claude Code's ends before /v1, as Claude Code adds
+// /v1/messages; OpenCode's and Codex's end in /v1.
+func builtin(p Provider, apis ...API) Provider {
+	p.Bases = map[API]string{}
+	for _, a := range apis {
+		p.Bases[a] = p.Address
+		if a != Messages {
+			p.Bases[a] += "/v1"
+		}
+	}
+	return p
+}
+
 // The providers kp knows. Do not change them: they are shared.
 var (
 	// OpenRouter speaks all three APIs (openrouter.ai/docs: /api/v1/messages,
 	// /api/v1/chat/completions, /api/v1/responses), so every agent can use
 	// its keys.
-	OpenRouter = Provider{
+	OpenRouter = builtin(Provider{
 		Kind: "openrouter", Name: "OpenRouter", Address: "https://openrouter.ai/api",
-		APIs: []API{Messages, Chat, Responses}, Prefix: "sk-or-", Check: CreditCheck,
-	}
+		Prefix: "sk-or-", Check: CreditCheck,
+	}, Messages, Chat, Responses)
 	// Anthropic: kp gives its API keys to Claude Code only (kingo 1.4).
 	// sk-ant-api: its API keys; a login's tokens begin sk-ant- too, which
 	// keys.KindOf refuses.
-	Anthropic = Provider{
+	Anthropic = builtin(Provider{
 		Kind: "anthropic", Name: "Anthropic", Address: "https://api.anthropic.com",
-		APIs: []API{Messages}, Prefix: "sk-ant-api", Check: AnthropicCheck,
-	}
+		Prefix: "sk-ant-api", Check: AnthropicCheck,
+	}, Messages)
 )
 
 // Builtins are the providers kp knows, OpenRouter first: a project's agents
@@ -152,4 +179,73 @@ func ByPrefix(value string) (Provider, bool) {
 		}
 	}
 	return Provider{}, false
+}
+
+// ends are what an agent adds to the base of each API itself, which an
+// address copied from a provider's docs may end in: kp takes it off, as
+// kingo 1.x did /v1 and /v1/messages for Claude Code.
+var ends = map[API][]string{
+	Messages:  {"/v1/messages", "/v1"},
+	Chat:      {"/chat/completions"},
+	Responses: {"/responses"},
+}
+
+// CleanBase is address as the base of a: without a slash at the end, and
+// without what the agent adds itself (ends).
+func CleanBase(a API, address string) string {
+	address = strings.TrimRight(address, "/")
+	for _, e := range ends[a] {
+		if base, ok := strings.CutSuffix(address, e); ok {
+			return strings.TrimRight(base, "/")
+		}
+	}
+	return address
+}
+
+// CheckBase says whether address can be the address of an API of a
+// provider that a course or a student names: https; a server by its name,
+// with a dot and a last part of letters, so no number such as 127.0.0.1
+// and no name of the local network (Frank, 12 Dec 2026: "Später, eigener
+// Teil": a route to the laptop would open its services to the agents);
+// and only characters that are safe in JSON, TOML and a command line,
+// where the address goes: so no name before an @ (https://a.edu@b.com
+// goes to b.com), no ?, no # and no %. A name that the network leads to
+// the laptop is not caught: a course is signed by its teacher, and a
+// student's own address is their own.
+func CheckBase(address string) error {
+	u, err := url.Parse(address)
+	switch {
+	case len(address) > 200:
+		return fmt.Errorf("the address %s is longer than 200 characters", address)
+	case strings.ContainsFunc(address, func(r rune) bool { return !safe(r) }):
+		return fmt.Errorf("the address %q holds a character that kingo-pod does not take in an address. It takes letters, digits and - . _ ~ / :", address)
+	case err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "":
+		return fmt.Errorf("%q is not an address kingo-pod takes. It takes an https address, such as https://api.example.com/v1", address)
+	}
+	return checkHost(u.Hostname())
+}
+
+// safe is a character CheckBase takes: no @, %, quote, space or sign that
+// a shell or JSON reads.
+func safe(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-._~/:", r)
+}
+
+// localNames are names of servers on the laptop or in a local network:
+// localhost (RFC 6761), mDNS's .local, home.arpa (RFC 8375), ICANN's
+// .internal, and the usual names of a home or office network.
+var localNames = []string{"localhost", "local", "home.arpa", "internal", "lan", "home", "corp", "intranet"}
+
+// checkHost says whether host can be the server of a provider (CheckBase).
+func checkHost(host string) error {
+	host = strings.ToLower(host)
+	labels := strings.Split(host, ".")
+	last := labels[len(labels)-1]
+	switch {
+	case len(labels) < 2 || slices.Contains(labels, "") || strings.ContainsFunc(last, func(r rune) bool { return r < 'a' || r > 'z' }) || len(last) < 2:
+		return fmt.Errorf("the server %s is no name such as api.example.com. kingo-pod takes a server by its name, which ends in letters, not by a number or a name of the local network", host)
+	case slices.ContainsFunc(localNames, func(n string) bool { return host == n || strings.HasSuffix(host, "."+n) }):
+		return fmt.Errorf("the server %s is on this laptop or in the local network. kingo-pod does not take such an address yet: a way there would open the laptop's services to the agents", host)
+	}
+	return nil
 }

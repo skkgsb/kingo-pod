@@ -666,8 +666,6 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 		{`openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 150000 }`, "says that openai/gpt-oss-20b holds 150000 tokens, but OpenRouter says it holds 131072. Write context = 131072"},
 		{`openrouter = { for = ["agents"], model = "anthropic/claude-sonet-5.5", context = 131072 }`, "Did you mean anthropic/claude-sonnet-5.5?"},
 		{`openrouter = { for = ["agents"], model = "tiny/small-8k", context = 100000 }`, "tiny/small-8k holds only 8192 tokens"},
-		{`openrouter = { for = ["agents"], model = "keeps/everything", context = 200000 }`, "no provider of keeps/everything at OpenRouter promises to keep nothing of what it gets (zero data retention). The course's key must not send your students' work to a provider that keeps it"},
-		{`openrouter = { for = ["agents"], model = "short/zdr", context = 1000000 }`, "says that short/zdr holds 1000000 tokens, but its providers that keep nothing hold at most 262144. Write context = 262144"},
 		// a context alone is for kingo-pod's model, checked as any (part 8c)
 		{`openrouter = { for = ["agents"], context = 2000000 }`, "says that z-ai/glm-5.3-flash holds 2000000 tokens, but OpenRouter says it holds 1048576. Write context = 1048576"},
 	} {
@@ -700,6 +698,13 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 	setVersion(t, dir, "1.2.0", "Less context.")
 	if r := l.run("", "course", "build", dir); r.code != 1 || !strings.Contains(r.err, "which did not answer") {
 		t.Errorf("changed, offline: %d %q", r.code, r.err)
+	}
+	// whether a provider keeps what it gets is no longer the build's
+	// (Frank, 12 Dec 2026: "Auch bei OpenRouter weg")
+	l.models = ""
+	setKeyLine(t, dir, strings.Replace(gptLine, "131072", "100000", 1), `openrouter = { for = ["agents"], model = "keeps/everything", context = 200000 }`)
+	if r := l.run("", "course", "build", dir); r.code != 0 {
+		t.Errorf("a model whose providers keep what they get: %d %q", r.code, r.err)
 	}
 }
 

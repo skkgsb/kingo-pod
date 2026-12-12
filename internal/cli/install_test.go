@@ -142,6 +142,46 @@ func buildCourse(t *testing.T, l *laptop, name, v, changes, password string, fil
 	return filepath.Join(dir, name+".kp")
 }
 
+// ktLine is the line of a course key whose provider the course names by
+// the address of two of its APIs (plan "Anbieter mit Adresse", part B).
+const ktLine = `kt = { for = ["agents"], name = "KT", model = "glm-5", context = 200000, address = { openai-chat = "https://api.kt.example.com/v1/chat/completions", anthropic = "https://api.kt.example.com/anthropic" } }`
+
+// A course that names its provider: kp course build checks nothing at
+// OpenRouter, kp install names the provider and where its key goes, and
+// the key is named after the provider and the course; a new version that
+// moves an address says so.
+func TestInstallNamedProvider(t *testing.T) {
+	l := newLaptop(t)
+	srv := tlsServer(t, l)
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	setKeyLine(t, src, starterKeyLine, ktLine)
+	l.models = "http://127.0.0.1:1/none" // OpenRouter is not asked
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	addr := l.tls.URL + "/ai-mba-2027.kp"
+	r := l.run("", "install", addr)
+	if r.code != 0 {
+		t.Fatalf("%d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "out", r.out,
+		"The course needs a key for KT.\nThe course sends its KT key to api.kt.example.com.\nThe course opens nothing outside its project folder.",
+		`! The course needs a key for KT. Add one with: kp keys add "KT ai-mba-2027 key" --kind kt`)
+
+	moved := strings.Replace(ktLine, "https://api.kt.example.com/v1/chat/completions", "https://api2.kt.example.com/v1", 1)
+	setKeyLine(t, src, ktLine, moved)
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.1.0", "A new server.", "", nil))
+	r = l.run("", "install", addr)
+	if r.code != 0 {
+		t.Fatalf("%d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "out", r.out, "  What is new: A new server.\n  The course's KT key goes to a new address now: https://api2.kt.example.com/v1\n")
+	if strings.Count(r.out, "goes to a new address") != 1 {
+		t.Errorf("more than the one address: %s", r.out)
+	}
+}
+
 func installs(t *testing.T, l *laptop) *course.Installs {
 	t.Helper()
 	list, err := course.LoadInstalls(l.places.CoursesFile())

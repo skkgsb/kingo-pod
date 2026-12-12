@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -394,5 +395,33 @@ func TestUpdateTakesOnlyItsCourse(t *testing.T) {
 	contains(t, "update", r.out+r.err, "the address of the course ai-mba-2027 holds another course now, other-2027. kingo-pod takes only ai-mba-2027 from there. Tell your teacher")
 	if in := installs(t, l).Find("other-2027"); in != nil {
 		t.Errorf("kp update installed %+v", in)
+	}
+}
+
+// A new version names each address of a provider the course names that it
+// moves; a provider kp knows, a new kind and an address that stays say
+// nothing.
+func TestAddressNews(t *testing.T) {
+	parse := func(lines string) course.Spec {
+		t.Helper()
+		s, err := course.Parse([]byte("title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n[keys]\nopenrouter = { for = [\"agents\"] }\n" + lines))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	was := parse(`kt = { for = ["n8n"], name = "KT", address = { openai-chat = "https://a.example.com/v1" } }` + "\n")
+	for _, c := range []struct {
+		lines string
+		want  []string
+	}{
+		{`kt = { for = ["n8n"], name = "KT", address = { openai-chat = "https://a.example.com/v1/" } }`, nil},
+		{`kt = { for = ["n8n"], name = "KT", address = { openai-chat = "https://b.example.com/v1" } }`, []string{"The course's KT key goes to a new address now: https://b.example.com/v1"}},
+		{`kt = { for = ["n8n"], name = "KT", address = { openai-chat = "https://a.example.com/v1", openai-responses = "https://a.example.com/v1" } }`, []string{"The course's KT key goes to a new address now: https://a.example.com/v1"}},
+		{`kt = { for = ["n8n"], name = "KT", address = { openai-chat = "https://a.example.com/v1" } }` + "\n" + `ds = { for = ["n8n"], name = "DeepSeek", address = { openai-chat = "https://api.deepseek.com/v1" } }`, nil},
+	} {
+		if got := addressNews(was, parse(c.lines+"\n")); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.lines, got, c.want)
+		}
 	}
 }

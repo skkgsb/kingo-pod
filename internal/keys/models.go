@@ -98,24 +98,47 @@ func (m Model) Check() error {
 	if err := CheckModel(m.ID); err != nil {
 		return err
 	}
-	if m.Context < MinContext || m.Context > maxContext {
-		return fmt.Errorf("the context of the model %s must be between %d and %d tokens, not %d", m.ID, MinContext, maxContext, m.Context)
+	return CheckContext(m.ID, m.Context)
+}
+
+// CheckContext says whether tokens can be the context of the model id.
+func CheckContext(id string, tokens int) error {
+	if tokens < MinContext || tokens > maxContext {
+		return fmt.Errorf("the context of the model %s must be between %d and %d tokens, not %d", id, MinContext, maxContext, tokens)
 	}
 	return nil
 }
 
-// CheckModel says whether id can be the ID of a model (Check).
+// CheckModel says whether id can be the ID of a model at OpenRouter
+// (Check): with its maker first.
 func CheckModel(id string) error {
-	ok := len(id) <= 100 && strings.Count(id, "/") == 1 && !strings.HasPrefix(id, "/") && !strings.HasSuffix(id, "/") && !strings.HasPrefix(id, "-")
+	if modelChars(id) && strings.Count(id, "/") == 1 && !strings.HasSuffix(id, "/") {
+		return nil
+	}
+	return fmt.Errorf("%q is not the ID of a model. Copy it from openrouter.ai/models, with its maker first, such as anthropic/claude-sonnet-5.5", id)
+}
+
+// CheckModelAt says whether id can be the ID of a model at the provider
+// named (one a course names by its address): its own IDs need no maker in
+// front (DeepSeek's deepseek-chat), but the same characters, as the ID
+// goes into JSON, TOML and a command line too.
+func CheckModelAt(id, named string) error {
+	if modelChars(id) && !strings.HasSuffix(id, "/") {
+		return nil
+	}
+	return fmt.Errorf("%q is not the ID of a model. Copy it from the list of models of %s. An ID has at most 100 letters, digits and . _ : / @ -", id, named)
+}
+
+// modelChars: id is at most 100 letters, digits and . _ : / @ -, and
+// starts with neither / nor -.
+func modelChars(id string) bool {
+	ok := id != "" && len(id) <= 100 && !strings.HasPrefix(id, "/") && !strings.HasPrefix(id, "-")
 	for _, r := range id {
 		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:/@-", r)) {
 			ok = false
 		}
 	}
-	if ok {
-		return nil
-	}
-	return fmt.Errorf("%q is not the ID of a model. Copy it from openrouter.ai/models, with its maker first, such as anthropic/claude-sonnet-5.5", id)
+	return ok
 }
 
 // agentEndpoints are the ways the agents reach a model through OpenRouter,

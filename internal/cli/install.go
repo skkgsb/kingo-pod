@@ -273,10 +273,17 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	}
 	if len(spec.Keys) > 0 {
 		var kinds []string
+		var sent []string // where the keys of providers the course names go
 		for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
-			kinds = append(kinds, keys.KindName(kind))
+			kinds = append(kinds, spec.KindName(kind))
+			if p, _ := spec.Provider(kind); spec.Keys[kind].Named() {
+				sent = append(sent, fmt.Sprintf("The course sends its %s key to %s.", p.Name, andList(p.Hosts())))
+			}
 		}
 		fmt.Fprintf(a.Out, "The course needs a key for %s.\n", andList(kinds))
+		for _, s := range sent {
+			fmt.Fprintln(a.Out, s)
+		}
 	}
 	fmt.Fprintln(a.Out, "The course opens nothing outside its project folder.")
 	news, err := commandNews(was, oldDir, spec, dir)
@@ -317,6 +324,7 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	}
 	if prev != nil {
 		fmt.Fprintf(a.Out, "✓ kingo-pod installed version %s of the course %s. You had version %s.\n  What is new: %s\n", spec.Version, name, prev.Version, spec.Changes)
+		sayLines(a.Out, addressNews(was, spec))
 	}
 	return name, &spec, newData, nil
 }
@@ -576,7 +584,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 	var out []keys.Key
 	for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
 		have := f.OfKind(kind)
-		what := fmt.Sprintf("The course needs a key for %s.", keys.KindName(kind))
+		what := fmt.Sprintf("The course needs a key for %s.", spec.KindName(kind))
 		switch {
 		case len(have) == 1 && !a.interactive():
 			out = append(out, have[0])
@@ -597,11 +605,11 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 			}
 			out = append(out, k)
 		default:
-			var name string
-			if kind == "openrouter" {
-				name = freeName(f, courseKeyName(c))
-			} else {
-				name = newKeyName(f, kind)
+			// the course's own key, named after it: OpenRouter's, and the
+			// key of a provider the course names by its address
+			name := newKeyName(f, kind)
+			if u := spec.Keys[kind]; kind == provider.OpenRouter.Kind || u.Named() {
+				name = freeName(f, course.KeyName(spec.KindName(kind), c))
 			}
 			later := addKey(name)
 			if p, ok := provider.Builtin(kind); !ok || p.Prefix == "" { // kingo tells the others by their beginning
