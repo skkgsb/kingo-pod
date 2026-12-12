@@ -163,7 +163,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	var kf *keys.File
 	var checks keys.Checks
 	if !login {
-		if key, kf, checks, err = a.findKey(p, name); err != nil {
+		if key, kf, checks, err = a.findKey(l, p, name); err != nil {
 			return err
 		}
 		if key.IsSealed() && !a.DryRun() {
@@ -217,7 +217,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
-	a.setLast(p.ID)
+	a.setLast(p)
 
 	s, err := settings.Load(a.Places.SettingsFile())
 	if err != nil {
@@ -360,13 +360,14 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 }
 
 // findKey is the project's key for the agent: the project's, the only
-// one, or the one the student picks. It opens nothing.
-func (a *App) findKey(p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, error) {
+// one (in the playground, a course's after a question), or the one the
+// student picks. It opens nothing.
+func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
 		return keys.Key{}, nil, nil, err
 	}
-	picked, err := a.pickKey(f, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	picked, err := a.pickKey(f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err

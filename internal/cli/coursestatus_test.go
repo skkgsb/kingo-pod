@@ -85,7 +85,7 @@ func TestDoctorAsksTheCourse(t *testing.T) {
 	contains(t, "doctor", r.out, "The server of the course ai-mba-2027 answers. You have version 1.0.0\n")
 	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.1.0", "More.", "", nil))
 	r = l.run("", "doctor")
-	contains(t, "doctor", r.out, "The server of the course ai-mba-2027 answers. You have version 1.0.0. The server has version 1.1.0, and kpc gets it at its next start")
+	contains(t, "doctor", r.out, "The server of the course ai-mba-2027 answers. You have version 1.0.0. The server has version 1.1.0, and kpc gets it at its next start in the course's project")
 	srv.mu.Lock()
 	srv.files = map[string]string{}
 	srv.mu.Unlock()

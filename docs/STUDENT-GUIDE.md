@@ -98,8 +98,8 @@ kingo-pod comes first, with one line that is the same for everyone. Your
 course comes after it, with a line from your teacher.
 
 ![You install kingo-pod with one line, the same for everyone, then your
-course with the line from your teacher; then kpc starts the
-agent.](img/student-install.svg)
+course with the line from your teacher; then kpc with your course's folder
+starts the agent.](img/student-install.svg)
 
 **On a Mac,** open the **Terminal** app (press ⌘ Space, type *Terminal*,
 press Enter).
@@ -135,7 +135,8 @@ order:
    password.
 
 kingo-pod then gets Claude Code, OpenCode, the sandbox and a browser for
-the agent. At the end it says:
+the agent. It also makes your playground, `~/projects/kp-playground`: a
+project of your own, to try anything. At the end it says:
 
 ```
 ✓ kingo-pod is set up. To change the setup later, run: kp setup
@@ -181,24 +182,24 @@ your laptop has too little room for them, it says how much room they need
 and downloads nothing. Delete files that you no longer need, and `kpc` gets
 the apps at its next start.
 
-**Then type `kpc`.**
+**Then start the agent in your course's project** with the line that
+kingo-pod shows at the end, such as:
+
+```sh
+kpc ~/ai-mba-2027
+```
 
 ### Without a course
 
-**Make a project**, the folder for your work:
-
-```sh
-kp projects new ~/projects/practice
-```
-
-**Then add your key** from OpenRouter (see
+**Add your key** from OpenRouter (see
 [Keys and models](#keys-and-models)):
 
 ```sh
 kp keys add "my own OpenRouter key"
 ```
 
-**Then type `kpc`.** With a Claude subscription, type `kpcl` instead (see
+**Then type `kpc`.** It opens your playground, `~/projects/kp-playground`.
+With a Claude subscription, type `kpcl` instead (see
 [Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
@@ -207,21 +208,23 @@ kp keys add "my own OpenRouter key"
 
 **On Windows,** open **Ubuntu 24.04** from the Start menu.
 
-**Then type:**
-
-```sh
-kpc
-```
-
-`kpc` starts Claude Code in your project. In the folder of a project, it
-opens that project. Anywhere else, it opens the project that you used last,
-and it says which one.
-
-**To open a certain project**, add its folder:
+**For your course, type `kpc` with your course's folder:**
 
 ```sh
 kpc ~/ai-mba-2027
 ```
+
+In that folder, `kpc` alone opens it too.
+
+**For your own work, type `kpc` alone.** Outside a project's folder, it
+opens the project of your own that you used last, at first your playground,
+`~/projects/kp-playground`. It never opens your course there, and it says
+which project it opens. If your only key is your OpenRouter course key,
+`kpc` asks once whether your playground may use it: your course's budget
+then pays for your own work.
+
+**To open another project**, add its folder, as in
+`kpc ~/projects/thesis`.
 
 At every start, kingo-pod first checks your key. For a course's project, it
 also starts the course's apps and puts in the course's new files. Then it

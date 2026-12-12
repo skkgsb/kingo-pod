@@ -67,7 +67,8 @@ func TestCourseCommand(t *testing.T) {
 	r = l.run("", "__complete", "")
 	contains(t, "Tab", r.out, "hello\tsay hello\n", "status\t")
 
-	// outside a project: the one used last, as for kc
+	// outside a project: the one used last, a course's too (kc takes one
+	// without a course there)
 	l.cwd = l.places.Home
 	if r = l.run("", "hello"); r.code != 0 || !slices.Equal(l.exec, []string{"sh", file}) || l.execDir != l.places.Home {
 		t.Errorf("used last: %d %q %s", r.code, l.exec, r.err)

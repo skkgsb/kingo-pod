@@ -405,7 +405,7 @@ func (a *App) wantProject(want, none string) (*project.Project, error) {
 		}
 		return nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
-	if p, _ := a.pick(l, a.cwd()); p != nil {
+	if p := a.pick(l, a.cwd()); p != nil {
 		return p, nil
 	}
 	return nil, errors.New(none)

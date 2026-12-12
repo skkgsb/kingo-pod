@@ -17,7 +17,7 @@ import (
 // courseRows are what status says of the course of p: its title and
 // version and how kc's last question to its server went; with all, its
 // address and key. status asks no server itself (plan of step 3).
-func (a *App) courseRows(p *project.Project, all bool) [][2]string {
+func (a *App) courseRows(p *project.Project, all, where bool) [][2]string {
 	if p == nil || p.Course == "" {
 		return nil
 	}
@@ -33,6 +33,9 @@ func (a *App) courseRows(p *project.Project, all bool) [][2]string {
 		}
 	}
 	text := strings.TrimSpace(title + " " + v)
+	if where { // kpc opens another project
+		text += ", in " + a.short(p.Dir)
+	}
 	in := a.installed(name)
 	st := course.LoadState(a.Places.CourseState(name))
 	switch {
@@ -45,7 +48,7 @@ func (a *App) courseRows(p *project.Project, all bool) [][2]string {
 	case st.Waits != nil:
 		text += fmt.Sprintf(" · %s waits: %s. Get it: kp update", st.Waits.Version, st.Waits.Why)
 	case st.Checked.IsZero():
-		text += " · not checked yet: kpc asks at its next start"
+		text += " · not checked yet: kpc asks at its next start in the course's project"
 	case st.Missed != "":
 		text += fmt.Sprintf(" · not checked: %s (%s)", st.Missed, when(st.Checked, a.Now()))
 	default:
@@ -106,7 +109,7 @@ func (a *App) courseFindings(ctx context.Context) []finding {
 		default:
 			text := fmt.Sprintf("The server of the course %s answers. You have version %s", in.Name, in.Version)
 			if c, err := version.Compare(h.Version, in.Version); err == nil && c > 0 {
-				text += fmt.Sprintf(". The server has version %s, and kpc gets it at its next start", h.Version)
+				text += fmt.Sprintf(". The server has version %s, and kpc gets it at its next start in the course's project", h.Version)
 			}
 			out = append(out, finding{good, text})
 		}

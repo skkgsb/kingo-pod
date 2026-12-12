@@ -77,8 +77,9 @@ svg:root .paper { fill: var(--bg); }
 <rect class="box" x="595" y="14" width="250" height="178" rx="14"/>
 <g class="icon" transform="translate(704,30) scale(1.33333)"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></g>
 <text x="720" y="90" class="t tm" text-anchor="middle">kpc</text>
-<text x="720" y="114" class="s" text-anchor="middle">starts the agent</text>
-<text x="720" y="135" class="s" text-anchor="middle">in your project</text>
+<text x="720" y="114" class="s" text-anchor="middle">starts the agent in</text>
+<text x="720" y="135" class="s" text-anchor="middle">your course&#x27;s folder:</text>
+<text x="720" y="156" class="s" text-anchor="middle"><tspan class="m">kpc ~/ai-mba-2027</tspan></text>
 </g>
 <g class="num"><circle cx="617" cy="36" r="13"/><text x="617" y="41" text-anchor="middle">3</text></g>
 <path class="arr" d="M559 103 L591 103" marker-end="url(#ah-student-install)"/>

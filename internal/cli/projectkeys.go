@@ -60,12 +60,64 @@ func agentKey(f *keys.File, p *project.Project, agent string) (k *keys.Key, choo
 	return nil, len(mine) > 1
 }
 
-// pickKey is the key the agent takes in p (nil: a new project): the one
-// the student named, of any kind; else agentKey's; else the student
+// askFirst reports whether the playground p takes k, the only key its
+// agent can use, only after a question: when k is a course's (Frank, 12
+// Dec 2026: "Einmal nachfragen"). nil p: the playground kpc makes first.
+// Once p has the key, kp asks no more.
+func (a *App) askFirst(l *project.List, p *project.Project, k *keys.Key) bool {
+	if k == nil || p != nil && (p.Course != "" || p.Keys[k.Kind] == k.ID() || !a.isPlayground(l, p)) {
+		return false
+	}
+	return coursesKey(l, *k)
+}
+
+// coursesKey reports whether k is a course's: an OpenRouter key under a
+// course key's name, or one that a course's project uses.
+func coursesKey(l *project.List, k keys.Key) bool {
+	id := k.ID()
+	return namedCourseKey(k) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id })
+}
+
+// isPlayground reports whether p is the playground, as kc finds it
+// (pickOwn).
+func (a *App) isPlayground(l *project.List, p *project.Project) bool {
+	pg, _ := a.here(l, a.full(playground))
+	return pg != nil && pg.ID == p.ID
+}
+
+// confirmCourseKey asks whether the playground p in l may use k, the key
+// of a course; without a terminal, it may not. A yes is kept at once, also
+// when the start stops later.
+func (a *App) confirmCourseKey(l *project.List, k keys.Key, p *project.Project, agent string) (*keys.Key, error) {
+	own := "Add a key of your own: " + addKey(ownKeyName)
+	if agent == "claude" {
+		own += ". Or start with kpcl, for your Claude subscription"
+	}
+	if !a.interactive() {
+		return nil, fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
+	}
+	yes, err := a.confirmWith(fmt.Sprintf("The key %q is your course's. Should %s use it too?", k.Name, p.Name),
+		"Your course's budget then pays for your work in "+p.Name+". kingo-pod asks this once.")
+	switch {
+	case err != nil:
+		return nil, err
+	case !yes:
+		return nil, errors.New("nothing changed. " + own)
+	}
+	giveKey(p, k)
+	if err := a.saveProjects(l); err != nil {
+		fmt.Fprintf(a.Err, "! kingo-pod could not keep your answer: %v. It asks again next time.\n", err)
+	}
+	return &k, nil
+}
+
+// pickKey is the key the agent takes in p (nil: a new project) of l: the one
+// the student named, of any kind; else agentKey's, which the playground
+// takes from a course after a question (askFirst); else the student
 // chooses among the keys the agent can use; without a terminal, hint says
 // how, with one of them as the example. nil and no error: no key yet; kc
 // says what to do.
-func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
+func (a *App) pickKey(f *keys.File, l *project.List, name string, p *project.Project, agent, projectName string, hint func(example string) string) (*keys.Key, error) {
 	if name != "" {
 		k, ok := f.Find(name)
 		if !ok {
@@ -74,7 +126,10 @@ func (a *App) pickKey(f *keys.File, name string, p *project.Project, agent, proj
 		return &k, nil
 	}
 	k, choose := agentKey(f, p, agent)
-	if !choose {
+	switch {
+	case !choose && p != nil && a.askFirst(l, p, k):
+		return a.confirmCourseKey(l, *k, p, agent)
+	case !choose:
 		return k, nil
 	}
 	mine := f.OfKind(agentKinds(agent)...)

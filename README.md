@@ -71,11 +71,13 @@ its lines into the file a new terminal reads (`~/.zshrc`; for bash
 shortcuts `kpc kpcy kpcl kpcyl kpo kpoy kpx kpxy`, and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
+Last, it makes the playground, `~/projects/kp-playground`: a project of the
+student's own, for anything (see [Projects](#projects)).
 `kp setup` asks it all again later.
 
-The line sets up the laptop only. A course comes after it, in a new
-terminal, with the line the teacher gives: `kp install <address>`; without
-a course, `kp projects new <folder>` makes a project. Before the yes,
+The line sets up the laptop and the playground. A course comes after it,
+in a new terminal, with the line the teacher gives: `kp install <address>`;
+without a course, `kpc` opens the playground. Before the yes,
 kingo-pod shows where the course comes from, its teacher's key, its apps
 and what they take on the disk, the keys it needs and its commands. A
 teacher finds both lines in the page that `kp course new` puts in
@@ -389,7 +391,8 @@ mail = { run = "commands/mail.sh", about = "check the course mailbox" }
 `kp mail` then runs `commands/mail.sh` with `sh`, in the folder the
 student is in, with the student's arguments; its exit code is kingo-pod's. It
 runs the command of the course of the project the student is in, else of
-the project used last, as `kpc` does; `kingo-pod ai-mba-2027 mail` names the
+the project used last, a course's too (`kpc` takes one without a course
+there); `kingo-pod ai-mba-2027 mail` names the
 course. Tab completes the commands, and `kp help mail` says where one
 comes from.
 
@@ -498,7 +501,7 @@ reads it here.
 | `~/.local/bin/kp` | the program |
 | `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop |
 | `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, Codex, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
-| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project`; `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
+| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` (the projects used last, the newest first); `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
 | `~/.cache/kingo-pod/` | downloads; `agents/<agent>/<project ID>/`: the agents' temp files and caches (delete them between sessions only); `right-click/`: the file Terminal opens for a right-click entry, which removes itself |
 
 Outside these, with their reason: kingo-pod's lines in `~/.zshrc`, `~/.bashrc`
@@ -518,9 +521,24 @@ asks before it takes one of their names.
 ## Projects
 
 `kpc` and `kpo` work in a project: a folder of your work that kingo-pod knows.
-`kp projects new ~/projects/practice` makes one (kingo-pod makes the folder
-if it is not there); `kpc` in another folder asks once whether to make it one.
-`kp projects` lists them, and opens, removes or changes one.
+`kp projects new ~/projects/thesis` makes one (kingo-pod makes the folder
+if it is not there); `kpc <folder>` with a folder that is none asks once
+whether to make it one. `kp projects` lists them, and opens, removes or
+changes one.
+
+Without a folder, `kpc` opens the project whose folder you are in. Anywhere
+else, it opens the project without a course that you used last, at first the
+playground, `~/projects/kp-playground`, which `kp setup` makes (and `kpc`, if
+it is gone). It never opens a course's project there; with one course, it
+says how to open that: `kpc ~/ai-mba-2027`. The course is not the student's own
+space; the playground is, for trying things or as a "digital brain" (Frank,
+11 Dec 2026). The playground takes the key that `kpc` gives it at its first
+start, and counts as used only from then on. When that is the student's
+only key and a course's (by its name, or a course's project uses it), `kpc`
+asks first, once, as the course's budget would pay; without a terminal it
+does not take it (Frank, 12 Dec 2026: "Einmal nachfragen"). `kp up`, `kp undo`, `kp
+projects pack` and the course's commands still take the project used last,
+a course's too: "run `kp undo` in a second terminal" finds the course.
 
 kingo-pod puts this into the folder:
 

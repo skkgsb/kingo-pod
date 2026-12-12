@@ -99,7 +99,11 @@ func (a *App) makePreview(l *project.List, name, place string) (*project.Project
 	if err != nil {
 		return nil, err
 	}
-	return a.makeProject(l, projectToMake{dir: res.Dir, name: name, course: name})
+	p, err := a.makeProject(l, projectToMake{dir: res.Dir, name: name, course: name})
+	if err == nil {
+		a.setLast(p)
+	}
+	return p, err
 }
 
 // previewAgain puts the course into the preview project p once more: for a new

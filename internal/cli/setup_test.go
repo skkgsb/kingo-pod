@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
@@ -42,16 +43,25 @@ func TestSetupFirstTime(t *testing.T) {
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
 			"  There, install your course with the line from your teacher: kp install <address>\n" +
-			`  Without a course: kp projects new ~/projects/practice, then kp keys add "my own OpenRouter key", then kpc` + "\n",
+			`  For your own work: kp keys add "my own OpenRouter key", then kpc. It opens your playground, ~/projects/kp-playground.` + "\n",
+		"✓ kingo-pod made your playground, ~/projects/kp-playground: a project of your own, for anything.\n",
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("lacks %q:\n%s\n%s", want, r.out, r.err)
 		}
 	}
-	// the laptop only: a course comes with kp install, a project with kp
-	// projects new (Frank, 10 Dec)
-	if _, err := os.Stat(filepath.Join(l.places.Home, "projects", "practice")); err == nil {
-		t.Error("a practice project")
+	// the laptop and the playground: a course comes with kp install (Frank,
+	// 10 Dec); the playground is a project, which counts as not used yet
+	// (Frank, 11 Dec)
+	list := projects(t, l)
+	if pg := filepath.Join(l.places.Home, "projects", "kp-playground"); len(list.Projects) != 1 || list.Projects[0].Dir != pg || list.Projects[0].Keys != nil || project.ReadID(pg) == "" {
+		t.Errorf("the playground: %+v", list.Projects)
+	}
+	if _, err := os.Stat(filepath.Join(l.places.State, "last-project")); err == nil {
+		t.Error("the playground counts as used")
+	}
+	if r := l.run("", "setup"); r.code != 0 || strings.Contains(r.out, "made your playground") || len(projects(t, l).Projects) != 1 {
+		t.Errorf("again: %d %q", r.code, r.out)
 	}
 	if r := l.run("", "setup", "--course", "https://example.com/c.kp"); r.code != 2 || !strings.Contains(r.err, "unknown flag: --course") {
 		t.Errorf("--course: %d %q", r.code, r.err)
@@ -162,7 +172,7 @@ func TestUninstall(t *testing.T) {
 		"✓ kingo-pod took its lines out of ~/.bash_profile.\n  It kept a copy of the file as it was before: ~/.bash_profile.kingo-pod-backup-",
 		"✓ kingo-pod took out its right-click entries.",
 		"✓ kingo-pod is off this laptop.",
-		"Your projects stay: ~/projects/practice",
+		"Your projects stay: ~/projects/kp-playground, ~/projects/practice",
 		"Your keys and kingo-pod's data stay in ~/.config/kingo-pod and ~/.local/share/kingo-pod",
 	} {
 		if !strings.Contains(r.out, want) {

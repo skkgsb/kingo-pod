@@ -48,8 +48,7 @@ const ownKeyName = "my own OpenRouter key"
 // The project at hand does not count: a course key works in every project
 // (isCourseKey), and kp status names the same key as kpc in any folder.
 func (a *App) keyNameFor(f *keys.File) string {
-	// an older key of another kind under such a name is no course key
-	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return isCourseKey(k.Name) && k.Kind == "openrouter" }) {
+	if !slices.ContainsFunc(f.Keys, namedCourseKey) {
 		if list, err := course.LoadInstalls(a.Places.CoursesFile()); err != nil || len(list.Courses) > 0 {
 			return freeName(f, courseKeyName)
 		}
@@ -74,6 +73,10 @@ var courseKeyID = regexp.MustCompile("^(" + regexp.QuoteMeta(keys.ID(courseKeyNa
 
 // isCourseKey reports whether name is a course key's name.
 func isCourseKey(name string) bool { return courseKeyID.MatchString(keys.ID(name)) }
+
+// namedCourseKey: k is an OpenRouter key under a course key's name; an
+// older key of another kind under such a name is one's own.
+func namedCourseKey(k keys.Key) bool { return k.Kind == "openrouter" && isCourseKey(k.Name) }
 
 // modelFrom is where the model of a key comes from.
 type modelFrom int

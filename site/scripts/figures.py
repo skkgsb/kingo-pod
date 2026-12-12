@@ -535,7 +535,7 @@ def student_laptop_narrow():
 
 INSTALL = [("square-terminal", "kingo-pod", ["one line, the same for", "everyone: `curl … | sh`", "then open a new", "terminal window"], False, "t"),
            ("package", "Your course", ["the line from your teacher:", "`kp install <address>`", "it asks for your", "OpenRouter course key"], True, "t"),
-           ("bot", "kpc", ["starts the agent", "in your project"], False, "t tm")]
+           ("bot", "kpc", ["starts the agent in", "your course's folder:", "`kpc ~/ai-mba-2027`"], False, "t tm")]
 
 
 def student_install(narrow):

@@ -60,14 +60,14 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
             <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">1</text></svg><h3>Install it once</h3></div>
             <p data-os="mac">A course with apps, such as n8n, needs Podman first: <a href={`${guide}#on-a-mac-podman-once`}>the guide shows how to install it</a>. Then open Terminal, paste this line, and answer its questions:</p>
             <div data-os="mac"><div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div></div>
-            <p class="tail" data-os="mac">Then, in a new Terminal window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course: <code>kp projects new ~/projects/practice</code>.</p>
+            <p class="tail" data-os="mac">Then, in a new Terminal window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course, skip it: <code>kpc</code> opens your playground, a project of your own.</p>
             <ol class="mini" data-os="win">
               <li>Turn on Ubuntu. In PowerShell, paste:
                 <div class="cmd sm"><code><span class="nw">wsl --install</span> <span class="nw">-d Ubuntu-24.04</span></code><button type="button">Copy</button></div>
                 If Windows asks you to restart, restart.</li>
               <li>Open Ubuntu 24.04, paste this line with a right-click, and answer its questions:
                 <div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div>
-                Then, in a new Ubuntu window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course: <code>kp projects new ~/projects/practice</code>.</li>
+                Then, in a new Ubuntu window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course, skip it: <code>kpc</code> opens your playground, a project of your own.</li>
             </ol>
             <p class="small">Your laptop should have 8 GB of memory. Never put <code>sudo</code> in front of the line.</p>
           </div>
@@ -82,7 +82,7 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
               <code>kpc<b>yl</b></code><span>both</span>
             </div>
             <p class="other">OpenCode (<code>kpo</code>) and Codex (<code>kpx</code>) are supported too, in the same sandbox.</p>
-            <p class="small"><code>kpc</code> opens the project you used last and says which one. <code>/exit</code> ends the session.</p>
+            <p class="small">Outside a project's folder, <code>kpc</code> opens your playground or the project of your own that you used last, and says which one. For your course, add its folder: <code>kpc ~/ai-mba-2027</code>. <code>/exit</code> ends the session.</p>
           </div>
 
           <div class="step" id="help">

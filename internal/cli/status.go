@@ -105,14 +105,14 @@ type looked struct {
 	broken                                     []finding
 	projectsBroken, keysBroken, settingsBroken bool
 
-	p       *project.Project // what kc opens without a folder
+	p       *project.Project // what kc opens without a folder; nil: kc makes the playground
 	why     reason           // and why
 	openErr error            // kc would refuse p's folder
-	askHere string           // else: the folder kc asks to make a project
-	hereErr error            // else: why kc opens nothing here
+	c       *project.Project // what kp up takes: its course shows
 
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
+	askKey    bool      // key is a course's: the playground takes it after a question
 
 	newer      newer
 	newest     update.Release
@@ -192,15 +192,13 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	lk.setUp = err == nil
 	cwd := a.cwd()
 	env := a.folderEnv(cwd)
-	if lk.p, lk.why = a.pick(lk.projects, cwd); lk.p != nil {
+	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
-	} else if res, err := folder.Check(cwd, env); err != nil {
-		lk.hereErr = err
-	} else {
-		lk.askHere = a.short(res.Dir)
 	}
+	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = agentKey(lk.keys, lk.p, "claude")
-	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.p, wait) })
+	lk.askKey = a.askFirst(lk.projects, lk.p, lk.key)
+	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if lk.rcErr == nil {
@@ -238,14 +236,11 @@ func (a *App) problems(lk *looked) []finding {
 			out = append(out, f)
 		}
 	}
-	switch {
-	case lk.openErr != nil:
+	if lk.openErr != nil {
 		add(finding{bad, fmt.Sprintf("kpc cannot open %s: %v", lk.p.Name, lk.openErr)})
-	case lk.p == nil && len(lk.projects.Projects) == 0 && lk.askHere == "" && !lk.projectsBroken:
-		add(finding{bad, "You have no project yet. Make one: " + newPractice})
 	}
 	add(a.keyFinding(lk))
-	add(a.courseFinding(lk.p))
+	add(a.courseFinding(lk.c))
 	add(a.appsFinding(lk.apps, lk.laptop.MemTotal))
 	add(a.roomFinding(lk.laptop))
 	switch {
@@ -406,14 +401,19 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	}
 	fmt.Fprintln(w)
 	row := func(name, text string) { fmt.Fprintf(w, "  %-10s %s\n", name, text) }
-	if lk.p != nil {
-		row("kpc opens", fmt.Sprintf("%s, because %s", lk.p.Name, lk.why))
-		row("Folder", a.short(lk.p.Dir))
-		for _, r := range a.courseRows(lk.p, false) {
+	courseLines := func() {
+		for _, r := range a.courseRows(lk.c, false, lk.c != lk.p) {
 			row(r[0], r[1])
 		}
 		if lk.apps != nil {
 			row("Apps", a.appsText(lk.apps))
+		}
+	}
+	if lk.p != nil {
+		row("kpc opens", fmt.Sprintf("%s, because %s", lk.p.Name, lk.why))
+		row("Folder", a.short(lk.p.Dir))
+		if lk.c == lk.p {
+			courseLines()
 		}
 		if last := a.lastBackup(lk.p); last != "" {
 			row("Backup", last+". To go back: kp undo")
@@ -422,7 +422,10 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			row("Folders", a.foldersLine(*lk.p))
 		}
 	} else {
-		row("kpc opens", a.opensNothing(lk))
+		row("kpc opens", makesPlayground)
+	}
+	if lk.c != lk.p {
+		courseLines()
 	}
 	if len(lk.keys.Keys) > 0 {
 		switch k := lk.key; {
@@ -440,6 +443,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			text := "not checked yet; check it: kp keys check"
 			if c, ok := lk.checks[k.ID()]; ok {
 				text = a.checkSays(*k, c)
+			}
+			if lk.askKey {
+				text += " · kpc asks before your playground uses it, as it is your course's"
 			}
 			row("Your key", k.Name+": "+text)
 		}
@@ -499,15 +505,8 @@ func (a *App) kingoUses(lk *looked) string {
 	return s
 }
 
-func (a *App) opensNothing(lk *looked) string {
-	switch {
-	case lk.askHere != "":
-		return "a new project in " + lk.askHere + ", after asking you"
-	case len(lk.projects.Projects) == 0:
-		return "nothing yet"
-	}
-	return "nothing in this folder. Start kpc in a project's folder, or pick one: kp projects"
-}
+// makesPlayground is what kpc opens when the playground is no project yet.
+const makesPlayground = "your playground, " + playground + ", which it makes first"
 
 // writeAll is the page for the teacher: the technology, without keys and
 // without what is in the projects.
@@ -596,15 +595,13 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 	rows("Projects", projects)
 	if lk.p != nil {
 		row("kpc opens", lk.p.Name+", because "+lk.why.String())
-		for _, r := range a.courseRows(lk.p, true) {
-			row(r[0], r[1])
-		}
-		rows("Apps", a.appsRows(lk.apps))
-	} else if lk.hereErr != nil {
-		row("kpc opens", "nothing: "+lk.hereErr.Error())
 	} else {
-		row("kpc opens", a.opensNothing(lk))
+		row("kpc opens", makesPlayground)
 	}
+	for _, r := range a.courseRows(lk.c, true, lk.c != lk.p) {
+		row(r[0], r[1])
+	}
+	rows("Apps", a.appsRows(lk.apps))
 	var keyLines []string
 	for _, k := range lk.keys.Keys {
 		text := fmt.Sprintf("%s (%s) · added %s", k.Name, k.Kind, when(k.Added, now))

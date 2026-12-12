@@ -457,7 +457,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 		return nil, err
 	}
 	a.moveMoments(p) // when it had no course before
-	a.setLast(p.ID)
+	a.setLast(p)
 	a.getApps(ctx, p)
 	fmt.Fprintf(a.Out, "\nOpen it with: kpc %s\n", quoteArg(a.short(p.Dir)))
 	return p, nil
@@ -499,12 +499,12 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	// it has (code review of step 4)
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) }
 	if err := m.Ready(ctx, c); err != nil {
-		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start.\n", err)
+		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
 	_, missing, err := m.Images(ctx, c)
 	if err != nil {
-		fmt.Fprintf(a.Err, "! Podman did not answer: %v. kpc gets the apps at its next start.\n", err)
+		fmt.Fprintf(a.Err, "! Podman did not answer: %v. kpc gets the apps at its next start in the course's project.\n", err)
 		return
 	}
 	if len(missing) == 0 {
@@ -514,13 +514,13 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	// that Pull refuses
 	need := c.DiskNeed(missing)
 	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Name, need); err != nil {
-		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start.\n", upper(err.Error()))
+		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start in the course's project.\n", upper(err.Error()))
 		return
 	}
 	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, "  "+format+"\n", args...) }
 	if err := m.Pull(ctx, c); err != nil {
-		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start.\n", err)
+		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
 	have, _, _ := m.Images(ctx, c)
