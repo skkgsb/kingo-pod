@@ -567,8 +567,8 @@ def student_start(narrow):
                            text(344, 26, "in a course's project"), body])
 
 
-# The eight commands: kp, the agent, y, l -----------------------------------------------
-# (internal/shell/shell.go: l only with c)
+# The sixteen commands: kp, the agent, y, l, r ------------------------------------------
+# (internal/shortcut: the letters in this order, l only with c)
 
 # a part of a command: as the wide figure writes it, as the narrow one does,
 # what the wide one says under it, what the narrow one's list says, and
@@ -576,11 +576,18 @@ def student_start(narrow):
 PARTS = [("kp", "kp", "kingo-pod", "kingo-pod", False),
          ("c · o · x", "c·o·x", "the agent", "Claude Code, OpenCode, Codex", False),
          ("y", "y", "acts without asking", "acts without asking", True),
-         ("l", "l", "Claude login, only c", "your Claude login, only with c", True)]
-# a row: the agent, its command that asks first, the one that acts
-# without asking, and whether it takes the Claude login
-ROWS = [("Claude Code", "kpc", "kpcy", False), ("OpenCode", "kpo", "kpoy", False),
-        ("Codex", "kpx", "kpxy", False), ("Claude Code", "kpcl", "kpcyl", True)]
+         ("l", "l", "Claude login, only c", "your Claude login, only with c", True),
+         ("r", "r", "your last session", "goes on with your last session", True)]
+# a row: the agent; its commands for a new session (asks first, acts
+# without asking) and for the last session (the same with r); whether it
+# takes the Claude login
+ROWS = [("Claude Code", ("kpc", "kpcy", "kpcr", "kpcyr"), False),
+        ("OpenCode", ("kpo", "kpoy", "kpor", "kpoyr"), False),
+        ("Codex", ("kpx", "kpxy", "kpxr", "kpxyr"), False),
+        ("Claude Code", ("kpcl", "kpcyl", "kpclr", "kpcylr"), True)]
+# the columns' heads: the session above, then whether the agent asks
+SESSIONS = ["a new session", "your last session: r"]
+EXAMPLE = "`kpclr`: Claude Code (c) with your Claude login (l), in your last session (r)"
 
 
 def part_chip(x, y, w, h, s, opt):
@@ -606,42 +613,59 @@ def row_tops(top, step, apart):
     return [top + step * i + (apart if login else 0) for i, (*_, login) in enumerate(ROWS)]
 
 
-def command_row(ry, h, cols, w, a, b):
-    return [f'<rect class="row" x="{cols[0] - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
-            text(cols[0], ry + h / 2 + 8, a, "code"),
-            f'<rect class="row" x="{cols[1] - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
-            text(cols[1], ry + h / 2 + 8, b, "code")]
+def command_row(ry, h, cols, w, names, cls="code"):
+    out = []
+    for cx, name in zip(cols, names):
+        out += [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
+                text(cx, ry + h / 2 + (8 if cls == "code" else 6), name, cls)]
+    return out
+
+
+def heads(cols, top, asks_lines, half):
+    """Over each two columns its session, with a brace half a column wide
+    to each side; over each column whether the agent asks."""
+    body = []
+    for i, session in enumerate(SESSIONS):
+        left, right = cols[2 * i] - half, cols[2 * i + 1] + half
+        body += [text((left + right) / 2, top, session, "s ink"),
+                 f'<path class="brace" d="M{left:g} {top + 14} V{top + 8} H{right:g} V{top + 14}"/>']
+    for cx, lines in zip(cols, asks_lines * 2):
+        body += [text(cx, top + 36 + 18 * j, line) for j, line in enumerate(lines)]
+    return body
 
 
 def student_commands(narrow):
     if narrow:
         return student_commands_narrow()
-    body = parts(85, 14, 44, [110, 170, 170, 150], 30, True)
-    body += [text(295, 124, "asks first", "s ink"), text(455, 124, "acts without asking", "s ink")]
-    tops = row_tops(136, 52, 12)
-    for (label, a, b, _), ry in zip(ROWS, tops):
-        body += [text(20, ry + 28, label, "t", "start")] + command_row(ry, 44, (295, 455), 150, a, b)
+    body = parts(27, 14, 44, [90, 150, 170, 160, 140], 24, True)
+    cols = (200, 310, 450, 560)
+    body += heads(cols, 116, [["asks first"], ["without asking"]], 46)
+    tops = row_tops(166, 52, 12)
+    for (label, names, _), ry in zip(ROWS, tops):
+        body += [text(20, ry + 28, label, "t", "start")] + command_row(ry, 44, cols, 100, names)
     key_end = tops[2] + 44
-    body += [f'<path class="brace" d="M545 {tops[0]} h8 V{key_end} h-8"/>',
-             text(566, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
-             f'<path class="brace" d="M545 {tops[3]} h8 V{tops[3] + 44} h-8"/>',
-             text(566, tops[3] + 27, "with your Claude login", "s ink", "start")]
-    return 360, "\n".join(body)
+    body += [f'<path class="brace" d="M624 {tops[0]} h8 V{key_end} h-8"/>',
+             text(645, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
+             f'<path class="brace" d="M624 {tops[3]} h8 V{tops[3] + 44} h-8"/>',
+             text(645, tops[3] + 27, "with your Claude login", "s ink", "start"),
+             text(20, tops[3] + 82, EXAMPLE, "s ink", "start")]
+    return tops[3] + 100, "\n".join(body)
 
 
 def student_commands_narrow():
-    body = parts(35, 10, 40, [44, 96, 36, 36], 26, False)
+    body = parts(21, 10, 40, [44, 84, 34, 34, 34], 22, False)
     for i, (s, _, _, legend, _) in enumerate(PARTS):
         body += [text(20, 78 + 22 * i, f"`{s.replace(' · ', ' ')}`", "s ink", "start"), text(70, 78 + 22 * i, legend, "s ink", "start")]
-    body += [text(178, 190, "asks first", "s ink"), text(286, 168, "acts without", "s ink"), text(286, 190, "asking", "s ink")]
-    for (label, a, b, login), ry in zip(ROWS, row_tops(202, 48, 12)):
-        if login:
-            body += [text(20, ry + 13, label, "s ink", "start"), text(20, ry + 33, "with login", "s", "start")]
-        else:
-            body.append(text(20, ry + 25, label, "s ink", "start"))
-        body += command_row(ry, 40, (178, 286), 100, a, b)
-    body.append(text(20, 424, "Without `l`: your OpenRouter key", "s", "start"))
-    return 440, "\n".join(body)
+    cols = (58, 138, 222, 302)
+    body += heads(cols, 210, [["asks", "first"], ["without", "asking"]], 34)
+    tops = row_tops(282, 66, 12)
+    for (label, names, login), ry in zip(ROWS, tops):
+        body.append(text(20, ry + 14, label + (", with login" if login else ""), "s ink", "start"))
+        body += command_row(ry + 22, 36, cols, 74, names, "tm")
+    end = tops[3] + 58
+    body += [text(20, end + 28, "Without `l`: your OpenRouter key", "s", "start"),
+             text(20, end + 52, "`kpclr`: Claude Code, login, last session", "s", "start")]
+    return end + 66, "\n".join(body)
 
 
 # Your project folder: whose each folder is ----------------------------------------------

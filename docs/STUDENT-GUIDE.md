@@ -262,10 +262,13 @@ for `--yolo`, l for `--login`, r for `--continue` (r as in resume), in this
 order. So `kpclr` is `kp claude --login --continue`, and `kpcy` is
 `kp claude --yolo`. `kp help` lists them.
 
-![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then y
-if the agent acts without asking. kpc, kpcy, kpo, kpoy, kpx and kpxy use
-your OpenRouter key; kpcl and kpcyl start Claude Code with your Claude
-login.](img/student-commands.svg)
+![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
+y if the agent acts without asking, l for your Claude login (only with c)
+and r for your last session, in this order. A table lists all sixteen:
+kpc, kpcy, kpcr and kpcyr for Claude Code, the same with o for OpenCode
+and with x for Codex, all with your OpenRouter key, and kpcl, kpcyl, kpclr
+and kpcylr with your Claude login. kpclr is Claude Code with your Claude
+login, in your last session.](img/student-commands.svg)
 
 | Short | Long |
 |---|---|

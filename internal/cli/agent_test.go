@@ -282,6 +282,26 @@ func TestKoAndKoy(t *testing.T) {
 	}
 }
 
+// r in a project made in this start: there is no session to go on with,
+// so the agent starts without --continue, and kp says so; the next start
+// goes on (Frank, 12 Dec 2026).
+func TestContinueInANewProject(t *testing.T) {
+	l := newLaptop(t)
+	l.cwd = filepath.Join(l.places.Home, "thesis")
+	os.MkdirAll(l.cwd, 0o755)
+	l.env["KINGO_DRY_RUN"] = "1"
+	l.run(goodKey+"\n", "keys", "add", "mine")
+	const said = "kingo-pod starts a new session: the project is new and has no last one."
+	r := l.run("", "kpcr")
+	if r.code != 0 || !strings.Contains(r.err, said) || strings.Contains(r.out, "--continue") {
+		t.Errorf("kpcr in the new playground: %d %q\n%s", r.code, r.err, r.out)
+	}
+	r = l.run("", "kpcr")
+	if r.code != 0 || strings.Contains(r.err, said) || !strings.Contains(r.out, " --continue") {
+		t.Errorf("kpcr the second time: %d %q\n%s", r.code, r.err, r.out)
+	}
+}
+
 // The agents by name, with kp's --yolo, --login and --continue (Frank,
 // 12 Dec 2026). The agents' own switches for acting without asking go on,
 // with a line that says so; the laptop stays closed to them.

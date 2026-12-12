@@ -156,7 +156,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 
 	l, err := a.loadProjects()
 	if err == nil {
-		_, err = a.makePlayground(l)
+		_, _, err = a.makePlayground(l)
 	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again when you start it outside a project's folder.\n", err)

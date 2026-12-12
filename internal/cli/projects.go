@@ -237,28 +237,29 @@ func isDir(p string) bool {
 // "Agenten": "Make 'Desktop' a kingo project?"). Without: see pickOwn; when
 // that is none, kc makes the playground. nil and no error: the student
 // said no.
-func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
-	l, err := a.loadProjects()
+func (a *App) projectFor(want string) (p *project.Project, l *project.List, made bool, err error) {
+	l, err = a.loadProjects()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	cwd := a.cwd()
 	env := a.folderEnv(cwd)
-	open := func(p *project.Project) (*project.Project, *project.List, error) {
+	open := func(p *project.Project) (*project.Project, *project.List, bool, error) {
 		res, err := folder.Check(p.Dir, env)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		if res.Warning != "" {
 			fmt.Fprintln(a.Err, "! "+res.Warning)
 		}
-		return p, l, nil
+		return p, l, made, nil
 	}
 	if want == "" {
-		p, why := a.pickOwn(l, cwd)
+		var why reason
+		p, why = a.pickOwn(l, cwd)
 		if p == nil {
-			if p, err = a.makePlayground(l); err != nil {
-				return nil, nil, fmt.Errorf("%w. Name a project's folder instead, such as: kpc ~/projects/thesis", err)
+			if p, made, err = a.makePlayground(l); err != nil {
+				return nil, nil, false, fmt.Errorf("%w. Name a project's folder instead, such as: kpc ~/projects/thesis", err)
 			}
 			why = inPlayground
 		}
@@ -280,7 +281,7 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 	}
 	res, err := folder.Check(want, env)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if res.Warning != "" {
 		fmt.Fprintln(a.Err, "! "+res.Warning)
@@ -289,25 +290,25 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 		if moved {
 			fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
 		}
-		return p, l, nil
+		return p, l, false, nil
 	}
 	if !a.interactive() {
-		return nil, nil, fmt.Errorf("%s is not a kingo-pod project yet. Make it one: kp projects new %s", a.short(res.Dir), quoteArg(a.short(res.Dir)))
+		return nil, nil, false, fmt.Errorf("%s is not a kingo-pod project yet. Make it one: kp projects new %s", a.short(res.Dir), quoteArg(a.short(res.Dir)))
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("Make %q a kingo-pod project?", filepath.Base(res.Dir)),
 		"kingo-pod adds AGENTS.md and the folders ai-briefing, ai-skills, ai-memory and ai-sessions, and keeps your files in git.")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if !yes {
 		fmt.Fprintln(a.Out, "Nothing changed. kpc and kpo work only in kingo-pod projects. To see yours, run: kp projects")
-		return nil, nil, nil
+		return nil, nil, false, nil
 	}
-	p, err := a.makeProject(l, projectToMake{dir: res.Dir})
+	p, err = a.makeProject(l, projectToMake{dir: res.Dir})
 	if err == nil {
 		a.setLast(p) // also when the start stops later, such as for a key
 	}
-	return p, l, err
+	return p, l, err == nil, err
 }
 
 // reason says why kc opens a project when no folder is named.
@@ -376,15 +377,15 @@ func (a *App) here(l *project.List, cwd string) (*project.Project, reason) {
 // makePlayground makes the playground a project, and its folder if it is
 // missing: kp setup and kc, without questions. Its agents take the key kc
 // gives them at their first start.
-func (a *App) makePlayground(l *project.List) (*project.Project, error) {
-	p, _, err := a.projectAt(l, playground, projectToMake{playground: true})
+func (a *App) makePlayground(l *project.List) (*project.Project, bool, error) {
+	p, made, err := a.projectAt(l, playground, projectToMake{playground: true})
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("kingo-pod could not make your playground, %s: %w", playground, err)
+		return nil, false, fmt.Errorf("kingo-pod could not make your playground, %s: %w", playground, err)
 	case p.Course != "":
-		return nil, fmt.Errorf("%s is in the project of the course %s, and kpc opens no course outside its folder", playground, p.Course)
+		return nil, false, fmt.Errorf("%s is in the project of the course %s, and kpc opens no course outside its folder", playground, p.Course)
 	}
-	return p, nil
+	return p, made, nil
 }
 
 // projectAt is the project of the folder want: the one that holds it,
