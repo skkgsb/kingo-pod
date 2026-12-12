@@ -10,6 +10,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -18,23 +19,13 @@ import (
 // kinds they can use; with two, the student says which (Frank, 30 Nov:
 // "Agents use: …"; plan of step 3, part 3k).
 
-// agentKinds are the kinds of key the agent can use: Claude Code takes
-// OpenRouter's (the course's model, or the key's: models.of) and
-// Anthropic's (Claude's models); OpenCode and Codex only OpenRouter's.
-func agentKinds(agent string) []string {
-	if agent == "claude" {
-		return keys.ForAgents
-	}
-	return []string{"openrouter"}
-}
-
 // agentKey is the key the agent takes in p without asking: the project's
 // key of the kind it chose for its agents, else its OpenRouter key, the
 // course's, else its key of another kind the agent can use; a project
 // without such a key takes the student's only one. choose: the student
 // has several, and kc asks. p may be nil.
 func agentKey(f *keys.File, p *project.Project, agent string) (k *keys.Key, choose bool) {
-	kinds := agentKinds(agent)
+	kinds := provider.ForAgent(agent)
 	if p != nil {
 		order := kinds
 		if slices.Contains(kinds, p.Agents) {
@@ -133,7 +124,7 @@ func (a *App) pickKey(f *keys.File, l *project.List, name string, p *project.Pro
 	case !choose:
 		return k, nil
 	}
-	mine := f.OfKind(agentKinds(agent)...)
+	mine := f.OfKind(provider.ForAgent(agent)...)
 	if !a.interactive() {
 		names := make([]string, len(mine))
 		example := mine[0] // for the hint: an OpenRouter key if there is one

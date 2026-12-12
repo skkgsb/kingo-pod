@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -133,10 +134,10 @@ func (a *App) checkKey(ctx context.Context, f *keys.File, k keys.Key, checks key
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	switch k.Kind {
-	case "openrouter":
+	switch p, _ := provider.Builtin(k.Kind); p.Check {
+	case provider.CreditCheck:
 		credit, err = keys.CheckOpenRouter(ctx, a.HTTP, a.OpenRouterURL, value)
-	case "anthropic":
+	case provider.AnthropicCheck:
 		err = keys.CheckAnthropic(ctx, a.HTTP, a.AnthropicURL, value)
 	}
 	switch {

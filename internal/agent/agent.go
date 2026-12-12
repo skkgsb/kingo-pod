@@ -28,6 +28,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
@@ -50,9 +51,10 @@ type Request struct {
 	Dir      string   // the project folder, already checked
 	Args     []string // passed on to the agent
 	KeyID    string   // the key for the model (not with Login)
-	// KeyKind is the kind of that key: "openrouter" (the course's model,
-	// or the key's: Model) or "anthropic" (Claude's models, through
-	// Anthropic's API; Claude Code only). "" is openrouter.
+	// KeyKind is the kind of that key, one of the providers kp knows
+	// (internal/provider): "openrouter" (the course's model, or the key's:
+	// Model) or "anthropic" (Claude's models, through Anthropic's API;
+	// Claude Code only). "" is openrouter.
 	KeyKind string
 	// Model is the OpenRouter model of the key (part 7q), with where to
 	// compact (keys.Model.Context); the zero Model for kingo-pod's own
@@ -124,7 +126,13 @@ const openNote = "The student started you without questions, and this laptop is 
 
 // anthropic reports whether the agent reaches Claude's models with an
 // Anthropic key.
-func (r Request) anthropic() bool { return !r.Login && r.KeyKind == "anthropic" }
+func (r Request) anthropic() bool { return !r.Login && r.KeyKind == provider.Anthropic.Kind }
+
+// keyProvider is the provider of the key, if kp knows it ("" is
+// OpenRouter).
+func (r Request) keyProvider() (provider.Provider, bool) {
+	return provider.Builtin(cmp.Or(r.KeyKind, provider.OpenRouter.Kind))
+}
 
 // model is the OpenRouter model the agent takes.
 func (r Request) model() string { return cmp.Or(r.Model.ID, keys.KingoModel) }
@@ -336,13 +344,14 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, err
 	}
 	name := versions.Label(r.Agent)
+	prov, known := r.keyProvider()
 	switch {
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
-	case r.KeyKind != "" && r.KeyKind != "openrouter" && r.KeyKind != "anthropic":
+	case !known:
 		return Plan{}, fmt.Errorf("kingo-pod cannot give the agents a key of the kind %q", r.KeyKind)
-	case r.anthropic() && r.Agent != "claude":
-		return Plan{}, fmt.Errorf("%s takes only an OpenRouter key. kingo-pod cannot give it an Anthropic key yet", name)
+	case !r.Login && !prov.Speaks(provider.AgentAPI(r.Agent)):
+		return Plan{}, fmt.Errorf("%s cannot take a key for %s. kingo-pod gives it keys for %s", name, prov.Name, kindNames(provider.ForAgent(r.Agent)))
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("only an OpenRouter key takes a model of OpenRouter")
 	case r.Agent == "opencode" && e.ServerPort == 0:
@@ -633,13 +642,10 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	// key Claude Code holds a stand-in for (platform.claude.com/docs, API
 	// overview, "Authentication": x-api-key is the "Legacy fallback"). So
 	// the route is OpenRouter's, to another address (kingo 1.4).
-	up := "https://openrouter.ai/api"
-	if r.anthropic() {
-		up = "https://api.anthropic.com"
-	}
+	prov, _ := r.keyProvider()
 	p.Profile = sandbox.Spec{
 		Name: name, Agent: "claude", Way: sandbox.Login, Writable: writable,
-		Upstream: upstream(e, up), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, prov.Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
 	}
 
 	argv := []string{"--settings", settingsFile}
@@ -763,11 +769,11 @@ func claudeEnv(r Request) map[string]string {
 // limit.context; config/plugin/provider.ts: "They can recreate or
 // re-enable a model").
 func openRouter(r Request) map[string]any {
-	provider := map[string]any{"settings": map[string]any{"baseURL": "{env:OPENROUTER_BASE_URL}"}}
+	p := map[string]any{"settings": map[string]any{"baseURL": "{env:OPENROUTER_BASE_URL}"}}
 	if r.Model.ID != "" {
-		provider["models"] = map[string]any{r.Model.ID: map[string]any{"limit": map[string]any{"context": r.compactAt()}}}
+		p["models"] = map[string]any{r.Model.ID: map[string]any{"limit": map[string]any{"context": r.compactAt()}}}
 	}
-	return provider
+	return p
 }
 
 func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
@@ -905,10 +911,20 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 // openRouterProfile is the profile of an agent that asks OpenRouter's API
 // itself (OpenCode, Codex), through nono's route "openrouter".
 func openRouterProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
+	prov, _ := r.keyProvider()
 	return sandbox.Spec{
 		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
-		Upstream: upstream(e, "https://openrouter.ai/api/v1"), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, prov.Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,
 	}
+}
+
+// kindNames names the kinds in a sentence: "OpenRouter or Anthropic".
+func kindNames(kinds []string) string {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = keys.KindName(k)
+	}
+	return strings.Join(names, " or ")
 }
 
 // listenHook is the command of the agents' hook before a command

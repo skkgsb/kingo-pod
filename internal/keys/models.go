@@ -18,6 +18,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // The model of a key (part 7q; Frank, 6 Dec 2026: "Am Key"): a student
@@ -31,7 +32,7 @@ import (
 // GET /models: "Lists the models available to the caller with their
 // pricing, context length, modalities, and supported parameters"; without
 // offset and limit, the whole list).
-const OpenRouterModelsURL = "https://openrouter.ai/api/v1/models"
+const OpenRouterModelsURL = provider.OpenRouterAddress + "/v1/models"
 
 // The tokens a model must hold for the agents: at least MinContext, so
 // that Claude Code always takes kp's window for compacting

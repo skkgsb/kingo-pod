@@ -11,18 +11,20 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // N8nEmail is the login kingo makes in n8n.
 const N8nEmail = "student@kingo-pod.local"
 
 // n8nKinds are the credential types of the kinds of keys, with the one
-// address n8n may send each to (Frank, 1 Dec: a credential only for its
-// provider; probe 2 of step 4: n8n then refuses "Domain not allowed"), and
-// the credential's name.
+// address n8n may send each to, the host of the provider's API (Frank, 1
+// Dec: a credential only for its provider; probe 2 of step 4: n8n then
+// refuses "Domain not allowed"), and the credential's name.
 var n8nKinds = map[string]struct{ Type, Domain, Name string }{
-	"openrouter": {"openRouterApi", "openrouter.ai", CredOpenRouter},
-	"anthropic":  {"anthropicApi", "api.anthropic.com", CredAnthropic},
+	provider.OpenRouter.Kind: {"openRouterApi", provider.OpenRouter.Host(), CredOpenRouter},
+	provider.Anthropic.Kind:  {"anthropicApi", provider.Anthropic.Host(), CredAnthropic},
 }
 
 // The names of the credentials kingo-pod makes in n8n: the app, and what
