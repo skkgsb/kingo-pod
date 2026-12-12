@@ -276,7 +276,8 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 		var sent []string // where the keys of providers the course names go
 		for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
 			kinds = append(kinds, spec.KindName(kind))
-			if p, _ := spec.Provider(kind); spec.Keys[kind].Named() {
+			if spec.Keys[kind].Named() {
+				p, _ := spec.Provider(kind)
 				sent = append(sent, fmt.Sprintf("The course sends its %s key to %s.", p.Name, andList(p.Hosts())))
 			}
 		}
@@ -584,6 +585,13 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 	var out []keys.Key
 	for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
 		have := f.OfKind(kind)
+		ownName, own := spec.CourseKeyName(kind, c)
+		if spec.Keys[kind].Named() {
+			// the course chose the kind's word: a key of that kind from
+			// another course may be for another server, so only this
+			// course's key counts (code review of part B)
+			have = slices.DeleteFunc(have, func(k keys.Key) bool { return !namedLike(k.Name, ownName) })
+		}
 		what := fmt.Sprintf("The course needs a key for %s.", spec.KindName(kind))
 		switch {
 		case len(have) == 1 && !a.interactive():
@@ -605,11 +613,9 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 			}
 			out = append(out, k)
 		default:
-			// the course's own key, named after it: OpenRouter's, and the
-			// key of a provider the course names by its address
 			name := newKeyName(f, kind)
-			if u := spec.Keys[kind]; kind == provider.OpenRouter.Kind || u.Named() {
-				name = freeName(f, course.KeyName(spec.KindName(kind), c))
+			if own { // named after the course (course.Spec.CourseKeyName)
+				name = freeName(f, ownName)
 			}
 			later := addKey(name)
 			if p, ok := provider.Builtin(kind); !ok || p.Prefix == "" { // kingo tells the others by their beginning
@@ -642,6 +648,13 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 // (courseKeyName, keyNameFor): "<kind> key", with a number when the name
 // is taken.
 func newKeyName(f *keys.File, kind string) string { return freeName(f, kind+" key") }
+
+// namedLike reports whether name is base, or base with a number as
+// freeName gives it ("KT ai-mba-2027 key 2").
+func namedLike(name, base string) bool {
+	rest, ok := strings.CutPrefix(keys.ID(name), keys.ID(base))
+	return ok && (rest == "" || len(rest) > 1 && rest[0] == '-' && strings.Trim(rest[1:], "0123456789") == "")
+}
 
 // freeName is base, or base with a number when one of f's keys has it.
 func freeName(f *keys.File, base string) string {

@@ -112,7 +112,7 @@ func CheckContext(id string, tokens int) error {
 // CheckModel says whether id can be the ID of a model at OpenRouter
 // (Check): with its maker first.
 func CheckModel(id string) error {
-	if modelChars(id) && strings.Count(id, "/") == 1 && !strings.HasSuffix(id, "/") {
+	if modelChars(id) && strings.Count(id, "/") == 1 {
 		return nil
 	}
 	return fmt.Errorf("%q is not the ID of a model. Copy it from openrouter.ai/models, with its maker first, such as anthropic/claude-sonnet-5.5", id)
@@ -123,16 +123,16 @@ func CheckModel(id string) error {
 // front (DeepSeek's deepseek-chat), but the same characters, as the ID
 // goes into JSON, TOML and a command line too.
 func CheckModelAt(id, named string) error {
-	if modelChars(id) && !strings.HasSuffix(id, "/") {
+	if modelChars(id) {
 		return nil
 	}
 	return fmt.Errorf("%q is not the ID of a model. Copy it from the list of models of %s. An ID has at most 100 letters, digits and . _ : / @ -", id, named)
 }
 
-// modelChars: id is at most 100 letters, digits and . _ : / @ -, and
-// starts with neither / nor -.
+// modelChars: id is at most 100 letters, digits and . _ : / @ -, starts
+// with neither / nor -, and does not end in /.
 func modelChars(id string) bool {
-	ok := id != "" && len(id) <= 100 && !strings.HasPrefix(id, "/") && !strings.HasPrefix(id, "-")
+	ok := id != "" && len(id) <= 100 && !strings.HasPrefix(id, "/") && !strings.HasPrefix(id, "-") && !strings.HasSuffix(id, "/")
 	for _, r := range id {
 		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:/@-", r)) {
 			ok = false
@@ -247,38 +247,35 @@ func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Mode
 
 // KeepsNothing reports whether OpenRouter has an endpoint for the model
 // id that keeps nothing of what it gets, without Safety Retention, and
-// takes tools: there a key that enforces zero data retention (a course's)
-// can send the agents' requests. holds is the most tokens such an endpoint
-// holds, 0 where OpenRouter does not say: a session of such a key outgrows
-// a smaller one (code review of 8b). At most 30 seconds.
-func KeepsNothing(ctx context.Context, client *http.Client, url, id string) (keeps bool, holds int, err error) {
+// takes tools: kp keys model says so for a model a student chooses. At
+// most 30 seconds.
+func KeepsNothing(ctx context.Context, client *http.Client, url, id string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	resp, err := get(ctx, client, url)
 	if err != nil {
-		return false, 0, err
+		return false, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, 0, fmt.Errorf("OpenRouter answered with the error %d", resp.StatusCode)
+		return false, fmt.Errorf("OpenRouter answered with the error %d", resp.StatusCode)
 	}
 	var list struct {
 		Data []struct {
 			Model      string   `json:"model_id"`
 			Safety     bool     `json:"safety_retention"`
 			Parameters []string `json:"supported_parameters"`
-			Context    int      `json:"context_length"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&list); err != nil {
-		return false, 0, fmt.Errorf("OpenRouter's list of endpoints without data retention is not what kingo-pod expects: %w", err)
+		return false, fmt.Errorf("OpenRouter's list of endpoints without data retention is not what kingo-pod expects: %w", err)
 	}
 	for _, e := range list.Data {
 		if e.Model == id && !e.Safety && slices.Contains(e.Parameters, "tools") {
-			keeps, holds = true, max(holds, e.Context)
+			return true, nil
 		}
 	}
-	return keeps, holds, nil
+	return false, nil
 }
 
 // closest are up to n of ids that differ least from id, by the letters to

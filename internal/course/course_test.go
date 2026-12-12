@@ -166,9 +166,11 @@ func TestParseErrors(t *testing.T) {
 		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"openrouter\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "the key kt takes the name openrouter, which is kingo-pod's name for a provider it knows"},
 		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"https://a.example.com/v1\" } }\nkt2 = { for = [\"n8n\"], name = \"kt\", address = { openai-chat = \"https://b.example.com/v1\" } }\n", "on line 7 of kingo-pod-course.toml, the key kt2 takes the name kt, which another key of the course has"},
 		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"Z.ai\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", `the name of the key kt: "Z.ai" has a sign that a name cannot have`},
-		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai = \"https://api.example.com/v1\" } }\n", `the key kt names an address for "openai", which is no API kingo-pod knows. It knows anthropic (Claude Code), openai-chat (OpenCode) and openai-responses (Codex)`},
-		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"http://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the address of the key kt for openai-chat: "http://api.example.com/v1" is not an address kingo-pod takes`},
-		{head + "\n[keys.kt]\nfor = [\"n8n\"]\nname = \"KT\"\naddress.openai-chat = \"https://gpu.local/v1\"\n", "on line 8 of kingo-pod-course.toml, the address of the key kt for openai-chat: the server gpu.local is on this laptop or in the local network"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai = \"https://api.example.com/v1\" } }\n", "on line 6 of kingo-pod-course.toml, the key kt: the address for openai: kingo-pod knows no API openai. It knows anthropic (Claude Code), openai-chat (OpenCode) and openai-responses (Codex)"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"http://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the key kt: the address for openai-chat: "http://api.example.com/v1" is not an address kingo-pod takes`},
+		{head + "\n[keys.kt]\nfor = [\"n8n\"]\nname = \"KT\"\naddress.openai-chat = \"https://gpu.local/v1\"\n", "on line 8 of kingo-pod-course.toml, the key kt: the address for openai-chat: the server gpu.local is on this laptop or in the local network"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \" KT\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the name " KT" of the key kt has a space at its start or end, or two in a row`},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"Token  Factory\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "has a space at its start or end, or two in a row"},
 		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = \"https://api.example.com/v1\" }\n", `on line 6 of kingo-pod-course.toml, write the address of the key kt for each API the provider offers, such as address.openai-chat = "https://api.example.com/v1"`},
 		{head + "\n[keys.kt]\nfor = [\"n8n\"]\nname = \"KT\"\naddress = \"https://api.example.com/v1\"\n", "on line 8 of kingo-pod-course.toml, write the address of the key kt for each API"},
 		{head + "\n[keys]\nkt = { for = [\"agents\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "on line 6 of kingo-pod-course.toml, the key kt is for the agents, but its line does not name the model they take at KT"},
@@ -303,7 +305,7 @@ func TestLoad(t *testing.T) {
 	// a named provider's name goes into the course key's name, with a number
 	long := strings.Repeat("a", 30)
 	os.WriteFile(filepath.Join(dir, SpecFile), []byte(strings.Replace(good, "[gitignore]", "kt = { for = [\"n8n\"], name = \""+long+"\", address = { openai-chat = \"https://api.example.com/v1\" } }\n\n[gitignore]", 1)), 0o644)
-	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "the name "+long+" of the key kt is too long for this course: kingo-pod names the key \""+long+" ai-mba-2027 key\"") {
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "the name "+long+" of the key kt is too long for this course. kingo-pod names the key \""+long+" ai-mba-2027 key\", with a number when that name is taken, so the name of a provider has at most 29 characters here") {
 		t.Errorf("long name: %v", err)
 	}
 }

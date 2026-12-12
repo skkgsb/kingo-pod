@@ -182,6 +182,9 @@ func ID(name string) string {
 	return strings.Join(strings.Fields(strings.ToLower(name)), "-")
 }
 
+// MaxName is the most characters a key's name has (CheckName).
+const MaxName = 48
+
 // CheckName says whether a short name is fine: 1 to 48 letters, digits,
 // spaces or hyphens, with at least one letter or digit; a word of more
 // than 32, or one that begins like a key (KindOf), looks like a key that
@@ -195,8 +198,8 @@ func CheckName(name string) error {
 	if slices.ContainsFunc(strings.Fields(name), looksLikeKey) {
 		return errors.New("this looks like a key, not a name. Give the key a short name, such as \"my own OpenRouter key\", and paste the key when kingo-pod asks for it")
 	}
-	if len([]rune(name)) > 48 {
-		return fmt.Errorf("%q is too long. A name has at most 48 characters", name)
+	if len([]rune(name)) > MaxName {
+		return fmt.Errorf("%q is too long. A name has at most %d characters", name, MaxName)
 	}
 	some := false
 	for _, r := range name {

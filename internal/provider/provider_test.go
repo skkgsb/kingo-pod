@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -111,6 +112,31 @@ func TestCleanBase(t *testing.T) {
 		if got := CleanBase(c.api, c.address); got != c.want {
 			t.Errorf("%s %s: %s, want %s", c.api, c.address, got, c.want)
 		}
+	}
+}
+
+// A provider a course names: its bases cleaned, its servers, which agents
+// can use it; an address kp does not take names its API.
+func TestNamed(t *testing.T) {
+	p, err := Named("kt", "KT", map[string]string{
+		"anthropic":   "https://api.kt.example.com/anthropic/",
+		"openai-chat": "https://chat.kt.example.com/v1/chat/completions",
+	})
+	if err != nil || p.Kind != "kt" || p.Name != "KT" || p.Address != "" || p.Speaks(Responses) || !p.ForAgents() ||
+		p.Base(Messages) != "https://api.kt.example.com/anthropic" || p.Base(Chat) != "https://chat.kt.example.com/v1" ||
+		!slices.Equal(p.Hosts(), []string{"api.kt.example.com", "chat.kt.example.com"}) || p.Host() != "api.kt.example.com" {
+		t.Errorf("%+v %v", p, err)
+	}
+	var bad *AddressError
+	if _, err := Named("kt", "KT", map[string]string{"openai-chat": "https://a.example.com/v1", "openai": "https://a.example.com/v1"}); !errors.As(err, &bad) || bad.API != "openai" ||
+		err.Error() != "the address for openai: kingo-pod knows no API openai. It knows anthropic (Claude Code), openai-chat (OpenCode) and openai-responses (Codex)" {
+		t.Errorf("an API kp does not know: %v", err)
+	}
+	if _, err := Named("kt", "KT", map[string]string{"openai-responses": "https://localhost/v1"}); !errors.As(err, &bad) || bad.API != "openai-responses" {
+		t.Errorf("a local address: %v", err)
+	}
+	if Messages.Agent() != "Claude Code" || Chat.Agent() != "OpenCode" || Responses.Agent() != "Codex" || API("x").Agent() != "" {
+		t.Error("the agents of the APIs")
 	}
 }
 

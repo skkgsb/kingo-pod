@@ -138,7 +138,9 @@ only.
 `kp course build` checks the model at OpenRouter: every agent must be able
 to work with it, and it must hold the `context` you write. The build does
 not check whether its providers keep what they get. The account's setting
-above decides where OpenRouter sends your students' work.
+above decides where OpenRouter sends your students' work. With ZDR only,
+OpenRouter refuses a model none of whose providers keeps nothing, and a
+session longer than those providers hold.
 
 **A smaller `context`** makes the agents sum up a session as soon as it
 holds that many tokens, so a session costs less. Without `model`, the

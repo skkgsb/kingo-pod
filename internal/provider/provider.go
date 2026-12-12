@@ -10,6 +10,7 @@ package provider
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -37,6 +38,23 @@ var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Re
 // AgentAPI is the API the agent speaks, "" for a name kp does not know.
 func AgentAPI(agent string) API { return agentAPIs[agent] }
 
+// agentNames: the name of the agent that speaks each API.
+var agentNames = map[API]string{Messages: "Claude Code", Chat: "OpenCode", Responses: "Codex"}
+
+// Agent is the name of the agent that speaks a: "Claude Code".
+func (a API) Agent() string { return agentNames[a] }
+
+// known names the APIs kp knows, with their agents, for a sentence:
+// "anthropic (Claude Code), openai-chat (OpenCode) and openai-responses
+// (Codex)".
+func known() string {
+	var names []string
+	for _, a := range APIs {
+		names = append(names, fmt.Sprintf("%s (%s)", a, a.Agent()))
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
 // Check is how kp asks a provider whether it accepts a key.
 type Check int
 
@@ -57,7 +75,8 @@ type Provider struct {
 	// Name is how kp names it in a sentence ("OpenRouter").
 	Name string
 	// Address is where the API of a provider kp knows is, before /v1, and
-	// its check: https, no slash at the end. "" for one a course names.
+	// its check: https, no slash at the end; its Bases come from it
+	// (builtin). "" for one a course names.
 	Address string
 	// Bases are the addresses of the APIs kp asks it in, each as an agent
 	// that speaks the API takes it (Base): they say which agents can use
@@ -70,6 +89,11 @@ type Provider struct {
 
 // Speaks reports whether p speaks a.
 func (p Provider) Speaks(a API) bool { _, ok := p.Bases[a]; return ok }
+
+// ForAgents reports whether one agent or another can use p's keys.
+func (p Provider) ForAgents() bool {
+	return slices.ContainsFunc(APIs, func(a API) bool { return p.Speaks(a) && a.Agent() != "" })
+}
 
 // Base is the address an agent that speaks a goes to, which nono's proxy
 // takes on to the provider: Claude Code adds /v1/messages to it itself,
@@ -87,14 +111,13 @@ func (p Provider) Hosts() []string {
 	return out
 }
 
-// Host is the host of p's address, the one place n8n may send its key to
-// ("openrouter.ai").
+// Host is the server of p's first API, the one place n8n may send its key
+// to ("openrouter.ai").
 func (p Provider) Host() string {
-	u, err := url.Parse(p.Address)
-	if err != nil {
-		return ""
+	if h := p.Hosts(); len(h) > 0 {
+		return h[0]
 	}
-	return u.Hostname()
+	return ""
 }
 
 // builtin is p, a provider kp knows, with the bases of the APIs it speaks
@@ -161,11 +184,8 @@ func ForAgent(agent string) []string {
 func ForAgents() []string {
 	var out []string
 	for _, p := range Builtins() {
-		for _, a := range agentAPIs {
-			if p.Speaks(a) {
-				out = append(out, p.Kind)
-				break
-			}
+		if p.ForAgents() {
+			out = append(out, p.Kind)
 		}
 	}
 	return out
@@ -189,6 +209,33 @@ var ends = map[API][]string{
 	Chat:      {"/chat/completions"},
 	Responses: {"/responses"},
 }
+
+// Named is the provider of the key kind that a course or a student names:
+// its name, and the address of each API it offers, by the API's name, as
+// the provider's docs give it; CleanBase takes off what the agent adds.
+// An *AddressError says which address kp does not take.
+func Named(kind, name string, addresses map[string]string) (Provider, error) {
+	p := Provider{Kind: kind, Name: name, Bases: map[API]string{}}
+	for _, api := range slices.Sorted(maps.Keys(addresses)) {
+		a := API(api)
+		switch err := CheckBase(addresses[api]); {
+		case !slices.Contains(APIs, a):
+			return p, &AddressError{api, fmt.Errorf("kingo-pod knows no API %s. It knows %s", api, known())}
+		case err != nil:
+			return p, &AddressError{api, err}
+		}
+		p.Bases[a] = CleanBase(a, addresses[api])
+	}
+	return p, nil
+}
+
+// AddressError: kp does not take the address for the API.
+type AddressError struct {
+	API string
+	Err error
+}
+
+func (e *AddressError) Error() string { return "the address for " + e.API + ": " + e.Err.Error() }
 
 // CleanBase is address as the base of a: without a slash at the end, and
 // without what the agent adds itself (ends).

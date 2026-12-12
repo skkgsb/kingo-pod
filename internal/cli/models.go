@@ -551,20 +551,14 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 // retentionNote says, for a model a student chose for a key of their own,
 // when no provider of it at OpenRouter promises to keep nothing (zero
 // data retention): kingo-pod's model was chosen as one that has such
-// providers (Entscheidungen, 2 Nov 2026), as a course's key requires.
+// providers (Entscheidungen, 2 Nov 2026). Only a note: kp course build no
+// longer checks it either (Frank, 12 Dec 2026: "Auch bei OpenRouter weg").
 func (a *App) retentionNote(ctx context.Context, chosen keys.Model) {
 	m := keyModel{Model: chosen, From: fromChoice}
-	switch none, _, err := a.keepsNothing(ctx, m.ID); {
+	switch none, err := keys.KeepsNothing(ctx, a.HTTP, a.ZDRURL, m.ID); {
 	case err != nil:
 		fmt.Fprintf(a.Out, "  kingo-pod could not ask OpenRouter whether the providers of %s keep what your agent sends: %v. They may.\n", m, err)
 	case !none:
 		fmt.Fprintf(a.Out, "  The providers of %s at OpenRouter may keep what your agent sends: none of them promises to keep nothing.\n", m)
 	}
-}
-
-// keepsNothing asks OpenRouter whether a provider of the model id keeps
-// nothing of what it gets, and how much such a provider holds
-// (keys.KeepsNothing).
-func (a *App) keepsNothing(ctx context.Context, id string) (bool, int, error) {
-	return keys.KeepsNothing(ctx, a.HTTP, a.ZDRURL, id)
 }

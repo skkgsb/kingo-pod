@@ -144,17 +144,14 @@ type Use struct {
 func (u Use) Named() bool { return len(u.Address) > 0 }
 
 // Provider is the provider of the key kind: the one the course's line
-// names by its addresses, else the one kp knows of that kind.
+// names by its addresses (Parse checked them), else the one kp knows of
+// that kind.
 func (s Spec) Provider(kind string) (provider.Provider, bool) {
 	u := s.Keys[kind]
 	if !u.Named() {
 		return provider.Builtin(kind)
 	}
-	p := provider.Provider{Kind: kind, Name: u.Name, Bases: map[provider.API]string{}}
-	for name, address := range u.Address {
-		a := provider.API(name)
-		p.Bases[a] = provider.CleanBase(a, address)
-	}
+	p, _ := provider.Named(kind, u.Name, u.Address)
 	return p, true
 }
 
@@ -162,10 +159,10 @@ func (s Spec) Provider(kind string) (provider.Provider, bool) {
 // "KT" for a provider the course names, "OpenRouter" for one kp knows,
 // else the kind itself.
 func (s Spec) KindName(kind string) string {
-	if p, ok := s.Provider(kind); ok {
-		return p.Name
+	if u := s.Keys[kind]; u.Named() {
+		return u.Name
 	}
-	return kind
+	return keys.KindName(kind)
 }
 
 // KeyName is the name kp gives the key of the provider named for the
@@ -173,6 +170,17 @@ func (s Spec) KindName(kind string) string {
 // ai-mba-2027 key", "KT ai-mba-2027 key" (Frank, 12 Dec 2026: "Mit dem
 // Kursnamen").
 func KeyName(named, c string) string { return named + " " + c + " key" }
+
+// CourseKeyName is the name kp gives the key of the kind for the course c
+// (KeyName), when the key is the course's own: OpenRouter's, which the
+// course pays, and a provider's the course names by its address, which
+// only the course says where it goes.
+func (s Spec) CourseKeyName(kind, c string) (string, bool) {
+	if kind != provider.OpenRouter.Kind && !s.Keys[kind].Named() {
+		return "", false
+	}
+	return KeyName(s.KindName(kind), c), true
+}
 
 // Ignore holds the course's lines for each project's .gitignore.
 type Ignore struct {
@@ -186,26 +194,37 @@ type Ignore struct {
 // up there.
 func checkModel(kind string, use Use) error {
 	agents := slices.Contains(use.For, "agents")
-	switch {
-	case use.Model == "" && use.Context == 0 && !(use.Named() && agents):
-		return nil
-	case kind != "openrouter" && !use.Named():
-		return fmt.Errorf("only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key %s", kind)
-	case !agents:
-		return fmt.Errorf(`the key %s names a model or a context for the agents, but it is not for the agents. Add them: for = ["agents", …]`, kind)
-	case use.Named() && use.Model == "":
-		return fmt.Errorf("the key %s is for the agents, but its line does not name the model they take at %s. Write its ID from %s's list of models, such as model = \"deepseek-chat\". kp cannot look it up there", kind, use.Name, use.Name)
-	case use.Context == 0 && use.Named():
-		return fmt.Errorf("the key %s names the model %s, but not how many tokens it holds. Write it beside the model, such as context = 131072. kp cannot look it up at %s", kind, use.Model, use.Name)
-	case use.Context == 0:
-		return fmt.Errorf("the key %s names the model %s, but not how many tokens it holds. Write it beside the model, such as context = 131072. kp course build checks it at OpenRouter", kind, use.Model)
-	case use.Named():
+	noContext := "the key %s names the model %s, but not how many tokens it holds. Write it beside the model, such as context = 131072. "
+	if use.Named() && agents {
+		switch {
+		case use.Model == "":
+			return fmt.Errorf("the key %s is for the agents, but its line does not name the model they take at %s. Write its ID from %s's list of models, such as model = \"deepseek-chat\". kp cannot look it up there", kind, use.Name, use.Name)
+		case use.Context == 0:
+			return fmt.Errorf(noContext+"kp cannot look it up at %s", kind, use.Model, use.Name)
+		}
 		if err := keys.CheckModelAt(use.Model, use.Name); err != nil {
 			return err
 		}
 		return keys.CheckContext(use.Model, use.Context)
 	}
+	switch {
+	case use.Model == "" && use.Context == 0:
+		return nil
+	case kind != provider.OpenRouter.Kind && !use.Named():
+		return fmt.Errorf("only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key %s", kind)
+	case !agents:
+		return fmt.Errorf(`the key %s names a model or a context for the agents, but it is not for the agents. Add them: for = ["agents", …]`, kind)
+	case use.Context == 0:
+		return fmt.Errorf(noContext+"kp course build checks it at OpenRouter", kind, use.Model)
+	}
 	return use.model().Check()
+}
+
+// forAgents reports whether the agents can use a key of the kind: its
+// provider, one kp knows or the one the line names, speaks an agent's API.
+func forAgents(s Spec, kind string) bool {
+	p, ok := s.Provider(kind)
+	return ok && p.ForAgents()
 }
 
 // checkNamed checks the provider that the line of the key kind names (Use):
@@ -214,16 +233,19 @@ func checkModel(kind string, use Use) error {
 // of one name would be one key for kp.
 func checkNamed(kind string, use Use, names map[string]bool, lines lineMap) error {
 	fail := lines.fail
-	_, builtin := provider.Builtin(kind)
+	known, builtin := provider.Builtin(kind)
 	switch {
 	case !use.Named() && use.Name != "":
 		return fail(fmt.Sprintf(`the key %s has a name, but no address. A name is for the provider whose address the line names, such as address.openai-chat = "https://api.example.com/v1"`, kind), "keys", kind, "name")
 	case !use.Named():
 		return nil
 	case builtin:
-		return fail(fmt.Sprintf("the key %s names an address, but kingo-pod knows the address of %s itself. Take address and name out of its line, or give the key another kind", kind, keys.KindName(kind)), "keys", kind, "address")
+		return fail(fmt.Sprintf("the key %s names an address, but kingo-pod knows the address of %s itself. Take address and name out of its line, or give the key another kind", kind, known.Name), "keys", kind, "address")
 	case use.Name == "":
 		return fail(fmt.Sprintf(`the key %s names the address of its provider, but not its name. Write it, such as name = "KT". kingo-pod names the course key after it: "KT <course> key"`, kind), "keys", kind)
+	case use.Name != strings.Join(strings.Fields(use.Name), " "):
+		// kp shows the name as it is, and finds a key by its ID
+		return fail(fmt.Sprintf("the name %q of the key %s has a space at its start or end, or two in a row. Write it with single spaces", use.Name, kind), "keys", kind, "name")
 	}
 	if err := keys.CheckName(use.Name); err != nil {
 		return fail(fmt.Sprintf("the name of the key %s: %v", kind, err), "keys", kind, "name")
@@ -236,13 +258,9 @@ func checkNamed(kind string, use Use, names map[string]bool, lines lineMap) erro
 		return fail(fmt.Sprintf("the key %s takes the name %s, which another key of the course has. Give each provider its own name", kind, use.Name), "keys", kind, "name")
 	}
 	names[id] = true
-	for _, api := range slices.Sorted(maps.Keys(use.Address)) {
-		if !slices.Contains(provider.APIs, provider.API(api)) {
-			return fail(fmt.Sprintf("the key %s names an address for %q, which is no API kingo-pod knows. It knows anthropic (Claude Code), openai-chat (OpenCode) and openai-responses (Codex)", kind, api), "keys", kind, "address", api)
-		}
-		if err := provider.CheckBase(use.Address[api]); err != nil {
-			return fail(fmt.Sprintf("the address of the key %s for %s: %v", kind, api, err), "keys", kind, "address", api)
-		}
+	var bad *provider.AddressError
+	if _, err := provider.Named(kind, use.Name, use.Address); errors.As(err, &bad) {
+		return fail(fmt.Sprintf("the key %s: %v", kind, err), "keys", kind, "address", bad.API)
 	}
 	return nil
 }
@@ -293,7 +311,8 @@ func Load(dir string) (*Course, error) {
 			continue
 		}
 		if err := keys.CheckName(KeyName(u.Name, name) + " 99"); err != nil {
-			return nil, positions(data).fail(fmt.Sprintf("the name %s of the key %s is too long for this course: kingo-pod names the key %q, and a name has at most 48 characters. Write a shorter name", u.Name, kind, KeyName(u.Name, name)), "keys", kind, "name")
+			most := keys.MaxName - len(KeyName("", name)) - len(" 99")
+			return nil, positions(data).fail(fmt.Sprintf("the name %s of the key %s is too long for this course. kingo-pod names the key %q, with a number when that name is taken, so the name of a provider has at most %d characters here", u.Name, kind, KeyName(u.Name, name), most), "keys", kind, "name")
 		}
 	}
 	return &Course{Name: name, Dir: dir, Spec: s}, nil
@@ -403,7 +422,7 @@ func Parse(data []byte) (Spec, error) {
 				return s, fail(fmt.Sprintf("the key %s is for %q, which kingo-pod does not know. A key can be for one of these: %s", kind, t, strings.Join(quoted(Targets), ", ")), "keys", kind, "for")
 			case slices.Contains(use.For[:i], t):
 				return s, fail(fmt.Sprintf("the key %s names %q twice", kind, t), "keys", kind, "for")
-			case t == "agents" && !use.Named() && !slices.Contains(keys.ForAgents, kind):
+			case t == "agents" && !forAgents(s, kind):
 				return s, fail(fmt.Sprintf(`kingo-pod knows no provider of the kind %s for the agents. It knows %s. For another provider, name it and the address of each API it offers in the line of the key, such as name = "KT" and address.openai-chat = "https://api.example.com/v1"`, kind, strings.Join(keys.ForAgents, " and ")), "keys", kind, "for")
 			}
 		}

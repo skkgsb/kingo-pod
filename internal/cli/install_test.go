@@ -161,6 +161,10 @@ func TestInstallNamedProvider(t *testing.T) {
 	l.models = "http://127.0.0.1:1/none" // OpenRouter is not asked
 	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
 	addr := l.tls.URL + "/ai-mba-2027.kp"
+	// a key of the kind kt from another course: maybe for another server
+	if r := l.run("sk-other-0123456789\n", "keys", "add", "KT other-course key", "--kind", "kt"); r.code != 0 {
+		t.Fatal(r.err)
+	}
 	r := l.run("", "install", addr)
 	if r.code != 0 {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
@@ -168,6 +172,17 @@ func TestInstallNamedProvider(t *testing.T) {
 	contains(t, "out", r.out,
 		"The course needs a key for KT.\nThe course sends its KT key to api.kt.example.com.\nThe course opens nothing outside its project folder.",
 		`! The course needs a key for KT. Add one with: kp keys add "KT ai-mba-2027 key" --kind kt`)
+	if p := projects(t, l).Projects[0]; p.Keys["kt"] != "" {
+		t.Errorf("the other course's key: %+v", p.Keys)
+	}
+	// the course's own key, also numbered
+	l.run("sk-kt-0123456789\n", "keys", "add", "KT ai-mba-2027 key 2", "--kind", "kt")
+	if r := l.run("", "install", addr); r.code != 0 {
+		t.Fatalf("%d %s %s", r.code, r.out, r.err)
+	}
+	if p := projects(t, l).Projects[0]; p.Keys["kt"] != "kt-ai-mba-2027-key-2" {
+		t.Errorf("the course's key: %+v", p.Keys)
+	}
 
 	moved := strings.Replace(ktLine, "https://api.kt.example.com/v1/chat/completions", "https://api2.kt.example.com/v1", 1)
 	setKeyLine(t, src, ktLine, moved)
