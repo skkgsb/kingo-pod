@@ -283,7 +283,7 @@ func AsklessNote(r Request) string {
 	if sw == "" || r.Yolo {
 		return ""
 	}
-	open, _ := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
+	open := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
 	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
 }
 
@@ -365,9 +365,7 @@ func Build(r Request, e Env) (Plan, error) {
 	key := r.ID
 	kind := r.Agent
 	if r.Login {
-		// Apart from the OpenRouter way: kingo 1.4 deleted a login found
-		// there, and here the login is wanted.
-		kind = "claude-login"
+		kind = loginKind
 	}
 	// Settings and login in kingo's data folder; temp files and caches in
 	// kingo's cache folder, the usual place for what may be deleted (Frank,
@@ -510,8 +508,13 @@ type folders struct {
 	tmp   string // TMPDIR, inside cache
 }
 
+// loginKind names the folders of Claude Code with the login: apart from
+// the OpenRouter way, because kingo 1.4 deleted a login found there, and
+// here the login is wanted.
+const loginKind = "claude-login"
+
 // configDir is the agent's folder for settings and login in one project:
-// kind is the agent, or claude-login for Claude Code with the login.
+// kind is the agent, or loginKind.
 func configDir(p places.Places, kind, id string) string {
 	return filepath.Join(p.Share, "agents", kind, id)
 }
@@ -521,22 +524,11 @@ func configDir(p places.Places, kind, id string) string {
 // project goes. Claude Code with the login counts too: both find their
 // sessions in the project's ai-sessions/claude.
 func Started(p places.Places, agent, id string) bool {
-	kinds := []string{agent}
-	if agent == "claude" {
-		kinds = append(kinds, "claude-login")
-	}
-	for _, k := range kinds {
-		if fi, err := os.Stat(configDir(p, k, id)); err == nil && fi.IsDir() {
-			return true
-		}
-	}
-	return false
+	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
 }
 
-// LoginDir holds the login of kcl, one for all projects.
-func LoginDir(p places.Places) string {
-	return filepath.Join(p.Share, "agents", "claude-login", "shared")
-}
+// LoginDir holds the login of kpcl, one for all projects.
+func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared") }
 
 func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
 	name := "kingo-claude-" + r.KeyID

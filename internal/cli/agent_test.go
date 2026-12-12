@@ -291,22 +291,25 @@ func TestContinueAtTheFirstStart(t *testing.T) {
 	dir := practice(t, l)
 	l.env["KINGO_DRY_RUN"] = "1"
 	for _, c := range []struct {
-		args    []string
-		goes_on bool
-		agent   string
+		args  []string
+		fresh string // the agent that starts a new session, or "" for r
 	}{
-		{[]string{"kpcr", dir}, false, "Claude Code"},
-		{[]string{"kpcr", dir}, true, ""},
-		{[]string{"kpclr", dir}, true, ""},
-		{[]string{"opencode", "--continue", dir}, false, "OpenCode"},
-		{[]string{"kpor", dir}, true, ""},
-		{[]string{"kpxyr", dir}, false, "Codex"},
-		{[]string{"kpxr", dir}, true, ""},
+		{[]string{"kpcr", dir}, "Claude Code"},
+		{[]string{"kpcr", dir}, ""},
+		{[]string{"kpclr", dir}, ""},
+		{[]string{"opencode", "--continue", dir}, "OpenCode"},
+		{[]string{"kpor", dir}, ""},
+		{[]string{"kpxyr", dir}, "Codex"},
+		{[]string{"kpxr", dir}, ""},
 	} {
 		r := l.run("", c.args...)
-		said := c.agent != "" && strings.Contains(r.err, "kingo-pod starts a new session: "+c.agent+" has not run in this project yet.")
+		fresh := c.fresh != ""
+		line := "kingo-pod starts a new session: "
+		if fresh {
+			line += c.fresh + " has not run in this project yet."
+		}
 		goesOn := strings.Contains(r.out, " --continue") || strings.Contains(r.out, " resume --last")
-		if r.code != 0 || goesOn != c.goes_on || said == c.goes_on || c.goes_on && strings.Contains(r.err, "starts a new session") {
+		if r.code != 0 || goesOn == fresh || strings.Contains(r.err, line) != fresh {
 			t.Errorf("%q: %d %q\n%s", c.args, r.code, r.err, r.out)
 		}
 	}

@@ -26,12 +26,13 @@ func TestStudentGuideWithoutFigures(t *testing.T) {
 // table by hand, as Python cannot read the Go list.
 func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 	for _, f := range []string{"img/student-commands.svg", "img/student-commands-narrow.svg"} {
-		svg, err := os.ReadFile(f)
+		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
+		svg := string(b)
 		for _, name := range shortcut.Names() {
-			if !strings.Contains(string(svg), ">"+name+"<") {
+			if !strings.Contains(svg, ">"+name+"<") {
 				t.Errorf("%s lacks %s (site/scripts/figures.py, ROWS)", f, name)
 			}
 		}

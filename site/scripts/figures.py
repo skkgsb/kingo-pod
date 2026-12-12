@@ -612,9 +612,10 @@ def row_tops(top, step, apart):
     return [top + step * i + (apart if login else 0) for i, (*_, login) in enumerate(ROWS)]
 
 
-def command_row(ry, h, cols, w, names, cls="code", down=8):
-    """The commands of a row, each in its box; down puts the text on the
-    box's middle (8 for code's size, 6 for tm's)."""
+def command_row(ry, h, cols, w, names, cls="code"):
+    """The commands of a row, each in its box, the text on the box's middle
+    (by the size of its class)."""
+    down = {"code": 8, "tm": 6}[cls]
     out = []
     for cx, name in zip(cols, names):
         out += [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
@@ -662,7 +663,7 @@ def student_commands_narrow():
     tops = row_tops(282, 66, 12)
     for (label, names, login), ry in zip(ROWS, tops):
         body.append(text(20, ry + 14, label + (", with login" if login else ""), "s ink", "start"))
-        body += command_row(ry + 22, 36, cols, 74, names, "tm", 6)
+        body += command_row(ry + 22, 36, cols, 74, names, "tm")
     end = tops[3] + 58
     body += [text(20, end + 28, "Without `l`: your OpenRouter key", "s", "start"),
              text(20, end + 52, "`kpclr`: Claude Code, login, last session", "s", "start")]

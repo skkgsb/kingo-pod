@@ -58,9 +58,8 @@ func TestFor(t *testing.T) {
 		{"opencode", false, true, false, ""},
 		{"gemini", false, false, false, ""},
 	} {
-		s, ok := For(c.agent, c.yolo, c.login, c.cont)
-		if s.Name != c.want || ok != (c.want != "") {
-			t.Errorf("For(%s, %v, %v, %v) = %q %v, want %q", c.agent, c.yolo, c.login, c.cont, s.Name, ok, c.want)
+		if s := For(c.agent, c.yolo, c.login, c.cont); s.Name != c.want {
+			t.Errorf("For(%s, %v, %v, %v) = %q, want %q", c.agent, c.yolo, c.login, c.cont, s.Name, c.want)
 		}
 	}
 }

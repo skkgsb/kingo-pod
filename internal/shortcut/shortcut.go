@@ -85,27 +85,17 @@ func names(list []Shortcut) []string {
 
 // Plain is the agent's shortcut without letters ("kpc"), and "" for an
 // agent kingo-pod does not know.
-func Plain(agent string) string {
-	s, _ := For(agent, false, false, false)
-	return s.Name
-}
+func Plain(agent string) string { return For(agent, false, false, false).Name }
 
 // Takes says whether the agent takes the switch now ("--login": Claude
 // Code only).
 func Takes(agent, flag string) bool {
-	for _, a := range agents {
-		for _, l := range letters {
-			if a.agent == agent && l.flag == flag && strings.IndexByte(a.takes, l.letter) >= 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(All, func(s Shortcut) bool { return s.Agent == agent && slices.Contains(s.Switches, flag) })
 }
 
-// For is the agent's shortcut with these of kp's switches, and false for
-// none (an unknown agent, or l for OpenCode).
-func For(agent string, yolo, login, cont bool) (Shortcut, bool) {
+// For is the agent's shortcut with these of kp's switches, and no
+// shortcut (Name "") for none: an unknown agent, or l for OpenCode.
+func For(agent string, yolo, login, cont bool) Shortcut {
 	var want []string
 	for i, on := range []bool{yolo, login, cont} { // in letters' order
 		if on {
@@ -114,7 +104,7 @@ func For(agent string, yolo, login, cont bool) (Shortcut, bool) {
 	}
 	i := slices.IndexFunc(All, func(s Shortcut) bool { return s.Agent == agent && slices.Equal(s.Switches, want) })
 	if i < 0 {
-		return Shortcut{}, false
+		return Shortcut{}
 	}
-	return All[i], true
+	return All[i]
 }
