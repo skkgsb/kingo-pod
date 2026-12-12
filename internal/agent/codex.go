@@ -85,6 +85,12 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	p.Files[filepath.Join(f.cfg, "config.toml")] = append([]byte("# kingo-pod writes this file at each start of Codex; what you change here goes then.\n"), data...)
 	p.Profile = openRouterProfile("codex", r, e, f)
 	p.inner = []string{"--codex"}
+	if r.Continue {
+		// Codex goes on with "resume --last": the newest session in this
+		// folder (cli/src/main.rs of 0.174.0: ResumeCommand, which takes
+		// the root's -c, and a prompt after --last)
+		return append([]string{"resume", "--last"}, r.Args...), nil
+	}
 	return r.Args, nil
 }
 

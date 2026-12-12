@@ -10,6 +10,31 @@ import (
 	"testing"
 )
 
+// The titles, written out once: the files on the laptops carry them.
+func TestEntries(t *testing.T) {
+	want := []Entry{
+		{"kpc", "kingo-pod: Claude Code"},
+		{"kpcy", "kingo-pod: Claude Code, no questions"},
+		{"kpcl", "kingo-pod: Claude Code, with login"},
+		{"kpcyl", "kingo-pod: Claude Code, with login, no questions"},
+		{"kpcr", "kingo-pod: Claude Code, last session"},
+		{"kpcyr", "kingo-pod: Claude Code, no questions, last session"},
+		{"kpclr", "kingo-pod: Claude Code, with login, last session"},
+		{"kpcylr", "kingo-pod: Claude Code, with login, no questions, last session"},
+		{"kpo", "kingo-pod: OpenCode"},
+		{"kpoy", "kingo-pod: OpenCode, no questions"},
+		{"kpor", "kingo-pod: OpenCode, last session"},
+		{"kpoyr", "kingo-pod: OpenCode, no questions, last session"},
+		{"kpx", "kingo-pod: Codex"},
+		{"kpxy", "kingo-pod: Codex, no questions"},
+		{"kpxr", "kingo-pod: Codex, last session"},
+		{"kpxyr", "kingo-pod: Codex, no questions, last session"},
+	}
+	if !slices.Equal(Entries, want) {
+		t.Errorf("Entries:\n%v\nwant\n%v", Entries, want)
+	}
+}
+
 func TestWrite(t *testing.T) {
 	home := t.TempDir()
 	kingo := "/Users/o'neil/.local/bin/kp"

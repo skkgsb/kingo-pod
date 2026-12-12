@@ -32,40 +32,36 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
-// The shortcuts (Skizze, "Befehle"): kpc Claude Code, kpo OpenCode, kpx
-// Codex (Frank, 8 Dec 2026); y: no questions before commands; l: with the
-// student's own login.
-var shortcuts = []struct {
-	name, agent string
-	yolo, login bool
-}{
-	{"kpc", "claude", false, false},
-	{"kpcy", "claude", true, false},
-	{"kpcl", "claude", false, true},
-	{"kpcyl", "claude", true, true},
-	{"kpo", "opencode", false, false},
-	{"kpoy", "opencode", true, false},
-	{"kpx", "codex", false, false},
-	{"kpxy", "codex", true, false},
-}
-
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
-	for _, s := range shortcuts {
-		s := s
-		out = append(out, &cobra.Command{
-			Use:                s.name + " [<folder>] [--read <folder>] [--write <folder>] [what the agent gets]",
-			Short:              "start " + s.agent + " in the sandbox",
-			Hidden:             true, // the help names them on one line: kc · ko
-			DisableFlagParsing: true, // everything after the folder goes to the agent
+	start := func(name, agent string, switches []string) *cobra.Command {
+		own := " [--yolo]"
+		if shortcut.Takes(agent, "--login") {
+			own += " [--login]" // l: Claude Code only
+		}
+		return &cobra.Command{
+			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
+			Short:              "start " + agent + " in the sandbox",
+			Hidden:             true, // the help names them in a section of their own
+			DisableFlagParsing: true, // everything after kp's options goes to the agent
 			RunE: func(c *cobra.Command, args []string) error {
-				return a.startAgent(c.Context(), s.agent, s.yolo, s.login, args)
+				return a.startAgent(c.Context(), agent, slices.Concat(switches, args))
 			},
-		})
+		}
+	}
+	for _, s := range shortcut.All {
+		out = append(out, start(s.Name, s.Agent, s.Switches))
+		if len(s.Switches) == 0 {
+			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
+			// opencode kpo, kp codex kpx; --yolo, --login and --continue
+			// make y, l and r
+			out = append(out, start(s.Agent, s.Agent, nil))
+		}
 	}
 	out = append(out, &cobra.Command{
 		Use:    "listen-check",
@@ -134,16 +130,29 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
-func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, args []string) error {
-	want, read, write, args, err := splitFolders(args)
+func (a *App) startAgent(ctx context.Context, name string, args []string) error {
+	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
-	p, l, err := a.projectFor(want)
+	yolo, login, args := opts.yolo, opts.login, opts.rest
+	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
+		return usageError{err.Error()}
+	}
+	p, l, err := a.projectFor(opts.want)
 	if err != nil || p == nil {
 		return err
 	}
-	read, write, err = a.startFolders(l, p, read, write)
+	if opts.cont && !agent.Started(a.Places, name, p.ID) {
+		// no session to go on with, and Claude Code would stop: "No
+		// conversation found to continue" (the playground, a course's
+		// project, the right-click entry "last session" on a new folder;
+		// Frank, 12 Dec 2026: at the agent's first start in the project,
+		// by kp's own folder, not by the agent's sessions)
+		fmt.Fprintln(a.Err, "kingo-pod starts a new session: "+versions.Label(name)+" has not run in this project yet.")
+		opts.cont = false
+	}
+	read, write, err := a.startFolders(l, p, opts.read, opts.write)
 	if err != nil {
 		return err
 	}
@@ -178,7 +187,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
-	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
+	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Continue: opts.cont, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
 	if !login {
 		if err := a.checkAtStart(ctx, kf, key, checks); err != nil {
 			return err
@@ -324,6 +333,8 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	if yolo {
 		fmt.Fprintln(a.Err, "  You started the agent with y. It asks no questions, and it can reach every port on this laptop.\n"+
 			"  Without y, the agent asks before it acts. Then it reaches only your dev server and the apps of the course.")
+	} else if note := agent.AsklessNote(req); note != "" {
+		fmt.Fprintln(a.Err, "  "+note)
 	}
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())

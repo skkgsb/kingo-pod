@@ -32,7 +32,7 @@
 # Pages on the internet work too, by https: the browser goes through nono's proxy (setup.js). http addresses and
 # WebSockets are closed, so that no page can reach a service on this laptop.
 #
-# The open laptop: when the student started you without questions (kpcy, kpcyl, kpoy; KINGO_OPEN_LAPTOP is 1), every
+# The open laptop: when the student started you without questions (y, as in kpcy, kpoy or kpxy; KINGO_OPEN_LAPTOP is 1), every
 # port on this laptop is open to you, and so is it to the browser: http pages and WebSockets work there and on the
 # internet, and --dev is not needed.
 #

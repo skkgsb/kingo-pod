@@ -54,11 +54,12 @@ Mac program itself, so macOS shows no warning.
 `kp setup` asks about the laptop only:
 
 - on a Mac, the right-click entries for a folder in the Finder, under
-  Quick Actions: "kingo-pod: Claude Code" (`kpc`), "…, no questions" (`kpcy`),
-  "…, with login" (`kpcl`), "…, with login, no questions" (`kpcyl`),
-  "kingo-pod: OpenCode" (`kpo`), "…, no questions" (`kpoy`),
-  "kingo-pod: Codex" (`kpx`), "…, no questions" (`kpxy`); ticked at first:
-  `kpc`, `kpcyl`, `kpoy`
+  Quick Actions, one for each shortcut: "kingo-pod: Claude Code" (`kpc`),
+  "…, no questions" (`kpcy`), "…, with login" (`kpcl`), "…, with login,
+  no questions" (`kpcyl`), "…, last session" (`kpcr`) and so on to
+  "…, with login, no questions, last session" (`kpcylr`), the same for
+  OpenCode (`kpo`, `kpoy`, `kpor`, `kpoyr`) and Codex (`kpx` to `kpxyr`);
+  ticked at first: `kpc`, `kpcyl`, `kpoy`
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
@@ -68,7 +69,8 @@ Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts `kpc kpcy kpcl kpcyl kpo kpoy kpx kpxy`, and Tab completion. It keeps a copy of
+shortcuts (`kpc`, `kpo`, `kpx`, and with y, l and r after them, from
+`kpcy` to `kpxyr`), and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 Last, it makes the playground, `~/projects/kp-playground`: a project of the
@@ -540,6 +542,35 @@ does not take it (Frank, 12 Dec 2026: "Einmal nachfragen"). `kp up`, `kp undo`, 
 projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 
+The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
+opencode` is `kpo`, `kp codex` is `kpx`, and the letters after a shortcut
+are kp's switches, in this order: y `--yolo`, l `--login`, r `--continue`
+(every combination: `kpclr` is `kp claude --login --continue`; one list,
+`internal/shortcut`, makes the commands, the shell's lines, the right-click
+entries and the names a course may not take). The guide
+explains the names first, then the shortcuts. kp takes its own options before the
+agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
+`kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
+the project's last session (Claude Code and OpenCode with their own
+`--continue`, Codex with `resume --last`; at the agent's first start in
+the project, which kp sees by its own folder for the agent and the
+project, kp leaves it out and says so, as Claude Code would stop without
+a session: Frank, 12 Dec 2026). The rest goes to the agent; kp
+stops before it starts anything when Claude Code's `--yolo` or `--login`,
+or Codex's `--continue`, come after the agent's options, where the agent
+does not know them (after a `--` they are the agent's to hand on). The
+agent's own switches for acting without asking
+(`--dangerously-skip-permissions`, Claude Code's `--permission-mode
+bypassPermissions` and `auto`,
+OpenCode's `--auto`, Codex's `--yolo`,
+`--dangerously-bypass-approvals-and-sandbox`, `-a never` and `-c
+approval_policy=never`) go on, and kp says so in a line that names `--yolo`
+for the open laptop: without y the laptop stays closed (the CI's sandbox
+tests start the agents so). Claude Code asks before commands because kp's
+settings say `permissions.defaultMode = "default"`, as Claude Code starts
+in auto mode otherwise (kingo 1.4); a mode the student types wins (Frank,
+12 Dec 2026).
+
 kingo-pod puts this into the folder:
 
 | What | Who writes it | In git |
@@ -708,6 +739,6 @@ opens it; a copy of the file is useless on any other Mac.
 
 What an agent started with `kpc`, `kpo` or `kpx` can and cannot reach, and what stays
 shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With y (`kpcy`,
-`kpcyl`, `kpoy`, `kpxy`) the agent asks nothing, and this laptop is open to it: every
+`kpoy`, `kpxy` and every shortcut with y) the agent asks nothing, and this laptop is open to it: every
 port, to connect and to listen, and look and clickthrough without their
 locks ("The open laptop" there).

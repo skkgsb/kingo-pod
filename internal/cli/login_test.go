@@ -58,7 +58,7 @@ func TestLogout(t *testing.T) {
 	link := filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json")
 
 	r := l.run("", "login")
-	if r.code != 0 || !strings.Contains(r.out, "This laptop has your Claude login for kpcl and kpcyl.\nTo log out, run: kp login logout\n") {
+	if r.code != 0 || !strings.Contains(r.out, "This laptop has your Claude login for kpcl and the other shortcuts with l.\nTo log out, run: kp login logout\n") {
 		t.Fatalf("login: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "a Claude login for kpcl · log out: kp login logout") {

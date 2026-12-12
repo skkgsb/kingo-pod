@@ -240,28 +240,51 @@ starts.](img/student-start.svg)
 to pick a look for its text, and whether you trust this folder. **To end a
 session** with Claude Code, type `/exit`.
 
-Eight short commands start an agent. `kp help` lists them too.
+**Start an agent with `kp` and its name:** `kp claude` for Claude Code,
+`kp opencode` for OpenCode, `kp codex` for Codex. Options after the name
+change how it starts:
 
-![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then y
-if the agent acts without asking. kpc, kpcy, kpo, kpoy, kpx and kpxy use
-your OpenRouter key; kpcl and kpcyl start Claude Code with your Claude
-login.](img/student-commands.svg)
-
-| Command | What it starts |
+| Option | What it does |
 |---|---|
-| `kpc` | Claude Code with your OpenRouter key |
-| `kpo` | OpenCode with your OpenRouter key |
-| `kpcy` | Claude Code with your OpenRouter key; it acts without asking ("yolo") |
-| `kpoy` | OpenCode with your OpenRouter key; it acts without asking ("yolo") |
-| `kpx` | Codex with your OpenRouter key |
-| `kpxy` | Codex with your OpenRouter key; it acts without asking ("yolo") |
-| `kpcl` | Claude Code with your Claude login (see [Your Claude subscription](#your-claude-subscription)) |
-| `kpcyl` | Claude Code with your Claude login; it acts without asking |
+| `--yolo` | the agent acts without asking ("yolo") |
+| `--login` | Claude Code with your Claude login instead of your OpenRouter key (see [Your Claude subscription](#your-claude-subscription)) |
+| `--continue` | the agent goes on with your last session in this project |
+
+**Combine them**, and add a folder if you like:
+
+```sh
+kp claude ~/ai-mba-2027 --login --continue
+```
+
+**For less typing, use the short commands.** `kpc` is `kp claude`, `kpo`
+is `kp opencode`, `kpx` is `kp codex`. A letter after it adds an option: y
+for `--yolo`, l for `--login`, r for `--continue` (r as in resume), in this
+order. So `kpclr` is `kp claude --login --continue`, and `kpcy` is
+`kp claude --yolo`. There are sixteen in all, one for each combination.
+
+![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
+y if the agent acts without asking, l for your Claude login (only with c)
+and r for your last session, in this order. A table lists all sixteen:
+kpc, kpcy, kpcr and kpcyr for Claude Code, the same with o for OpenCode
+and with x for Codex, all with your OpenRouter key, and kpcl, kpcyl, kpclr
+and kpcylr with your Claude login. kpclr is Claude Code with your Claude
+login, in your last session.](img/student-commands.svg)
+
+| Short | Long |
+|---|---|
+| `kpc` | `kp claude` |
+| `kpcy` | `kp claude --yolo` |
+| `kpcl` | `kp claude --login` |
+| `kpcyl` | `kp claude --yolo --login` |
+| `kpcr` | `kp claude --continue` |
+| `kpclr` | `kp claude --login --continue` |
+| `kpo`, `kpoy`, `kpor` | `kp opencode`, with `--yolo`, with `--continue` |
+| `kpx`, `kpxy`, `kpxr` | `kp codex`, with `--yolo`, with `--continue` |
 
 The first time you start Codex, kingo-pod downloads it before it starts
 (about 115 MB), which takes a minute.
 
-**With y, the agent acts without asking.** Without y, Claude Code and Codex
+**With y (`--yolo`), the agent acts without asking.** Without y, Claude Code and Codex
 ask you before each command and each change of a file (Codex runs commands
 that only read without asking), and OpenCode asks before each command.
 With y, they do the work and show you what they did. The sandbox holds
@@ -335,8 +358,9 @@ keys, or to remove it from the list (its folder and your files stay).
 On a Mac, kingo-pod can add entries to the menu of a folder in the Finder.
 **Right-click a folder**, then **Quick Actions**, then for example
 **kingo-pod: Claude Code**. It starts Claude Code in that folder, as `kpc`
-does there. If the folder is no project yet, kingo-pod asks first whether to
-make it one: press y. You choose the entries in `kp setup`.
+does there; **kingo-pod: Claude Code, last session** goes on as `kpcr` does.
+If the folder is no project yet, kingo-pod asks first whether to make it
+one: press y. You choose the entries in `kp setup`.
 
 ### A browser for the agent
 

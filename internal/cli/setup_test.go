@@ -38,7 +38,7 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	for _, want := range []string{
-		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcl kpcyl kpo kpoy",
+		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcl kpcyl kpcr kpcyr kpclr kpcylr kpo kpoy kpor kpoyr kpx kpxy kpxr kpxyr\n",
 		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: Claude Code, with login, no questions; kingo-pod: OpenCode, no questions\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +

@@ -22,24 +22,32 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // Entry is one entry of the menu.
 type Entry struct{ Name, Title string }
 
-// Entries are the entries of step 2, in the order of the menu (Skizze,
-// Runde 29); the two for OpenCode with login come with `kpol`, after v2.0.0;
-// the two for Codex since 8 Dec 2026.
-var Entries = []Entry{
-	{"kpc", "kingo-pod: Claude Code"},
-	{"kpcy", "kingo-pod: Claude Code, no questions"},
-	{"kpcl", "kingo-pod: Claude Code, with login"},
-	{"kpcyl", "kingo-pod: Claude Code, with login, no questions"},
-	{"kpo", "kingo-pod: OpenCode"},
-	{"kpoy", "kingo-pod: OpenCode, no questions"},
-	{"kpx", "kingo-pod: Codex"},
-	{"kpxy", "kingo-pod: Codex, no questions"},
-}
+// Entries are the entries of step 2, one per shortcut in the order of the
+// menu (Skizze, Runde 29; all of them since 12 Dec 2026). The title names
+// the agent and what its letters do, l before y before r ("kingo-pod:
+// Claude Code, with login, no questions, last session"): the files on the
+// laptops carry the titles (Bundle), so they stay as they are.
+var Entries = func() []Entry {
+	says := []struct{ flag, words string }{{"--login", "with login"}, {"--yolo", "no questions"}, {"--continue", "last session"}}
+	var out []Entry
+	for _, s := range shortcut.All {
+		title := "kingo-pod: " + versions.Label(s.Agent)
+		for _, w := range says {
+			if slices.Contains(s.Switches, w.flag) {
+				title += ", " + w.words
+			}
+		}
+		out = append(out, Entry{s.Name, title})
+	}
+	return out
+}()
 
 // Title is the entry's text in the menu.
 func Title(name string) string {

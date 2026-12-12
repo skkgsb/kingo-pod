@@ -68,7 +68,7 @@
 // nothing, the reasons of lock 2 also go to the page's console, which the agent reads in the tool's answer, and the
 // profile of the session (KINGO_BROWSER_PROFILE) goes when the server ends.
 //
-// The open laptop (KINGO_OPEN_LAPTOP=1: kpcy, kpcyl, kpoy; Frank, 2 Dec 2026: "1. a", and for the pages "1. B"). The
+// The open laptop (KINGO_OPEN_LAPTOP=1: y, as in kpcy, kpoy or kpxy; Frank, 2 Dec 2026: "1. a", and for the pages "1. B"). The
 // student started the agent without questions, and the sandbox opens every port on this laptop to it. Lock 1 then
 // sends every scheme to nono's proxy, and this laptop's addresses directly. Lock 2 stays, with the rule of the dev
 // server for every port: an http request goes out when the page on top of the tab comes from this laptop (http or

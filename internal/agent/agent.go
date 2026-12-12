@@ -3,10 +3,11 @@
 // profile. It starts nothing itself; the command line runs it.
 //
 // What it keeps from kingo 1.4 (cmd_claude): the variables that turn off
-// traffic the student did not ask for, --permission-mode default (Claude
-// Code 2.1.283 and newer start in auto mode, where GLM refused the
-// homework's flow), a config folder of kingo's own (the student's ~/.claude
-// stays untouched), GLM through OpenRouter, and the sandbox around it all.
+// traffic the student did not ask for, the mode that asks (Claude Code
+// 2.1.283 and newer start in auto mode, where GLM refused the homework's
+// flow; now in the settings, claudePermissions), a config folder of
+// kingo's own (the student's ~/.claude stays untouched), GLM through
+// OpenRouter, and the sandbox around it all.
 package agent
 
 import (
@@ -29,14 +30,10 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
-
-// shortcuts are the agents kingo starts, with the shortcut that starts
-// each, as the student types it. Their names as students read them are
-// the programs' labels (versions.Label).
-var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "kpx"}
 
 // claudeWindowMax is the most that Claude Code takes as
 // CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
@@ -44,14 +41,15 @@ var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "
 const claudeWindowMax = 1_000_000
 
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
-// kpoy, kpx, kpxy.
+// kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
 type Request struct {
-	Agent string   // "claude", "opencode" or "codex"
-	Yolo  bool     // y: no questions before commands
-	Login bool     // l: the student's own subscription (Claude Code only)
-	Dir   string   // the project folder, already checked
-	Args  []string // passed on to the agent
-	KeyID string   // the key for the model (not with Login)
+	Agent    string   // "claude", "opencode" or "codex"
+	Yolo     bool     // y: no questions before commands
+	Login    bool     // l: the student's own subscription (Claude Code only)
+	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
+	Dir      string   // the project folder, already checked
+	Args     []string // passed on to the agent
+	KeyID    string   // the key for the model (not with Login)
 	// KeyKind is the kind of that key: "openrouter" (the course's model,
 	// or the key's: Model) or "anthropic" (Claude's models, through
 	// Anthropic's API; Claude Code only). "" is openrouter.
@@ -81,7 +79,7 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcuts[r.Agent] + " --read <folder> or --write <folder> does.")
+		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcut.Plain(r.Agent) + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {
@@ -233,6 +231,100 @@ func claudeCacheName(dir string) string {
 	return string(out)
 }
 
+// asklessSwitches are the agents' own switches for acting without
+// asking; one with =value counts with its value after = or as the next
+// word. Claude Code's (CLI reference); OpenCode 2.4's --auto, with --yolo
+// and --dangerously-skip-permissions hidden (packages/cli/src/commands/
+// commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
+// shared_options.rs), and -a never or -c approval_policy=never, which
+// kpxy sets (askless). For Claude Code also its auto mode, where a model
+// decides instead of the student (kp's settings start the mode that asks:
+// claudePermissions); not --allow-dangerously-skip-permissions, with which
+// it still starts in the mode that asks.
+var asklessSwitches = map[string][]string{
+	"claude":   {"--dangerously-skip-permissions", "--permission-mode=bypassPermissions", "--permission-mode=auto"},
+	"opencode": {"--auto", "--yolo", "--dangerously-skip-permissions"},
+	"codex":    {"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--ask-for-approval=never", "-a=never"},
+}
+
+// askless finds such a switch among the agent's options, as the student
+// typed it.
+func askless(agent string, args []string) string {
+	args = agentOptions(args)
+	for i, a := range args {
+		got, gotValue, eq := strings.Cut(a, "=")
+		if !eq && i+1 < len(args) {
+			gotValue = args[i+1]
+		}
+		if agent == "codex" && (got == "-c" || got == "--config") &&
+			strings.NewReplacer(" ", "", `"`, "", "'", "").Replace(gotValue) == "approval_policy=never" {
+			return got + " approval_policy=never"
+		}
+		for _, sw := range asklessSwitches[agent] {
+			name, value, valued := strings.Cut(sw, "=")
+			switch {
+			case got != name:
+			case !valued:
+				return name
+			case gotValue == value:
+				return name + " " + value
+			}
+		}
+	}
+	return ""
+}
+
+// AsklessNote is kp's line before a start without y in which the agent's
+// own switch lets it act without asking: kp passes it on, and the laptop
+// stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the CI's
+// sandbox tests use). "" for none.
+func AsklessNote(r Request) string {
+	sw := askless(r.Agent, r.Args)
+	if sw == "" || r.Yolo {
+		return ""
+	}
+	open := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
+	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
+}
+
+// notTheirs are kp's switches that the agent itself does not know:
+// Claude Code neither --yolo nor --login, Codex no --continue; OpenCode
+// has all three of its own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}}
+
+// CheckLine checks what needs no key and no project, so that kp says it
+// before anything else (and Build once more): l for Claude Code only,
+// --continue where the agent keeps sessions, and none of kp's own switches
+// after the agent's options, where the agent does not know them.
+func CheckLine(r Request) error {
+	name := versions.Label(r.Agent)
+	switch {
+	case shortcut.Plain(r.Agent) == "":
+		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
+	case r.Login && !shortcut.Takes(r.Agent, "--login"):
+		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
+	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
+		// opencode(): the root and run have sessions
+		// (packages/cli/src/commands/commands.ts: --continue)
+		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
+	}
+	own := agentOptions(r.Args)
+	if i := slices.IndexFunc(own, func(a string) bool { return slices.Contains(notTheirs[r.Agent], a) }); i >= 0 {
+		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", own[i], r.Agent, own[i])
+	}
+	return nil
+}
+
+// agentOptions are the args up to a --: after it, what the agent hands on
+// (claude mcp add <name> -- <command> …), where kp's switches and the
+// agent's are no switches of the agent.
+func agentOptions(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
+}
+
 // Build works out the plan.
 func Build(r Request, e Env) (Plan, error) {
 	if e.Apps != nil && e.BrowserMCP != "" {
@@ -240,12 +332,11 @@ func Build(r Request, e Env) (Plan, error) {
 			return Plan{}, fmt.Errorf("an app's MCP server is named %q, as the project's browser is", tools.MCPServer)
 		}
 	}
+	if err := CheckLine(r); err != nil {
+		return Plan{}, err
+	}
 	name := versions.Label(r.Agent)
 	switch {
-	case shortcuts[r.Agent] == "":
-		return Plan{}, fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && r.Agent != "claude":
-		return Plan{}, fmt.Errorf("%s with your own login comes in a later version of kingo-pod. Start %s without l for now", name, name)
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case r.KeyKind != "" && r.KeyKind != "openrouter" && r.KeyKind != "anthropic":
@@ -274,16 +365,14 @@ func Build(r Request, e Env) (Plan, error) {
 	key := r.ID
 	kind := r.Agent
 	if r.Login {
-		// Apart from the OpenRouter way: kingo 1.4 deleted a login found
-		// there, and here the login is wanted.
-		kind = "claude-login"
+		kind = loginKind
 	}
 	// Settings and login in kingo's data folder; temp files and caches in
 	// kingo's cache folder, the usual place for what may be deleted (Frank,
 	// 30 Nov: "1. A"). One folder each per project. The conversations live
 	// in the project (ai-sessions/), so they stay when kingo's folders go.
 	f := folders{
-		cfg:   filepath.Join(e.Places.Share, "agents", kind, key),
+		cfg:   configDir(e.Places, kind, key),
 		cache: filepath.Join(e.Places.Cache, "agents", kind, key),
 	}
 	f.tmp = filepath.Join(f.cache, "tmp")
@@ -419,10 +508,27 @@ type folders struct {
 	tmp   string // TMPDIR, inside cache
 }
 
-// LoginDir holds the login of kcl, one for all projects.
-func LoginDir(p places.Places) string {
-	return filepath.Join(p.Share, "agents", "claude-login", "shared")
+// loginKind names the folders of Claude Code with the login: apart from
+// the OpenRouter way, because kingo 1.4 deleted a login found there, and
+// here the login is wanted.
+const loginKind = "claude-login"
+
+// configDir is the agent's folder for settings and login in one project:
+// kind is the agent, or loginKind.
+func configDir(p places.Places, kind, id string) string {
+	return filepath.Join(p.Share, "agents", kind, id)
 }
+
+// Started says whether the agent has started in the project before: kp
+// makes its folder there at each start (Build), and keeps it until the
+// project goes. Claude Code with the login counts too: both find their
+// sessions in the project's ai-sessions/claude.
+func Started(p places.Places, agent, id string) bool {
+	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
+}
+
+// LoginDir holds the login of kpcl, one for all projects.
+func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared") }
 
 func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
 	name := "kingo-claude-" + r.KeyID
@@ -562,11 +668,8 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	if len(servers) > 0 {
 		argv = append(argv, "--mcp-config", mcpFile)
 	}
-	switch {
-	case r.Yolo:
+	if r.Yolo {
 		argv = append(argv, "--dangerously-skip-permissions")
-	case !slices.ContainsFunc(r.Args, func(a string) bool { return strings.HasPrefix(a, "--permission-mode") }):
-		argv = append(argv, "--permission-mode", "default")
 	}
 	// The more folders: Claude Code reads and edits there without asking
 	// ("--add-dir": "Add additional working directories for Claude to read
@@ -575,8 +678,12 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	for _, d := range slices.Concat(r.Read, r.Write) {
 		argv = append(argv, "--add-dir="+d)
 	}
-	if note := r.startNote(e); note != "" && !slices.ContainsFunc(r.Args, func(a string) bool { return strings.Contains(a, "system-prompt") }) {
+	if note := r.startNote(e); note != "" && !slices.ContainsFunc(agentOptions(r.Args), func(a string) bool { return strings.Contains(a, "system-prompt") }) {
 		argv = append(argv, "--append-system-prompt", note)
+	}
+	if r.Continue {
+		// the project's sessions only: CLAUDE_CODE_PROJECT_DIR_NAME
+		argv = append(argv, "--continue")
 	}
 	return append(argv, r.Args...), nil
 }
@@ -595,6 +702,14 @@ func claudePermissions(r Request, e Env) map[string]any {
 	if e.BrowserMCP != "" {
 		perms["allow"] = []string{"mcp__" + tools.MCPServer}
 		perms["ask"] = []string{"mcp__" + tools.MCPServer + "__" + tools.RunCode}
+	}
+	if !r.Yolo {
+		// The mode that asks: Claude Code 2.1.283 and newer start in auto
+		// mode, where a model decides which commands run, and GLM refused
+		// the homework's flow there (kingo 1.4). In the settings, not on
+		// the command line (Frank, 12 Dec 2026): a mode or a
+		// --dangerously-skip-permissions the student types wins by itself.
+		perms["defaultMode"] = "default"
 	}
 	return perms
 }
@@ -778,6 +893,11 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	}
 	if r.Yolo && (len(argv) == 2 || argv[2] == "run") {
 		argv = append(argv, "--auto")
+	}
+	if r.Continue {
+		// the project's last session: OPENCODE_DB is the project's (the
+		// root or run, as CheckLine made sure)
+		argv = append(argv, "--continue")
 	}
 	return append(argv, rest...), nil
 }
