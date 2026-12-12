@@ -675,8 +675,8 @@ func (a *App) removeCourse(name string, l *project.List, yes bool) error {
 	return a.removeApps(context.Background(), name)
 }
 
-// forget takes the project id off the list, and deletes what kingo keeps
-// for it outside its folder: the agents' settings, the list of what kingo
+// forget takes the project id off the list, and, for an ID kingo-pod
+// makes, deletes what kingo keeps for it outside its folder: the agents' settings, the list of what kingo
 // wrote into it from its course, and its backups without a course, which
 // nothing could reach again: a folder made a project anew gets a new ID
 // (a course's backups stay with the course). The folder stays, with the
@@ -706,9 +706,10 @@ func (a *App) forget(l *project.List, id string) error {
 		}
 	}
 	os.Remove(a.Places.Written(id))
-	dir := a.Places.ProjectBackups(id)
-	if err := backup.Remove(dir); err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
+	if dir, err := a.ownBackups(id); err == nil {
+		if err := backup.Remove(dir); err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)
+		}
 	}
 	return nil
 }

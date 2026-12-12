@@ -476,6 +476,9 @@ func TestProjectsRemove(t *testing.T) {
 			t.Errorf("another project's folder went: %v", err)
 		}
 	}
+	if slices.ContainsFunc(projects(t, l).Projects, func(p project.Project) bool { return p.Dir == odd }) {
+		t.Error("odd is still on the list")
+	}
 }
 
 func TestProjectInsideARepository(t *testing.T) {
