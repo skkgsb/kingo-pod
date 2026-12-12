@@ -604,6 +604,17 @@ func TestCourseKeyByItsName(t *testing.T) {
 	if r := l.run("", "keys", "model", "OpenRouter course-a key", "z-ai/glm-5.3-flash"); r.code != 1 || !strings.Contains(r.err, "is your course's OpenRouter key") {
 		t.Errorf("keys model: %d %q", r.code, r.err)
 	}
+	// kp cannot read course-a any more: kpc stops, never kingo-pod's model
+	// on the course's key unasked (Frank, 12 Dec 2026)
+	if err := os.WriteFile(filepath.Join(l.places.Courses(), "course-a", "1.0.0", course.SpecFile), []byte("not = [toml"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "kpc", own); r.code != 1 || !strings.Contains(r.err, `your key "OpenRouter course-a key" is the course course-a's OpenRouter key, and kingo-pod cannot read that course on this laptop`) {
+		t.Errorf("kpc with an unreadable course: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "keys"); !strings.Contains(r.out, "unknown: kingo-pod cannot read the course course-a") {
+		t.Errorf("keys with an unreadable course: %q %q", r.out, r.err)
+	}
 }
 
 // A key named after a course whose newest version cannot be read stays

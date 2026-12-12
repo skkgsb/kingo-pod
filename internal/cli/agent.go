@@ -209,6 +209,11 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 		switch {
 		case km.From == fromBroken:
 			return err
+		case km.From == fromCourse && km.CourseErr != nil:
+			// not kingo-pod's model on the course's key, unasked (third
+			// code review; Frank, 12 Dec 2026)
+			return fmt.Errorf("your key %q is the course %s's OpenRouter key, and kingo-pod cannot read that course on this laptop (%v), so it does not know the course's model. "+
+				"Run kp update. If the course still cannot be read, tell your teacher", key.Name, km.Course, km.CourseErr)
 		case err != nil:
 			fmt.Fprintf(a.Err, "! %v.\n", err)
 		}

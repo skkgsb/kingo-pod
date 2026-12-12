@@ -234,6 +234,12 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	}
 
 	dir := filepath.Join(a.Places.Course(name), cf.Version)
+	if prev == nil {
+		// a first install that stops (a wrong password, a no) leaves no
+		// empty folder of the course behind (third code review); os.Remove
+		// takes the folder only while it is empty
+		defer os.Remove(a.Places.Course(name))
+	}
 	oldDir := "" // the version there is, until the new one takes its place
 	var was course.Spec
 	if old, err := course.Installed(a.Places.Courses(), name); err == nil && old != nil && prev != nil {

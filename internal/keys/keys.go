@@ -218,9 +218,10 @@ func CheckName(name string) error {
 	return nil
 }
 
-// looksLikeKey: a word of a name that looks like a key (CheckName).
+// looksLikeKey: a word of a name that looks like a key (CheckName), also
+// one in capitals, such as SK-OR-.
 func looksLikeKey(word string) bool {
-	kind, err := KindOf(word)
+	kind, err := KindOf(strings.ToLower(word))
 	return kind != "" || err != nil || len([]rune(word)) > 32
 }
 

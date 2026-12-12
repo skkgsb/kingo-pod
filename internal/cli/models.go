@@ -166,6 +166,10 @@ type keyModel struct {
 	keys.Model // the zero Model: kingo-pod's own, keys.KingoModel (keys.Model)
 	From       modelFrom
 	Course     string
+	// CourseErr: the course Course is on this laptop, but kp cannot read
+	// its newest version, so the model it names is unknown; kpc stops a
+	// start with the course's key then (Frank, 12 Dec 2026)
+	CourseErr error
 }
 
 // String is the model as the student reads it.
@@ -173,6 +177,8 @@ func (m keyModel) String() string {
 	switch {
 	case m.From == fromBroken:
 		return "the model that models.toml names, which kingo-pod cannot read"
+	case m.CourseErr != nil:
+		return "the model that the course names, which kingo-pod cannot read"
 	case m.ID == "":
 		return keys.KingoModelName
 	case m.Name != "":
@@ -198,6 +204,9 @@ func (m keyModel) which() string {
 	case fromBroken:
 		return "unknown: kingo-pod cannot read models.toml"
 	case fromCourse:
+		if m.CourseErr != nil {
+			return fmt.Sprintf("unknown: kingo-pod cannot read the course %s", m.Course)
+		}
 		if m.Course != "" {
 			return fmt.Sprintf("%s, the course %s's", m, m.Course)
 		}
@@ -218,6 +227,7 @@ type models struct {
 	courses   func() map[string]*course.Spec
 	installed func() []course.Install // the courses kp installed (courses.toml)
 	hasCourse func(folder string) bool
+	readErr   func(folder string) error // why kp cannot read the course in folder; nil when it can, or it is not there
 }
 
 // loadModels reads the student's choices; l are the projects (nil: read
@@ -225,7 +235,7 @@ type models struct {
 // when needed). err says that models.toml cannot be read; then of says so
 // for every key of one's own.
 func (a *App) loadModels(l *project.List, courses func() map[string]*course.Spec) (*models, error) {
-	m := &models{projects: func() *project.List { return l }, courses: courses, hasCourse: a.hasCourse}
+	m := &models{projects: func() *project.List { return l }, courses: courses, hasCourse: a.hasCourse, readErr: a.courseReadErr}
 	if l == nil {
 		m.projects = sync.OnceValue(a.projectsOrNil)
 	}
@@ -303,8 +313,17 @@ func (m *models) ofCourse(name string, from modelFrom) keyModel {
 	km := keyModel{From: from, Course: name}
 	if s := m.courses()[name]; s != nil {
 		km.Model = s.Model()
+	} else if name != "" {
+		km.CourseErr = m.readErr(name)
 	}
 	return km
+}
+
+// courseReadErr is why kp cannot read the newest version of the course in
+// folder; nil when it can, or when the course is not on this laptop.
+func (a *App) courseReadErr(folder string) error {
+	_, err := course.Installed(a.Places.Courses(), folder)
+	return err
 }
 
 // of is the model the agents take with the key k in here (the project of
