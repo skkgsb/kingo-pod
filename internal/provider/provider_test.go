@@ -11,7 +11,7 @@ import (
 func TestBuiltinAddresses(t *testing.T) {
 	for _, c := range []struct {
 		p                   Provider
-		claude, codex, host string
+		claude, other, host string
 	}{
 		{OpenRouter, "https://openrouter.ai/api", "https://openrouter.ai/api/v1", "openrouter.ai"},
 		{Anthropic, "https://api.anthropic.com", "https://api.anthropic.com/v1", "api.anthropic.com"},
@@ -19,8 +19,10 @@ func TestBuiltinAddresses(t *testing.T) {
 		if got := c.p.Base(Messages); got != c.claude {
 			t.Errorf("%s, Claude Code: %s, want %s", c.p.Kind, got, c.claude)
 		}
-		if got := c.p.Base(Responses); got != c.codex {
-			t.Errorf("%s, Codex: %s, want %s", c.p.Kind, got, c.codex)
+		for _, a := range []API{Chat, Responses} {
+			if got := c.p.Base(a); got != c.other {
+				t.Errorf("%s, %s: %s, want %s", c.p.Kind, a, got, c.other)
+			}
 		}
 		if got := c.p.Host(); got != c.host {
 			t.Errorf("%s, host: %s, want %s", c.p.Kind, got, c.host)
@@ -36,7 +38,7 @@ func TestBuiltinsWellFormed(t *testing.T) {
 			t.Errorf("%s twice", p.Kind)
 		case p.Name == "" || len(p.APIs) == 0 || p.Check == 0:
 			t.Errorf("%s: %+v", p.Kind, p)
-		case !strings.HasPrefix(p.Address, "https://") || strings.HasSuffix(p.Address, "/") || strings.HasSuffix(p.Address, "/v1"):
+		case !strings.HasPrefix(p.Address, "https://") || strings.HasSuffix(p.Address, "/") || strings.HasSuffix(p.Address, "/v1") || p.Host() == "":
 			t.Errorf("%s: the address %s", p.Kind, p.Address)
 		}
 		seen[p.Kind] = true
@@ -69,8 +71,8 @@ func TestForAgent(t *testing.T) {
 			t.Errorf("%q: %v, want %v", agent, got, want)
 		}
 	}
-	if !slices.Equal(Kinds(), []string{"openrouter", "anthropic"}) {
-		t.Errorf("Kinds: %v", Kinds())
+	if !slices.Equal(ForAgents(), []string{"openrouter", "anthropic"}) {
+		t.Errorf("ForAgents: %v", ForAgents())
 	}
 }
 

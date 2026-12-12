@@ -11,7 +11,7 @@ import (
 
 // AnthropicURL lists the models a key may use. Asking costs no tokens;
 // kingo 1.4 checked Anthropic's keys so (claude_key_check, 19 Nov 2026).
-const AnthropicURL = provider.AnthropicAddress + "/v1/models"
+var AnthropicURL = provider.Anthropic.Address + "/v1/models"
 
 // ErrWorkspace means Anthropic wants to know the workspace of the key in
 // each request, which Claude Code does not send (kingo 1.4: Anthropic

@@ -9,7 +9,9 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
@@ -47,6 +49,16 @@ func TestPrepareReplacesLinks(t *testing.T) {
 	p.Links = map[string]string{filepath.Join(h, "elsewhere"): sessions}
 	if err := p.Prepare(); err == nil {
 		t.Error("a link outside the project and the agent's folder: no error")
+	}
+}
+
+// Every agent kp starts speaks an API of the provider table: else Build
+// would give it no key at all.
+func TestEveryAgentHasAnAPI(t *testing.T) {
+	for _, s := range shortcut.All {
+		if provider.AgentAPI(s.Agent) == "" {
+			t.Errorf("%s: no API", s.Agent)
+		}
 	}
 }
 

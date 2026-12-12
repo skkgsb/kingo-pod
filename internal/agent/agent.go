@@ -128,10 +128,14 @@ const openNote = "The student started you without questions, and this laptop is 
 // Anthropic key.
 func (r Request) anthropic() bool { return !r.Login && r.KeyKind == provider.Anthropic.Kind }
 
-// keyProvider is the provider of the key, if kp knows it ("" is
-// OpenRouter).
-func (r Request) keyProvider() (provider.Provider, bool) {
-	return provider.Builtin(cmp.Or(r.KeyKind, provider.OpenRouter.Kind))
+// keyProvider is the provider of the key: OpenRouter for "" and for a
+// login, which has no key; the zero Provider for a kind kp does not know.
+func (r Request) keyProvider() provider.Provider {
+	if r.Login {
+		return provider.OpenRouter
+	}
+	p, _ := provider.Builtin(cmp.Or(r.KeyKind, provider.OpenRouter.Kind))
+	return p
 }
 
 // model is the OpenRouter model the agent takes.
@@ -344,14 +348,14 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, err
 	}
 	name := versions.Label(r.Agent)
-	prov, known := r.keyProvider()
+	prov := r.keyProvider()
 	switch {
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
-	case !known:
+	case prov.Kind == "":
 		return Plan{}, fmt.Errorf("kingo-pod cannot give the agents a key of the kind %q", r.KeyKind)
-	case !r.Login && !prov.Speaks(provider.AgentAPI(r.Agent)):
-		return Plan{}, fmt.Errorf("%s cannot take a key for %s. kingo-pod gives it keys for %s", name, prov.Name, kindNames(provider.ForAgent(r.Agent)))
+	case !prov.Speaks(provider.AgentAPI(r.Agent)):
+		return Plan{}, fmt.Errorf("%s cannot take a key for %s", name, prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("only an OpenRouter key takes a model of OpenRouter")
 	case r.Agent == "opencode" && e.ServerPort == 0:
@@ -642,10 +646,9 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	// key Claude Code holds a stand-in for (platform.claude.com/docs, API
 	// overview, "Authentication": x-api-key is the "Legacy fallback"). So
 	// the route is OpenRouter's, to another address (kingo 1.4).
-	prov, _ := r.keyProvider()
 	p.Profile = sandbox.Spec{
 		Name: name, Agent: "claude", Way: sandbox.Login, Writable: writable,
-		Upstream: upstream(e, prov.Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, r.keyProvider().Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
 	}
 
 	argv := []string{"--settings", settingsFile}
@@ -911,20 +914,10 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 // openRouterProfile is the profile of an agent that asks OpenRouter's API
 // itself (OpenCode, Codex), through nono's route "openrouter".
 func openRouterProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
-	prov, _ := r.keyProvider()
 	return sandbox.Spec{
 		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
-		Upstream: upstream(e, prov.Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, r.keyProvider().Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,
 	}
-}
-
-// kindNames names the kinds in a sentence: "OpenRouter or Anthropic".
-func kindNames(kinds []string) string {
-	names := make([]string, len(kinds))
-	for i, k := range kinds {
-		names[i] = keys.KindName(k)
-	}
-	return strings.Join(names, " or ")
 }
 
 // listenHook is the command of the agents' hook before a command

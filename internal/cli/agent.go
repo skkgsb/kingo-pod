@@ -29,6 +29,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
@@ -386,7 +387,9 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName string) (ke
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, err
-	case picked == nil && agentName != "claude" && slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == "anthropic" }):
+	case picked == nil && slices.ContainsFunc(f.Keys, func(k keys.Key) bool {
+		return k.Kind == provider.Anthropic.Kind && !slices.Contains(provider.ForAgent(agentName), k.Kind)
+	}):
 		return keys.Key{}, nil, nil, errOnlyAnthropic(agentName, addKey(a.keyNameFor(f)))
 	case picked == nil:
 		return keys.Key{}, nil, nil, errors.New("you " + a.noKeyYet(f))

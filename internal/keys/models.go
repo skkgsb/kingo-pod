@@ -32,7 +32,7 @@ import (
 // GET /models: "Lists the models available to the caller with their
 // pricing, context length, modalities, and supported parameters"; without
 // offset and limit, the whole list).
-const OpenRouterModelsURL = provider.OpenRouterAddress + "/v1/models"
+var OpenRouterModelsURL = provider.OpenRouter.Address + "/v1/models"
 
 // The tokens a model must hold for the agents: at least MinContext, so
 // that Claude Code always takes kp's window for compacting
@@ -51,7 +51,7 @@ const (
 // https://openrouter.ai/api/v1/endpoints/zdr"), for anyone. It includes
 // endpoints with Safety Retention, "used only if you allow Safety
 // Retention" (safety_retention).
-const ZDREndpointsURL = "https://openrouter.ai/api/v1/endpoints/zdr"
+var ZDREndpointsURL = provider.OpenRouter.Address + "/v1/endpoints/zdr"
 
 // MinOutput is the fewest tokens a model must write in one answer: OpenCode
 // asks for up to 32000 from a model it knows no limit of (2.4.3,

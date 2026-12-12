@@ -221,7 +221,7 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 		if err != nil {
 			return err
 		}
-		if kind != keys.ForAgents[0] {
+		if kind != provider.OpenRouter.Kind { // the default
 			p.Agents = kind
 		}
 	}
@@ -340,7 +340,7 @@ func agentsKind(p project.Project) string {
 	if p.Agents != "" {
 		return p.Agents
 	}
-	return keys.ForAgents[0]
+	return provider.OpenRouter.Kind
 }
 
 // giveKey makes k the project's key of its kind. The agents keep the kind
@@ -352,7 +352,7 @@ func giveKey(p *project.Project, k keys.Key) {
 		p.Keys = map[string]string{}
 	}
 	if _, had := p.Keys[k.Kind]; !had && p.Agents == "" && slices.Contains(keys.ForAgents, k.Kind) {
-		if before := agentChoices(p); len(before) == 1 && before[0] != keys.ForAgents[0] {
+		if before := agentChoices(p); len(before) == 1 && before[0] != provider.OpenRouter.Kind {
 			p.Agents = before[0]
 		}
 	}

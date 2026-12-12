@@ -23,6 +23,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // installCmd installs a course (plan of step 3, 3e): from the address the
@@ -603,7 +604,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 				name = newKeyName(f, kind)
 			}
 			later := addKey(name)
-			if !slices.Contains(keys.Kinds, kind) { // kingo tells the others by their beginning
+			if p, ok := provider.Builtin(kind); !ok || p.Prefix == "" { // kingo tells the others by their beginning
 				later += " --kind " + kind
 			}
 			if !a.interactive() {

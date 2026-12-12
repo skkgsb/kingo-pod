@@ -52,7 +52,8 @@ type Provider struct {
 	Name string
 	// Address is where its API is, before /v1: https, no slash at the end.
 	Address string
-	// APIs are the APIs it speaks: they say which agents can use its keys.
+	// APIs are the APIs kp asks it in: they say which agents can use its
+	// keys.
 	APIs []API
 	// Prefix is how its keys begin, "" when they do not tell.
 	Prefix string
@@ -60,7 +61,7 @@ type Provider struct {
 }
 
 // Speaks reports whether p speaks a.
-func (p Provider) Speaks(a API) bool { return a != "" && slices.Contains(p.APIs, a) }
+func (p Provider) Speaks(a API) bool { return slices.Contains(p.APIs, a) }
 
 // Base is the address an agent that speaks a goes to, which nono's proxy
 // takes on to the provider: Claude Code adds /v1/messages itself, so its
@@ -83,26 +84,20 @@ func (p Provider) Host() string {
 	return u.Hostname()
 }
 
-// The addresses of the providers kp knows.
-const (
-	OpenRouterAddress = "https://openrouter.ai/api"
-	AnthropicAddress  = "https://api.anthropic.com"
-)
-
 // The providers kp knows. Do not change them: they are shared.
 var (
 	// OpenRouter speaks all three APIs (openrouter.ai/docs: /api/v1/messages,
 	// /api/v1/chat/completions, /api/v1/responses), so every agent can use
 	// its keys.
 	OpenRouter = Provider{
-		Kind: "openrouter", Name: "OpenRouter", Address: OpenRouterAddress,
+		Kind: "openrouter", Name: "OpenRouter", Address: "https://openrouter.ai/api",
 		APIs: []API{Messages, Chat, Responses}, Prefix: "sk-or-", Check: CreditCheck,
 	}
 	// Anthropic: kp gives its API keys to Claude Code only (kingo 1.4).
 	// sk-ant-api: its API keys; a login's tokens begin sk-ant- too, which
 	// keys.KindOf refuses.
 	Anthropic = Provider{
-		Kind: "anthropic", Name: "Anthropic", Address: AnthropicAddress,
+		Kind: "anthropic", Name: "Anthropic", Address: "https://api.anthropic.com",
 		APIs: []API{Messages}, Prefix: "sk-ant-api", Check: AnthropicCheck,
 	}
 )
@@ -121,15 +116,6 @@ func Builtin(kind string) (Provider, bool) {
 	return Provider{}, false
 }
 
-// Kinds are the kinds of the providers kp knows, OpenRouter first.
-func Kinds() []string {
-	var out []string
-	for _, p := range Builtins() {
-		out = append(out, p.Kind)
-	}
-	return out
-}
-
 // ForAgent are the kinds of the providers kp knows whose keys the agent
 // can use, OpenRouter first: Claude Code takes both, OpenCode and Codex
 // only OpenRouter's.
@@ -138,6 +124,21 @@ func ForAgent(agent string) []string {
 	for _, p := range Builtins() {
 		if p.Speaks(AgentAPI(agent)) {
 			out = append(out, p.Kind)
+		}
+	}
+	return out
+}
+
+// ForAgents are the kinds of the providers kp knows whose keys one agent
+// or another can use, OpenRouter first.
+func ForAgents() []string {
+	var out []string
+	for _, p := range Builtins() {
+		for _, a := range agentAPIs {
+			if p.Speaks(a) {
+				out = append(out, p.Kind)
+				break
+			}
 		}
 	}
 	return out

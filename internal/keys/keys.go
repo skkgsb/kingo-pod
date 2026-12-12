@@ -32,17 +32,16 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
-// Kinds are the kinds of key kingo knows (internal/provider): it tells them
-// by their beginning (KindOf) and asks the provider whether they work. A
-// student may keep keys of any other kind too (Frank, 30 Nov: "ANT,
-// OpenAI, Naver etc"), for Langflow and n8n (step 4); kingo keeps those as
-// they are.
-var Kinds = provider.Kinds()
+// kingo knows the kinds of the providers in internal/provider: it tells
+// their keys by their beginning (KindOf) and asks the provider whether
+// they work. A student may keep keys of any other kind too (Frank, 30 Nov:
+// "ANT, OpenAI, Naver etc"), for Langflow and n8n (step 4); kingo keeps
+// those as they are.
 
 // ForAgents are the kinds of key kingo can give the agents. Each needs its
 // own route in nono's proxy (internal/sandbox), which puts the key into the
 // agent's requests. Which agent takes which: provider.ForAgent.
-var ForAgents = provider.Kinds()
+var ForAgents = provider.ForAgents()
 
 // KindName is how kingo names a kind in a sentence: "OpenRouter", or the
 // kind itself for one it does not know.
