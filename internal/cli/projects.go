@@ -456,7 +456,7 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	}
 	var key *keys.Key
 	if np.course == "" && !np.playground {
-		key, err = a.pickKey(f, np.key, nil, "claude", name, func(example string) string {
+		key, err = a.pickKey(f, l, np.key, nil, "claude", name, func(example string) string {
 			return fmt.Sprintf("kp projects new %s --key %q", quoteArg(a.short(dir)), example) // a line to paste
 		})
 		if err != nil {

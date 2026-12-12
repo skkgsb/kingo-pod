@@ -197,8 +197,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = agentKey(lk.keys, lk.p, "claude")
-	// nil p: kpc makes the playground first
-	lk.askKey = a.askFirst(lk.p, lk.key) || lk.p == nil && lk.key != nil && a.coursesKey(*lk.key)
+	lk.askKey = a.askFirst(lk.projects, lk.p, lk.key)
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)

@@ -182,16 +182,8 @@ func TestKcNeverTheCourse(t *testing.T) {
 		!strings.Contains(r.err, `the key "course key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal. Add a key of your own: kp keys add "my own OpenRouter key". Or start with kpcl, for your Claude subscription`) {
 		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
 	}
-	// as after a yes: kpc asks no more
-	list := projects(t, l)
-	for i := range list.Projects {
-		if list.Projects[i].Dir == pg {
-			list.Projects[i].Keys = map[string]string{"openrouter": "course-key"}
-		}
-	}
-	if err := list.Save(l.places.ProjectsFile()); err != nil {
-		t.Fatal(err)
-	}
+	// as after a yes, or Choose its keys: kpc asks no more
+	pickKey(t, l, pg, "course key")
 	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "in "+pg+":") || strings.Contains(r.out, "made your playground") || len(projects(t, l).Projects) != 3 {
 		t.Errorf("the playground again: %d %q\n%s", r.code, r.err, r.out)
 	}
@@ -234,13 +226,13 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 		t.Errorf("another project: %d %q", r.code, r.err)
 	}
 	// by its name, only an OpenRouter key: an older Anthropic "course key" is one's own
-	a, _ := l.app()
+	list := projects(t, l)
 	for k, want := range map[keys.Key]bool{
 		{Name: "OpenRouter course key", Kind: "openrouter"}: true,
 		{Name: "course key", Kind: "anthropic"}:             false,
 		{Name: "mine", Kind: "openrouter"}:                  false,
 	} {
-		if got := a.coursesKey(k); got != want {
+		if got := coursesKey(list, k); got != want {
 			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)
 		}
 	}
