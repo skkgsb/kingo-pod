@@ -545,14 +545,17 @@ opencode` is `kpo`, `kp codex` is `kpx`. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
 `kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
 the project's last session (Claude Code and OpenCode with their own
-`--continue`, Codex with `resume --last`). The rest goes to the agent. Its own
-switches for acting without asking (`--dangerously-skip-permissions`,
-OpenCode's `--auto`, Codex's `--yolo` and
-`--dangerously-bypass-approvals-and-sandbox`) stop kp with a pointer to
-`--yolo`, since y opens the laptop too and says so. A `--permission-mode` of
-the student's own goes on to Claude Code; without one, kp gives it
-`--permission-mode default`, as Claude Code starts in auto mode otherwise
-(kingo 1.4).
+`--continue`, Codex with `resume --last`). The rest goes to the agent; kp
+says so when `--yolo`, `--login` or Codex's `--continue` come after the
+agent's options. The agent's own switches for acting without asking
+(`--dangerously-skip-permissions`, Claude Code's `--permission-mode
+bypassPermissions`, OpenCode's `--auto`, Codex's `--yolo`,
+`--dangerously-bypass-approvals-and-sandbox`, `-a never` and `-c
+approval_policy=never`) stop kp with a pointer to `--yolo`, since y opens
+the laptop too and says so. kp checks all this before it starts anything.
+Another `--permission-mode` of the student's own goes on to Claude Code;
+without one, kp gives it `--permission-mode default`, as Claude Code starts
+in auto mode otherwise (kingo 1.4).
 
 kingo-pod puts this into the folder:
 

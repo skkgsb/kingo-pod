@@ -36,8 +36,15 @@ func splitStart(args []string) (startLine, error) {
 	took := false
 	for len(args) > 0 {
 		a := args[0]
-		if on := map[string]*bool{"--yolo": &s.yolo, "--login": &s.login, "--continue": &s.cont}[a]; on != nil {
-			*on, args = true, args[1:]
+		switch a {
+		case "--yolo":
+			s.yolo, args = true, args[1:]
+			continue
+		case "--login":
+			s.login, args = true, args[1:]
+			continue
+		case "--continue":
+			s.cont, args = true, args[1:]
 			continue
 		}
 		name, value, eq := strings.Cut(a, "=")

@@ -53,16 +53,15 @@ var shortcuts = []struct {
 	{"kpxy", "codex", true, false},
 }
 
-// The agents by name (Frank, 12 Dec 2026): kp claude is kpc, kp opencode
-// is kpo, kp codex is kpx; --yolo and --login make y and l, after a name
-// or a shortcut.
-var agentNames = []string{"claude", "opencode", "codex"}
-
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, yolo, login bool) *cobra.Command {
+		own := " [--yolo]"
+		if agent == "claude" {
+			own += " [--login]" // l: Claude Code only
+		}
 		return &cobra.Command{
-			Use:                name + " [<folder>] [--yolo] [--login] [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
+			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
 			Short:              "start " + agent + " in the sandbox",
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
@@ -73,9 +72,11 @@ func (a *App) agentCmds() []*cobra.Command {
 	}
 	for _, s := range shortcuts {
 		out = append(out, start(s.name, s.agent, s.yolo, s.login))
-	}
-	for _, name := range agentNames {
-		out = append(out, start(name, name, false, false))
+		if !s.yolo && !s.login {
+			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
+			// opencode kpo, kp codex kpx; --yolo and --login make y and l
+			out = append(out, start(s.agent, s.agent, false, false))
+		}
 	}
 	out = append(out, &cobra.Command{
 		Use:    "listen-check",
@@ -144,60 +145,20 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
-// askless finds an agent's own switch for acting without asking, which
-// kingo-pod does not pass on (Frank, 12 Dec 2026): y is kp's, as it opens
-// the laptop too and says so. Claude Code's; OpenCode 2.4's --auto, with
-// --yolo and --dangerously-skip-permissions hidden (packages/cli/src/
-// commands/commands.ts); Codex 0.174's, --yolo for short (utils/cli/src/
-// shared_options.rs). Kept from kingo 1.4: a --permission-mode the student
-// gives goes on to Claude Code.
-func askless(agent string, args []string) string {
-	for _, a := range args {
-		name, _, _ := strings.Cut(a, "=")
-		switch name {
-		case "--yolo", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox":
-			return name
-		case "--auto":
-			if agent == "opencode" {
-				return name
-			}
-		}
-	}
-	return ""
-}
-
-// yoloLine names the start with y, by name and by its shortcut.
-func yoloLine(agent string, login bool) string {
-	line := "kp " + agent + " --yolo"
-	if login {
-		line += " --login"
-	}
-	for _, s := range shortcuts {
-		if s.agent == agent && s.yolo && s.login == login {
-			return line + " (" + s.name + ")"
-		}
-	}
-	return line
-}
-
 func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, args []string) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
 	yolo, login, args = yolo || opts.yolo, login || opts.login, opts.rest
-	if login && name != "claude" {
-		return usageError{"--login works only with Claude Code: kp claude --login (kpcl)"}
+	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
+		return usageError{err.Error()}
 	}
-	if sw := askless(name, args); sw != "" {
-		return usageError{fmt.Sprintf("kingo-pod does not pass %s to the agent. For an agent that asks no questions, start it with %s; --yolo goes before the agent's own options. It can then reach every port on this laptop", sw, yoloLine(name, login))}
-	}
-	read, write := opts.read, opts.write
 	p, l, err := a.projectFor(opts.want)
 	if err != nil || p == nil {
 		return err
 	}
-	read, write, err = a.startFolders(l, p, read, write)
+	read, write, err := a.startFolders(l, p, opts.read, opts.write)
 	if err != nil {
 		return err
 	}

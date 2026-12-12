@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,32 +13,22 @@ import (
 
 func TestSplitStart(t *testing.T) {
 	for _, c := range []struct {
-		args              []string
-		want              string
-		read, write, rest []string
-		flags             string // y l c: --yolo --login --continue
+		args []string
+		want startLine
 	}{
-		{nil, "", nil, nil, nil, ""},
-		{[]string{"~/p"}, "~/p", nil, nil, nil, ""},
-		{[]string{"~/p", "--read", "~/a", "--write=~/b", "-p", "hi"}, "~/p", []string{"~/a"}, []string{"~/b"}, []string{"-p", "hi"}, ""},
-		{[]string{"--read=~/a", "--read", "~/c", "~/p", "--continue"}, "~/p", []string{"~/a", "~/c"}, nil, nil, "c"},
-		{[]string{"-p", "--read", "x"}, "", nil, nil, []string{"-p", "--read", "x"}, ""},
+		{nil, startLine{}},
+		{[]string{"~/p"}, startLine{want: "~/p"}},
+		{[]string{"~/p", "--read", "~/a", "--write=~/b", "-p", "hi"}, startLine{want: "~/p", read: []string{"~/a"}, write: []string{"~/b"}, rest: []string{"-p", "hi"}}},
+		{[]string{"--read=~/a", "--read", "~/c", "~/p", "--continue"}, startLine{want: "~/p", read: []string{"~/a", "~/c"}, cont: true}},
+		{[]string{"-p", "--read", "x"}, startLine{rest: []string{"-p", "--read", "x"}}},
 		// after the folder, a word is the agent's (OpenCode's run)
-		{[]string{"~/p", "run", "hello"}, "~/p", nil, nil, []string{"run", "hello"}, ""},
+		{[]string{"~/p", "run", "hello"}, startLine{want: "~/p", rest: []string{"run", "hello"}}},
 		// kp's own switches, before the folder or after it
-		{[]string{"--yolo", "~/p", "--login", "--continue", "-p", "hi"}, "~/p", nil, nil, []string{"-p", "hi"}, "ylc"},
+		{[]string{"--yolo", "~/p", "--login", "--continue", "-p", "hi"}, startLine{want: "~/p", yolo: true, login: true, cont: true, rest: []string{"-p", "hi"}}},
 		// after the agent's first option, all is the agent's
-		{[]string{"~/p", "--model", "x", "--yolo"}, "~/p", nil, nil, []string{"--model", "x", "--yolo"}, ""},
+		{[]string{"~/p", "--model", "x", "--yolo"}, startLine{want: "~/p", rest: []string{"--model", "x", "--yolo"}}},
 	} {
-		s, err := splitStart(c.args)
-		flags := ""
-		for f, on := range map[string]bool{"y": s.yolo, "l": s.login, "c": s.cont} {
-			if on {
-				flags += f
-			}
-		}
-		same := len(flags) == len(c.flags) && strings.Trim(c.flags, flags) == ""
-		if err != nil || s.want != c.want || !slices.Equal(s.read, c.read) || !slices.Equal(s.write, c.write) || !slices.Equal(s.rest, c.rest) || !same {
+		if s, err := splitStart(c.args); err != nil || !reflect.DeepEqual(s, c.want) {
 			t.Errorf("%q: %+v %v", c.args, s, err)
 		}
 	}

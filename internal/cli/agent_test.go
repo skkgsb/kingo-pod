@@ -322,25 +322,35 @@ func TestAgentsByName(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		args       []string
-		code       int
-		want, lack string
+		args []string
+		code int
+		want string
 	}{
-		{[]string{"kpc", dir, "--dangerously-skip-permissions"}, 2, "kingo-pod does not pass --dangerously-skip-permissions to the agent. For an agent that asks no questions, start it with kp claude --yolo (kpcy)", ""},
-		{[]string{"claude", dir, "--model", "opus", "--yolo"}, 2, "start it with kp claude --yolo (kpcy); --yolo goes before", ""},
-		{[]string{"kpcl", dir, "--allow-dangerously-skip-permissions"}, 2, "kp claude --yolo --login (kpcyl)", ""},
-		{[]string{"kpo", dir, "--auto"}, 2, "kp opencode --yolo (kpoy)", ""},
-		{[]string{"opencode", dir, "-m", "x", "--dangerously-skip-permissions=true"}, 2, "kp opencode --yolo (kpoy)", ""},
-		{[]string{"codex", dir, "-m", "x", "--yolo"}, 2, "kp codex --yolo (kpxy)", ""},
-		{[]string{"kpx", dir, "--dangerously-bypass-approvals-and-sandbox"}, 2, "kp codex --yolo (kpxy)", ""},
-		{[]string{"opencode", dir, "--login"}, 2, "--login works only with Claude Code: kp claude --login (kpcl)", ""},
-		{[]string{"kpxy", dir, "--login"}, 2, "--login works only with Claude Code", ""},
-		{[]string{"opencode", dir, "--continue", "models"}, 1, "--continue goes only with OpenCode itself or opencode run, not with opencode models", ""},
-		// --auto is no switch of Claude Code's: kp passes it on
-		{[]string{"kpc", dir, "--auto"}, 0, "", "does not pass"},
+		{[]string{"kpc", dir, "--dangerously-skip-permissions"}, 2, "kingo-pod does not pass --dangerously-skip-permissions to the agent. For an agent that asks no questions, start it with kp claude --yolo (kpcy)"},
+		{[]string{"claude", dir, "--model", "opus", "--yolo"}, 2, "start it with kp claude --yolo (kpcy); --yolo goes before"},
+		{[]string{"claude", dir, "--permission-mode", "bypassPermissions"}, 2, "does not pass --permission-mode bypassPermissions"},
+		{[]string{"kpc", dir, "--permission-mode=bypassPermissions"}, 2, "does not pass --permission-mode bypassPermissions"},
+		{[]string{"kpcl", dir, "--allow-dangerously-skip-permissions"}, 2, "kp claude --yolo --login (kpcyl)"},
+		{[]string{"kpo", dir, "--auto"}, 2, "kp opencode --yolo (kpoy)"},
+		{[]string{"opencode", dir, "-m", "x", "--dangerously-skip-permissions=true"}, 2, "kp opencode --yolo (kpoy)"},
+		{[]string{"codex", dir, "-m", "x", "--yolo"}, 2, "kp codex --yolo (kpxy)"},
+		{[]string{"kpx", dir, "--dangerously-bypass-approvals-and-sandbox"}, 2, "kp codex --yolo (kpxy)"},
+		{[]string{"kpx", dir, "-a", "never"}, 2, "does not pass -a never"},
+		{[]string{"kpx", dir, "--ask-for-approval=never"}, 2, "does not pass --ask-for-approval never"},
+		{[]string{"kpx", dir, "-c", `approval_policy = "never"`}, 2, "does not pass -c approval_policy=never"},
+		{[]string{"opencode", dir, "--login"}, 2, "OpenCode with your own login (--login) comes in a later version"},
+		{[]string{"kpxy", dir, "--login"}, 2, "Codex with your own login (--login) comes in a later version"},
+		{[]string{"opencode", dir, "--continue", "models"}, 2, "--continue goes only with OpenCode itself or its run, not with opencode models. For run, name the folder first"},
+		// kp's own after the agent's options
+		{[]string{"kpc", dir, "--model", "opus", "--login"}, 2, "kingo-pod takes --login only before the agent's own options: kp claude --login, then the agent's"},
+		{[]string{"codex", dir, "-m", "x", "--continue"}, 2, "kingo-pod takes --continue only before the agent's own options: kp codex --continue"},
+		// none of the agents': kp passes them on
+		{[]string{"kpc", dir, "--auto"}, 0, ""},
+		{[]string{"kpo", dir, "-m", "x", "--continue"}, 0, ""},
+		{[]string{"kpc", dir, "--permission-mode", "acceptEdits"}, 0, ""},
 	} {
 		r := l.run("", c.args...)
-		if r.code != c.code || !strings.Contains(r.err, c.want) || c.lack != "" && strings.Contains(r.err, c.lack) {
+		if r.code != c.code || !strings.Contains(r.err, c.want) {
 			t.Errorf("%q: %d %q", c.args, r.code, r.err)
 		}
 	}

@@ -234,6 +234,80 @@ func claudeCacheName(dir string) string {
 	return string(out)
 }
 
+// asklessSwitches are the agents' own switches for acting without
+// asking ("" for every agent); one with =value counts with its value after
+// = or as the next word. --yolo is kp's own too, which kp takes only
+// before the agent's options. Claude Code's (CLI reference); OpenCode
+// 2.4's --auto, with --yolo and --dangerously-skip-permissions hidden
+// (packages/cli/src/commands/commands.ts); Codex 0.174's, with --yolo for
+// short (utils/cli/src/shared_options.rs), and -a never or -c
+// approval_policy=never, which kpxy sets (askless).
+var asklessSwitches = map[string][]string{
+	"":         {"--yolo", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox"},
+	"claude":   {"--permission-mode=bypassPermissions"},
+	"opencode": {"--auto"},
+	"codex":    {"--ask-for-approval=never", "-a=never"},
+}
+
+// askless finds such a switch in args, as the student typed it.
+func askless(agent string, args []string) string {
+	for i, a := range args {
+		got, gotValue, eq := strings.Cut(a, "=")
+		if !eq && i+1 < len(args) {
+			gotValue = args[i+1]
+		}
+		if agent == "codex" && (got == "-c" || got == "--config") &&
+			strings.NewReplacer(" ", "", `"`, "", "'", "").Replace(gotValue) == "approval_policy=never" {
+			return got + " approval_policy=never"
+		}
+		for _, sw := range slices.Concat(asklessSwitches[""], asklessSwitches[agent]) {
+			name, value, valued := strings.Cut(sw, "=")
+			switch {
+			case got != name:
+			case !valued:
+				return name
+			case gotValue == value:
+				return name + " " + value
+			}
+		}
+	}
+	return ""
+}
+
+// CheckLine checks what needs no key and no project, so that kp says it
+// before anything else (and Build once more): l for Claude Code only,
+// --continue where the agent keeps sessions, and none of the agent's own
+// switches for acting without asking, which kingo-pod does not pass on
+// (Frank, 12 Dec 2026): y is kp's, as it opens the laptop too and says so.
+func CheckLine(r Request) error {
+	name := versions.Label(r.Agent)
+	switch {
+	case shortcuts[r.Agent] == "":
+		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
+	case r.Login && r.Agent != "claude":
+		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
+	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
+		// opencode(): the root and run have sessions
+		// (packages/cli/src/commands/commands.ts: --continue)
+		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
+	}
+	// kp's own after the agent's options, which the agent does not know:
+	// --login (kp's for Claude Code only), Codex's --continue
+	if i := slices.IndexFunc(r.Args, func(a string) bool {
+		return a == "--login" && r.Agent == "claude" || a == "--continue" && r.Agent == "codex"
+	}); i >= 0 {
+		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", r.Args[i], r.Agent, r.Args[i])
+	}
+	if sw := askless(r.Agent, r.Args); sw != "" {
+		y, l := " --yolo", "y"
+		if r.Login {
+			y, l = y+" --login", l+"l"
+		}
+		return fmt.Errorf("kingo-pod does not pass %s to the agent. For an agent that asks no questions, start it with kp %s%s (%s%s); --yolo goes before the agent's own options. It can then reach every port on this laptop", sw, r.Agent, y, shortcuts[r.Agent], l)
+	}
+	return nil
+}
+
 // Build works out the plan.
 func Build(r Request, e Env) (Plan, error) {
 	if e.Apps != nil && e.BrowserMCP != "" {
@@ -241,12 +315,11 @@ func Build(r Request, e Env) (Plan, error) {
 			return Plan{}, fmt.Errorf("an app's MCP server is named %q, as the project's browser is", tools.MCPServer)
 		}
 	}
+	if err := CheckLine(r); err != nil {
+		return Plan{}, err
+	}
 	name := versions.Label(r.Agent)
 	switch {
-	case shortcuts[r.Agent] == "":
-		return Plan{}, fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && r.Agent != "claude":
-		return Plan{}, fmt.Errorf("%s with your own login comes in a later version of kingo-pod. Start %s without l for now", name, name)
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case r.KeyKind != "" && r.KeyKind != "openrouter" && r.KeyKind != "anthropic":
@@ -781,17 +854,12 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		argv, rest = append(argv, rest[0]), rest[1:]
 	}
-	session := len(argv) == 2 || argv[2] == "run" // the root and run have sessions
-	if r.Yolo && session {
+	if r.Yolo && (len(argv) == 2 || argv[2] == "run") {
 		argv = append(argv, "--auto")
 	}
 	if r.Continue {
-		// the project's last session: OPENCODE_DB is the project's
-		// (packages/cli/src/commands/commands.ts: --continue, of the root
-		// and of run)
-		if !session {
-			return nil, fmt.Errorf("--continue goes only with OpenCode itself or opencode run, not with opencode %s", argv[2])
-		}
+		// the project's last session: OPENCODE_DB is the project's (the
+		// root or run, as CheckLine made sure)
 		argv = append(argv, "--continue")
 	}
 	return append(argv, rest...), nil

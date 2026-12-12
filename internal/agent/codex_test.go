@@ -124,8 +124,6 @@ func TestCodexStart(t *testing.T) {
 	}
 }
 
-// Codex trusts a hook by the SHA-256 of its JSON (codexHookHash): this is
-// the JSON, as Codex 0.174 builds it for kingo's hook.
 // kp codex --continue: Codex goes on with the newest session in the
 // project's folder, and a prompt after it goes along.
 func TestCodexContinue(t *testing.T) {
@@ -147,6 +145,8 @@ func TestCodexContinue(t *testing.T) {
 	}
 }
 
+// Codex trusts a hook by the SHA-256 of its JSON (codexHookHash): this is
+// the JSON, as Codex 0.174 builds it for kingo's hook.
 func TestCodexHookHash(t *testing.T) {
 	json := `{"event_name":"pre_tool_use","hooks":[{"async":false,"command":"'/a b/kp' listen-check <x>","timeout":600,"type":"command"}],"matcher":"Bash"}`
 	sum := sha256.Sum256([]byte(json))
