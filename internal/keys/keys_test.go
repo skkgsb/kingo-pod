@@ -25,12 +25,16 @@ func TestID(t *testing.T) {
 }
 
 func TestCheckName(t *testing.T) {
-	for _, ok := range []string{"course key", "my-own", "Key 2", "키", "sk-telecom key", "OpenRouter " + strings.Repeat("a", 28) + " key 99", strings.Repeat("a", 32)} {
+	for _, ok := range []string{"course key", "my-own", "Key 2", "키", "sk-telecom key", "SK-Telecom key", "OpenRouter " + strings.Repeat("a", 28) + " key 99", strings.Repeat("a", 32), "my " + strings.Repeat("a", 32)} {
 		if err := CheckName(ok); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "   ", "---", "a/b", "sk-or-v1-0123456789abcdef0123456789", "x;rm", strings.Repeat("a ", 25), strings.Repeat("a", 33), "sk-or-v1-0123", "sk-ant-api03-x"} {
+	for _, bad := range []string{"", "   ", "---", "a/b", "sk-or-v1-0123456789abcdef0123456789", "x;rm", strings.Repeat("a ", 25), strings.Repeat("a", 33), "sk-or-v1-0123", "sk-ant-api03-x",
+		// a word that looks like a key, after a space (third code review)
+		"my sk-or-v1-0123456789abcdef01234567", "my " + strings.Repeat("a", 33), "key sk-ant-api03-x",
+		// in capitals
+		"SK-OR-V1-0123", "SK-ANT-API03-X", "my Sk-Or-v1-x"} {
 		if err := CheckName(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}

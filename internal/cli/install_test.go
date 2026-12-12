@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -305,8 +307,9 @@ func TestInstallWithPassword(t *testing.T) {
 		!strings.Contains(r.err, "that is not the password of om-2027 either") {
 		t.Errorf("three wrong: %d %s", r.code, r.err)
 	}
-	if left, _ := os.ReadDir(filepath.Join(l.places.Courses(), "om-2027")); len(left) != 0 {
-		t.Errorf("left behind: %v", left)
+	// not even the empty folder (Frank, 12 Dec 2026: install cleans up)
+	if left, err := os.ReadDir(l.places.Course("om-2027")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("left behind: %v %v", err, left)
 	}
 	r = l.run("wrong-one\nthe-right-password\n", "install", file)
 	if r.code != 0 || !strings.Contains(r.out, "It comes from the file ~/courses/om-2027/om-2027.kp. A course from a package file gets no new versions by itself.") {

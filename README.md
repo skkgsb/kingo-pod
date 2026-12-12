@@ -570,17 +570,21 @@ after (or of that course's preview, on a teacher's laptop), else of the one
 course kp installed on the laptop (a preview does not count here), else
 GLM 5.3 Flash. "OpenRouter <course> key" counts only for a course on the
 laptop or its preview, so a key of one's own such as "OpenRouter work key"
-stays one's own. It counts while the course's folder is there, also when
-its newest version cannot be read. A key's name may have 48 characters,
+stays one's own. It counts while the course's folder holds a version, also
+one that cannot be read; the empty folder a first install leaves after a
+wrong password or a no does not count. A key's name may have 48 characters,
 enough for the longest course name; a word of more than 32, or one that
 begins like a key, looks like a key pasted in the wrong place. The names from before, "course key" (up to rc.21) and
 "OpenRouter course key", still count, for every course. The course pays,
 so `kp keys` refuses another model for it, and `kp keys add` keeps no other
 kind of key under its name. For a new OpenRouter key, kp proposes the name
-of the first course on the laptop, by name and without previews, that has
+of the first course on the laptop that has
 no key under its name yet (and none once a key has a name from before), in
 any project: the key works in every one, and `kp status` names the same
-key as `kpc`. Else it proposes "my own OpenRouter key" (`keyNameFor`).
+key as `kpc`. The courses come in the order kp installed them
+(`courses.toml`; when kp cannot read it, the course folders by name),
+never a preview, and only those that count for a course key. Else it
+proposes "my own OpenRouter key" (`keyNameFor`).
 A course names its model in the line of its key, with how many tokens the
 model holds (a student's kp needs no network for it at a start):
 

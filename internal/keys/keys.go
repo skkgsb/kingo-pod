@@ -196,7 +196,7 @@ func CheckName(name string) error {
 	if name == "" {
 		return errors.New("a key needs a short name, for example \"my own OpenRouter key\"")
 	}
-	if kind, err := KindOf(name); kind != "" || err != nil || !strings.Contains(name, " ") && len([]rune(name)) > 32 {
+	if slices.ContainsFunc(strings.Fields(name), looksLikeKey) {
 		return errors.New("this looks like a key, not a name. Give the key a short name, such as \"my own OpenRouter key\", and paste the key when kingo-pod asks for it")
 	}
 	if len([]rune(name)) > 48 {
@@ -216,6 +216,13 @@ func CheckName(name string) error {
 		return fmt.Errorf("%q cannot be a name, because a name needs a letter or a digit", name)
 	}
 	return nil
+}
+
+// looksLikeKey: a word of a name that looks like a key (CheckName), also
+// one in capitals, such as SK-OR-.
+func looksLikeKey(word string) bool {
+	kind, err := KindOf(strings.ToLower(word))
+	return kind != "" || err != nil || len([]rune(word)) > 32
 }
 
 const header = "# kingo-pod's keys. Readable by you only. Change them with: kp keys\n\n"
