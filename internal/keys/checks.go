@@ -55,7 +55,7 @@ type Credit struct {
 }
 
 // String says a known credit in the students' words, as a phrase that
-// goes after "has" in a sentence: "Your key "OpenRouter course key" has $4.20 of $5
+// goes after "has" in a sentence: "Your key "OpenRouter ai-mba-2027 key" has $4.20 of $5
 // left this week." A low credit always has a limit, so it reads after
 // "has only" too. Callers say an unknown credit in their own words.
 func (c Credit) String() string {

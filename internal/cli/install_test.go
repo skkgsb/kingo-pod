@@ -312,6 +312,9 @@ func TestInstallWithPassword(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "It comes from the file ~/courses/om-2027/om-2027.kp. A course from a package file gets no new versions by itself.") {
 		t.Fatalf("second try: %d %s %s", r.code, r.out, r.err)
 	}
+	if !strings.Contains(r.out, `kp keys add "OpenRouter om-2027 key"`) { // named after the course (Frank, 12 Dec 2026)
+		t.Errorf("the key's name: %s", r.out)
+	}
 	if in := installs(t, l).Find("om-2027"); in == nil || in.Password != "the-right-password" || in.Address != "" {
 		t.Errorf("courses.toml: %+v", in)
 	}

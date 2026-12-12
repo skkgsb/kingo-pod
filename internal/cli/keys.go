@@ -173,7 +173,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	old, existed := f.Find(name)
-	if err := courseKeyKind(f, name, kind); err != nil {
+	if err := a.courseKeyKind(f, name, kind); err != nil {
 		return err
 	}
 	// What can be refused without the network comes before the model's
@@ -186,7 +186,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	case modelID == "":
 	case kind != "" && kind != "openrouter" || existed && old.Kind != "openrouter":
 		return usageError{"--model is for an OpenRouter key: the agents take its model"}
-	case isCourseKey(name):
+	case a.isCourseKey(name):
 		ms, _ := a.loadModels(nil, nil)
 		return courseKeyError(name, ms.courseKey(name, nil))
 	default:
@@ -242,13 +242,15 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 	if kind, err = a.keyKind(name, value, kind); err != nil {
 		return err
 	}
-	if err := courseKeyKind(f, name, kind); err != nil {
+	if err := a.courseKeyKind(f, name, kind); err != nil {
 		return err
 	}
 	if existed && old.Kind != kind {
-		other := newKeyName(f, kind)
+		var other string
 		if kind == "openrouter" {
 			other = a.keyNameFor(f)
+		} else {
+			other = newKeyName(f, kind)
 		}
 		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
 			old.Name, keys.KindName(old.Kind), keys.KindName(kind), addKey(other))
@@ -279,8 +281,8 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 // a course key is the OpenRouter key of the course, and takes its model.
 // An older key of that kind under such a name keeps it, and can be
 // replaced.
-func courseKeyKind(f *keys.File, name, kind string) error {
-	if kind == "" || kind == "openrouter" || !isCourseKey(name) {
+func (a *App) courseKeyKind(f *keys.File, name, kind string) error {
+	if kind == "" || kind == "openrouter" || !a.isCourseKey(name) {
 		return nil
 	}
 	if old, existed := f.Find(name); existed && old.Kind == kind {

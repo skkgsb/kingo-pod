@@ -68,14 +68,15 @@ func (a *App) askFirst(l *project.List, p *project.Project, k *keys.Key) bool {
 	if k == nil || p != nil && (p.Course != "" || p.Keys[k.Kind] == k.ID() || !a.isPlayground(l, p)) {
 		return false
 	}
-	return coursesKey(l, *k)
+	return a.coursesKey(l, *k)
 }
 
 // coursesKey reports whether k is a course's: an OpenRouter key under a
-// course key's name, or one that a course's project uses.
-func coursesKey(l *project.List, k keys.Key) bool {
+// course key's name (an older key of another kind under such a name is
+// one's own), or one that a course's project uses.
+func (a *App) coursesKey(l *project.List, k keys.Key) bool {
 	id := k.ID()
-	return namedCourseKey(k) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id })
+	return k.Kind == "openrouter" && a.isCourseKey(k.Name) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id })
 }
 
 // isPlayground reports whether p is the playground, as kc finds it
@@ -177,7 +178,7 @@ func keyLabel(k keys.Key, width int) string {
 }
 
 // keyNameWidth is the width of the column of key names: 14, or the
-// longest name, such as "OpenRouter course key" (as nameWidth does for
+// longest name, such as "OpenRouter ai-mba-2027 key" (as nameWidth does for
 // projects).
 func keyNameWidth(list []keys.Key) int {
 	width := 14
@@ -311,7 +312,7 @@ func agentLabel(kind, name string, m keyModel) string {
 }
 
 // projectKeysLine says which keys a project uses, and, with two kinds the
-// agents can use, which they take: "keys: OpenRouter course key, claude · agents:
+// agents can use, which they take: "keys: OpenRouter ai-mba-2027 key, claude · agents:
 // Anthropic's".
 func projectKeysLine(p project.Project, f *keys.File) string {
 	names := projectKeyNames(p, f)

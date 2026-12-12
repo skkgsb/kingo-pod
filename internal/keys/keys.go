@@ -99,7 +99,7 @@ func CheckValue(value string) error {
 	return nil
 }
 
-// Key is one key with its short name ("OpenRouter course key", "my own").
+// Key is one key with its short name ("OpenRouter ai-mba-2027 key", "my own").
 type Key struct {
 	Name  string `toml:"name"`
 	Kind  string `toml:"kind"`
@@ -170,8 +170,8 @@ func (f *File) FoundIn(k Key, data []byte) (found, checked bool) {
 }
 
 // ID is the key's name as kingo uses it in commands and profiles:
-// lower case, spaces as hyphens ("OpenRouter course key" →
-// "openrouter-course-key").
+// lower case, spaces as hyphens ("OpenRouter ai-mba-2027 key" →
+// "openrouter-ai-mba-2027-key").
 func (k Key) ID() string { return ID(k.Name) }
 
 // File is the content of keys.toml. With Seal, Touch ID guards the keys:
@@ -186,15 +186,21 @@ func ID(name string) string {
 	return strings.Join(strings.Fields(strings.ToLower(name)), "-")
 }
 
-// CheckName says whether a short name is fine: 1 to 32 letters, digits,
-// spaces or hyphens, with at least one letter or digit.
+// CheckName says whether a short name is fine: 1 to 48 letters, digits,
+// spaces or hyphens, with at least one letter or digit; a word of more
+// than 32, or one that begins like a key (KindOf), looks like a key that
+// was pasted in the wrong place, and is not shown again. 48 holds a course
+// key's name with the longest course name, "OpenRouter <28> key 99".
 func CheckName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errors.New("a key needs a short name, for example \"OpenRouter course key\"")
+		return errors.New("a key needs a short name, for example \"my own OpenRouter key\"")
 	}
-	if len([]rune(name)) > 32 {
-		return fmt.Errorf("%q is too long. A name has at most 32 characters", name)
+	if kind, err := KindOf(name); kind != "" || err != nil || !strings.Contains(name, " ") && len([]rune(name)) > 32 {
+		return errors.New("this looks like a key, not a name. Give the key a short name, such as \"my own OpenRouter key\", and paste the key when kingo-pod asks for it")
+	}
+	if len([]rune(name)) > 48 {
+		return fmt.Errorf("%q is too long. A name has at most 48 characters", name)
 	}
 	some := false
 	for _, r := range name {

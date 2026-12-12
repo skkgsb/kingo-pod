@@ -17,7 +17,7 @@ import (
 // computer (Frank, 4 Dec 2026: "1. ja"). The list is the menu; the direct
 // forms serve scripts (Skizze, Runde 29). Its first name, keys, still
 // works; Frank chose signing-keys on 11 Dec 2026, so that nobody takes it
-// for the OpenRouter course key.
+// for the course's OpenRouter key.
 func (a *App) signingKeysCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "signing-keys",

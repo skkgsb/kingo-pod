@@ -103,21 +103,22 @@ Langflow gets the key as a global variable named like its kind, such as
 `openrouter`. n8n gets it as a credential named like its provider, such as
 `OpenRouter (your key)`. A flow or a workflow can read the key there.
 
-**Give each student an OpenRouter course key of their own**, as kingo-pod
-calls this key. In the OpenRouter account that pays for the course, make
-one key for each student, each with a credit limit. Each key then pays
+**Give each student an OpenRouter key of their own for the course.**
+kingo-pod names it after the course, such as `OpenRouter ai-mba-2027 key`,
+and it takes the course's model. In the OpenRouter account that pays for the
+course, make one key for each student, each with a credit limit. Each key then pays
 only for one student's work, and you can stop one key alone. Keep the
 limit small: the agent can get at a key that n8n or Langflow holds, as
 [the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
 says.
 
-![One OpenRouter course key per student, each with a credit limit. On a
+![One OpenRouter key per student for the course, each with a credit limit. On a
 student's laptop, kp install keeps it outside the project; the agents use it
 in the sandbox and never see it; n8n and Langflow hold it if the course
 gives it to them, and the agent can get at it there.](img/teacher-keys.svg)
 
 **To choose another model** than GLM 5.3 Flash, which the agents take with
-the OpenRouter course key, name it by its ID on
+the course's OpenRouter key, name it by its ID on
 [openrouter.ai/models](https://openrouter.ai/models), with how many tokens it
 holds (its context there):
 
@@ -300,6 +301,12 @@ they need and downloads nothing.
 **Prefer the address to the file:** `kp install` also takes the package
 file itself, but a course installed from a file gets no new version by
 itself.
+
+**In your workbooks, start the agent with the course's folder**, as in
+`kpc ~/ai-mba-2027`, or with `kpc` alone in that folder. Outside it, `kpc`
+opens a project of the student's own, never the course: the one they used
+last, at first their playground, `~/projects/kp-playground`. `kp up` and
+`kp undo` still take the course when the student used it last.
 
 ## A new version
 

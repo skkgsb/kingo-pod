@@ -390,7 +390,7 @@ def keys(narrow):
     bx = ax + aw + 10
     body += [arrow(182, 167, 226, 167),
              laptop(lx, ly, 418, 352),
-             node(kx, ky, kw, kh, "key-round", "OpenRouter course key", ["`kp install` asks for it and", "keeps it outside the project"], narrow=True),
+             node(kx, ky, kw, kh, "key-round", "OpenRouter ai-mba-2027 key", ["`kp install` asks for it and", "keeps it outside the project"], narrow=True),
              arrow(382, 167, kx - 4, ky + kh / 2, curve=True),
              f'<rect class="sandbox" x="{ax - 2}" y="{ay - 2}" width="{aw + 4}" height="{ah + 4}" rx="15"/>',
              node(ax, ay, aw, ah, "shield-check", "The agents", ["Claude Code, OpenCode", "and Codex use it", "and never see it"]),
@@ -410,7 +410,7 @@ def keys_narrow():
     body += [text(180, 190, "each with a credit limit"),
              laptop(8, ly, 344, 474),
              arrow(180, 194, 180, ly + 44),
-             node(x, ly + 48, w, 84, "key-round", "OpenRouter course key", ["`kp install` asks for it, and", "keeps it outside the project"], narrow=True),
+             node(x, ly + 48, w, 84, "key-round", "OpenRouter ai-mba-2027 key", ["`kp install` asks for it, and", "keeps it outside the project"], narrow=True),
              arrow(180, ly + 136, 180, ly + 164),
              f'<rect class="sandbox" x="{x - 2}" y="{ly + 166}" width="{w + 4}" height="108" rx="15"/>',
              node(x, ly + 168, w, 104, "shield-check", "The agents", ["Claude Code, OpenCode and", "Codex use it, never see it"], narrow=True),
@@ -534,7 +534,7 @@ def student_laptop_narrow():
 # Install: kingo-pod, then the course, then kpc ------------------------------------------
 
 INSTALL = [("square-terminal", "kingo-pod", ["one line, the same for", "everyone: `curl … | sh`", "then open a new", "terminal window"], False, "t"),
-           ("package", "Your course", ["the line from your teacher:", "`kp install <address>`", "it asks for your", "OpenRouter course key"], True, "t"),
+           ("package", "Your course", ["the line from your teacher:", "`kp install <address>`", "it asks for the course's", "OpenRouter key"], True, "t"),
            ("bot", "kpc", ["starts the agent in", "your course's folder:", "`kpc ~/ai-mba-2027`"], False, "t tm")]
 
 
@@ -623,7 +623,7 @@ def student_commands(narrow):
         body += [text(20, ry + 28, label, "t", "start")] + command_row(ry, 44, (295, 455), 150, a, b)
     key_end = tops[2] + 44
     body += [f'<path class="brace" d="M545 {tops[0]} h8 V{key_end} h-8"/>',
-             text(566, (tops[0] + key_end) / 2 + 5, "with your OpenRouter course key", "s ink", "start"),
+             text(566, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
              f'<path class="brace" d="M545 {tops[3]} h8 V{tops[3] + 44} h-8"/>',
              text(566, tops[3] + 27, "with your Claude login", "s ink", "start")]
     return 360, "\n".join(body)
@@ -640,7 +640,7 @@ def student_commands_narrow():
         else:
             body.append(text(20, ry + 25, label, "s ink", "start"))
         body += command_row(ry, 40, (178, 286), 100, a, b)
-    body.append(text(20, 424, "Without `l`: your OpenRouter course key", "s", "start"))
+    body.append(text(20, 424, "Without `l`: your OpenRouter key", "s", "start"))
     return 440, "\n".join(body)
 
 
