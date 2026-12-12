@@ -126,6 +126,27 @@ func TestCodexStart(t *testing.T) {
 
 // Codex trusts a hook by the SHA-256 of its JSON (codexHookHash): this is
 // the JSON, as Codex 0.174 builds it for kingo's hook.
+// kp codex --continue: Codex goes on with the newest session in the
+// project's folder, and a prompt after it goes along.
+func TestCodexContinue(t *testing.T) {
+	e := testEnv(t)
+	dir := filepath.Join(e.Places.Home, "practice")
+	os.MkdirAll(dir, 0o755)
+	for args, want := range map[string]string{
+		"":        " resume --last",
+		"go on":   " resume --last go on",
+		"-m x hi": " resume --last -m x hi",
+	} {
+		p, err := Build(Request{Agent: "codex", Continue: true, KeyID: "course-key", KeyKind: "openrouter", ID: "abcdefghij", Dir: dir, Args: strings.Fields(args)}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if argv := strings.Join(p.Argv, " "); !strings.HasSuffix(argv, e.Program+want) {
+			t.Errorf("%q: %s", args, argv)
+		}
+	}
+}
+
 func TestCodexHookHash(t *testing.T) {
 	json := `{"event_name":"pre_tool_use","hooks":[{"async":false,"command":"'/a b/kp' listen-check <x>","timeout":600,"type":"command"}],"matcher":"Bash"}`
 	sum := sha256.Sum256([]byte(json))

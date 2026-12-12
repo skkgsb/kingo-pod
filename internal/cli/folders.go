@@ -20,35 +20,49 @@ import (
 // noCopy is what kingo says of a folder the agent may change.
 const noCopy = "kingo-pod keeps no copy of this folder, because its commits and undo reach only the project"
 
-// splitFolders takes kc's own options from the start of its arguments:
-// the project's folder, and --read and --write with theirs. The rest goes
-// to the agent.
-func splitFolders(args []string) (want string, read, write, rest []string, err error) {
+// startLine is what kpc takes from the start of its arguments: the
+// project's folder, --read and --write with theirs, and --yolo, --login
+// and --continue (Frank, 12 Dec 2026: kp claude --yolo is kpcy). The rest
+// goes to the agent.
+type startLine struct {
+	want              string   // the project's folder
+	read, write       []string // --read, --write
+	yolo, login, cont bool     // --yolo (y), --login (l), --continue
+	rest              []string // the agent's
+}
+
+func splitStart(args []string) (startLine, error) {
+	var s startLine
 	took := false
 	for len(args) > 0 {
 		a := args[0]
+		if on := map[string]*bool{"--yolo": &s.yolo, "--login": &s.login, "--continue": &s.cont}[a]; on != nil {
+			*on, args = true, args[1:]
+			continue
+		}
 		name, value, eq := strings.Cut(a, "=")
 		if name != "--read" && name != "--write" {
 			if !took && !strings.HasPrefix(a, "-") {
-				want, took, args = a, true, args[1:]
+				s.want, took, args = a, true, args[1:]
 				continue
 			}
-			return want, read, write, args, nil
+			s.rest = args
+			return s, nil
 		}
 		args = args[1:]
 		if !eq && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			value, args = args[0], args[1:]
 		}
 		if value == "" {
-			return "", nil, nil, nil, usageError{fmt.Sprintf("%s needs a folder, for example: kpc %s ~/projects/notes", name, name)}
+			return startLine{}, usageError{fmt.Sprintf("%s needs a folder, for example: kpc %s ~/projects/notes", name, name)}
 		}
 		if name == "--read" {
-			read = append(read, value)
+			s.read = append(s.read, value)
 		} else {
-			write = append(write, value)
+			s.write = append(s.write, value)
 		}
 	}
-	return want, read, write, nil, nil
+	return s, nil
 }
 
 // moreFolder checks a folder for p: write says the agent may change it.

@@ -10,27 +10,39 @@ import (
 	"testing"
 )
 
-func TestSplitFolders(t *testing.T) {
+func TestSplitStart(t *testing.T) {
 	for _, c := range []struct {
 		args              []string
 		want              string
 		read, write, rest []string
+		flags             string // y l c: --yolo --login --continue
 	}{
-		{nil, "", nil, nil, nil},
-		{[]string{"~/p"}, "~/p", nil, nil, nil},
-		{[]string{"~/p", "--read", "~/a", "--write=~/b", "-p", "hi"}, "~/p", []string{"~/a"}, []string{"~/b"}, []string{"-p", "hi"}},
-		{[]string{"--read=~/a", "--read", "~/c", "~/p", "--continue"}, "~/p", []string{"~/a", "~/c"}, nil, []string{"--continue"}},
-		{[]string{"-p", "--read", "x"}, "", nil, nil, []string{"-p", "--read", "x"}},
+		{nil, "", nil, nil, nil, ""},
+		{[]string{"~/p"}, "~/p", nil, nil, nil, ""},
+		{[]string{"~/p", "--read", "~/a", "--write=~/b", "-p", "hi"}, "~/p", []string{"~/a"}, []string{"~/b"}, []string{"-p", "hi"}, ""},
+		{[]string{"--read=~/a", "--read", "~/c", "~/p", "--continue"}, "~/p", []string{"~/a", "~/c"}, nil, nil, "c"},
+		{[]string{"-p", "--read", "x"}, "", nil, nil, []string{"-p", "--read", "x"}, ""},
 		// after the folder, a word is the agent's (OpenCode's run)
-		{[]string{"~/p", "run", "hello"}, "~/p", nil, nil, []string{"run", "hello"}},
+		{[]string{"~/p", "run", "hello"}, "~/p", nil, nil, []string{"run", "hello"}, ""},
+		// kp's own switches, before the folder or after it
+		{[]string{"--yolo", "~/p", "--login", "--continue", "-p", "hi"}, "~/p", nil, nil, []string{"-p", "hi"}, "ylc"},
+		// after the agent's first option, all is the agent's
+		{[]string{"~/p", "--model", "x", "--yolo"}, "~/p", nil, nil, []string{"--model", "x", "--yolo"}, ""},
 	} {
-		want, read, write, rest, err := splitFolders(c.args)
-		if err != nil || want != c.want || !slices.Equal(read, c.read) || !slices.Equal(write, c.write) || !slices.Equal(rest, c.rest) {
-			t.Errorf("%q: %q %q %q %q %v", c.args, want, read, write, rest, err)
+		s, err := splitStart(c.args)
+		flags := ""
+		for f, on := range map[string]bool{"y": s.yolo, "l": s.login, "c": s.cont} {
+			if on {
+				flags += f
+			}
+		}
+		same := len(flags) == len(c.flags) && strings.Trim(c.flags, flags) == ""
+		if err != nil || s.want != c.want || !slices.Equal(s.read, c.read) || !slices.Equal(s.write, c.write) || !slices.Equal(s.rest, c.rest) || !same {
+			t.Errorf("%q: %+v %v", c.args, s, err)
 		}
 	}
 	for _, args := range [][]string{{"--read"}, {"--write", "-p"}, {"--read="}, {"~/p", "--write", ""}} {
-		if _, _, _, _, err := splitFolders(args); err == nil || !strings.Contains(err.Error(), "needs a folder") {
+		if _, err := splitStart(args); err == nil || !strings.Contains(err.Error(), "needs a folder") {
 			t.Errorf("%q: %v", args, err)
 		}
 	}

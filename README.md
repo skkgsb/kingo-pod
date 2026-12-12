@@ -540,6 +540,20 @@ does not take it (Frank, 12 Dec 2026: "Einmal nachfragen"). `kp up`, `kp undo`, 
 projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 
+The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
+opencode` is `kpo`, `kp codex` is `kpx`. kp takes its own options before the
+agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
+`kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
+the project's last session (Claude Code and OpenCode with their own
+`--continue`, Codex with `resume --last`). The rest goes to the agent. Its own
+switches for acting without asking (`--dangerously-skip-permissions`,
+OpenCode's `--auto`, Codex's `--yolo` and
+`--dangerously-bypass-approvals-and-sandbox`) stop kp with a pointer to
+`--yolo`, since y opens the laptop too and says so. A `--permission-mode` of
+the student's own goes on to Claude Code; without one, kp gives it
+`--permission-mode default`, as Claude Code starts in auto mode otherwise
+(kingo 1.4).
+
 kingo-pod puts this into the folder:
 
 | What | Who writes it | In git |

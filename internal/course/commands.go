@@ -31,9 +31,9 @@ type Command struct {
 // Skizze plans: no command of a course may have one, since kingo's own
 // come first (a test of the command line keeps the list complete).
 var KingoCommands = []string{
-	"apps", "backup", "completion", "course", "doctor", "down", "help", "install",
+	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "install",
 	"kpc", "kpcl", "kpcy", "kpcyl", "keys", "kpo", "kpol", "kpoy", "kpoyl", "kpx", "kpxl", "kpxy", "kpxyl",
-	"listen-check", "login", "logs", "mailbox",
+	"listen-check", "login", "logs", "mailbox", "opencode",
 	"projects", "right-click", "sandbox-exec", "setup", "status", "undo", "uninstall",
 	"up", "update", "version",
 }

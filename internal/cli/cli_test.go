@@ -62,6 +62,9 @@ func TestBareKingoShowsHelp(t *testing.T) {
 	if strings.Contains(help.out, "completion") {
 		t.Errorf("help shows cobra's completion command:\n%s", help.out)
 	}
+	if !strings.Contains(help.out, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names\n  --yolo: it acts without asking (kp claude --yolo is kpcy)\n") {
+		t.Errorf("the agents by name:\n%s", help.out)
+	}
 	if !strings.Contains(help.out, "Start an agent in your project:\n  kpc     start Claude Code with your API key\n") || strings.Contains(help.out, "kp kpcy") || strings.Contains(help.out, "sandbox-exec") {
 		t.Errorf("help shows the shortcuts wrongly:\n%s", help.out)
 	}

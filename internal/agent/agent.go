@@ -44,14 +44,15 @@ var shortcuts = map[string]string{"claude": "kpc", "opencode": "kpo", "codex": "
 const claudeWindowMax = 1_000_000
 
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
-// kpoy, kpx, kpxy.
+// kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
 type Request struct {
-	Agent string   // "claude", "opencode" or "codex"
-	Yolo  bool     // y: no questions before commands
-	Login bool     // l: the student's own subscription (Claude Code only)
-	Dir   string   // the project folder, already checked
-	Args  []string // passed on to the agent
-	KeyID string   // the key for the model (not with Login)
+	Agent    string   // "claude", "opencode" or "codex"
+	Yolo     bool     // y: no questions before commands
+	Login    bool     // l: the student's own subscription (Claude Code only)
+	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
+	Dir      string   // the project folder, already checked
+	Args     []string // passed on to the agent
+	KeyID    string   // the key for the model (not with Login)
 	// KeyKind is the kind of that key: "openrouter" (the course's model,
 	// or the key's: Model) or "anthropic" (Claude's models, through
 	// Anthropic's API; Claude Code only). "" is openrouter.
@@ -578,6 +579,10 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	if note := r.startNote(e); note != "" && !slices.ContainsFunc(r.Args, func(a string) bool { return strings.Contains(a, "system-prompt") }) {
 		argv = append(argv, "--append-system-prompt", note)
 	}
+	if r.Continue {
+		// the project's sessions only: CLAUDE_CODE_PROJECT_DIR_NAME
+		argv = append(argv, "--continue")
+	}
 	return append(argv, r.Args...), nil
 }
 
@@ -776,8 +781,18 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		argv, rest = append(argv, rest[0]), rest[1:]
 	}
-	if r.Yolo && (len(argv) == 2 || argv[2] == "run") {
+	session := len(argv) == 2 || argv[2] == "run" // the root and run have sessions
+	if r.Yolo && session {
 		argv = append(argv, "--auto")
+	}
+	if r.Continue {
+		// the project's last session: OPENCODE_DB is the project's
+		// (packages/cli/src/commands/commands.ts: --continue, of the root
+		// and of run)
+		if !session {
+			return nil, fmt.Errorf("--continue goes only with OpenCode itself or opencode run, not with opencode %s", argv[2])
+		}
+		argv = append(argv, "--continue")
 	}
 	return append(argv, rest...), nil
 }

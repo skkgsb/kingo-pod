@@ -281,6 +281,71 @@ func TestKoAndKoy(t *testing.T) {
 	}
 }
 
+// The agents by name, with kp's --yolo, --login and --continue (Frank,
+// 12 Dec 2026); the agents' own switches for no questions stop kp.
+func TestAgentsByName(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	l.env["KINGO_DRY_RUN"] = "1"
+	for _, c := range []struct {
+		args       []string
+		want, lack []string
+		yolo       bool // the y warning
+	}{
+		{[]string{"claude", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", "--permission-mode default -p hi"}, []string{"--continue"}, false},
+		{[]string{"claude", "--yolo", dir, "--continue", "-p", "hi"}, []string{"--dangerously-skip-permissions", " --continue -p hi"}, []string{"--permission-mode"}, true},
+		{[]string{"kpc", dir, "--yolo"}, []string{"--dangerously-skip-permissions"}, []string{"--permission-mode"}, true},
+		{[]string{"claude", dir, "--login"}, []string{"/kingo-claude-login.json", "--permission-mode default"}, []string{"/kingo-claude-course-key.json"}, false},
+		{[]string{"kpcl", dir, "--yolo"}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions"}, nil, true},
+		// a --permission-mode of the student's own goes on, as in kingo 1.4
+		{[]string{"claude", dir, "--permission-mode", "plan"}, []string{"--permission-mode plan"}, []string{"--permission-mode default"}, false},
+		{[]string{"opencode", dir, "--continue"}, []string{"/kingo-opencode-course-key.json", " --continue\n"}, []string{"--auto"}, false},
+		{[]string{"opencode", dir, "--yolo", "--continue", "run", "hi"}, []string{" run --auto --continue hi\n"}, nil, true},
+	} {
+		r := l.run("", c.args...)
+		if r.code != 0 {
+			t.Errorf("%q: %d %q", c.args, r.code, r.err)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(r.out, w) {
+				t.Errorf("%q lacks %q:\n%s", c.args, w, r.out)
+			}
+		}
+		for _, w := range c.lack {
+			if strings.Contains(r.out, w) {
+				t.Errorf("%q has %q:\n%s", c.args, w, r.out)
+			}
+		}
+		if strings.Contains(r.err, "it can reach every port on this laptop") != c.yolo {
+			t.Errorf("%q: the y warning %v:\n%s", c.args, c.yolo, r.err)
+		}
+	}
+	for _, c := range []struct {
+		args       []string
+		code       int
+		want, lack string
+	}{
+		{[]string{"kpc", dir, "--dangerously-skip-permissions"}, 2, "kingo-pod does not pass --dangerously-skip-permissions to the agent. For an agent that asks no questions, start it with kp claude --yolo (kpcy)", ""},
+		{[]string{"claude", dir, "--model", "opus", "--yolo"}, 2, "start it with kp claude --yolo (kpcy); --yolo goes before", ""},
+		{[]string{"kpcl", dir, "--allow-dangerously-skip-permissions"}, 2, "kp claude --yolo --login (kpcyl)", ""},
+		{[]string{"kpo", dir, "--auto"}, 2, "kp opencode --yolo (kpoy)", ""},
+		{[]string{"opencode", dir, "-m", "x", "--dangerously-skip-permissions=true"}, 2, "kp opencode --yolo (kpoy)", ""},
+		{[]string{"codex", dir, "-m", "x", "--yolo"}, 2, "kp codex --yolo (kpxy)", ""},
+		{[]string{"kpx", dir, "--dangerously-bypass-approvals-and-sandbox"}, 2, "kp codex --yolo (kpxy)", ""},
+		{[]string{"opencode", dir, "--login"}, 2, "--login works only with Claude Code: kp claude --login (kpcl)", ""},
+		{[]string{"kpxy", dir, "--login"}, 2, "--login works only with Claude Code", ""},
+		{[]string{"opencode", dir, "--continue", "models"}, 1, "--continue goes only with OpenCode itself or opencode run, not with opencode models", ""},
+		// --auto is no switch of Claude Code's: kp passes it on
+		{[]string{"kpc", dir, "--auto"}, 0, "", "does not pass"},
+	} {
+		r := l.run("", c.args...)
+		if r.code != c.code || !strings.Contains(r.err, c.want) || c.lack != "" && strings.Contains(r.err, c.lack) {
+			t.Errorf("%q: %d %q", c.args, r.code, r.err)
+		}
+	}
+}
+
 func TestKclWithoutKey(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")

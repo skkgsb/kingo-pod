@@ -53,19 +53,29 @@ var shortcuts = []struct {
 	{"kpxy", "codex", true, false},
 }
 
+// The agents by name (Frank, 12 Dec 2026): kp claude is kpc, kp opencode
+// is kpo, kp codex is kpx; --yolo and --login make y and l, after a name
+// or a shortcut.
+var agentNames = []string{"claude", "opencode", "codex"}
+
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
-	for _, s := range shortcuts {
-		s := s
-		out = append(out, &cobra.Command{
-			Use:                s.name + " [<folder>] [--read <folder>] [--write <folder>] [what the agent gets]",
-			Short:              "start " + s.agent + " in the sandbox",
-			Hidden:             true, // the help names them on one line: kc · ko
-			DisableFlagParsing: true, // everything after the folder goes to the agent
+	start := func(name, agent string, yolo, login bool) *cobra.Command {
+		return &cobra.Command{
+			Use:                name + " [<folder>] [--yolo] [--login] [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
+			Short:              "start " + agent + " in the sandbox",
+			Hidden:             true, // the help names them in a section of their own
+			DisableFlagParsing: true, // everything after kp's options goes to the agent
 			RunE: func(c *cobra.Command, args []string) error {
-				return a.startAgent(c.Context(), s.agent, s.yolo, s.login, args)
+				return a.startAgent(c.Context(), agent, yolo, login, args)
 			},
-		})
+		}
+	}
+	for _, s := range shortcuts {
+		out = append(out, start(s.name, s.agent, s.yolo, s.login))
+	}
+	for _, name := range agentNames {
+		out = append(out, start(name, name, false, false))
 	}
 	out = append(out, &cobra.Command{
 		Use:    "listen-check",
@@ -134,12 +144,56 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
+// askless finds an agent's own switch for acting without asking, which
+// kingo-pod does not pass on (Frank, 12 Dec 2026): y is kp's, as it opens
+// the laptop too and says so. Claude Code's; OpenCode 2.4's --auto, with
+// --yolo and --dangerously-skip-permissions hidden (packages/cli/src/
+// commands/commands.ts); Codex 0.174's, --yolo for short (utils/cli/src/
+// shared_options.rs). Kept from kingo 1.4: a --permission-mode the student
+// gives goes on to Claude Code.
+func askless(agent string, args []string) string {
+	for _, a := range args {
+		name, _, _ := strings.Cut(a, "=")
+		switch name {
+		case "--yolo", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox":
+			return name
+		case "--auto":
+			if agent == "opencode" {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// yoloLine names the start with y, by name and by its shortcut.
+func yoloLine(agent string, login bool) string {
+	line := "kp " + agent + " --yolo"
+	if login {
+		line += " --login"
+	}
+	for _, s := range shortcuts {
+		if s.agent == agent && s.yolo && s.login == login {
+			return line + " (" + s.name + ")"
+		}
+	}
+	return line
+}
+
 func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, args []string) error {
-	want, read, write, args, err := splitFolders(args)
+	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
-	p, l, err := a.projectFor(want)
+	yolo, login, args = yolo || opts.yolo, login || opts.login, opts.rest
+	if login && name != "claude" {
+		return usageError{"--login works only with Claude Code: kp claude --login (kpcl)"}
+	}
+	if sw := askless(name, args); sw != "" {
+		return usageError{fmt.Sprintf("kingo-pod does not pass %s to the agent. For an agent that asks no questions, start it with %s; --yolo goes before the agent's own options. It can then reach every port on this laptop", sw, yoloLine(name, login))}
+	}
+	read, write := opts.read, opts.write
+	p, l, err := a.projectFor(opts.want)
 	if err != nil || p == nil {
 		return err
 	}
@@ -178,7 +232,7 @@ func (a *App) startAgent(ctx context.Context, name string, yolo, login bool, arg
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
-	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
+	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Continue: opts.cont, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
 	if !login {
 		if err := a.checkAtStart(ctx, kf, key, checks); err != nil {
 			return err

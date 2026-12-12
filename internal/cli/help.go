@@ -65,6 +65,11 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 		}
 		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc, kpo, kpx)")
+		fmt.Fprintln(w, "  --continue: the agent goes on with your last session (after kpc, kpo, kpx)")
+		// by name (Frank, 12 Dec 2026), each on a line of its own
+		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names")
+		fmt.Fprintln(w, "  --yolo: it acts without asking (kp claude --yolo is kpcy)")
+		fmt.Fprintln(w, "  --login: with your Claude login (kp claude --login is kpcl)")
 		fmt.Fprintln(w, "\nCommands:")
 	}
 	for _, c := range student {
