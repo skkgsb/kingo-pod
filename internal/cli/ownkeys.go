@@ -46,7 +46,7 @@ func ownAddresses(values []string) (at map[string]string, all string, err error)
 	check := provider.Named
 	if slices.ContainsFunc(slices.Collect(maps.Values(at)), provider.OnLaptop) {
 		if all != "" {
-			at = serverAPIs(all)
+			maps.Copy(at, serverAPIs(all)) // an unknown API given beside it stays, for the check
 		}
 		check = provider.Local
 	}

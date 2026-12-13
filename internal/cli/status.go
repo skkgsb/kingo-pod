@@ -270,6 +270,8 @@ func (a *App) keyFinding(lk *looked) finding {
 	k := lk.key
 	c, ok := lk.checks[k.ID()]
 	switch {
+	case k.Keyless() && !lk.models.of(*k, lk.p).Provider.Local:
+		return finding{bad, lostLocal(*k)}
 	case k.Keyless():
 		return finding{good, fmt.Sprintf("Your model %q is on this laptop. To check that it answers: kp keys check", k.Name)}
 	case !ok:
@@ -434,7 +436,11 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")
 		case k != nil && k.Keyless():
-			row("AI", lk.models.of(*k, lk.p).which()+", without a key")
+			if km := lk.models.of(*k, lk.p); km.Provider.Local {
+				row("AI", km.which()+", without a key")
+			} else {
+				row("AI", lostLocal(*k))
+			}
 		case k != nil:
 			km := lk.models.of(*k, lk.p)
 			via := ""

@@ -158,7 +158,7 @@ func TestLocalModel(t *testing.T) {
 	if r := add("", "ollama", "--address", ollama.address(), "--model", "qwen3-coder:30b", "--context", "65536"); r.code != 1 || !strings.Contains(r.err, `you already have a key named "ollama"`) {
 		t.Errorf("again: %d %q", r.code, r.err)
 	}
-	if r := add(goodKey+"\n", "ollama", "--replace"); r.code != 1 || !strings.Contains(r.err, `your key "ollama" is a model on this laptop, which takes no key. Nothing changed`) {
+	if r := add(goodKey+"\n", "ollama", "--replace"); r.code != 1 || !strings.Contains(r.err, `your key "ollama" is a model on this laptop, which takes no key. To replace it, give its address: kp keys add "ollama" --replace --address anthropic=`+ollama.address()+` --address openai-chat=`) {
 		t.Errorf("a key for it: %d %q", r.code, r.err)
 	}
 	if r := add("\n", "my key"); r.code != 1 || !strings.Contains(r.err, `you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add "my key" --address http://localhost:11434`) {
@@ -203,6 +203,20 @@ func TestLocalModel(t *testing.T) {
 	if mf, _ := keys.LoadModels(l.places.ModelsFile()); len(mf.Providers) != 1 {
 		t.Errorf("models.toml after the removal: %+v", mf)
 	}
+
+	// an older kp wrote models.toml without [local]: every command says to
+	// add the model again
+	os.WriteFile(l.places.ModelsFile(), nil, 0o600)
+	lost := `kingo-pod no longer knows where the model of "cloud" is on this laptop (an older kingo-pod may have rewritten models.toml). Add it again: kp keys add "cloud" --replace`
+	if r := l.run("", "keys"); !strings.Contains(r.out, "ollama · no key · "+lost) {
+		t.Errorf("keys, without [local]:\n%s", r.out)
+	}
+	if r := l.run("", "keys", "check", "cloud"); r.code != 1 || !strings.Contains(r.out, "✗ "+lost) {
+		t.Errorf("keys check, without [local]: %d %s", r.code, r.out)
+	}
+	if r := l.run("", "keys", "model", "cloud", "x"); r.code != 1 || !strings.Contains(r.err, lost) {
+		t.Errorf("keys model, without [local]: %d %s", r.code, r.err)
+	}
 }
 
 // An older Ollama offers fewer APIs, which kp leaves out and says; a
@@ -225,13 +239,20 @@ func TestLocalServers(t *testing.T) {
 		t.Fatalf("LM Studio: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "LM Studio", r.out, "✓ lm studio: qwen/qwen3-coder-30b on this laptop, without a key.\n",
-		"  With it, kpc, kpo and kpx take the model", "  The model server must hold 65536 tokens too.")
+		"  With it, kpc, kpo and kpx take the model", "  The model server must hold 65536 tokens too.",
+		"  kingo-pod takes it that the model server offers all three APIs at "+lms.address()+", as Ollama, LM Studio and llama.cpp do.")
 	if f, _ := keys.Load(l.places.KeysFile()); func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
 		t.Errorf("its kind: %+v", f)
 	}
 	mf, _ := keys.LoadModels(l.places.ModelsFile())
 	if o := mf.Providers["lm-studio"]; o.Address["anthropic"] != lms.address() || o.Address["openai-responses"] != lms.address()+"/v1" {
 		t.Errorf("its addresses: %+v", o)
+	}
+
+	// replaced, at Ollama now, it keeps its kind: projects find it by it
+	r = l.run("", "keys", "add", "lm studio", "--replace", "--address", old.address(), "--model", "llama3.2:3b", "--context", "65536")
+	if f, _ := keys.Load(l.places.KeysFile()); r.code != 0 || func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
+		t.Errorf("replaced: %d %s %s", r.code, r.out, r.err)
 	}
 
 	empty := newFakeServer(t, "0.21.0")
@@ -280,6 +301,9 @@ func TestLocalAddresses(t *testing.T) {
 	at, all, err := ownAddresses([]string{"http://localhost:11434"})
 	if err != nil || all != "http://localhost:11434" || at["anthropic"] != "http://localhost:11434" || at["openai-chat"] != "http://localhost:11434/v1" || at["openai-responses"] != "http://localhost:11434/v1" {
 		t.Errorf("the server: %v %q %v", at, all, err)
+	}
+	if _, _, err := ownAddresses([]string{"http://localhost:11434", "antropic=http://localhost:1234"}); err == nil || !strings.Contains(err.Error(), "kingo-pod knows no API antropic") {
+		t.Errorf("an unknown API beside the server: %v", err)
 	}
 	if at, _, err := ownAddresses([]string{"http://127.0.0.1:1234/v1"}); err != nil || at["anthropic"] != "http://127.0.0.1:1234/v1" || at["openai-chat"] != "http://127.0.0.1:1234/v1" {
 		t.Errorf("with a path: %v %v", at, err)

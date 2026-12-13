@@ -768,6 +768,9 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 		}
 		return fmt.Errorf("your key %q %s, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, goes, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
 	}
+	if k.Keyless() {
+		return errors.New(lostLocal(k))
+	}
 	if id != "" && id != "default" {
 		if err := keys.CheckModel(id); err != nil {
 			return usageError{err.Error()}

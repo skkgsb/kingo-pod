@@ -40,6 +40,7 @@ const localContext = 65536
 // a terminal) and the tokens a session holds (--context; 0: asked in a
 // terminal). replace: replace a key of this name without asking.
 func (a *App) addLocal(ctx context.Context, name, kind, modelID string, tokens int, at map[string]string, all string, replace bool) error {
+	lined := at != nil // the addresses come from the line, not from questions
 	if !a.interactive() && (modelID == "" || tokens == 0) {
 		return usageError{fmt.Sprintf("a model on this laptop needs its ID, from the model server's list, and how many tokens a session holds: kp keys add <name> --address %s --model <ID> --context %d", ollamaServer, localContext)}
 	}
@@ -66,16 +67,8 @@ func (a *App) addLocal(ctx context.Context, name, kind, modelID string, tokens i
 	}
 	old, existed := f.Find(name)
 	if existed && !replace {
-		if !a.interactive() {
-			return fmt.Errorf("you already have a key named %q. To replace it, run: kp keys add %q --replace", old.Name, old.Name)
-		}
-		yes, err := a.confirm(fmt.Sprintf("Replace your key %q (%s)?", old.Name, old.Masked()))
-		if err != nil {
+		if yes, err := a.confirmReplace(old); err != nil || !yes {
 			return err
-		}
-		if !yes {
-			fmt.Fprintln(a.Out, "Nothing changed.")
-			return nil
 		}
 	}
 	if at == nil {
@@ -103,10 +96,15 @@ func (a *App) addLocal(ctx context.Context, name, kind, modelID string, tokens i
 		}
 		return fmt.Errorf("%v. Nothing changed", notRunning{at: shownServer(server), who: who})
 	}
-	if version != "" {
-		kind = cmp.Or(kind, "ollama")
+	switch {
+	case kind != "":
+	case existed: // as a key that replaces one: projects find it by its kind
+		kind = old.Kind
+	case version != "":
+		kind = "ollama"
+	default:
+		kind = "local"
 	}
-	kind = cmp.Or(kind, "local")
 	switch {
 	case at != nil:
 	case version != "":
@@ -136,9 +134,14 @@ func (a *App) addLocal(ctx context.Context, name, kind, modelID string, tokens i
 		if version != "" {
 			fmt.Fprintf(a.Out, "Ollama %s answers at %s.\n", version, shownServer(server))
 		}
-		list := make([]choice, len(ids))
-		for i, id := range ids {
-			list[i] = choice{id, id}
+		var list []choice
+		for _, id := range ids {
+			if keys.CheckModelAt(id, who) == nil { // an ID that models.toml takes
+				list = append(list, choice{id, id})
+			}
+		}
+		if len(list) == 0 {
+			return fmt.Errorf("%s lists no model whose ID kingo-pod takes. Nothing changed", who)
 		}
 		if modelID, err = a.choose("Which model should the agents take?", list); err != nil {
 			return err
@@ -180,6 +183,13 @@ func (a *App) addLocal(ctx context.Context, name, kind, modelID string, tokens i
 	}
 	fmt.Fprintf(a.Out, "✓ %s: %s on this laptop, without a key.\n", k.Name, o.Model)
 	a.ownNote(keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}, kind, "")
+	if lined && all != "" && version == "" { // as ownNote says it for a provider elsewhere
+		var each []string
+		for _, api := range provider.APIs {
+			each = append(each, fmt.Sprintf("%s=<address> for %s", api, agentShortcut(api)))
+		}
+		fmt.Fprintf(a.Out, "  kingo-pod takes it that the model server offers all three APIs at %s, as Ollama, LM Studio and llama.cpp do. If it offers one at another address, or not at all, give each: --address %s.\n", all, strings.Join(each, ", "))
+	}
 	if p.Kind == "ollama" {
 		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in Ollama's Settings (Context length), or start Ollama with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, o.Context)
 	} else {

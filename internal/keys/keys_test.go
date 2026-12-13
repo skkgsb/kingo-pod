@@ -678,6 +678,9 @@ func TestKeyless(t *testing.T) {
 	if err := f.Put(Key{Name: "ollama", Kind: "local"}); err == nil {
 		t.Error("another kind under its name")
 	}
+	if err := f.Put(Key{Name: "empty", Kind: "openrouter"}); err == nil {
+		t.Error("an OpenRouter key without a value")
+	}
 	if (Key{Name: "x", Kind: "x", Value: "naver-0123456789abcdef"}).Keyless() || (Key{Name: "x", Kind: "x", Sealed: "age"}).Keyless() {
 		t.Error("a key, or a sealed one, without a value")
 	}

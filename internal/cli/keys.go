@@ -254,17 +254,19 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		kind = "openrouter"
 	}
 	if existed && !replace {
-		if !a.interactive() {
-			return fmt.Errorf("you already have a key named %q. To replace it, run: kp keys add %q --replace", old.Name, old.Name)
-		}
-		yes, err := a.confirm(fmt.Sprintf("Replace your key %q (%s)?", old.Name, old.Masked()))
-		if err != nil {
+		if yes, err := a.confirmReplace(old); err != nil || !yes {
 			return err
 		}
-		if !yes {
-			fmt.Fprintln(a.Out, "Nothing changed.")
-			return nil
+	}
+	if existed && old.Keyless() && at == nil && modelID == "" { // a model on this laptop takes no key: its questions again
+		if !a.interactive() {
+			args := fmt.Sprintf("--address %s --model <ID> --context %d", ollamaServer, localContext)
+			if o, ok := ms.own[old.ID()]; ok {
+				args = strings.TrimSpace(ownArgs(o))
+			}
+			return fmt.Errorf("your key %q is a model on this laptop, which takes no key. To replace it, give its address: kp keys add %q --replace %s", old.Name, old.Name, args)
 		}
+		return a.addLocal(ctx, name, kind, "", 0, nil, "", true)
 	}
 	var model keys.Model
 	if modelID != "" {
@@ -289,8 +291,11 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		defer cancel()
 		go a.disk(ctx)
 	}
-	// Enter alone: a model on this laptop, which takes no key (part L2)
-	local := at == nil && modelID == ""
+	// Enter alone: a model on this laptop, which takes no key (part L2),
+	// unless the name is a course key's or that of a key kp knows the
+	// provider of (localKind)
+	_, known := provider.Builtin(old.Kind)
+	local := at == nil && modelID == "" && !a.isCourseKey(name) && !(existed && known)
 	prompt := "Paste your key, then press Enter. The key stays hidden on the screen."
 	if local {
 		prompt += " For a model on this laptop, such as in Ollama, press Enter alone."
@@ -307,8 +312,6 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return fmt.Errorf("you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add %q --address %s --model <ID> --context %d", name, ollamaServer, localContext)
 	case value == "":
 		return errors.New("you gave no key. Nothing changed")
-	case existed && old.Keyless():
-		return fmt.Errorf("your key %q is a model on this laptop, which takes no key. Nothing changed. Give the key a name of its own: %s", old.Name, addKey(a.keyNameFor(f)))
 	}
 	if err := keys.CheckValue(value); err != nil {
 		return fmt.Errorf("%w. Nothing changed", err)
@@ -357,6 +360,19 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		}
 	}
 	return nil
+}
+
+// confirmReplace asks whether the key old may be replaced; without a
+// terminal, it may not. false: nothing changes, which it said.
+func (a *App) confirmReplace(old keys.Key) (bool, error) {
+	if !a.interactive() {
+		return false, fmt.Errorf("you already have a key named %q. To replace it, run: kp keys add %q --replace", old.Name, old.Name)
+	}
+	yes, err := a.confirm(fmt.Sprintf("Replace your key %q (%s)?", old.Name, old.Masked()))
+	if err == nil && !yes {
+		fmt.Fprintln(a.Out, "Nothing changed.")
+	}
+	return yes, err
 }
 
 // courseKeyKind refuses a key of another kind under a course key's name:

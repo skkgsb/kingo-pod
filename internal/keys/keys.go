@@ -310,7 +310,8 @@ func (f *File) Find(nameOrID string) (Key, bool) {
 
 // Accepts says why f cannot take k, or nil: its name, kind and value must
 // do, its beginning must not say another kind, and a key that replaces
-// one keeps its kind. A model on this laptop has no value (Keyless).
+// one keeps its kind. A model on this laptop has no value (Keyless), and
+// is of a kind kp does not know.
 func (f *File) Accepts(k Key) error {
 	if err := CheckName(k.Name); err != nil {
 		return err
@@ -318,7 +319,8 @@ func (f *File) Accepts(k Key) error {
 	if err := CheckKind(k.Kind); err != nil {
 		return err
 	}
-	if value := strings.TrimSpace(k.Value); !k.Keyless() {
+	_, known := provider.Builtin(k.Kind) // its keys go to its own address
+	if value := strings.TrimSpace(k.Value); !k.Keyless() || known {
 		if err := CheckValue(value); err != nil {
 			return err
 		}
