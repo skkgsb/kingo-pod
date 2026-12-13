@@ -8,6 +8,8 @@ import (
 	"maps"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -467,17 +469,53 @@ func localName(p provider.Provider) string {
 }
 
 // contextPlace is where the student sets the context in the model server
-// p. Ollama's app has it in its Settings on a Mac. Under Linux, and so in
-// Ubuntu on Windows, Ollama has no app: its service takes
-// OLLAMA_CONTEXT_LENGTH (the guide for students has the line).
+// p. Ollama's app has it in its Settings, on a Mac and in Windows. Under
+// Linux, and so in Ubuntu on Windows, Ollama has no app: its service takes
+// OLLAMA_CONTEXT_LENGTH (the guide for students has the line). But Ubuntu
+// reaches the app in Windows at localhost too, when WSL mirrors Windows'
+// network (networkingMode=mirrored in .wslconfig). Then no program of
+// Ubuntu listens at Ollama's port, and the app in Windows answers there.
 func (a *App) contextPlace(p provider.Provider) string {
 	switch {
 	case p.Kind != ollamaKind:
 		return "the model server"
 	case a.GOOS == "darwin":
 		return "Ollama's Settings (Context length)"
+	case a.WSL && !a.listens(laptopPort(p.ModelsURL())):
+		return "the Settings of Ollama's app in Windows (Context length)"
 	}
 	return "Ollama's setting OLLAMA_CONTEXT_LENGTH"
+}
+
+// listens says whether a program of this Linux listens at the TCP port,
+// by the kernel's tables of sockets (tcp and tcp6 in a.ProcNet; man 5
+// proc): a line whose local address ends in the port, in hex, and whose
+// state is 0A (LISTEN). It says yes when it can read neither table, as kp
+// cannot tell then: Ollama runs in Ubuntu, as the guide has it.
+func (a *App) listens(port string) bool {
+	want, err := strconv.ParseUint(port, 10, 16)
+	if a.ProcNet == "" || err != nil {
+		return true
+	}
+	read := false
+	for _, table := range []string{"tcp", "tcp6"} {
+		data, err := os.ReadFile(filepath.Join(a.ProcNet, table))
+		if err != nil {
+			continue
+		}
+		read = true
+		for line := range strings.Lines(string(data)) {
+			f := strings.Fields(line)
+			if len(f) < 4 || f[3] != "0A" {
+				continue
+			}
+			_, hex, _ := strings.Cut(f[1], ":")
+			if got, err := strconv.ParseUint(hex, 16, 16); err == nil && got == want {
+				return true
+			}
+		}
+	}
+	return !read
 }
 
 // laptopPort is the port of address, an address on this laptop.

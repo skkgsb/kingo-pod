@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -389,5 +390,48 @@ func TestContextPlace(t *testing.T) {
 	}
 	if got := (&App{GOOS: "linux"}).contextPlace(provider.Provider{Kind: localKindName}); got != "the model server" {
 		t.Errorf("another server: %q", got)
+	}
+
+	// Ubuntu on Windows: Ollama in Ubuntu listens at its port, 11434 (2CAA
+	// in hex); else the app in Windows answers there (WSL mirrors Windows'
+	// network). Lines as /proc/net/tcp and tcp6 have them.
+	at, err := (keys.OwnProvider{Address: map[string]string{"openai-chat": "http://localhost:11434/v1"}}).Provider(ollamaKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		head      = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		listening = "   0: 0100007F:2CAA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 21345 1 0000000000000000 100 0 0 10 0\n"
+		other     = "   1: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 21346 1 0000000000000000 100 0 0 10 0\n"
+		connected = "   2: 0100007F:2CAA 0100007F:D4C2 01 00000000:00000000 00:00000000 00000000  1000        0 21347 1 0000000000000000 20 4 30 10 -1\n"
+		listen6   = "   0: 00000000000000000000000001000000:2CAA 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 21348 1 0000000000000000 100 0 0 10 0\n"
+	)
+	linux, windows := "Ollama's setting OLLAMA_CONTEXT_LENGTH", "the Settings of Ollama's app in Windows (Context length)"
+	for _, c := range []struct {
+		name, tcp, tcp6, want string
+	}{
+		{"in Ubuntu", head + other + listening, head, linux},
+		{"in Ubuntu, IPv6", head + other, head + listen6, linux},
+		{"in Windows", head + other + connected, head, windows},
+		{"no tcp6", head + connected, "", windows},
+		{"no tables", "", "", linux},
+	} {
+		dir := t.TempDir()
+		for name, table := range map[string]string{"tcp": c.tcp, "tcp6": c.tcp6} {
+			if table != "" {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(table), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if got := (&App{GOOS: "linux", WSL: true, ProcNet: dir}).contextPlace(at); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		if got := (&App{GOOS: "linux", ProcNet: dir}).contextPlace(at); got != linux {
+			t.Errorf("%s, not in WSL: %q", c.name, got)
+		}
+	}
+	if got := (&App{GOOS: "linux", WSL: true}).contextPlace(at); got != linux {
+		t.Errorf("without /proc/net: %q", got)
 	}
 }
