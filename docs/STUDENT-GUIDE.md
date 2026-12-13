@@ -497,6 +497,7 @@ teacher.
 | **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
+| kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |
 | **On a Mac:** the apps are still slow | `kp apps` → **Give the apps more memory** gives them more, if your Mac has it (read [the warning](#the-apps-of-your-course) first). |
 
@@ -583,7 +584,8 @@ every project, also in the course's.
 
 For Claude's models, there are two ways. Both work only for Claude Code;
 OpenCode and Codex stay with your course's key. For another provider, see
-[A key of another provider](#a-key-of-another-provider).
+[A key of another provider](#a-key-of-another-provider), and for a model
+on your laptop, [A model on your laptop](#a-model-on-your-laptop).
 
 ### Your Claude subscription
 
@@ -668,14 +670,105 @@ the provider offers OpenAI's Chat Completions API or Anthropic's Messages
 API, n8n gets the key too, at that address. `kp keys add --help` shows how
 to give all of it in one line.
 
-**A model on your own laptop or in a local network,** such as one in
-Ollama or on a server of your company's network, does not work with
-kingo-pod yet. A way there would open what runs there to the agents.
+**For a model on your laptop,** see
+[A model on your laptop](#a-model-on-your-laptop). A server in a local
+network, such as one of your company's, does not work with kingo-pod: a
+way there would open what runs there to the agents.
 
 **If the agents cannot work with a provider,** see
 [When something breaks](#when-something-breaks). kingo-pod's tests use a
 made-up provider. It has not been tried with a real provider other than
 OpenRouter and Anthropic yet.
+
+### A model on your laptop
+
+**A model on your laptop needs no key and costs nothing,** and what your
+agent sends stays on your laptop. kingo-pod works with Ollama, and with
+another model server on your laptop, such as LM Studio or llama.cpp. A
+model that fits on a laptop is much smaller than your course's model: it
+makes more mistakes, and it may be slow.
+
+**Pick a model that can use tools,** as the agents need them.
+
+**Let Ollama hold 64000 tokens or more.** It often holds far fewer at
+first, too few for an agent.
+
+#### Ollama on a Mac
+
+1. **Download Ollama** from <https://ollama.com/download>, move it to your
+   Applications folder and open it. If it asks to install its command
+   line tool, say yes: the next steps need it.
+2. **Set its context:** in Ollama's **Settings**, set **Context length**
+   to 64k. Leave **Expose Ollama to the network** off, so that nobody else
+   on your network reaches it.
+
+#### Ollama on Windows
+
+**Install Ollama in Ubuntu,** not in Windows: kingo-pod reaches a model
+server in Windows only when WSL mirrors Windows' network, which it does
+not at first. Paste this line into Ubuntu:
+
+```sh
+sudo apt-get update && sudo apt-get install -y zstd && curl -fsSL https://ollama.com/install.sh | sh
+```
+
+**Set its context** to 65536 tokens with this line, which starts Ollama
+again:
+
+```sh
+sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="OLLAMA_CONTEXT_LENGTH=65536"\n' | sudo tee /etc/systemd/system/ollama.service.d/context.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama
+```
+
+#### Add the model to kingo-pod
+
+**Ollama must run** while you add the model and while the agent works.
+
+1. **Get the model** in the terminal. `qwen3.5:2b` runs on most laptops
+   but makes many mistakes; on a laptop with much memory, `qwen3.5:9b`
+   makes fewer.
+
+   ```sh
+   ollama pull qwen3.5:2b
+   ```
+
+2. **Add it to kingo-pod** with a short name, such as `ollama`:
+
+   ```sh
+   kp keys add ollama
+   ```
+
+3. **Press Enter alone** where kingo-pod asks for the key, and Enter again
+   for Ollama's address. Then pick the model, and press Enter for 65536
+   tokens.
+4. **Give the model to your project:** run `kp projects`, pick the
+   project, choose **Choose its keys**, and tick the model. If the project
+   has another key for the agents too, such as your course's key,
+   kingo-pod asks which the agents should use: pick the model.
+5. **Start the agent** with `kpc`, `kpo` or `kpx`.
+
+**For another model server,** type the address it shows, such as
+`http://localhost:1234`, where kingo-pod asks for Ollama's. kingo-pod then
+asks which APIs it offers. Set the server to hold the tokens too:
+kingo-pod cannot set it there.
+
+**The same in one line:**
+`kp keys add ollama --address http://localhost:11434 --model qwen3.5:2b --context 65536`.
+
+**What the agent can do with it.** The agent reaches the model server at
+its port, and can do everything that the server's API does, without a
+login. In Ollama, it can download models, often many GB, delete them or
+make new ones. If your Ollama is signed in at ollama.com, the agent can
+also use Ollama's cloud models: what it sends then goes to the internet,
+through your account. kingo-pod warns you when the model you pick is one
+of them. Whatever program listens at that port, the agent reaches it:
+before each start, kingo-pod checks only that a model server answers
+there.
+
+**Your apps keep your course's key:** n8n and Langflow do not use a model
+on your laptop.
+
+**kingo-pod's tests** run all three agents with Ollama and `qwen3.5:2b`.
+It has not been tried with LM Studio or llama.cpp yet.
 
 ### Touch ID for your keys (on a Mac)
 

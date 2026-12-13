@@ -105,6 +105,10 @@ type App struct {
 	// WinDir is C:\Windows as Ubuntu sees it, under WSL; "": found at its
 	// first use (winDir).
 	WinDir string
+	// ProcNet is the folder of the kernel's tables of sockets under Linux,
+	// /proc/net (listens, which only WSL needs); "": none. Tests set their
+	// own.
+	ProcNet string
 
 	winDirOnce   sync.Once
 	winOnce      sync.Once
@@ -131,6 +135,7 @@ func Main() int {
 		Now:           time.Now,
 		GOOS:          runtime.GOOS,
 		WSL:           isWSL(),
+		ProcNet:       "/proc/net",
 		Cwd:           os.Getwd,
 		Environ:       os.Environ,
 		Spawn:         spawn,

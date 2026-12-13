@@ -8,6 +8,8 @@ import (
 	"maps"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,7 +82,8 @@ func (a *App) addLocal(ctx context.Context, ms *models, f *keys.File, name, kind
 		return err
 	}
 	o := keys.OwnProvider{Address: at}
-	if o.Model, o.Context, err = a.localModel(ctx, p, modelID, tokens); err != nil {
+	place := a.contextPlace(ctx, p)
+	if o.Model, o.Context, err = a.localModel(ctx, p, modelID, tokens, place); err != nil {
 		return err
 	}
 	if err := o.Check(p.Kind); err != nil { // as models.toml takes it
@@ -94,7 +97,7 @@ func (a *App) addLocal(ctx context.Context, ms *models, f *keys.File, name, kind
 	if lined && version == "" {
 		oneForAll = all
 	}
-	a.localNotes(name, o, p, oneForAll)
+	a.localNotes(name, o, p, oneForAll, place)
 	if !existed {
 		a.offerProjects(f, k)
 	}
@@ -168,8 +171,8 @@ func (a *App) localServer(ctx context.Context, ms *models, f *keys.File, name, k
 // localModel is the model the agents take at the model server p on this
 // laptop, with the tokens a session holds: modelID, which p must list,
 // else the one the student picks of its list in a terminal; tokens, else
-// the student's answer.
-func (a *App) localModel(ctx context.Context, p provider.Provider, modelID string, tokens int) (string, int, error) {
+// the student's answer to a question that names place (contextPlace).
+func (a *App) localModel(ctx context.Context, p provider.Provider, modelID string, tokens int, place string) (string, int, error) {
 	ids, err := a.localModels(ctx, p)
 	if err != nil {
 		return "", 0, fmt.Errorf("%v. Nothing changed", err)
@@ -195,7 +198,7 @@ func (a *App) localModel(ctx context.Context, p provider.Provider, modelID strin
 	}
 	if tokens == 0 {
 		check := func(s string) (err error) { tokens, err = localContextAnswer(modelID, s); return err }
-		if _, err := a.askText(fmt.Sprintf("How many tokens may a session hold? At least %d. Set the same number in %s. Press Enter for %d", keys.MinLocalContext, contextPlace(p), localContext), strconv.Itoa(localContext), check); err != nil {
+		if _, err := a.askText(fmt.Sprintf("How many tokens may a session hold? At least %d. Set the same number in %s. Press Enter for %d", keys.MinLocalContext, place, localContext), strconv.Itoa(localContext), check); err != nil {
 			return "", 0, err
 		}
 	}
@@ -236,17 +239,18 @@ func (a *App) saveLocal(name string, existed bool, kind string, o keys.OwnProvid
 
 // localNotes say what the agents take with the model on this laptop name
 // (o, at p) and what the student sets in the model server: the context,
-// which kp cannot set there; for one of Ollama's cloud models, that it
-// does not run here; for all, an address alone for a server that is not
-// Ollama, that kp took the three APIs where such servers offer them.
-func (a *App) localNotes(name string, o keys.OwnProvider, p provider.Provider, all string) {
+// which kp cannot set there (in place, for Ollama: contextPlace); for one
+// of Ollama's cloud models, that it does not run here; for all, an
+// address alone for a server that is not Ollama, that kp took the three
+// APIs where such servers offer them.
+func (a *App) localNotes(name string, o keys.OwnProvider, p provider.Provider, all, place string) {
 	fmt.Fprintf(a.Out, "✓ %s: %s on this laptop, without a key.\n", name, o.Model)
 	a.ownNote(keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}, p.Kind, "")
 	if all != "" {
 		fmt.Fprintf(a.Out, "  kingo-pod takes it that the model server offers all three APIs at %s, as Ollama, LM Studio and llama.cpp do. If it offers one at another address, or not at all, give each: --address %s.\n", all, eachAddress())
 	}
 	if p.Kind == ollamaKind {
-		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s, or start Ollama with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, contextPlace(p), o.Context)
+		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s. kingo-pod cannot set it there.\n", o.Context, place)
 	} else {
 		fmt.Fprintf(a.Out, "  The model server must hold %d tokens too. Set it there: kingo-pod cannot.\n", o.Context)
 	}
@@ -466,12 +470,66 @@ func localName(p provider.Provider) string {
 	return "the model server"
 }
 
-// contextPlace is where the student sets the context in the model server p.
-func contextPlace(p provider.Provider) string {
-	if p.Kind == ollamaKind {
+// contextPlace is where the student sets the context in the model server
+// p. Ollama's app has it in its Settings, on a Mac and in Windows. Under
+// Linux, and so in Ubuntu on Windows, Ollama has no app: its service takes
+// OLLAMA_CONTEXT_LENGTH (the guide for students has the line). But Ubuntu
+// reaches the app in Windows at localhost too, when WSL mirrors Windows'
+// network (networkingMode=mirrored in .wslconfig). Then no program of
+// Ubuntu listens at Ollama's port, and the app in Windows answers there.
+// kp asks after Ollama answered at that port (localServer).
+func (a *App) contextPlace(ctx context.Context, p provider.Provider) string {
+	switch {
+	case p.Kind != ollamaKind:
+		return "the model server"
+	case a.GOOS == "darwin":
 		return "Ollama's Settings (Context length)"
+	case a.WSL && !a.listens(laptopPort(p.ModelsURL())) && a.mirrored(ctx):
+		return "the Settings of Ollama's app in Windows (Context length)"
 	}
-	return "the model server"
+	return "Ollama's setting OLLAMA_CONTEXT_LENGTH"
+}
+
+// mirrored says whether WSL mirrors Windows' network, within 3 s: wslinfo
+// --networking-mode prints mirrored then, else nat, and wsl1 under WSL 1
+// (WSL's source, src/linux/init/wslinfo.cpp). An older WSL has neither
+// the mode nor wslinfo.
+func (a *App) mirrored(ctx context.Context) bool {
+	if a.Output == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, err := a.Output(ctx, "wslinfo", "--networking-mode")
+	return err == nil && strings.TrimSpace(string(out)) == "mirrored"
+}
+
+// listens says whether a program of this Linux listens at the TCP port,
+// by the kernel's tables of sockets (tcp and tcp6 in a.ProcNet; man 5
+// proc): a line whose local address ends in the port, in four hex digits
+// (:2CAA for 11434), and whose state is 0A (LISTEN). It says yes when it
+// cannot tell, without a port or with neither table: Ollama runs in
+// Ubuntu then, as the guide has it.
+func (a *App) listens(port string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	if a.ProcNet == "" || err != nil {
+		return true
+	}
+	want := fmt.Sprintf(":%04X", n)
+	read := false
+	for _, table := range []string{"tcp", "tcp6"} {
+		data, err := os.ReadFile(filepath.Join(a.ProcNet, table))
+		if err != nil {
+			continue
+		}
+		read = true
+		for line := range strings.Lines(string(data)) {
+			if f := strings.Fields(line); len(f) >= 4 && f[3] == "0A" && strings.HasSuffix(f[1], want) {
+				return true
+			}
+		}
+	}
+	return !read
 }
 
 // laptopPort is the port of address, an address on this laptop.

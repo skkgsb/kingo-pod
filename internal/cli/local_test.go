@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -139,7 +143,7 @@ func TestLocalModel(t *testing.T) {
 	}
 	contains(t, "keys add", r.out, "✓ ollama: qwen3-coder:30b on this laptop, without a key.\n",
 		"  With it, kpc, kpo and kpx take the model qwen3-coder:30b on this laptop, at port "+port+".\n",
-		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length), or start Ollama with OLLAMA_CONTEXT_LENGTH=65536.")
+		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length). kingo-pod cannot set it there.")
 	for _, asked := range ollama.asked {
 		if strings.HasSuffix(asked, " ") == false {
 			t.Errorf("a request with a key: %q", asked)
@@ -375,5 +379,86 @@ func TestLocalAddresses(t *testing.T) {
 	}
 	if !cloudModel("gpt-oss:120b-cloud") || !cloudModel("glm-4.6:cloud") || cloudModel("qwen3-coder:30b") {
 		t.Error("cloudModel")
+	}
+}
+
+// Where kp says to set the context: Ollama's Settings on a Mac, its
+// variable under Linux (Ubuntu on Windows), where it has no app.
+func TestContextPlace(t *testing.T) {
+	ollama := provider.Provider{Kind: ollamaKind}
+	for goos, want := range map[string]string{"darwin": "Ollama's Settings (Context length)", "linux": "Ollama's setting OLLAMA_CONTEXT_LENGTH"} {
+		if got := (&App{GOOS: goos}).contextPlace(t.Context(), ollama); got != want {
+			t.Errorf("%s: %q, want %q", goos, got, want)
+		}
+	}
+	if got := (&App{GOOS: "linux"}).contextPlace(t.Context(), provider.Provider{Kind: localKindName}); got != "the model server" {
+		t.Errorf("another server: %q", got)
+	}
+
+	// Ubuntu on Windows: Ollama in Ubuntu listens at its port, 11434 (2CAA
+	// in hex); else the app in Windows answers there, when WSL mirrors
+	// Windows' network (wslinfo). Lines as /proc/net/tcp and tcp6 have them.
+	at, err := (keys.OwnProvider{Address: map[string]string{"openai-chat": "http://localhost:11434/v1"}}).Provider(ollamaKind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		head      = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+		listening = "   0: 0100007F:2CAA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 21345 1 0000000000000000 100 0 0 10 0\n"
+		other     = "   1: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 21346 1 0000000000000000 100 0 0 10 0\n"
+		connected = "   2: 0100007F:2CAA 0100007F:D4C2 01 00000000:00000000 00:00000000 00000000  1000        0 21347 1 0000000000000000 20 4 30 10 -1\n"
+		listen6   = "   0: 0000000000000000FFFF00000100007F:2CAA 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 21348 1 0000000000000000 100 0 0 10 0\n"
+	)
+	linux, windows := "Ollama's setting OLLAMA_CONTEXT_LENGTH", "the Settings of Ollama's app in Windows (Context length)"
+	tables := func(tcp, tcp6 string) string { // a folder as /proc/net, "": no such table
+		dir := t.TempDir()
+		for name, table := range map[string]string{"tcp": tcp, "tcp6": tcp6} {
+			if table != "" {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(table), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return dir
+	}
+	wslinfo := func(mode string) func(context.Context, string, ...string) ([]byte, error) { // "": an older WSL
+		return func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if name != "wslinfo" || !slices.Equal(args, []string{"--networking-mode"}) {
+				t.Errorf("ran %s %q", name, args)
+			}
+			if mode == "" {
+				return nil, errors.New("wslinfo: not found")
+			}
+			return []byte(mode + "\n"), nil
+		}
+	}
+	for _, c := range []struct {
+		name, tcp, tcp6, want string
+	}{
+		{"in Ubuntu", head + other + listening, head, linux},
+		{"in Ubuntu, IPv6", head + other, head + listen6, linux},
+		{"in Windows", head + other + connected, head, windows},
+		{"no tcp6", head + connected, "", windows},
+		{"no tcp", "", head + listen6, linux},
+		{"no tables", "", "", linux},
+	} {
+		a := &App{GOOS: "linux", WSL: true, ProcNet: tables(c.tcp, c.tcp6), Output: wslinfo("mirrored")}
+		if got := a.contextPlace(t.Context(), at); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// Without the mirrored network, or outside WSL, Ubuntu does not reach
+	// the app in Windows.
+	inWindows := tables(head+other+connected, head)
+	for _, mode := range []string{"nat", "wsl1", ""} {
+		if got := (&App{GOOS: "linux", WSL: true, ProcNet: inWindows, Output: wslinfo(mode)}).contextPlace(t.Context(), at); got != linux {
+			t.Errorf("wslinfo %q: %q", mode, got)
+		}
+	}
+	if got := (&App{GOOS: "linux", ProcNet: inWindows, Output: wslinfo("mirrored")}).contextPlace(t.Context(), at); got != linux {
+		t.Errorf("not in WSL: %q", got)
+	}
+	if got := (&App{GOOS: "linux", WSL: true, Output: wslinfo("mirrored")}).contextPlace(t.Context(), at); got != linux {
+		t.Errorf("without /proc/net: %q", got)
 	}
 }
