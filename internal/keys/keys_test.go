@@ -665,3 +665,65 @@ func TestKeepsNothing(t *testing.T) {
 		t.Errorf("offline: %v", err)
 	}
 }
+
+// A model on this laptop is a key without a value (part L2): keys.toml
+// takes it under a name and a kind, it shows "no key", and the server's
+// list of models is asked without a key.
+func TestKeyless(t *testing.T) {
+	f := &File{}
+	k := Key{Name: "ollama", Kind: "ollama"}
+	if err := f.Put(k); err != nil || !k.Keyless() || k.Masked() != "no key" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if err := f.Put(Key{Name: "ollama", Kind: "local"}); err == nil {
+		t.Error("another kind under its name")
+	}
+	if (Key{Name: "x", Kind: "x", Value: "naver-0123456789abcdef"}).Keyless() || (Key{Name: "x", Kind: "x", Sealed: "age"}).Keyless() {
+		t.Error("a key, or a sealed one, without a value")
+	}
+	var header http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header = r.Header.Clone()
+		fmt.Fprint(w, `{"object":"list","data":[{"id":"qwen3-coder:30b"}]}`)
+	}))
+	defer srv.Close()
+	ids, err := CheckModels(context.Background(), srv.Client(), srv.URL+"/v1/models", "", true)
+	if err != nil || len(ids) != 1 || ids[0] != "qwen3-coder:30b" {
+		t.Errorf("the list: %v %v", ids, err)
+	}
+	if _, ok := header["Authorization"]; ok {
+		t.Errorf("asked with a key: %v", header)
+	}
+}
+
+// Ollama answers its version at /api/version, which another server does
+// not; the APIs it offers follow from it.
+func TestOllama(t *testing.T) {
+	version := `{"version":"0.21.0"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/version" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, version)
+	}))
+	for body, want := range map[string]string{`{"version":"0.21.0"}`: "0.21.0", `{"error":"Unexpected endpoint"}`: "", `{"version":"0.21.0\n; rm"}`: "", "<html>": ""} {
+		version = body
+		if v, err := AskOllama(context.Background(), srv.Client(), srv.URL); v != want || err != nil {
+			t.Errorf("%s: %q %v", body, v, err)
+		}
+	}
+	srv.Close()
+	if _, err := AskOllama(context.Background(), srv.Client(), srv.URL); !errors.Is(err, ErrOffline) {
+		t.Errorf("nothing there: %v", err)
+	}
+	all := []provider.API{provider.Messages, provider.Chat, provider.Responses}
+	for v, want := range map[string][]provider.API{
+		"0.21.0": all, "0.14.0": all, "0.14.0-rc1": all, "0.13.5": {provider.Chat, provider.Responses}, "0.13.3": {provider.Chat, provider.Responses},
+		"0.12.6": {provider.Chat}, "0.0.0": all, "dev": all, "1.0": all,
+	} {
+		if got := OllamaAPIs(v); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", v, got, want)
+		}
+	}
+}

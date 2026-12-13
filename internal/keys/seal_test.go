@@ -100,6 +100,31 @@ func TestSealLocksAndOpens(t *testing.T) {
 	}
 }
 
+// A model on this laptop, a key without a value (part L2), stays as it
+// is under Touch ID: nothing to lock, and nothing to open.
+func TestSealKeepsKeyless(t *testing.T) {
+	e := &fakeenclave.Enclave{}
+	path, o := sealedFile(t, e)
+	f, err := keys.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Put(keys.Key{Name: "ollama", Kind: "ollama"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = keys.Load(path)
+	k, _ := f.Find("ollama")
+	if !k.Keyless() || k.IsSealed() || k.Masked() != "no key" {
+		t.Errorf("under Touch ID: %+v", k)
+	}
+	if v, err := o.Value(context.Background(), f, k); v != "" || err != nil || e.Count() != 0 {
+		t.Errorf("its value: %q %v %d", v, err, e.Count())
+	}
+}
+
 // Unseal keeps every field; Save refuses another Mac's seal; SetAside
 // keeps the whole file beside it and the open keys in it, and deletes
 // nothing.

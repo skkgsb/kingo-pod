@@ -295,3 +295,21 @@ func TestCheckLocalBase(t *testing.T) {
 		}
 	}
 }
+
+// OnLaptop sends an address to CheckLocalBase whatever else is wrong with
+// it; Path is what each agent adds to its base.
+func TestOnLaptopAndPath(t *testing.T) {
+	for address, want := range map[string]bool{
+		"http://localhost:11434": true, "https://LOCALHOST:11434/v1": true, "http://127.0.0.1": true,
+		"localhost:11434": false, "https://api.localhost.example.com/v1": false, "http://192.168.1.5:11434": false, "http://[::1]:11434": false,
+	} {
+		if got := OnLaptop(address); got != want {
+			t.Errorf("%s: %v", address, got)
+		}
+	}
+	for a, want := range map[API]string{Messages: "/v1/messages", Chat: "/chat/completions", Responses: "/responses"} {
+		if a.Path() != want {
+			t.Errorf("%s: %s", a, a.Path())
+		}
+	}
+}

@@ -172,7 +172,7 @@ func TestOwnProviderBeforeTheCourse(t *testing.T) {
 	ms.installed = func() []course.Install { return []course.Install{{Name: "ai-mba-2027"}} }
 	ms.hasCourse = func(at string) bool { return at == "ai-mba-2027" }
 	ms.own = keys.OwnProviders{"my-kt-key": {Model: "kt-mine", Context: 131072, Address: map[string]string{"anthropic": "https://kt.mine.example.com/anthropic"}}}
-	mine, theirs := keys.Key{Name: "my KT key", Kind: "kt"}, keys.Key{Name: "KT ai-mba-2027 key", Kind: "kt"}
+	mine, theirs := keys.Key{Name: "my KT key", Kind: "kt", Value: ownKey}, keys.Key{Name: "KT ai-mba-2027 key", Kind: "kt", Value: ownKey}
 	if km := ms.of(mine, nil); km.From != fromAddress || km.ID != "kt-mine" || km.Provider.Base(provider.Messages) != "https://kt.mine.example.com/anthropic" || ms.kindName(mine, nil) != "kt" {
 		t.Errorf("mine: %+v", km)
 	}
@@ -215,10 +215,10 @@ func TestOwnAddresses(t *testing.T) {
 	if addressAnswer("api.deepseek.com") == nil || addressAnswer("https://127.0.0.1/v1") == nil {
 		t.Error("an address kp does not take")
 	}
-	if n, err := contextAnswer("m", "131,072"); n != 131072 || err != nil {
+	if n, err := contextAnswer("m", "131,072", keys.CheckContext); n != 131072 || err != nil {
 		t.Errorf("131,072: %d %v", n, err)
 	}
-	if _, err := contextAnswer("m", "lots"); err == nil {
+	if _, err := contextAnswer("m", "lots", keys.CheckContext); err == nil {
 		t.Error("lots")
 	}
 }
