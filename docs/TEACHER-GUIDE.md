@@ -108,9 +108,8 @@ kingo-pod names it after the course, such as `OpenRouter ai-mba-2027 key`,
 and it takes the course's model. In the OpenRouter account that pays for the
 course, make one key for each student, each with a credit limit. Each key then pays
 only for one student's work, and you can stop one key alone. Keep the
-limit small: the agent can get at a key that n8n or Langflow holds, as
-[the guide for students](STUDENT-GUIDE.md#what-the-agent-can-do-and-what-it-cannot)
-says.
+limit small: the agent can get at a key that n8n or Langflow holds (see
+[Keys in n8n and Langflow](#keys-in-n8n-and-langflow)).
 
 ![One OpenRouter key per student for the course, each with a credit limit. On a
 student's laptop, kp install keeps it outside the project; the agents use it
@@ -149,18 +148,16 @@ holds that many tokens, so a session costs less. Without `model`, the
 
 ### Another provider
 
-**For a provider other than OpenRouter**, such as KT's Token Factory or a
-server of your university, name the provider in the key's line, with the
-address of each API it offers. Each agent speaks one API:
+**For a provider other than OpenRouter**, such as KT's Token Factory or
+your university's server on the internet, give its key a part of its own
+below the lines of `[keys]`. The part names the provider and the address
+of each API it offers. Each agent speaks one API:
 
 | API | Its name in the line | The agent |
 |---|---|---|
 | Anthropic's Messages API | `anthropic` | Claude Code |
 | OpenAI's Chat Completions API | `openai-chat` | OpenCode |
 | OpenAI's Responses API | `openai-responses` | Codex |
-
-**Give the key a part of its own** below the lines of `[keys]`, and take
-out the `openrouter` line if the course does not need that key:
 
 ```toml
 [keys.kt]
@@ -174,7 +171,8 @@ address.openai-responses = "https://api.kt.example.com/v1"
 ```
 
 The model and the addresses in this example are made up. Copy yours from
-the provider's docs.
+the provider's docs, and take out the `openrouter` line if the course does
+not need that key.
 
 - `name` is how kingo-pod names the provider. Your students' key is then
   called `KT ai-mba-2027 key`, and n8n's credential `KT (your key)`.
@@ -185,41 +183,42 @@ the provider's docs.
   does not start with the key, and tells the student why: "Codex needs
   OpenAI's Responses API, which KT does not offer for the course
   ai-mba-2027."
-- **Copy each address as the docs give it.** If it ends in what the agent
-  adds itself, such as `/chat/completions`, kingo-pod takes that off.
+- An address may end in what the agent adds itself, such as
+  `/chat/completions`. kingo-pod takes that off.
 
-`kp course build` checks the form of the line. For example, each address
-must start with `https://` and name a server on the internet, not on this
-laptop or in the local network. Without a key, the build cannot check
-whether the model exists at the provider, and it never checks whether the
+**Name only a server on the internet.** A way to a laptop or a local
+network would open what runs there to the agents. `kp course build`
+refuses an address such as `https://127.0.0.1` or `https://gpu.local`, but
+it cannot catch every such name. Without a key, the build cannot check
+whether the model exists at the provider. It never checks whether the
 provider keeps what it gets: read the provider's terms for that.
 
 **n8n gets the key** in its credential for OpenAI, with the address of
-`openai-chat`, and sends the key only to that server. A provider that
-offers only `anthropic` gets n8n's credential for Anthropic, which sends
-the key in another header (`x-api-key`); whether the provider accepts it
-there is up to the provider. For a provider with neither, `kp course build`
-refuses `"n8n"` in `for`.
+`openai-chat`, and sends the key only to that server. A provider without
+`openai-chat` but with `anthropic` gets n8n's credential for Anthropic.
+That credential sends the key in another header, `x-api-key`, and whether
+the provider accepts it there is up to the provider. For a provider with
+neither, `kp course build` refuses `"n8n"` in `for`.
 
-**Langflow gets the key** as a global variable named like its kind, here
-`kt`. A flow also needs the provider's address in its component, such as
-the base URL of the OpenAI component: put it into the flows in
-`app-templates/langflow/`.
+**A flow for Langflow needs the provider's address** in its component,
+such as the base URL of the OpenAI component, and the key from the global
+variable `kt`. Put it into the flows in `app-templates/langflow/`.
 
 **Ask the provider for one key for each student, with a spending limit,**
-if it offers that. The agent can get at a key that n8n or Langflow holds
-(see [Apps](#apps)).
+as with OpenRouter, if it offers that.
 
 **A new version that changes an address** shows your students the new
-address, in one line, when it arrives. An older kingo-pod does not know
-these lines: it tells the student to run `kp update` first.
+address when it arrives.
+
+**Keep the `name` for the whole course.** A new name, or a move from
+OpenRouter to another provider, counts as a new key, so that version waits
+for `kp update` (see [A new version](#a-new-version)). An older kingo-pod
+does not know these lines and asks the student to run `kp update` first.
 
 **Try the course with a key before your class does,** with
-`kp course preview` (see
-[See the course as your students will](#see-the-course-as-your-students-will)).
-kingo-pod's tests run all three agents against a made-up provider. It has
-not been tried with KT's Token Factory, or with any other real provider,
-yet.
+`kp course preview`. kingo-pod's tests run all three agents against a
+made-up provider. It has not been tried with KT's Token Factory, or with
+any other real provider, yet.
 
 ## Apps
 
@@ -279,17 +278,24 @@ In n8n, it builds and runs workflows, but cannot delete one, make a
 credential or see a credential's secret. In Langflow, its key can do all
 that the student can.
 
-**What stays open:** a key that n8n or Langflow holds is a key the agent
-can get. In n8n, a workflow the agent builds can use every key stored
-there. kingo-pod lets n8n send a key only to the server of its provider,
-but that check was got around several times in 2026; each way was fixed
-before the n8n that kingo-pod runs. n8n's Code node runs Python in a
-container of its own, which holds no key. Langflow has no login, and code
-that the agent sends, a custom component, runs inside Langflow and can read
-every key stored there. Courses need custom components, so kingo-pod leaves
-them on. A proxy that keeps the keys out of the apps would close these
-ways; kingo-pod has none. So give the apps only keys with a small limit.
-The details are in [the notes on the sandbox](sandbox.md).
+### Keys in n8n and Langflow
+
+**Give the apps only keys with a small limit.** A key that n8n or Langflow
+holds is a key the agent can get:
+
+- In n8n, a workflow the agent builds can use every key stored there.
+  kingo-pod lets n8n send a key only to the server of its provider.
+- n8n's Code node runs Python in a container of its own, which holds no
+  key. A way out of it reaches the course's network, where Langflow
+  answers without a login.
+- In Langflow, a custom component that the agent sends runs inside
+  Langflow and can read every key stored there. Courses need custom
+  components, so kingo-pod leaves them on.
+
+People found ways around n8n's locks several times in 2026, and each was
+fixed before the n8n that kingo-pod runs. A proxy that keeps the keys out
+of the apps would close these ways, and kingo-pod has none.
+[The notes on the sandbox](sandbox.md) have the details.
 
 ## Commands for your students
 

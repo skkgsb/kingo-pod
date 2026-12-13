@@ -166,14 +166,12 @@ not the example above, and press Enter. kingo-pod asks, in this order:
 2. **Where the course's project should be.** Press Enter for the folder
    that kingo-pod shows, such as `~/ai-mba-2027`.
 3. **Your course's key,** if the course needs one. Your teacher gives you
-   this key: usually one for OpenRouter, or one for the provider your
-   teacher chose, such as KT. Paste it and press Enter. You see stars or
-   dots in place of the key: that is on purpose. kingo-pod names the key
-   after its provider and the course, such as `OpenRouter ai-mba-2027 key`
-   or `KT ai-mba-2027 key`. If you added a key before,
-   kingo-pod asks whether to use it. Press Enter for yes if it is the key
-   from your teacher for this course. If it is a key of your own, press n,
-   then add the course's key with
+   this key. Paste it and press Enter. You see stars or dots in place of
+   the key: that is on purpose. kingo-pod names the key after its provider
+   and the course, such as `OpenRouter ai-mba-2027 key`. If you added an
+   OpenRouter key before, kingo-pod asks whether to use it. Press Enter for
+   yes if it is the key from your teacher for this course. If it is a key
+   of your own, press n, then add the course's key with
    `kp keys add "OpenRouter ai-mba-2027 key"`: kingo-pod asks which
    projects should use it.
 4. **Under Ubuntu, for a course with apps:** whether it may install Podman.
@@ -539,16 +537,13 @@ Device encryption); on Windows Pro, BitLocker does the same. kingo-pod looks
 at the Windows drive that holds Ubuntu, usually C:.
 
 In the course, Claude Code, OpenCode and Codex use the course's model, and
-your **course's OpenRouter key** pays. Your teacher gives you this key, with
-a limit on what it may spend, and kingo-pod names it after the course, such
-as `OpenRouter ai-mba-2027 key`. The model is **GLM 5.3 Flash**, unless your
-teacher chose another one. Your course's key always takes the course's
-model.
-
-**If your course uses another provider,** such as KT, your teacher gives
-you a key for it, and kingo-pod names it `KT ai-mba-2027 key`. Some
-providers do not offer what one of the agents needs. That agent then does
-not start with the key, and kingo-pod names the agents that work with it.
+your **course's key** pays. Your teacher gives you this key, with a limit
+on what it may spend, and kingo-pod names it after its provider and the
+course, such as `OpenRouter ai-mba-2027 key` or `KT ai-mba-2027 key`. The
+model is **GLM 5.3 Flash**, unless your teacher chose another one. Your
+course's key always takes the course's model. If its provider does not
+offer what an agent needs, that agent does not start with the key, and
+kingo-pod names the agents that work with it.
 
 **A long session costs more.** At each step, the agent sends the whole
 session so far to the model, and your key pays for all of it. So start a
@@ -587,7 +582,8 @@ add `--context` with a number of tokens (100000 or more), such as
 every project, also in the course's.
 
 For Claude's models, there are two ways. Both work only for Claude Code;
-OpenCode and Codex stay with OpenRouter.
+OpenCode and Codex stay with your course's key. For another provider, see
+[A key of another provider](#a-key-of-another-provider).
 
 ### Your Claude subscription
 
@@ -613,7 +609,7 @@ before each command.
   login, so kingo-pod does not start a second one.
 - **To go back** to the course's model, start with `kpc`. Both ways stay set
   up, side by side.
-- Your apps still use your course's OpenRouter key.
+- Your apps still use your course's key.
 - **To log out**, run `kp login logout`: kingo-pod then forgets your login.
   `kp login` shows whether this laptop has your login.
 
@@ -634,21 +630,21 @@ key pays.
    for up to 30 days.
 3. **Give the key to your project:** run `kp projects`, pick the project,
    choose **Choose its keys**, and tick the new key beside your course's
-   OpenRouter key (one key of each kind). kingo-pod then asks which kind the
+   key (one key of each kind). kingo-pod then asks which kind the
    agents should use: choose **Anthropic's**.
 4. **Start Claude Code** with `kpc`. Type `/model` to pick another of
    Anthropic's models.
 
 **To go back to the course's model**, choose **Choose its keys** again and
-pick OpenRouter's. Your apps keep your course's OpenRouter key either way.
+pick your course's key. Your apps keep your course's key either way.
 
 ### A key of another provider
 
-**For a key of another provider,** such as DeepSeek or a server of your
-company, the agents need to know where its APIs are. Each agent speaks one API:
-Anthropic's Messages API (`kpc`), OpenAI's Chat Completions API (`kpo`) or
-OpenAI's Responses API (`kpx`). The provider's docs say which of them it
-offers, and at which address.
+**First look in the provider's docs** for the APIs it offers, and at which
+address. This works for a provider such as DeepSeek, or your company's
+server on the internet. Each agent speaks one API: Anthropic's Messages API
+(`kpc`), OpenAI's Chat Completions API (`kpo`) or OpenAI's Responses API
+(`kpx`).
 
 1. **Add the key** with a short name. kingo-pod asks you to paste it:
 
@@ -656,27 +652,30 @@ offers, and at which address.
    kp keys add deepseek
    ```
 
-2. **Answer kingo-pod's questions:** what the key is for (one word, such
-   as `deepseek`); whether `kpc`, `kpo` or `kpx` use it (press y for yes);
-   the address of each API, from the provider's docs, or Enter for an API
-   it does not offer; then the ID of the model at the provider and how many
-   tokens it holds, from its list of models. kingo-pod then checks the key
-   with the provider and names the agents that take it.
+2. **Answer kingo-pod's questions.** First, what the key is for: one word,
+   such as `deepseek`. Then whether `kpc`, `kpo` or `kpx` use it: press y
+   for yes. Then the address of each API, or Enter for an API the provider
+   does not offer. Last, the model's ID at the provider and how many tokens
+   it holds, from its list of models. kingo-pod then checks the key with
+   the provider and names the agents that take it.
 3. **Give the key to your project:** run `kp projects`, pick the project,
    choose **Choose its keys**, and tick the new key. If the project has
    another key for the agents too, kingo-pod asks which kind they should
    use.
 
-`kp keys` shows the key's model and the provider's server. n8n gets the
-key too, with the provider's address. `kp keys add --help` shows how to
-give all of it in one line.
+**To see the key's model and the provider's server,** run `kp keys`. If
+the provider offers OpenAI's Chat Completions API or Anthropic's Messages
+API, n8n gets the key too, at that address. `kp keys add --help` shows how
+to give all of it in one line.
 
-**A model on your own laptop or in your local network,** such as one in
-Ollama, does not work with kingo-pod yet: a way to your laptop would open
-its apps to the agents. kingo-pod's tests use a made-up provider; it has
-not been tried with KT or other real providers yet. If the agents cannot
-work with a provider, run `kp status --all` and send what it shows to your
-teacher.
+**A model on your own laptop or in a local network,** such as one in
+Ollama or on a server of your company's network, does not work with
+kingo-pod yet. A way there would open what runs there to the agents.
+
+**If the agents cannot work with a provider,** see
+[When something breaks](#when-something-breaks). kingo-pod's tests use a
+made-up provider. It has not been tried with a real provider other than
+OpenRouter and Anthropic yet.
 
 ### Touch ID for your keys (on a Mac)
 

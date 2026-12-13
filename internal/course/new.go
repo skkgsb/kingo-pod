@@ -58,20 +58,22 @@ changes = "First version."
 # it holds that many tokens; a session costs less then. Alone, it is for
 # KINGOMODEL, which holds KINGOCONTEXT tokens:
 #   openrouter = { for = ["agents"], context = 200000 }
+[keys]
+openrouter = { for = ["agents"] }
 # For a provider other than OpenRouter, give its key a part of its own
-# below the lines of [keys], with the provider's name, the model there, how
-# many tokens it holds, and the address of each API it offers, from its
-# docs: anthropic for Claude Code, openai-chat for OpenCode,
-# openai-responses for Codex. The guide for teachers explains it, in
-# "Another provider". For example, with made-up addresses:
+# here, as in this example with made-up values. Each address is that of one
+# API, from the provider's docs: anthropic for Claude Code, openai-chat for
+# OpenCode, openai-responses for Codex. The guide for teachers explains it
+# ("Another provider"):
+# https://skkgsb.github.io/kingo-pod/teacher-guide/keys-and-the-model/
 #   [keys.kt]
 #   for = ["agents"]
 #   name = "KT"
 #   model = "kt-model-1"
 #   context = 131072
+#   address.anthropic = "https://api.kt.example.com/anthropic"
 #   address.openai-chat = "https://api.kt.example.com/v1"
-[keys]
-openrouter = { for = ["agents"] }
+#   address.openai-responses = "https://api.kt.example.com/v1"
 
 # kingo-pod adds these lines to the .gitignore of each project, so that git
 # skips these files, for example big data files: lines = ["data/raw/"]
