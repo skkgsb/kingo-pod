@@ -106,7 +106,8 @@ type App struct {
 	// first use (winDir).
 	WinDir string
 	// ProcNet is the folder of the kernel's tables of sockets under Linux,
-	// /proc/net (listens); "": none. Tests set their own.
+	// /proc/net (listens, which only WSL needs); "": none. Tests set their
+	// own.
 	ProcNet string
 
 	winDirOnce   sync.Once

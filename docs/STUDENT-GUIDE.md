@@ -704,8 +704,9 @@ first, too few for an agent.
 
 #### Ollama on Windows
 
-**Install Ollama in Ubuntu,** not in Windows: kingo-pod reaches only a
-model server in Ubuntu. Paste this line into Ubuntu:
+**Install Ollama in Ubuntu,** not in Windows: kingo-pod reaches a model
+server in Windows only when WSL mirrors Windows' network, which it does
+not at first. Paste this line into Ubuntu:
 
 ```sh
 sudo apt-get update && sudo apt-get install -y zstd && curl -fsSL https://ollama.com/install.sh | sh
