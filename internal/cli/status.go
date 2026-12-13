@@ -196,8 +196,8 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
 	lk.c = a.pick(lk.projects, cwd)
-	lk.key, lk.keyChoice = agentKey(lk.keys, lk.p, "claude")
-	lk.askKey = a.askFirst(lk.projects, lk.p, lk.key)
+	lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
+	lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -432,7 +432,12 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")
 		case k != nil:
-			row("AI", lk.models.of(*k, lk.p).String()+", paid with your key")
+			km := lk.models.of(*k, lk.p)
+			via := ""
+			if km.Provider.Named() {
+				via = " through " + km.Provider.Name // "glm-5 through KT"
+			}
+			row("AI", km.String()+via+", paid with your key")
 		default: // kpc asks which key: the model of one of one's own
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
@@ -590,7 +595,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 	}
 	var projects []string
 	for _, p := range lk.projects.Projects {
-		projects = append(projects, p.Name+" · "+a.projectLine(p, lk.keys)+" · id "+p.ID)
+		projects = append(projects, p.Name+" · "+a.projectLine(p, lk.keys, lk.models)+" · id "+p.ID)
 	}
 	rows("Projects", projects)
 	if lk.p != nil {

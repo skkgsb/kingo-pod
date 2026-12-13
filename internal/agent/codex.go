@@ -4,7 +4,8 @@ package agent
 // questions (Frank, 8 Dec 2026: "ja, bitte bauen", after the probe on the
 // branch probe/codex). The key's model through OpenRouter, as for OpenCode:
 // Codex 0.174 speaks only OpenAI's Responses API (wire_api "responses"),
-// which OpenRouter answers at /api/v1/responses. Everything here follows
+// which OpenRouter answers at /api/v1/responses, and a provider a course
+// names at the address of its Responses API. Everything here follows
 // Codex 0.174.0's source (codex-rs/); where a line leans on it, the file is
 // named.
 
@@ -27,7 +28,8 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
-// codexProvider is the name of kingo's provider in Codex's config. nono
+// codexProvider is the name of kingo's provider in Codex's config, for
+// the key of any provider. nono
 // puts the address of its proxy for the route into OPENROUTER_BASE_URL only
 // when the agent starts, so the address is not in the file:
 // kp sandbox-exec --codex adds it to Codex's command line (CodexArgv).
@@ -83,7 +85,7 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 		return nil, err
 	}
 	p.Files[filepath.Join(f.cfg, "config.toml")] = append([]byte("# kingo-pod writes this file at each start of Codex; what you change here goes then.\n"), data...)
-	p.Profile = openRouterProfile("codex", r, e, f)
+	p.Profile = routeProfile("codex", r, e, f)
 	p.inner = []string{"--codex"}
 	if r.Continue {
 		// Codex goes on with "resume --last": the newest session in this
@@ -122,7 +124,7 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		// reach; the agent fetches a page with curl, as the others do.
 		"web_search": "disabled",
 		"model_providers": map[string]any{codexProvider: map[string]any{
-			"name": "OpenRouter",
+			"name": r.keyProvider().Name,
 			// nono's stand-in, which its proxy swaps for the key
 			"env_key":  "OPENROUTER_API_KEY",
 			"wire_api": "responses",

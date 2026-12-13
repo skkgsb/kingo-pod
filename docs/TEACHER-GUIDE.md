@@ -136,11 +136,11 @@ work too, a guardrail on the students' keys does the same for those keys
 only.
 
 `kp course build` checks the model at OpenRouter: every agent must be able
-to work with it, and at least one of its providers must keep nothing of
-what it gets (zero data retention). Otherwise the build stops, because the
-course's key must not send your students' work to a provider that keeps
-it. The build checks only that the model has such a provider; the
-account's setting makes OpenRouter send the work only to such providers.
+to work with it, and it must hold the `context` you write. The build does
+not check whether its providers keep what they get. The account's setting
+above decides where OpenRouter sends your students' work. With ZDR only,
+OpenRouter refuses a model none of whose providers keeps nothing, and a
+session longer than those providers hold.
 
 **A smaller `context`** makes the agents sum up a session as soon as it
 holds that many tokens, so a session costs less. Without `model`, the

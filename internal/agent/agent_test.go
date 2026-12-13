@@ -64,19 +64,19 @@ func TestEveryAgentHasAnAPI(t *testing.T) {
 
 // An Anthropic key reaches Claude Code only; a kind kingo cannot route
 // reaches no agent.
-func TestBuildRefusesKeyKinds(t *testing.T) {
+func TestBuildRefusesProviders(t *testing.T) {
 	e := Env{ServerPort: 4096}
 	gpt := keys.Model{ID: "openai/gpt-oss-20b", Context: 131072}
 	for _, r := range []Request{
-		{Agent: "opencode", KeyID: "claude", KeyKind: "anthropic", ID: "abcdefghij"},
-		{Agent: "claude", KeyID: "naver", KeyKind: "naver", ID: "abcdefghij"},
+		{Agent: "opencode", KeyID: "claude", Provider: provider.Anthropic, ID: "abcdefghij"},
+		{Agent: "claude", KeyID: "naver", Provider: provider.Provider{Kind: "naver"}, ID: "abcdefghij"},
 		// a model of OpenRouter only with an OpenRouter key, and only one
 		// whose ID goes into JSON and the environment as it is (part 7q)
-		{Agent: "claude", KeyID: "claude", KeyKind: "anthropic", ID: "abcdefghij", Model: gpt},
+		{Agent: "claude", KeyID: "claude", Provider: provider.Anthropic, ID: "abcdefghij", Model: gpt},
 		{Agent: "claude", Login: true, ID: "abcdefghij", Model: gpt},
-		{Agent: "claude", KeyID: "or", KeyKind: "openrouter", ID: "abcdefghij", Model: keys.Model{ID: "openai/gpt\"oss", Context: 131072}},
-		{Agent: "opencode", KeyID: "or", KeyKind: "openrouter", ID: "abcdefghij", Model: keys.Model{ID: "{env:HOME}/x", Context: 131072}},
-		{Agent: "claude", KeyID: "or", KeyKind: "openrouter", ID: "abcdefghij", Model: keys.Model{ID: "openai/gpt-oss-20b", Context: 8192}},
+		{Agent: "claude", KeyID: "or", Provider: provider.OpenRouter, ID: "abcdefghij", Model: keys.Model{ID: "openai/gpt\"oss", Context: 131072}},
+		{Agent: "opencode", KeyID: "or", Provider: provider.OpenRouter, ID: "abcdefghij", Model: keys.Model{ID: "{env:HOME}/x", Context: 131072}},
+		{Agent: "claude", KeyID: "or", Provider: provider.OpenRouter, ID: "abcdefghij", Model: keys.Model{ID: "openai/gpt-oss-20b", Context: 8192}},
 	} {
 		if _, err := Build(r, e); err == nil {
 			t.Errorf("%+v: no error", r)
@@ -92,7 +92,7 @@ func TestMCPOfTheApps(t *testing.T) {
 		Apps: &Apps{Env: map[string]string{"JUPYTER_TOKEN": "secret-token"}, Ports: []int{10916},
 			MCP: map[string]MCP{"jupyter": {URL: "http://127.0.0.1:10916/mcp", TokenVar: "JUPYTER_TOKEN"}}}}
 	for _, agent := range []string{"claude", "opencode"} {
-		p, err := Build(Request{Agent: agent, KeyID: "openrouter", KeyKind: "openrouter", ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e)
+		p, err := Build(Request{Agent: agent, KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +115,7 @@ func TestMCPOfTheApps(t *testing.T) {
 	}
 	// no app with MCP: no file, no flag
 	e.Apps.MCP = nil
-	p, err := Build(Request{Agent: "claude", KeyID: "openrouter", KeyKind: "openrouter", ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e)
+	p, err := Build(Request{Agent: "claude", KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e)
 	if err != nil || slices.Contains(p.Argv, "--mcp-config") {
 		t.Errorf("without MCP: %v %v", err, p.Argv)
 	}
@@ -132,7 +132,7 @@ func TestTheProjectsBrowser(t *testing.T) {
 	e := Env{ServerPort: 4096, DevPort: 5173, BrowserMCP: server, Places: places.Places{Home: h, Share: filepath.Join(h, "share"), Cache: filepath.Join(h, "cache"), State: filepath.Join(h, "state")}}
 	build := func(agent string, yolo bool, e Env) (mcp, settings string, p Plan) {
 		t.Helper()
-		p, err := Build(Request{Agent: agent, KeyID: "openrouter", KeyKind: "openrouter", ID: "abcdefghij", Dir: filepath.Join(h, "practice"), Yolo: yolo}, e)
+		p, err := Build(Request{Agent: agent, KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(h, "practice"), Yolo: yolo}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func TestTheProjectsBrowser(t *testing.T) {
 	// an app's MCP server named as the browser: refused, not merged
 	e3 := e
 	e3.Apps = &Apps{MCP: map[string]MCP{tools.MCPServer: {URL: "http://127.0.0.1:1/mcp", TokenVar: "T"}}}
-	if _, err := Build(Request{Agent: "claude", KeyID: "openrouter", KeyKind: "openrouter", ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e3); err == nil {
+	if _, err := Build(Request{Agent: "claude", KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e3); err == nil {
 		t.Error("an app's MCP server by the browser's name: no error")
 	}
 }

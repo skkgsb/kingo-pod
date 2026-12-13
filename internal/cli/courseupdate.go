@@ -23,6 +23,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -304,16 +305,11 @@ func (a *App) takeCourse(lk *look) {
 }
 
 // errKeys: the new version needs keys of kinds the course did not need
-// before; the student gives them in kingo update.
+// before, or of a provider other than before (anotherProvider), by the
+// names of their providers; the student gives them in kingo update.
 type errKeys []string
 
-func (e errKeys) Error() string {
-	var names []string
-	for _, k := range e {
-		names = append(names, keys.KindName(k))
-	}
-	return "it needs a key for " + strings.Join(names, " and ")
-}
+func (e errKeys) Error() string { return "it needs a key for " + andList(e) }
 
 // errApps: the new version changes the course's apps: new apps, other
 // versions of them, other ports. It waits for kingo update, which gets the
@@ -402,6 +398,7 @@ func (a *App) putCourse(file string, in *course.Install) error {
 	}
 	var was course.Spec
 	wasDir := ""
+	var moved []string // the addresses it changes (addressNews)
 	if old, err := course.Installed(a.Places.Courses(), in.Name); err == nil && old != nil {
 		was, wasDir = old.Spec, old.Dir
 	}
@@ -412,8 +409,8 @@ func (a *App) putCourse(file string, in *course.Install) error {
 		}
 		var needs errKeys
 		for _, kind := range slices.Sorted(maps.Keys(up.Spec.Keys)) {
-			if _, ok := was.Keys[kind]; !ok {
-				needs = append(needs, kind)
+			if anotherProvider(was, up.Spec, kind) {
+				needs = append(needs, up.Spec.KindName(kind))
 			}
 		}
 		if len(needs) > 0 {
@@ -422,6 +419,7 @@ func (a *App) putCourse(file string, in *course.Install) error {
 		if why := appsChange(was, up.Spec); why != "" {
 			return why
 		}
+		moved = addressNews(was, up.Spec)
 		if changed, err := dataChanged(wasDir, tmp); err != nil || changed {
 			return cmp.Or(err, error(errApps("it brings new course data")))
 		}
@@ -448,7 +446,48 @@ func (a *App) putCourse(file string, in *course.Install) error {
 		return err
 	}
 	fsx.Prune(a.Places.Course(in.Name), cf.Version)
+	sayLines(a.Err, moved)
 	return nil
+}
+
+// anotherProvider reports whether the new version of a course needs a key
+// of the kind from another provider than the old one did: a new kind, a
+// provider it names by its address in place of none or of another name,
+// or none in place of one. kp update asks for that key: the key the
+// student has may be for another server (code review of part B). Only
+// an address moves without a question (addressNews).
+func anotherProvider(was, now course.Spec, kind string) bool {
+	old, ok := was.Keys[kind]
+	u := now.Keys[kind]
+	return !ok || old.Named() != u.Named() || keys.ID(old.Name) != keys.ID(u.Name)
+}
+
+// addressNews says where a new version of a course sends a key it named
+// before, for each address of a provider it names that changes (plan
+// "Anbieter mit Adresse": the student does not confirm it; Frank, 12 Dec
+// 2026: "Nur nennen").
+func addressNews(was, now course.Spec) []string {
+	var out []string
+	for _, kind := range slices.Sorted(maps.Keys(now.Keys)) {
+		if anotherProvider(was, now, kind) {
+			continue // kp asks for its key, and names its provider
+		}
+		old, _ := was.Provider(kind)
+		p, _ := now.Provider(kind)
+		for _, api := range provider.APIs {
+			if base := p.Base(api); base != "" && base != old.Base(api) {
+				out = append(out, fmt.Sprintf("The course's %s key goes to a new address now: %s", p.Name, base))
+			}
+		}
+	}
+	return out
+}
+
+// sayLines writes each line, indented, to w.
+func sayLines(w io.Writer, lines []string) {
+	for _, l := range lines {
+		fmt.Fprintln(w, "  "+l)
+	}
 }
 
 // noteTaken clears a version that waited, once kingo has it or a newer one.

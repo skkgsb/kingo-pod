@@ -14,6 +14,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
@@ -31,7 +32,7 @@ func codexPlan(t *testing.T, yolo bool, e Env) (Plan, map[string]any, string) {
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# This project\n\nAGENTS-MARK\n"), 0o644)
 	os.WriteFile(filepath.Join(h, "secret.md"), []byte("OUTSIDE-SECRET\n"), 0o600)
 	os.Symlink(filepath.Join(h, "secret.md"), filepath.Join(dir, "ai-briefing", "team", "leak.md"))
-	p, err := Build(Request{Agent: "codex", Yolo: yolo, KeyID: "course-key", KeyKind: "openrouter", ID: "abcdefghij", Dir: dir,
+	p, err := Build(Request{Agent: "codex", Yolo: yolo, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir,
 		Read: []string{filepath.Join(h, "read")}}, e)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +136,7 @@ func TestCodexContinue(t *testing.T) {
 		"go on":   " resume --last go on",
 		"-m x hi": " resume --last -m x hi",
 	} {
-		p, err := Build(Request{Agent: "codex", Continue: true, KeyID: "course-key", KeyKind: "openrouter", ID: "abcdefghij", Dir: dir, Args: strings.Fields(args)}, e)
+		p, err := Build(Request{Agent: "codex", Continue: true, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Args: strings.Fields(args)}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +243,7 @@ func TestCodexArgv(t *testing.T) {
 // Codex takes only an OpenRouter key, and no login yet.
 func TestCodexRefuses(t *testing.T) {
 	for _, r := range []Request{
-		{Agent: "codex", KeyID: "claude", KeyKind: "anthropic", ID: "abcdefghij"},
+		{Agent: "codex", KeyID: "claude", Provider: provider.Anthropic, ID: "abcdefghij"},
 		{Agent: "codex", Login: true, ID: "abcdefghij"},
 	} {
 		if _, err := Build(r, Env{}); err == nil || !strings.Contains(err.Error(), "Codex") {

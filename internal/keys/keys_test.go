@@ -457,8 +457,7 @@ func TestChoices(t *testing.T) {
 }
 
 // A model keeps nothing where an endpoint without Safety Retention takes
-// tools, and holds as much as the largest of these; the request carries no
-// key.
+// tools; the request carries no key.
 func TestKeepsNothing(t *testing.T) {
 	var auth []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -472,17 +471,16 @@ func TestKeepsNothing(t *testing.T) {
 ]}`)
 	}))
 	defer srv.Close()
-	for id, want := range map[string]int{"a/zdr": 262144, "a/safety": -1, "a/notools": -1, "a/other": -1} {
-		keeps, holds, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, id)
-		if err != nil || keeps != (want >= 0) || want >= 0 && holds != want {
-			t.Errorf("%s: %v %d %v", id, keeps, holds, err)
+	for id, want := range map[string]bool{"a/zdr": true, "a/safety": false, "a/notools": false, "a/other": false} {
+		if keeps, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, id); err != nil || keeps != want {
+			t.Errorf("%s: %v %v", id, keeps, err)
 		}
 	}
 	if slices.ContainsFunc(auth, func(a string) bool { return a != "" }) {
 		t.Errorf("a key in the request: %v", auth)
 	}
 	srv.Close()
-	if _, _, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, "a/zdr"); !errors.Is(err, ErrOffline) {
+	if _, err := KeepsNothing(context.Background(), srv.Client(), srv.URL, "a/zdr"); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
 }

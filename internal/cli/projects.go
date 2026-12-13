@@ -456,7 +456,8 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 	}
 	var key *keys.Key
 	if np.course == "" && !np.playground {
-		key, err = a.pickKey(f, l, np.key, nil, "claude", name, func(example string) string {
+		ms, _ := a.loadModels(l, nil)
+		key, err = a.pickKey(ms, f, l, np.key, nil, "claude", name, func(example string) string {
 			return fmt.Sprintf("kp projects new %s --key %q", quoteArg(a.short(dir)), example) // a line to paste
 		})
 		if err != nil {
@@ -722,8 +723,9 @@ func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 	}
 	fmt.Fprintln(w, "Your projects")
 	width := nameWidth(l)
+	ms, _ := a.loadModels(l, nil)
 	for _, p := range l.Projects {
-		fmt.Fprintf(w, "  %-*s %s\n", width, p.Name, a.projectLine(p, f))
+		fmt.Fprintf(w, "  %-*s %s\n", width, p.Name, a.projectLine(p, f, ms))
 	}
 }
 
@@ -737,12 +739,12 @@ func nameWidth(l *project.List) int {
 	return width
 }
 
-func (a *App) projectLine(p project.Project, f *keys.File) string {
+func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	parts := []string{a.short(p.Dir)}
 	if !isDir(p.Dir) {
 		return parts[0] + " · the folder is gone"
 	}
-	parts = append(parts, projectKeysLine(p, f))
+	parts = append(parts, projectKeysLine(p, f, ms))
 	if p.Browser {
 		parts = append(parts, "browser")
 	}
@@ -767,8 +769,9 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	}
 	var list []choice
 	width := nameWidth(l)
+	ms, _ := a.loadModels(l, nil)
 	for _, p := range l.Projects {
-		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.projectLine(p, f)), p.ID})
+		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.projectLine(p, f, ms)), p.ID})
 	}
 	list = append(list, choice{"+ New project", "+"})
 	picked, err := a.choose("Your projects  (↑ ↓ Enter, Esc to leave)", list)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 const good = `title = "Applied Business Projects"
@@ -143,20 +144,40 @@ func TestParseErrors(t *testing.T) {
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n[reset]\nparts = [\"everything\"]\n", `on line 9 of kingo-pod-course.toml, parts in [reset] names "everything", but "everything" is always there`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n[reset]\nparts = [\"langflow\"]\n", `on line 9 of kingo-pod-course.toml, parts in [reset] names "langflow", which is not a part of this course. It may name "n8n", "course-data"`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n[reset]\nparts = [\"n8n\", \"n8n\"]\n", `on line 9 of kingo-pod-course.toml, parts in [reset] names "n8n" twice`},
-		{"title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n[keys]\nopenrouter = { for = [\"agents\"], name = \"x\" }\n", `on line 5 of kingo-pod-course.toml, kingo-pod does not know "keys.openrouter.name"`},
+		{"title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n[keys]\nopenrouter = { for = [\"agents\"], provider = \"x\" }\n", `on line 5 of kingo-pod-course.toml, kingo-pod does not know "keys.openrouter.provider"`},
 		{"title = \"ABP\u202egnp.exe\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n", "on line 1 of kingo-pod-course.toml, the title holds a character that does not show"},
 		{"title = \"ABP \\u001b[2J\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n", "on line 1 of kingo-pod-course.toml, the title holds a character that does not show"},
 		{"title = \"" + strings.Repeat("a", 81) + "\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n", "on line 1 of kingo-pod-course.toml, the title is longer than 80 characters"},
 		{"title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"\"\"\nNew.\nAnd more.\"\"\"\n", "on line 3 of kingo-pod-course.toml, the sentence in changes holds a character that does not show"},
 		{"title = \"ABP\"\nversion = \"1.0.0\"\n", "in kingo-pod-course.toml, the sentence in changes is missing. Write one sentence"},
-		{head + "\n[keys]\nopenrouter = { for = [\"agents\"] }\nnaver = { for = [\"agents\"] }\n", "on line 7 of kingo-pod-course.toml, kingo-pod cannot give a key of the kind naver to the agents yet. It can give them keys of these kinds: openrouter, anthropic"},
+		{head + "\n[keys]\nopenrouter = { for = [\"agents\"] }\nnaver = { for = [\"agents\"] }\n", `on line 7 of kingo-pod-course.toml, kingo-pod knows no provider of the kind naver for the agents. It knows openrouter and anthropic. For another provider, name it and the address of each API it offers in the line of the key, such as name = "KT" and address.openai-chat = "https://api.example.com/v1"`},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\", \"agents\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter names "agents" twice`},
 		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "langflow", "n8n"`},
 		{head + "\n[keys]\nopenrouter = {}\n", "on line 6 of kingo-pod-course.toml, say who uses the key openrouter"},
 		// the model of the course's key (part 7q)
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], context = 8192 }\n", `on line 6 of kingo-pod-course.toml, the context of the model z-ai/glm-5.3-flash must be between 100000 and 10000000 tokens, not 8192`},
-		{head + "\n[keys]\nnaver = { for = [\"n8n\"], model = \"openai/gpt-oss-20b\", context = 131072 }\n", "on line 6 of kingo-pod-course.toml, only the key openrouter can name a model or a context for the agents, not the key naver"},
-		{head + "\n[keys]\nnaver = { for = [\"n8n\"], context = 131072 }\n", "on line 6 of kingo-pod-course.toml, only the key openrouter can name a model or a context for the agents, not the key naver"},
+		{head + "\n[keys]\nnaver = { for = [\"n8n\"], model = \"openai/gpt-oss-20b\", context = 131072 }\n", "on line 6 of kingo-pod-course.toml, only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key naver"},
+		{head + "\n[keys]\nnaver = { for = [\"n8n\"], context = 131072 }\n", "on line 6 of kingo-pod-course.toml, only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key naver"},
+		// a provider the course names by its addresses (plan "Anbieter mit
+		// Adresse", part B)
+		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], name = \"x\" }\n", "on line 6 of kingo-pod-course.toml, the key openrouter has a name, but no address. A name is for the provider whose address the line names"},
+		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], name = \"OR\", address = { openai-chat = \"https://or.example.com/v1\" } }\n", "on line 6 of kingo-pod-course.toml, the key openrouter names an address, but kingo-pod knows the address of OpenRouter itself"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], address = { openai-chat = \"https://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the key kt names the address of its provider, but not its name. Write it, such as name = "KT"`},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"openrouter\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "the key kt takes the name openrouter, which is kingo-pod's name for a provider it knows"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"https://a.example.com/v1\" } }\nkt2 = { for = [\"n8n\"], name = \"kt\", address = { openai-chat = \"https://b.example.com/v1\" } }\n", "on line 7 of kingo-pod-course.toml, the key kt2 takes the name kt, which another key of the course has"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"Z.ai\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", `the name of the key kt: "Z.ai" has a sign that a name cannot have`},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai = \"https://api.example.com/v1\" } }\n", "on line 6 of kingo-pod-course.toml, the key kt: the address for openai: kingo-pod knows no API openai. It knows anthropic (Claude Code), openai-chat (OpenCode) and openai-responses (Codex)"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"http://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the key kt: the address for openai-chat: "http://api.example.com/v1" is not an address kingo-pod takes`},
+		{head + "\n[keys.kt]\nfor = [\"n8n\"]\nname = \"KT\"\naddress.openai-chat = \"https://gpu.local/v1\"\n", "on line 8 of kingo-pod-course.toml, the key kt: the address for openai-chat: the server gpu.local is on this laptop or in the local network"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \" KT\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, the name " KT" of the key kt has a space at its start or end, or two in a row`},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"Token  Factory\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "has a space at its start or end, or two in a row"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = \"https://api.example.com/v1\" }\n", `on line 6 of kingo-pod-course.toml, write the address of the key kt for each API the provider offers, such as address.openai-chat = "https://api.example.com/v1"`},
+		{head + "\n[keys.kt]\nfor = [\"n8n\"]\nname = \"KT\"\naddress = \"https://api.example.com/v1\"\n", "on line 8 of kingo-pod-course.toml, write the address of the key kt for each API"},
+		{head + "\n[keys]\nkt = { for = [\"agents\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", "on line 6 of kingo-pod-course.toml, the key kt is for the agents, but its line does not name the model they take at KT"},
+		{head + "\n[keys]\nkt = { for = [\"agents\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" }, model = \"glm-5\" }\n", "the key kt names the model glm-5, but not how many tokens it holds. Write it beside the model, such as context = 131072. kp cannot look it up at KT"},
+		{head + "\n[keys]\nkt = { for = [\"agents\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" }, model = \"glm 5\", context = 200000 }\n", `"glm 5" is not the ID of a model. Copy it from the list of models of KT`},
+		{head + "\n[keys]\nkt = { for = [\"agents\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" }, model = \"glm-5\", context = 8192 }\n", "the context of the model glm-5 must be between 100000 and 10000000 tokens, not 8192"},
+		{head + "\n[keys]\nkt = { for = [\"n8n\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" }, model = \"glm-5\", context = 200000 }\n", "the key kt names a model or a context for the agents, but it is not for the agents"},
 		{head + "\n[keys]\nopenrouter = { for = [\"n8n\"], model = \"openai/gpt-oss-20b\", context = 131072 }\n", `on line 6 of kingo-pod-course.toml, the key openrouter names a model or a context for the agents, but it is not for the agents`},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], model = \"gpt oss\", context = 131072 }\n", `on line 6 of kingo-pod-course.toml, "gpt oss" is not the ID of a model`},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], model = \"openai/gpt-oss-20b\", context = 8192 }\n", "on line 6 of kingo-pod-course.toml, the context of the model openai/gpt-oss-20b must be between 100000 and 10000000 tokens, not 8192"},
@@ -178,6 +199,54 @@ func TestParseErrors(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q:\n got %v\nwant …%s…", c.doc, err, c.want)
 		}
+	}
+}
+
+// A provider the course names: its name, and the address of each API it
+// offers, as the agents take it.
+func TestParseNamed(t *testing.T) {
+	s, err := Parse([]byte(`title = "ABP"
+version = "1.0.0"
+changes = "New."
+
+[keys]
+openrouter = { for = ["agents"] }
+naver = { for = ["langflow"] }
+
+[keys.kt]
+for = ["agents", "n8n"]
+name = "KT"
+model = "glm-5"
+context = 200000
+address.openai-chat = "https://api.kt.example.com/v1/chat/completions"
+address.anthropic = "https://api.kt.example.com/anthropic/v1/"
+
+[keys.deepseek]
+for = ["n8n"]
+name = "DeepSeek"
+address = { openai-chat = "https://api.deepseek.com/v1" }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := s.Provider("kt")
+	if !ok || p.Kind != "kt" || p.Name != "KT" || p.Address != "" || p.Speaks(provider.Responses) ||
+		p.Base(provider.Chat) != "https://api.kt.example.com/v1" || p.Base(provider.Messages) != "https://api.kt.example.com/anthropic" {
+		t.Errorf("kt: %+v %v", p, ok)
+	}
+	if p, ok := s.Provider("openrouter"); !ok || p.Base(provider.Messages) != provider.OpenRouter.Base(provider.Messages) {
+		t.Errorf("openrouter: %+v %v", p, ok)
+	}
+	if _, ok := s.Provider("naver"); ok {
+		t.Error("naver has a provider")
+	}
+	for kind, want := range map[string]string{"kt": "KT", "deepseek": "DeepSeek", "openrouter": "OpenRouter", "naver": "naver"} {
+		if got := s.KindName(kind); got != want {
+			t.Errorf("%s: %s, want %s", kind, got, want)
+		}
+	}
+	if s.Model() != (keys.Model{}) {
+		t.Errorf("the course's OpenRouter model: %+v", s.Model())
 	}
 }
 
@@ -232,6 +301,12 @@ func TestLoad(t *testing.T) {
 	os.WriteFile(filepath.Join(bad, SpecFile), []byte(good), 0o644)
 	if _, err := Load(bad); err == nil || !strings.Contains(err.Error(), "cannot be the name of a course") {
 		t.Errorf("bad name: %v", err)
+	}
+	// a named provider's name goes into the course key's name, with a number
+	long := strings.Repeat("a", 30)
+	os.WriteFile(filepath.Join(dir, SpecFile), []byte(strings.Replace(good, "[gitignore]", "kt = { for = [\"n8n\"], name = \""+long+"\", address = { openai-chat = \"https://api.example.com/v1\" } }\n\n[gitignore]", 1)), 0o644)
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "the name "+long+" of the key kt is too long for this course. kingo-pod names the key \""+long+" ai-mba-2027 key\", with a number when that name is taken, so the name of a provider has at most 29 characters here") {
+		t.Errorf("long name: %v", err)
 	}
 }
 
