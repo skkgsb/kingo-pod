@@ -245,12 +245,9 @@ func (a *App) localNotes(name string, o keys.OwnProvider, p provider.Provider, a
 	if all != "" {
 		fmt.Fprintf(a.Out, "  kingo-pod takes it that the model server offers all three APIs at %s, as Ollama, LM Studio and llama.cpp do. If it offers one at another address, or not at all, give each: --address %s.\n", all, eachAddress())
 	}
-	switch {
-	case p.Kind == ollamaKind && a.GOOS == "darwin":
-		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s, or start Ollama with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, a.contextPlace(p), o.Context)
-	case p.Kind == ollamaKind:
-		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: start it with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, o.Context)
-	default:
+	if p.Kind == ollamaKind {
+		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s. kingo-pod cannot set it there.\n", o.Context, a.contextPlace(p))
+	} else {
 		fmt.Fprintf(a.Out, "  The model server must hold %d tokens too. Set it there: kingo-pod cannot.\n", o.Context)
 	}
 	if cloudModel(o.Model) {

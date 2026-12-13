@@ -193,7 +193,7 @@ it cannot catch every such name. Without a key, the build cannot check
 whether the model exists at the provider. It never checks whether the
 provider keeps what it gets: read the provider's terms for that. A
 student can still add a model on their own laptop, such as one in Ollama,
-as the guide for students says.
+as [the guide for students](STUDENT-GUIDE.md#a-model-on-your-laptop) says.
 
 **n8n gets the key** in its credential for OpenAI, with the address of
 `openai-chat`, and sends the key only to that server. A provider without

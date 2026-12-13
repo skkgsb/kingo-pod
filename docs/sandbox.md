@@ -46,15 +46,15 @@ see "The open laptop").
 - a model on this laptop, a key without a value (`kp keys add`, then
   Enter; plan "Modelle auf dem eigenen Laptop"), such as one in Ollama:
   the agent asks its server at its port itself, not through nono's
-  proxy, which has no key to add. The port is open as the apps' are: on a
-  Mac to connect, under Linux and WSL also to listen. Under Linux, nono's
-  `open_port` opens that port on every address, the internet's too, past
-  nono's proxy, as Landlock knows ports, not addresses; the same holds
-  for the apps' ports and the dev server's. nono's route stays, named
+  proxy, which has no key to add. The port is open as the apps' are
+  (below). Under Linux, nono's `open_port` opens that port on every
+  address, the internet's too, past nono's proxy, as Landlock knows
+  ports, not addresses; the same holds for the apps' ports and the dev
+  server's. nono's route stays, named
   `kingo_local`, with OpenRouter's address, and no request takes it: it
   keeps nono in proxy mode, so that on a Mac its network rules keep the
-  agent from Unix sockets (Docker). kingo-pod refuses a port of the apps
-  for the model server, checks before each start, before the apps, that
+  agent from Unix sockets (Docker). Never a port of apps, as for the dev
+  server. kingo-pod checks before each start, before the apps, that
   the server answers and has the model, and clickthrough and the
   project's browser refuse its port (`KINGO_MODEL_PORTS`). The CI shows
   it with the stand-in on a port of 127.0.0.1 (N1 to N5,

@@ -139,7 +139,7 @@ func TestLocalModel(t *testing.T) {
 	}
 	contains(t, "keys add", r.out, "✓ ollama: qwen3-coder:30b on this laptop, without a key.\n",
 		"  With it, kpc, kpo and kpx take the model qwen3-coder:30b on this laptop, at port "+port+".\n",
-		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length), or start Ollama with OLLAMA_CONTEXT_LENGTH=65536.")
+		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length). kingo-pod cannot set it there.")
 	for _, asked := range ollama.asked {
 		if strings.HasSuffix(asked, " ") == false {
 			t.Errorf("a request with a key: %q", asked)

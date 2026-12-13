@@ -689,24 +689,18 @@ model that fits on a laptop is much smaller than your course's model: it
 makes more mistakes, and it may be slow.
 
 **Pick a model that can use tools,** as the agents need them.
-kingo-pod's tests use `qwen3.5:2b`, which runs on most laptops but makes
-many mistakes. A bigger model, such as `qwen3.5:9b`, does better but
-needs much more memory.
+
+**Let Ollama hold 64000 tokens or more.** It often holds far fewer at
+first, too few for an agent.
 
 #### Ollama on a Mac
 
 1. **Download Ollama** from <https://ollama.com/download>, move it to your
    Applications folder and open it. If it asks to install its command
-   line tool, say yes: the Terminal needs it for the next steps.
-2. **Let it hold 64000 tokens or more:** in Ollama's **Settings**, set
-   **Context length** to 64k. It often holds far fewer at first, too few
-   for an agent. Leave **Expose Ollama to the network** off, so that
-   nobody else on your network reaches it.
-3. **Get the model** in the Terminal app:
-
-   ```sh
-   ollama pull qwen3.5:9b
-   ```
+   line tool, say yes: the next steps need it.
+2. **Set its context:** in Ollama's **Settings**, set **Context length**
+   to 64k. Leave **Expose Ollama to the network** off, so that nobody else
+   on your network reaches it.
 
 #### Ollama on Windows
 
@@ -717,46 +711,47 @@ model server in Ubuntu. Paste this line into Ubuntu:
 sudo apt-get update && sudo apt-get install -y zstd && curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-**Let it hold 64000 tokens or more.** It often holds far fewer at first,
-too few for an agent. This line sets 65536 and starts Ollama again:
+**Set its context** to 65536 tokens with this line, which starts Ollama
+again:
 
 ```sh
 sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="OLLAMA_CONTEXT_LENGTH=65536"\n' | sudo tee /etc/systemd/system/ollama.service.d/context.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama
-```
-
-**Get the model:**
-
-```sh
-ollama pull qwen3.5:9b
 ```
 
 #### Add the model to kingo-pod
 
 **Ollama must run** while you add the model and while the agent works.
 
-1. **Add the model** with a short name, such as `ollama`:
+1. **Get the model** in the terminal. `qwen3.5:2b` runs on most laptops
+   but makes many mistakes; on a laptop with much memory, `qwen3.5:9b`
+   makes fewer.
+
+   ```sh
+   ollama pull qwen3.5:2b
+   ```
+
+2. **Add it to kingo-pod** with a short name, such as `ollama`:
 
    ```sh
    kp keys add ollama
    ```
 
-2. **Press Enter alone** where kingo-pod asks for the key, and Enter again
+3. **Press Enter alone** where kingo-pod asks for the key, and Enter again
    for Ollama's address. Then pick the model, and press Enter for 65536
    tokens.
-3. **Give the model to your project:** run `kp projects`, pick the
+4. **Give the model to your project:** run `kp projects`, pick the
    project, choose **Choose its keys**, and tick the model. If the project
    has another key for the agents too, such as your course's key,
    kingo-pod asks which the agents should use: pick the model.
-4. **Start the agent** with `kpc`, `kpo` or `kpx`. kingo-pod first checks
-   that Ollama answers and has the model.
+5. **Start the agent** with `kpc`, `kpo` or `kpx`.
 
-**For another model server,** such as LM Studio or llama.cpp, type the
-address it shows, such as `http://localhost:1234`, where kingo-pod asks
-for Ollama's. kingo-pod then asks which APIs it offers. Set the server to
-hold the tokens too: kingo-pod cannot set it there.
+**For another model server,** type the address it shows, such as
+`http://localhost:1234`, where kingo-pod asks for Ollama's. kingo-pod then
+asks which APIs it offers. Set the server to hold the tokens too:
+kingo-pod cannot set it there.
 
 **The same in one line:**
-`kp keys add ollama --address http://localhost:11434 --model qwen3.5:9b --context 65536`.
+`kp keys add ollama --address http://localhost:11434 --model qwen3.5:2b --context 65536`.
 
 **What the agent can do with it.** The agent reaches the model server at
 its port, and can do everything that the server's API does, without a
@@ -767,9 +762,6 @@ through your account. kingo-pod warns you when the model you pick is one
 of them. Whatever program listens at that port, the agent reaches it:
 before each start, kingo-pod checks only that a model server answers
 there.
-
-**Under Ubuntu,** the agent can also start a program of its own at that
-port while the model server is off.
 
 **Your apps keep your course's key:** n8n and Langflow do not use a model
 on your laptop.
