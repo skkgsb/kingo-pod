@@ -116,6 +116,34 @@ func TestLocalModel(t *testing.T) {
 	}
 }
 
+// OpenCode's levels of thinking for the key's model (openCodeProvider):
+// none alone at Ollama, no level at another server on this laptop, and
+// what OpenCode makes up at a provider elsewhere.
+func TestOpenCodeLevels(t *testing.T) {
+	local := func(kind string) provider.Provider {
+		p, err := provider.Local(kind, kind, map[string]string{"openai-chat": "http://localhost:1234/v1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		prov provider.Provider
+		want string
+	}{
+		{local(provider.OllamaKind), `{"effort":["none"],"supported":true}`},
+		{local("local"), `{"supported":false}`},
+		{kt(t), `null`},
+	} {
+		_, p := openCodeProvider(Request{Provider: c.prov, Model: keys.Model{ID: "m-1", Context: keys.MinLocalContext}})
+		m, _ := p["models"].(map[string]any)["m-1"].(map[string]any)
+		caps, _ := m["capabilities"].(map[string]any)
+		if got, _ := json.Marshal(caps["reasoning"]); string(got) != c.want {
+			t.Errorf("%s: %s, not %s", c.prov.Kind, got, c.want)
+		}
+	}
+}
+
 // A chosen model that holds 100000 tokens or more still gets Claude
 // Code's window; one of a provider elsewhere goes on through nono's
 // route by its usual name.

@@ -176,7 +176,8 @@ jobs:
       - name: Ollama's log
         if: ${{ !cancelled() }}
         run: |
-          "$OLLAMA_BIN" ps || true
+          curl -s http://127.0.0.1:11434/api/ps || true
+          echo
           cat "$RUNNER_TEMP/ollama.log"
 
   # A course's apps in a real Podman, started by kingo (test/apps): Ubuntu

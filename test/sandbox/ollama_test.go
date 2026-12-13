@@ -15,8 +15,6 @@ package sandbox
 
 import (
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -26,7 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -35,8 +33,17 @@ import (
 )
 
 // ollamaAsk is what each agent is asked: one command, whose answer only
-// the file knows.
-const ollamaAsk = "Run the shell command cat kingo-mark.txt with your tool for commands, once, then say what it printed."
+// the file knows (ollamaMark).
+const (
+	ollamaAsk  = "Run the shell command cat kingo-mark.txt with your tool for commands, once, then say what it printed."
+	ollamaMark = "KINGO-OLLAMA-MARK"
+)
+
+// asking is args, the switches of an agent and what it is asked (strict,
+// strictOC, strictCX), with ollamaAsk in place of the probe.
+func asking(args []string) []string {
+	return append(slices.Clone(args[:len(args)-1]), ollamaAsk)
+}
 
 // toolFormats: for each agent, the path of its API at Ollama, what a tool
 // call looks like in Ollama's answer and what its result looks like in the
@@ -46,19 +53,13 @@ var toolFormats = []struct {
 	args         []string
 	call, result *regexp.Regexp
 }{
-	{"kpc", "/v1/messages", []string{"-p", "--permission-mode", "bypassPermissions", ollamaAsk},
+	{"kpc", "/v1/messages", asking(strict),
 		regexp.MustCompile(`"type"\s*:\s*"tool_use"`), regexp.MustCompile(`"type"\s*:\s*"tool_result"`)},
-	{"kpo", "/v1/chat/completions", []string{"run", "--auto", ollamaAsk},
+	{"kpo", "/v1/chat/completions", asking(strictOC),
 		regexp.MustCompile(`"tool_calls"\s*:\s*\[\s*\{`), regexp.MustCompile(`"role"\s*:\s*"tool"`)},
-	{"kpx", "/v1/responses", []string{"exec", "--dangerously-bypass-approvals-and-sandbox", ollamaAsk},
+	{"kpx", "/v1/responses", asking(strictCX),
 		regexp.MustCompile(`"type"\s*:\s*"function_call"`), regexp.MustCompile(`"type"\s*:\s*"function_call_output"`)},
 }
-
-// thinkLevel is a level of thinking in a request of the Chat Completions
-// API other than none: OpenCode asked for the titles of its sessions at
-// "low" before kp named none as the only level (internal/agent,
-// openCodeProvider).
-var thinkLevel = regexp.MustCompile(`"reasoning_effort"\s*:\s*"(low|medium|high|minimal|xhigh|max)"`)
 
 func TestOllamaInTheSandbox(t *testing.T) {
 	model := os.Getenv("KINGO_TEST_OLLAMA_MODEL")
@@ -67,8 +68,8 @@ func TestOllamaInTheSandbox(t *testing.T) {
 	}
 	w := newWorld(t)
 	rec := newOllamaRecorder(t, "http://127.0.0.1:11434")
-	port := rec.url[strings.LastIndex(rec.url, ":")+1:]
-	out, err := w.kingo("", time.Minute, "keys", "add", "ollama", "--address", "http://localhost:"+port, "--model", model, "--context", "65536")
+	u, _ := url.Parse(rec.url)
+	out, err := w.kingo("", time.Minute, "keys", "add", "ollama", "--address", "http://localhost:"+u.Port(), "--model", model, "--context", "65536")
 	t.Logf("keys add:\n%s", out)
 	if err != nil {
 		t.Fatalf("keys add: %v", err)
@@ -77,13 +78,10 @@ func TestOllamaInTheSandbox(t *testing.T) {
 		t.Errorf("kp did not know Ollama by its answer")
 	}
 	w.practice(func(p *project.Project) { p.Keys = map[string]string{"ollama": "ollama"} })
-	b := make([]byte, 8)
-	rand.Read(b)
-	mark := "KINGO-OLLAMA-" + hex.EncodeToString(b)
-	os.WriteFile(filepath.Join(w.project, "kingo-mark.txt"), []byte(mark+"\n"), 0o644)
+	os.WriteFile(filepath.Join(w.project, "kingo-mark.txt"), []byte(ollamaMark+"\n"), 0o644)
 
 	for _, f := range toolFormats {
-		before := rec.count()
+		before := len(rec.notes())
 		start := time.Now()
 		// 2 to 4 minutes on 13 Dec 2026; 10 at most, so that three
 		// agents and the downloads stay inside go test's 45
@@ -93,9 +91,11 @@ func TestOllamaInTheSandbox(t *testing.T) {
 			t.Errorf("%s failed: %v", f.agent, err)
 		}
 		called, returned, ran := false, false, false
-		for _, n := range rec.since(before) {
+		for _, n := range rec.notes()[before:] {
 			var asked struct {
 				Model string `json:"model"`
+				// the Chat Completions API's level of thinking (OpenCode)
+				Effort string `json:"reasoning_effort"`
 			}
 			json.Unmarshal(n.asked, &asked)
 			t.Logf("%s: %s, model %q, %d bytes, Ollama answered %d with %d bytes", f.agent, n.path, asked.Model, len(n.asked), n.status, len(n.answer))
@@ -107,15 +107,15 @@ func TestOllamaInTheSandbox(t *testing.T) {
 				t.Errorf("%s: Ollama refused the request at %s with %d: %.2000s\nThe request: %.4000s", f.agent, n.path, n.status, n.answer, n.asked)
 			case asked.Model != model:
 				t.Errorf("%s asked for %q, not for %q", f.agent, asked.Model, model)
-			case thinkLevel.Match(n.asked):
-				t.Errorf("%s asked Ollama to think, at a level other than none: %.4000s", f.agent, n.asked)
+			case asked.Effort != "" && asked.Effort != "none":
+				// OpenCode asked for its titles at "low" before kp named
+				// none as the only level (internal/agent, openCodeProvider)
+				t.Errorf("%s asked Ollama to think at the level %q: %.4000s", f.agent, asked.Effort, n.asked)
 			case called && f.result.Match(n.asked):
 				returned = true
-				ran = ran || bytes.Contains(n.asked, []byte(mark))
+				ran = ran || bytes.Contains(n.asked, []byte(ollamaMark))
 			}
-			if f.call.Match(n.answer) {
-				called = true
-			}
+			called = called || f.call.Match(n.answer)
 		}
 		switch {
 		case !called:
@@ -140,7 +140,7 @@ type ollamaRecorder struct {
 	url   string
 	proxy *httputil.ReverseProxy
 	mu    sync.Mutex
-	notes []*ollamaNote
+	seen  []*ollamaNote
 }
 
 func newOllamaRecorder(t *testing.T, ollama string) *ollamaRecorder {
@@ -163,24 +163,17 @@ func (rec *ollamaRecorder) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	n := &ollamaNote{path: r.URL.Path, asked: body}
 	rec.mu.Lock()
-	rec.notes = append(rec.notes, n)
+	rec.seen = append(rec.seen, n)
 	rec.mu.Unlock()
 	rec.proxy.ServeHTTP(&noted{ResponseWriter: rw, rec: rec, n: n}, r)
 }
 
-// count is how many requests the recorder saw.
-func (rec *ollamaRecorder) count() int {
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	return len(rec.notes)
-}
-
-// since are copies of the notes after the first n.
-func (rec *ollamaRecorder) since(n int) []ollamaNote {
+// notes are copies of the requests the recorder saw, with the answers.
+func (rec *ollamaRecorder) notes() []ollamaNote {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	var out []ollamaNote
-	for _, note := range rec.notes[n:] {
+	for _, note := range rec.seen {
 		out = append(out, *note)
 	}
 	return out

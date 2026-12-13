@@ -250,6 +250,10 @@ func Named(kind, name string, addresses map[string]string) (Provider, error) {
 	return named(kind, name, addresses, CheckBase)
 }
 
+// OllamaKind is the kind of a model in Ollama on this laptop, which kp
+// knows by its answer (keys.AskOllama) and whose APIs it knows (cli).
+const OllamaKind = "ollama"
+
 // Local is a model server on this laptop that a student names, such as
 // Ollama, LM Studio or llama.cpp: its name, and the address of each API it
 // offers, as Named takes them, but each at http://localhost or

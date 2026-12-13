@@ -29,6 +29,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -614,10 +615,14 @@ func (w *world) kingoEnv(env []string, stdin string, wait time.Duration, args ..
 	cmd.Stdin = strings.NewReader(stdin)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	// After wait the context kills kp, which has become nono, and the
-	// agent below it may keep the output open: then Run waits 30 seconds
-	// more, not until it ends (an agent that called tools for 20 minutes,
-	// CI of part L4).
+	// After wait the context kills kp, which has become nono, with the
+	// agent below it: the whole group, as kp's own probe of the shell
+	// does (internal/shell). An agent that called tools for 20 minutes
+	// outlived nono and held Ollama for the next one (CI of part L4). If
+	// one still keeps the output open, Run waits 30 seconds more, not
+	// until it ends.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 30 * time.Second
 	err := cmd.Run()
 	return out.String(), err
