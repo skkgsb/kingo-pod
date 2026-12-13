@@ -6,7 +6,8 @@
 // back, and Ollama takes it. That checks the formats of the three APIs as
 // Ollama speaks them (Anthropic's Messages API for Claude Code, Chat
 // Completions for OpenCode, the Responses API for Codex), not what the
-// model is worth: whether the tool ran the right command is only logged.
+// model is worth: whether the tool ran the right command is only logged,
+// and an agent that does not end in time fails only without the formats.
 // The CI job ollama starts Ollama as a student does, with the context kp
 // asks for (test/sandbox/ollama-setup.sh). The test puts a recorder in
 // front of it, which kp adds as the model server and the agents ask in
@@ -85,11 +86,10 @@ func TestOllamaInTheSandbox(t *testing.T) {
 		start := time.Now()
 		// 2 to 4 minutes on 13 Dec 2026; 10 at most, so that three
 		// agents and the downloads stay inside go test's 45
-		out, err := w.kingo("", 10*time.Minute, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
-		t.Logf("%s, after %s:\n%s", f.agent, time.Since(start).Round(time.Second), out)
-		if err != nil {
-			t.Errorf("%s failed: %v", f.agent, err)
-		}
+		const limit = 10 * time.Minute
+		out, err := w.kingo("", limit, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
+		took := time.Since(start)
+		t.Logf("%s, after %s:\n%s", f.agent, took.Round(time.Second), out)
 		called, returned, ran := false, false, false
 		for _, n := range rec.notes()[before:] {
 			var asked struct {
@@ -116,6 +116,15 @@ func TestOllamaInTheSandbox(t *testing.T) {
 				ran = ran || bytes.Contains(n.asked, []byte(ollamaMark))
 			}
 			called = called || f.call.Match(n.answer)
+		}
+		switch {
+		case err != nil && took >= limit && called && returned:
+			// the small model went on after the tool's result: kpc
+			// asked it 16 times in 10 minutes once (13 Dec 2026, after
+			// rc.24), but the formats were there
+			t.Logf("%s did not end in %s, after the tool call and its result", f.agent, limit)
+		case err != nil:
+			t.Errorf("%s failed: %v", f.agent, err)
 		}
 		switch {
 		case !called:
