@@ -410,6 +410,28 @@ func TestContextPlace(t *testing.T) {
 		listen6   = "   0: 0000000000000000FFFF00000100007F:2CAA 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000   999        0 21348 1 0000000000000000 100 0 0 10 0\n"
 	)
 	linux, windows := "Ollama's setting OLLAMA_CONTEXT_LENGTH", "the Settings of Ollama's app in Windows (Context length)"
+	tables := func(tcp, tcp6 string) string { // a folder as /proc/net, "": no such table
+		dir := t.TempDir()
+		for name, table := range map[string]string{"tcp": tcp, "tcp6": tcp6} {
+			if table != "" {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(table), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return dir
+	}
+	wslinfo := func(mode string) func(context.Context, string, ...string) ([]byte, error) { // "": an older WSL
+		return func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if name != "wslinfo" || !slices.Equal(args, []string{"--networking-mode"}) {
+				t.Errorf("ran %s %q", name, args)
+			}
+			if mode == "" {
+				return nil, errors.New("wslinfo: not found")
+			}
+			return []byte(mode + "\n"), nil
+		}
+	}
 	for _, c := range []struct {
 		name, tcp, tcp6, want string
 	}{
@@ -420,34 +442,23 @@ func TestContextPlace(t *testing.T) {
 		{"no tcp", "", head + listen6, linux},
 		{"no tables", "", "", linux},
 	} {
-		dir := t.TempDir()
-		for name, table := range map[string]string{"tcp": c.tcp, "tcp6": c.tcp6} {
-			if table != "" {
-				if err := os.WriteFile(filepath.Join(dir, name), []byte(table), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		for mode, want := range map[string]string{"mirrored\n": c.want, "nat\n": linux, "wsl1\n": linux, "": linux} {
-			a := &App{GOOS: "linux", WSL: true, ProcNet: dir, Output: func(_ context.Context, name string, args ...string) ([]byte, error) {
-				if name != "wslinfo" || !slices.Equal(args, []string{"--networking-mode"}) {
-					t.Errorf("ran %s %q", name, args)
-				}
-				if mode == "" { // an older WSL
-					return nil, errors.New("wslinfo: not found")
-				}
-				return []byte(mode), nil
-			}}
-			if got := a.contextPlace(t.Context(), at); got != want {
-				t.Errorf("%s, %q: %q, want %q", c.name, mode, got, want)
-			}
-		}
-		if got := (&App{GOOS: "linux", ProcNet: dir}).contextPlace(t.Context(), at); got != linux {
-			t.Errorf("%s, not in WSL: %q", c.name, got)
+		a := &App{GOOS: "linux", WSL: true, ProcNet: tables(c.tcp, c.tcp6), Output: wslinfo("mirrored")}
+		if got := a.contextPlace(t.Context(), at); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
-	mirrored := func(context.Context, string, ...string) ([]byte, error) { return []byte("mirrored"), nil }
-	if got := (&App{GOOS: "linux", WSL: true, Output: mirrored}).contextPlace(t.Context(), at); got != linux {
+	// Without the mirrored network, or outside WSL, Ubuntu does not reach
+	// the app in Windows.
+	inWindows := tables(head+other+connected, head)
+	for _, mode := range []string{"nat", "wsl1", ""} {
+		if got := (&App{GOOS: "linux", WSL: true, ProcNet: inWindows, Output: wslinfo(mode)}).contextPlace(t.Context(), at); got != linux {
+			t.Errorf("wslinfo %q: %q", mode, got)
+		}
+	}
+	if got := (&App{GOOS: "linux", ProcNet: inWindows, Output: wslinfo("mirrored")}).contextPlace(t.Context(), at); got != linux {
+		t.Errorf("not in WSL: %q", got)
+	}
+	if got := (&App{GOOS: "linux", WSL: true, Output: wslinfo("mirrored")}).contextPlace(t.Context(), at); got != linux {
 		t.Errorf("without /proc/net: %q", got)
 	}
 }

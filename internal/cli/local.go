@@ -240,9 +240,9 @@ func (a *App) saveLocal(name string, existed bool, kind string, o keys.OwnProvid
 // localNotes say what the agents take with the model on this laptop name
 // (o, at p) and what the student sets in the model server: the context,
 // which kp cannot set there (in place, for Ollama: contextPlace); for one
-// of Ollama's cloud models, that it
-// does not run here; for all, an address alone for a server that is not
-// Ollama, that kp took the three APIs where such servers offer them.
+// of Ollama's cloud models, that it does not run here; for all, an
+// address alone for a server that is not Ollama, that kp took the three
+// APIs where such servers offer them.
 func (a *App) localNotes(name string, o keys.OwnProvider, p provider.Provider, all, place string) {
 	fmt.Fprintf(a.Out, "✓ %s: %s on this laptop, without a key.\n", name, o.Model)
 	a.ownNote(keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}, p.Kind, "")
@@ -484,13 +484,13 @@ func (a *App) contextPlace(ctx context.Context, p provider.Provider) string {
 		return "the model server"
 	case a.GOOS == "darwin":
 		return "Ollama's Settings (Context length)"
-	case a.WSL && a.mirrored(ctx) && !a.listens(laptopPort(p.ModelsURL())):
+	case a.WSL && !a.listens(laptopPort(p.ModelsURL())) && a.mirrored(ctx):
 		return "the Settings of Ollama's app in Windows (Context length)"
 	}
 	return "Ollama's setting OLLAMA_CONTEXT_LENGTH"
 }
 
-// mirrored says whether WSL mirrors Windows' network: wslinfo
+// mirrored says whether WSL mirrors Windows' network, within 3 s: wslinfo
 // --networking-mode prints mirrored then, else nat, and wsl1 under WSL 1
 // (WSL's source, src/linux/init/wslinfo.cpp). An older WSL has neither
 // the mode nor wslinfo.
@@ -498,20 +498,24 @@ func (a *App) mirrored(ctx context.Context) bool {
 	if a.Output == nil {
 		return false
 	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
 	out, err := a.Output(ctx, "wslinfo", "--networking-mode")
 	return err == nil && strings.TrimSpace(string(out)) == "mirrored"
 }
 
 // listens says whether a program of this Linux listens at the TCP port,
 // by the kernel's tables of sockets (tcp and tcp6 in a.ProcNet; man 5
-// proc): a line whose local address ends in the port, in hex, and whose
-// state is 0A (LISTEN). It says yes when it cannot tell, without a port
-// or with neither table: Ollama runs in Ubuntu then, as the guide has it.
+// proc): a line whose local address ends in the port, in four hex digits
+// (:2CAA for 11434), and whose state is 0A (LISTEN). It says yes when it
+// cannot tell, without a port or with neither table: Ollama runs in
+// Ubuntu then, as the guide has it.
 func (a *App) listens(port string) bool {
-	want, err := strconv.ParseUint(port, 10, 16)
+	n, err := strconv.ParseUint(port, 10, 16)
 	if a.ProcNet == "" || err != nil {
 		return true
 	}
+	want := fmt.Sprintf(":%04X", n)
 	read := false
 	for _, table := range []string{"tcp", "tcp6"} {
 		data, err := os.ReadFile(filepath.Join(a.ProcNet, table))
@@ -520,12 +524,7 @@ func (a *App) listens(port string) bool {
 		}
 		read = true
 		for line := range strings.Lines(string(data)) {
-			f := strings.Fields(line)
-			if len(f) < 4 || f[3] != "0A" {
-				continue
-			}
-			_, hex, _ := strings.Cut(f[1], ":")
-			if got, err := strconv.ParseUint(hex, 16, 16); err == nil && got == want {
+			if f := strings.Fields(line); len(f) >= 4 && f[3] == "0A" && strings.HasSuffix(f[1], want) {
 				return true
 			}
 		}
