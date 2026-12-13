@@ -102,13 +102,17 @@ func (a *App) logout() error {
 		return had
 	})
 	a.Log.Info("logout", "tokens", gone, "files", removed, "projects", kept)
-	if gone == 0 && removed == 0 && !kept {
+	const keysAgain = "kpc takes your keys again in the projects where it took your login."
+	switch {
+	case gone == 0 && removed == 0 && !kept:
 		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. Nothing changed.")
-		return nil
-	}
-	fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.")
-	if kept {
-		fmt.Fprintln(a.Out, "  kpc takes your keys again in the projects where it took your login.")
+	case gone == 0 && removed == 0:
+		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. "+keysAgain)
+	default:
+		fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.")
+		if kept {
+			fmt.Fprintln(a.Out, "  "+keysAgain)
+		}
 	}
 	return nil
 }

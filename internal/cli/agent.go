@@ -41,7 +41,10 @@ import (
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, switches []string) *cobra.Command {
-		own := " [--key <name>] [--yolo]"
+		own := " [--yolo]"
+		if !slices.Contains(switches, "--login") { // --key and --login do not go together
+			own = " [--key <name>]" + own
+		}
 		if shortcut.Takes(agent, "--login") {
 			own += " [--login]" // l: Claude Code only
 		}
@@ -151,14 +154,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
 	// arbeiten"). chose says a new choice, once the list keeps it.
-	var chose string
+	var chose, keptLogin string // keptLogin: the way to a key, when the login was kept
 	switch {
 	case login && !p.UsesLogin(name):
 		p.TakeLogin(name)
 		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
-	case !login && opts.key == "" && p.UsesLogin(name) && shortcut.Takes(name, "--login"):
-		login = true
-		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
+	case !login && opts.key == "" && takesLogin(p, name):
+		login, keptLogin = true, a.backToKey(l, p, name)
+		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), keptLogin)
 	}
 	if opts.cont && !agent.Started(a.Places, name, p.ID) {
 		// no session to go on with, and Claude Code would stop: "No
@@ -353,7 +356,11 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	// before Prepare, which writes the login's folder that a running
 	// session uses (code review of 6o)
 	if login && !a.DryRun() {
-		unlock, err := a.loginLock("a session with your login is open already. Close it first, because two sessions with the same login break each other's login")
+		busy := "a session with your login is open already. Close it first, because two sessions with the same login break each other's login"
+		if keptLogin != "" {
+			busy += ". " + versions.Label(name) + " takes your login here, as you chose with --login. To start it with a key: " + keptLogin
+		}
+		unlock, err := a.loginLock(busy)
 		if err != nil {
 			return err
 		}
@@ -425,9 +432,7 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 	case picked != nil: // the agent's alone: no giveKey
 		return *picked, f, checks, ms, nil
 	}
-	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(example string) string {
-		return fmt.Sprintf("%s --key %s, or kp projects, then %s, then Choose its keys", shortcut.Plain(agentName), quoteArg(example), p.Name)
-	})
+	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, nil, err

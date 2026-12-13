@@ -791,7 +791,7 @@ kpc --key ollama
 
 kingo-pod keeps this for Claude Code in this project, so the next `kpc`
 takes the key too. OpenCode, Codex and your apps keep the project's key.
-`--key` works after each of the sixteen short commands, such as
+`--key` works after each short command without l, such as
 `kpxy --key ollama`. If the agent cannot work with the key, it does not
 start, and kingo-pod names the agents that can. `kp projects` shows your
 choice, such as `kpc: ollama`.

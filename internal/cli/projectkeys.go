@@ -115,12 +115,46 @@ func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
 	return nil
 }
 
+// takesLogin reports whether the agent takes the student's login in p,
+// as kept by --login, for an agent that takes a login at all.
+func takesLogin(p *project.Project, agent string) bool {
+	return p != nil && p.UsesLogin(agent) && shortcut.Takes(agent, "--login")
+}
+
+// keptKey is the key kept for the agent in p by --key, while f still has
+// it; nil for none, and for the login (takesLogin). It checks nothing
+// more: keptKeyProblem does.
+func keptKey(f *keys.File, p *project.Project, agent string) *keys.Key {
+	if p == nil || takesLogin(p, agent) || p.AgentKeys[agent] == "" {
+		return nil
+	}
+	if k, ok := f.Find(p.AgentKeys[agent]); ok {
+		return &k
+	}
+	return nil
+}
+
+// keptKeyProblem says why the agent cannot take k, the key kept for it in
+// p by --key (cannotTake), and how to go back to the project's key; nil
+// when it can.
+func (a *App) keptKeyProblem(ms *models, f *keys.File, p *project.Project, agent string, k keys.Key) error {
+	if ms.canUse(agent, p)(k) {
+		return nil
+	}
+	way := "kp projects, then " + p.Name + ", then Choose its keys"
+	if def, _ := ms.agentKey(f, p, agent); def != nil {
+		way = shortcut.Plain(agent) + " --key " + quoteArg(def.Name)
+	}
+	return fmt.Errorf("%w. You chose that key with --key for this project. For the project's key: %s", a.cannotTake(ms, p, agent, k), way)
+}
+
 // namedKey is the key the agent takes in p of l because the student named
 // it: with --key now (named), else at an earlier start (p.AgentKeys); nil
 // and no error: the project's key counts (pickKey). Such a key goes to
 // the agent only: the project keeps its keys, for the other agents and the
 // apps. A key the agent cannot take stops the start (cannotTake); kp asks
-// once before a project without a course takes a course's key; and --key
+// once before a project takes a course's key it does not use yet (the
+// code review: also a project of another course); and --key
 // with the project's key ends the choice (Frank, 13 Dec 2026: the plan for
 // --key, "Bauen, Login pro Projekt"). chose gets what kp says of a new
 // choice, once the list keeps it.
@@ -132,24 +166,19 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 		back = shortcut.Plain(agent) + " --key " + quoteArg(def.Name)
 	}
 	if named == "" {
-		id := p.AgentKeys[agent]
-		if id == "" {
+		k := keptKey(f, p, agent)
+		if k == nil {
 			return nil, nil
 		}
-		k, ok := f.Find(id)
-		if !ok { // gone from keys.toml: the project's key again
-			p.TakeKey(agent, "")
-			return nil, nil
-		}
-		if !ms.canUse(agent, p)(k) {
-			return nil, a.cannotTake(ms, p, agent, k)
+		if err := a.keptKeyProblem(ms, f, p, agent, *k); err != nil {
+			return nil, err
 		}
 		note := fmt.Sprintf("%s takes your key %q, as you chose with --key.", label, k.Name)
 		if back != "" {
 			note += " For the project's key: " + back
 		}
 		fmt.Fprintln(a.Err, note)
-		return &k, nil
+		return k, nil
 	}
 	k, ok := f.Find(named)
 	if !ok {
@@ -168,12 +197,21 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 	if p.AgentKeys[agent] == k.ID() && !p.UsesLogin(agent) {
 		return &k, nil
 	}
-	if p.Course == "" && p.Keys[k.Kind] != k.ID() && a.coursesKey(ms, l, k) {
+	// a course's key that the project, or one of its agents, takes already
+	// asks no more; a yes is kept at once, as confirmCourseKey keeps it
+	asked := false
+	if p.Keys[k.Kind] != k.ID() && !slices.Contains(slices.Collect(maps.Values(p.AgentKeys)), k.ID()) && a.coursesKey(ms, l, k) {
 		if err := a.askCourseKey(k, p, agent); err != nil {
 			return nil, err
 		}
+		asked = true
 	}
 	p.TakeKey(agent, k.ID())
+	if asked {
+		if err := a.saveProjects(l); err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod could not keep your answer: %v. It asks again next time.\n", err)
+		}
+	}
 	*chose = fmt.Sprintf("✓ %s takes your key %q in %s now, and next time too. The other agents and the apps keep theirs.", label, k.Name, p.Name)
 	if back != "" {
 		*chose += "\n  To go back to the project's key: " + back
@@ -442,11 +480,9 @@ func choicesLine(p project.Project, f *keys.File) string {
 		if len(sc.Switches) > 0 {
 			continue
 		}
-		id := p.AgentKeys[sc.Agent]
-		switch k, ok := f.Find(id); {
-		case p.UsesLogin(sc.Agent):
+		if takesLogin(&p, sc.Agent) {
 			s += " · " + sc.Name + ": login"
-		case id != "" && ok:
+		} else if k := keptKey(f, &p, sc.Agent); k != nil {
 			s += " · " + sc.Name + ": " + k.Name
 		}
 	}

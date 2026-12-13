@@ -114,6 +114,7 @@ type looked struct {
 	keyChoice bool      // several keys: kc asks
 	askKey    bool      // key is a course's: the playground takes it after a question
 	kcLogin   bool      // kc takes the login in p, as the student chose with --login
+	keptErr   error     // kc cannot take the key kept for it with --key
 
 	newer      newer
 	newest     update.Release
@@ -199,14 +200,12 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	lk.c = a.pick(lk.projects, cwd)
 	lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
 	lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
-	if lk.p != nil { // what the student chose for kc with --login or --key
-		id := lk.p.AgentKeys["claude"]
-		switch k, ok := lk.keys.Find(id); {
-		case lk.p.UsesLogin("claude"):
-			lk.key, lk.keyChoice, lk.askKey, lk.kcLogin = nil, false, false, true
-		case id != "" && ok:
-			lk.key, lk.keyChoice, lk.askKey = &k, false, false
-		}
+	// what the student chose for kc with --login or --key, as kc takes it
+	if takesLogin(lk.p, "claude") {
+		lk.key, lk.keyChoice, lk.askKey, lk.kcLogin = nil, false, false, true
+	} else if k := keptKey(lk.keys, lk.p, "claude"); k != nil {
+		lk.key, lk.keyChoice, lk.askKey = k, false, false
+		lk.keptErr = a.keptKeyProblem(lk.models, lk.keys, lk.p, "claude", *k)
 	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
@@ -276,6 +275,8 @@ func (a *App) keyFinding(lk *looked) finding {
 		return finding{good, "kpc takes your Claude login in this project, as you chose with --login. It asks you to log in when it starts"}
 	case lk.keysBroken:
 		return finding{} // said already
+	case lk.keptErr != nil:
+		return finding{bad, lk.keptErr.Error()}
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
 	case lk.key == nil:

@@ -309,9 +309,9 @@ func AsklessNote(r Request) string {
 }
 
 // notTheirs are kp's switches that the agent itself does not know:
-// Claude Code neither --yolo, --login nor --key, Codex no --continue;
-// OpenCode has all three of its own.
-var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "codex": {"--continue"}}
+// Claude Code neither --yolo nor --login, Codex no --continue, and none of
+// them --key; OpenCode has --yolo, --login and --continue of its own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "opencode": {"--key"}, "codex": {"--continue", "--key"}}
 
 // CheckLine checks what needs no key and no project, so that kp says it
 // before anything else (and Build once more): l for Claude Code only,
@@ -329,9 +329,10 @@ func CheckLine(r Request) error {
 		// (packages/cli/src/commands/commands.ts: --continue)
 		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
 	}
-	own := agentOptions(r.Args)
-	if i := slices.IndexFunc(own, func(a string) bool { return slices.Contains(notTheirs[r.Agent], a) }); i >= 0 {
-		return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", own[i], r.Agent, own[i])
+	for _, a := range agentOptions(r.Args) {
+		if name, _, _ := strings.Cut(a, "="); slices.Contains(notTheirs[r.Agent], name) {
+			return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", name, r.Agent, name)
+		}
 	}
 	return nil
 }

@@ -47,6 +47,7 @@ func TestAgentKeys(t *testing.T) {
 	start(2, "", "--key needs the name of one of your keys", "kpc", dir, "--key")
 	start(2, "", "--key goes only once in a start", "kpc", dir, "--key", "claude", "--key", "my own")
 	start(2, "", "kingo-pod takes --key only before the agent's own options: kp claude --key", "kpc", dir, "-p", "hi", "--key", "claude")
+	start(2, "", "kingo-pod takes --key only before the agent's own options: kp opencode --key", "kpo", dir, "run", "hi", "--key=claude")
 
 	// for Claude Code in practice, from now on (rule 1); the rest keep
 	// theirs, the apps too (rule 2)
@@ -126,7 +127,24 @@ func TestAgentKeys(t *testing.T) {
 		t.Errorf("thesis lost its login: %+v", p)
 	}
 
-	// a course's key in a project without a course: kp asks first (rule 4)
+	// a kept key the agent can no longer take says how to go back (here
+	// put into the list by hand: OpenCode and an Anthropic key)
+	list = projects(t, l)
+	for i := range list.Projects {
+		if p := &list.Projects[i]; p.Dir == dir {
+			p.TakeKey("opencode", "claude")
+		}
+	}
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	start(1, "", `OpenCode cannot take your key "claude". That key works with kpc. You chose that key with --key for this project. For the project's key: kpo --key 'course key'`, "kpo", dir)
+	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpo: claude") {
+		t.Errorf("kp projects:\n%s", r.out)
+	}
+	l.run("", "kpo", dir, "--key", "course key")
+
+	// a course's key that the project does not use: kp asks first (rule 4)
 	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter course key"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
 	}
