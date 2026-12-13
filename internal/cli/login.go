@@ -95,12 +95,7 @@ func (a *App) logout() error {
 		}
 	}
 	// kpc takes a key again where it took the login (Frank, 13 Dec 2026)
-	kept := false
-	a.changeProjects(func(p *project.Project) bool {
-		had := p.ForgetLogins()
-		kept = kept || had
-		return had
-	})
+	kept := a.changeProjects(func(p *project.Project) bool { return p.Forget(project.Login) })
 	a.Log.Info("logout", "tokens", gone, "files", removed, "projects", kept)
 	const keysAgain = "kpc takes your keys again in the projects where it took your login."
 	switch {

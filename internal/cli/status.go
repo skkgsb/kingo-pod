@@ -198,14 +198,16 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
 	lk.c = a.pick(lk.projects, cwd)
-	lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
-	lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
-	// what the student chose for kc with --login or --key, as kc takes it
-	if takesLogin(lk.p, "claude") {
-		lk.key, lk.keyChoice, lk.askKey, lk.kcLogin = nil, false, false, true
-	} else if k := keptKey(lk.keys, lk.p, "claude"); k != nil {
-		lk.key, lk.keyChoice, lk.askKey = k, false, false
-		lk.keptErr = a.keptKeyProblem(lk.models, lk.keys, lk.p, "claude", *k)
+	// what kc takes: the login or the key that the student chose for it
+	// (--login, --key), else the project's
+	switch kept := keptKey(lk.keys, lk.p, "claude"); {
+	case takesLogin(lk.p, "claude"):
+		lk.kcLogin = true
+	case kept != nil:
+		lk.key, lk.keptErr = kept, lk.models.keptKeyErr(lk.keys, lk.p, "claude", *kept)
+	default:
+		lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
+		lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
 	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
@@ -269,10 +271,12 @@ func (a *App) problems(lk *looked) []finding {
 // keyFinding is what the last check said about the key kc takes.
 func (a *App) keyFinding(lk *looked) finding {
 	switch {
-	case lk.kcLogin && lk.login:
-		return finding{good, "kpc takes your Claude login in this project, as you chose with --login"}
 	case lk.kcLogin:
-		return finding{good, "kpc takes your Claude login in this project, as you chose with --login. It asks you to log in when it starts"}
+		s := "kpc takes your Claude login in this project, as you chose with --login"
+		if !lk.login {
+			s += ". It asks you to log in when it starts"
+		}
+		return finding{good, s}
 	case lk.keysBroken:
 		return finding{} // said already
 	case lk.keptErr != nil:
@@ -486,7 +490,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			if lk.askKey {
 				text += " · kpc asks before your playground uses it, as it is your course's"
 			}
-			if lk.p != nil && lk.p.AgentKeys["claude"] == k.ID() {
+			if keptKey(lk.keys, lk.p, "claude") != nil {
 				text += " · kpc takes it here, as you chose with --key"
 			}
 			row("Your key", k.Name+": "+text)

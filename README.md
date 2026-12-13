@@ -597,7 +597,8 @@ A start with `--key <name>` (`kpc --key ollama`) gives the key to that
 agent alone, in that project (Frank, 13 Dec 2026: "Pro Agent"). kp keeps
 it in `projects.toml` (`agent-keys`), so the next `kpc` takes it too; the
 other agents and the apps keep the project's keys. `--login` is kept the
-same way (`logins`): after `kpcl`, `kpc` takes the login in that project.
+same way (`(login)` in `agent-keys`): after `kpcl`, `kpc` takes the login
+in that project.
 kp checks that the agent can take the key, asks once before a project
 takes a course's key that it does not use yet, and `--key` with the
 project's key ends the choice. **Choose its keys** in `kp projects` is for all the agents

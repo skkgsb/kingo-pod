@@ -156,8 +156,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	// arbeiten"). chose says a new choice, once the list keeps it.
 	var chose, keptLogin string // keptLogin: the way to a key, when the login was kept
 	switch {
-	case login && !p.UsesLogin(name):
-		p.TakeLogin(name)
+	case login && p.AgentKeys[name] != project.Login:
+		p.Take(name, project.Login)
 		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
 	case !login && opts.key == "" && takesLogin(p, name):
 		login, keptLogin = true, a.backToKey(l, p, name)
@@ -432,7 +432,7 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 	case picked != nil: // the agent's alone: no giveKey
 		return *picked, f, checks, ms, nil
 	}
-	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return chooseKeysIn(p) })
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, nil, err
@@ -486,14 +486,13 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 // kpc --key with the key that the project gives the agent, if kp can
 // name it.
 func (a *App) backToKey(l *project.List, p *project.Project, agent string) string {
-	cmd := shortcut.Plain(agent) + " --key "
-	if f, _, err := a.loadKeys(); err == nil {
+	if f, err := keys.Load(a.Places.KeysFile()); err == nil {
 		ms, _ := a.loadModels(l, nil)
-		if k, _ := ms.agentKey(f, p, agent); k != nil {
-			return cmd + quoteArg(k.Name)
+		if def, _ := ms.agentKey(f, p, agent); def != nil {
+			return keyLine(agent, def)
 		}
 	}
-	return cmd + "<name>"
+	return shortcut.Plain(agent) + " --key <name>"
 }
 
 // notOffered says that the provider of the key k (km: the one its course

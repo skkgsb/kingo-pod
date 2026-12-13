@@ -49,21 +49,7 @@ func splitStart(args []string) (startLine, error) {
 			continue
 		}
 		name, value, eq := strings.Cut(a, "=")
-		if name == "--key" {
-			args = args[1:]
-			if !eq && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-				value, args = args[0], args[1:]
-			}
-			switch {
-			case strings.TrimSpace(value) == "":
-				return startLine{}, usageError{"--key needs the name of one of your keys, for example: kpc --key ollama. To see them: kp keys"}
-			case s.key != "":
-				return startLine{}, usageError{"--key goes only once in a start"}
-			}
-			s.key = value
-			continue
-		}
-		if name != "--read" && name != "--write" {
+		if name != "--read" && name != "--write" && name != "--key" {
 			if !took && !strings.HasPrefix(a, "-") {
 				s.want, took, args = a, true, args[1:]
 				continue
@@ -75,12 +61,18 @@ func splitStart(args []string) (startLine, error) {
 		if !eq && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			value, args = args[0], args[1:]
 		}
-		if value == "" {
+		switch {
+		case name == "--key" && strings.TrimSpace(value) == "":
+			return startLine{}, usageError{"--key needs the name of one of your keys, for example: kpc --key ollama. To see them: kp keys"}
+		case name == "--key" && s.key != "":
+			return startLine{}, usageError{"--key goes only once in a start"}
+		case name == "--key":
+			s.key = value
+		case value == "":
 			return startLine{}, usageError{fmt.Sprintf("%s needs a folder, for example: kpc %s ~/projects/notes", name, name)}
-		}
-		if name == "--read" {
+		case name == "--read":
 			s.read = append(s.read, value)
-		} else {
+		default:
 			s.write = append(s.write, value)
 		}
 	}

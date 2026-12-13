@@ -23,15 +23,16 @@ func TestAgentKeys(t *testing.T) {
 		}
 	}
 	l.env["KINGO_DRY_RUN"] = "1"
-	project := func(dir string) project.Project {
+	// find is the project in dir, in the list as kp keeps it now (list)
+	var list *project.List
+	find := func(dir string) *project.Project {
 		t.Helper()
-		for _, p := range projects(t, l).Projects {
-			if p.Dir == dir {
-				return p
-			}
+		list = projects(t, l)
+		p, _ := list.Find(dir, l.places.Home)
+		if p == nil {
+			t.Fatalf("no project %s", dir)
 		}
-		t.Fatalf("no project %s", dir)
-		return project.Project{}
+		return p
 	}
 	start := func(code int, profile, said string, args ...string) {
 		t.Helper()
@@ -56,7 +57,7 @@ func TestAgentKeys(t *testing.T) {
 	start(0, "kingo-claude-claude", `Claude Code takes your key "claude", as you chose with --key. For the project's key: kpc --key 'course key'`, "kpcy", dir)
 	start(0, "kingo-opencode-course-key", "", "kpo", dir)
 	start(0, "kingo-claude-course-key", "", "kpc", thesis)
-	if p := project(dir); p.Keys["anthropic"] != "" || p.AgentKeys["claude"] != "claude" {
+	if p := find(dir); p.Keys["anthropic"] != "" || p.AgentKeys["claude"] != "claude" {
 		t.Errorf("practice: %+v", p)
 	}
 	// kp projects and kp status say so (rule 7)
@@ -74,7 +75,7 @@ func TestAgentKeys(t *testing.T) {
 	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kpc --key 'course key'", "kpcl", dir)
 	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose with --login. For a key: kpc --key 'course key'", "kpc", dir)
 	start(2, "", "--key and --login do not go together", "kpcl", dir, "--key", "claude")
-	if p := project(dir); !p.UsesLogin("claude") || len(p.AgentKeys) != 0 {
+	if p := find(dir); p.AgentKeys["claude"] != project.Login || len(p.AgentKeys) != 1 {
 		t.Errorf("practice: %+v", p)
 	}
 	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: login") {
@@ -93,7 +94,7 @@ func TestAgentKeys(t *testing.T) {
 	l.run("", "kpcl", dir)
 	start(0, "kingo-claude-my-own", `✓ Claude Code takes your key "my own" in practice now`, "kpc", dir, "--key", "my own")
 	start(0, "kingo-claude-course-key", `✓ Claude Code takes the key of practice again, "course key".`, "kpc", dir, "--key", "course key")
-	if p := project(dir); p.UsesLogin("claude") || len(p.AgentKeys) != 0 {
+	if p := find(dir); len(p.AgentKeys) != 0 {
 		t.Errorf("practice: %+v", p)
 	}
 
@@ -102,7 +103,7 @@ func TestAgentKeys(t *testing.T) {
 	if r := l.run("", "keys", "remove", "my own", "--yes"); r.code != 0 {
 		t.Fatalf("keys remove: %q", r.err)
 	}
-	if p := project(dir); len(p.AgentKeys) != 0 {
+	if p := find(dir); len(p.AgentKeys) != 0 {
 		t.Errorf("practice after keys remove: %+v", p)
 	}
 
@@ -110,31 +111,22 @@ func TestAgentKeys(t *testing.T) {
 	l.run("", "kpc", dir, "--key", "claude")
 	l.run("", "kpcl", thesis)
 	a, out := l.app()
-	list := projects(t, l)
+	a.In = &menuKeys{first: "\r", n: 2}
 	f, _ := keys.Load(l.places.KeysFile())
-	for i := range list.Projects {
-		if p := &list.Projects[i]; p.Dir == dir {
-			a.In = &menuKeys{first: "\r", n: 2}
-			if err := a.projectKeys(list, p, f); err != nil {
-				t.Fatalf("%v\n%s", err, out)
-			}
-		}
+	practice := find(dir) // first: find sets list
+	if err := a.projectKeys(list, practice, f); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
-	if p := project(dir); len(p.AgentKeys) != 0 || p.Keys["openrouter"] != "course-key" {
+	if p := find(dir); len(p.AgentKeys) != 0 || p.Keys["openrouter"] != "course-key" {
 		t.Errorf("practice after Choose its keys: %+v\n%s", p, out)
 	}
-	if p := project(thesis); !p.UsesLogin("claude") {
+	if p := find(thesis); p.AgentKeys["claude"] != project.Login {
 		t.Errorf("thesis lost its login: %+v", p)
 	}
 
 	// a kept key the agent can no longer take says how to go back (here
 	// put into the list by hand: OpenCode and an Anthropic key)
-	list = projects(t, l)
-	for i := range list.Projects {
-		if p := &list.Projects[i]; p.Dir == dir {
-			p.TakeKey("opencode", "claude")
-		}
-	}
+	find(dir).Take("opencode", "claude")
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
