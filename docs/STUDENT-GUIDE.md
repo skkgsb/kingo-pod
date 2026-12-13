@@ -497,7 +497,7 @@ teacher.
 | **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
-| kingo-pod says nothing answers at `http://localhost:11434` | Start Ollama, then the agent again. |
+| kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |
 | **On a Mac:** the apps are still slow | `kp apps` → **Give the apps more memory** gives them more, if your Mac has it (read [the warning](#the-apps-of-your-course) first). |
 
@@ -690,16 +690,18 @@ makes more mistakes, and it may be slow.
 
 **Pick a model that can use tools,** as the agents need them.
 kingo-pod's tests use `qwen3.5:2b`, which runs on most laptops but makes
-many mistakes. `qwen3.5:9b` does better and needs about 8 GB of memory.
+many mistakes. A bigger model, such as `qwen3.5:9b`, does better but
+needs much more memory.
 
 #### Ollama on a Mac
 
 1. **Download Ollama** from <https://ollama.com/download>, move it to your
-   Applications folder and open it.
+   Applications folder and open it. If it asks to install its command
+   line tool, say yes: the Terminal needs it for the next steps.
 2. **Let it hold 64000 tokens or more:** in Ollama's **Settings**, set
-   **Context length** to 64k. At first it holds far fewer, too few for an
-   agent. Leave **Expose Ollama to the network** off, so that nobody else
-   on your network reaches it.
+   **Context length** to 64k. It often holds far fewer at first, too few
+   for an agent. Leave **Expose Ollama to the network** off, so that
+   nobody else on your network reaches it.
 3. **Get the model** in the Terminal app:
 
    ```sh
@@ -712,11 +714,11 @@ many mistakes. `qwen3.5:9b` does better and needs about 8 GB of memory.
 model server in Ubuntu. Paste this line into Ubuntu:
 
 ```sh
-sudo apt-get install -y zstd && curl -fsSL https://ollama.com/install.sh | sh
+sudo apt-get update && sudo apt-get install -y zstd && curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-**Let it hold 64000 tokens or more.** At first it holds far fewer, too
-few for an agent. This line sets 65536 and starts Ollama again:
+**Let it hold 64000 tokens or more.** It often holds far fewer at first,
+too few for an agent. This line sets 65536 and starts Ollama again:
 
 ```sh
 sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="OLLAMA_CONTEXT_LENGTH=65536"\n' | sudo tee /etc/systemd/system/ollama.service.d/context.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama
@@ -740,19 +742,18 @@ ollama pull qwen3.5:9b
 
 2. **Press Enter alone** where kingo-pod asks for the key, and Enter again
    for Ollama's address. Then pick the model, and press Enter for 65536
-   tokens. kingo-pod then asks which of your projects should use it.
-3. **Start the agent** with `kpc`, `kpo` or `kpx`. kingo-pod first checks
+   tokens.
+3. **Give the model to your project:** run `kp projects`, pick the
+   project, choose **Choose its keys**, and tick the model. If the project
+   has another key for the agents too, such as your course's key,
+   kingo-pod asks which the agents should use: pick the model.
+4. **Start the agent** with `kpc`, `kpo` or `kpx`. kingo-pod first checks
    that Ollama answers and has the model.
 
-**For the course's project,** run `kp projects`, pick it, choose
-**Choose its keys** and tick the model beside your course's key.
-kingo-pod then asks which one the agents should use.
-
-**For another model server,** such as LM Studio or llama.cpp, type its
-address where kingo-pod asks for Ollama's, such as
-`http://localhost:1234` for LM Studio. kingo-pod then asks which APIs it
-offers. Set the server to hold the tokens too: kingo-pod cannot set it
-there.
+**For another model server,** such as LM Studio or llama.cpp, type the
+address it shows, such as `http://localhost:1234`, where kingo-pod asks
+for Ollama's. kingo-pod then asks which APIs it offers. Set the server to
+hold the tokens too: kingo-pod cannot set it there.
 
 **The same in one line:**
 `kp keys add ollama --address http://localhost:11434 --model qwen3.5:9b --context 65536`.

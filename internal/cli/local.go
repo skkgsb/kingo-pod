@@ -195,7 +195,7 @@ func (a *App) localModel(ctx context.Context, p provider.Provider, modelID strin
 	}
 	if tokens == 0 {
 		check := func(s string) (err error) { tokens, err = localContextAnswer(modelID, s); return err }
-		if _, err := a.askText(fmt.Sprintf("How many tokens may a session hold? At least %d. Set the same number in %s. Press Enter for %d", keys.MinLocalContext, contextPlace(p), localContext), strconv.Itoa(localContext), check); err != nil {
+		if _, err := a.askText(fmt.Sprintf("How many tokens may a session hold? At least %d. Set the same number in %s. Press Enter for %d", keys.MinLocalContext, a.contextPlace(p), localContext), strconv.Itoa(localContext), check); err != nil {
 			return "", 0, err
 		}
 	}
@@ -245,9 +245,12 @@ func (a *App) localNotes(name string, o keys.OwnProvider, p provider.Provider, a
 	if all != "" {
 		fmt.Fprintf(a.Out, "  kingo-pod takes it that the model server offers all three APIs at %s, as Ollama, LM Studio and llama.cpp do. If it offers one at another address, or not at all, give each: --address %s.\n", all, eachAddress())
 	}
-	if p.Kind == ollamaKind {
-		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s, or start Ollama with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, contextPlace(p), o.Context)
-	} else {
+	switch {
+	case p.Kind == ollamaKind && a.GOOS == "darwin":
+		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: set it in %s, or start Ollama with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, a.contextPlace(p), o.Context)
+	case p.Kind == ollamaKind:
+		fmt.Fprintf(a.Out, "  Ollama must hold %d tokens too: start it with OLLAMA_CONTEXT_LENGTH=%d. kingo-pod cannot set it there.\n", o.Context, o.Context)
+	default:
 		fmt.Fprintf(a.Out, "  The model server must hold %d tokens too. Set it there: kingo-pod cannot.\n", o.Context)
 	}
 	if cloudModel(o.Model) {
@@ -466,12 +469,18 @@ func localName(p provider.Provider) string {
 	return "the model server"
 }
 
-// contextPlace is where the student sets the context in the model server p.
-func contextPlace(p provider.Provider) string {
-	if p.Kind == ollamaKind {
+// contextPlace is where the student sets the context in the model server
+// p. Ollama's app has it in its Settings on a Mac. Under Linux, and so in
+// Ubuntu on Windows, Ollama has no app: its service takes
+// OLLAMA_CONTEXT_LENGTH (the guide for students has the line).
+func (a *App) contextPlace(p provider.Provider) string {
+	switch {
+	case p.Kind != ollamaKind:
+		return "the model server"
+	case a.GOOS == "darwin":
 		return "Ollama's Settings (Context length)"
 	}
-	return "the model server"
+	return "Ollama's setting OLLAMA_CONTEXT_LENGTH"
 }
 
 // laptopPort is the port of address, an address on this laptop.

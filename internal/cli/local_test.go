@@ -377,3 +377,17 @@ func TestLocalAddresses(t *testing.T) {
 		t.Error("cloudModel")
 	}
 }
+
+// Where kp says to set the context: Ollama's Settings on a Mac, its
+// variable under Linux (Ubuntu on Windows), where it has no app.
+func TestContextPlace(t *testing.T) {
+	ollama := provider.Provider{Kind: ollamaKind}
+	for goos, want := range map[string]string{"darwin": "Ollama's Settings (Context length)", "linux": "Ollama's setting OLLAMA_CONTEXT_LENGTH"} {
+		if got := (&App{GOOS: goos}).contextPlace(ollama); got != want {
+			t.Errorf("%s: %q, want %q", goos, got, want)
+		}
+	}
+	if got := (&App{GOOS: "linux"}).contextPlace(provider.Provider{Kind: localKindName}); got != "the model server" {
+		t.Errorf("another server: %q", got)
+	}
+}
