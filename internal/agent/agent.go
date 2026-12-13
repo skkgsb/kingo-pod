@@ -36,10 +36,18 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
-// claudeWindowMax is the most that Claude Code takes as
-// CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4, claude_key_window: from
-// 100000 to 1000000).
-const claudeWindowMax = 1_000_000
+// claudeWindowMin and claudeWindowMax are the least and the most that
+// Claude Code takes as CLAUDE_CODE_AUTO_COMPACT_WINDOW (kingo 1.4,
+// claude_key_window: from 100000 to 1000000).
+const (
+	claudeWindowMin = 100_000
+	claudeWindowMax = 1_000_000
+)
+
+// localToken is what Claude Code sends as its key to a model on this
+// laptop, which takes none: it wants a word there (Ollama's docs name
+// ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
+const localToken = "kingo-pod"
 
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
 // kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
@@ -356,11 +364,6 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
-	case prov.Local:
-		// Until part L3: the route below would lead nono's proxy to this
-		// laptop, which opens every service here to the agent
-		// (docs/sandbox.md).
-		return Plan{}, fmt.Errorf("kingo-pod cannot start an agent with a model on this laptop yet (%s)", prov.Name)
 	case !prov.Speaks(api):
 		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
@@ -420,6 +423,19 @@ func Build(r Request, e Env) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+	if prov.Local {
+		// A model on this laptop, without a key (part L3): the agent asks
+		// it at its port, which the sandbox opens as it opens the apps'
+		// ports. NO_PROXY holds this laptop, so the request does not go to
+		// nono's proxy, whose route stays for the proxy itself
+		// (sandbox.Spec.Direct). clickthrough and the project's browser
+		// never open these ports (KINGO_MODEL_PORTS): a page could ask the
+		// model server then.
+		ports := prov.Ports()
+		p.Profile.Direct = true
+		p.Profile.Ports = append(p.Profile.Ports, ports...)
+		set["KINGO_MODEL_PORTS"] = envPorts(ports)
+	}
 	p.Profile.ConfigDir = f.cfg
 	p.Profile.Readable = append(p.Profile.Readable, filepath.Dir(e.Program))
 	// the more folders of this start (Request.Read, Write): nono opens them
@@ -433,7 +449,7 @@ func Build(r Request, e Env) (Plan, error) {
 			set["PATH"] += string(os.PathListSeparator) + parent
 		}
 		set["KINGO_DEV_PORT"] = strconv.Itoa(e.DevPort)
-		set["KINGO_APP_PORTS"] = strings.Trim(fmt.Sprint(e.AppPorts), "[]")
+		set["KINGO_APP_PORTS"] = envPorts(e.AppPorts)
 		p.Profile.Readable = append(p.Profile.Readable, e.Tools)
 		p.Profile.Readable = append(p.Profile.Readable, e.ToolsRead...)
 		// the fonts the student installed: the system knows them by name,
@@ -515,6 +531,9 @@ func Build(r Request, e Env) (Plan, error) {
 	return p, nil
 }
 
+// envPorts is ports as launch.sh reads them: "5678 7860".
+func envPorts(ports []int) string { return strings.Trim(fmt.Sprint(ports), "[]") }
+
 // fontDirs are where the student's own fonts are.
 func fontDirs(e Env) []string {
 	if e.GOOS == "darwin" {
@@ -594,9 +613,19 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 			// 1000000 (code review of 8b). Only for a model the student or
 			// the course named, also GLM with a course's context alone
 			// (part 8c), where it changes nothing: the zero Model, kingo-pod's
-			// own, keeps what it had.
-			set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = strconv.Itoa(min(n, claudeWindowMax))
+			// own, keeps what it had. Not below claudeWindowMin, which
+			// a model on this laptop may hold (keys.MinLocalContext):
+			// Claude Code does not take it there, and that model is
+			// one it does not know.
+			if n >= claudeWindowMin {
+				set["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = strconv.Itoa(min(n, claudeWindowMax))
+			}
 		}
+	}
+	if prov := r.keyProvider(); prov.Local {
+		// a model on this laptop: its address, past nono's proxy (Build)
+		set["ANTHROPIC_BASE_URL"] = prov.Base(provider.Messages)
+		set["ANTHROPIC_AUTH_TOKEN"] = localToken
 	}
 
 	settings := map[string]any{
@@ -797,17 +826,28 @@ const openCodeNamed = "kingo-pod"
 // re-enable a model"); a model it does not know takes tools
 // (schema/src/model.ts: the capabilities' default).
 func openCodeProvider(r Request) (string, map[string]any) {
-	p := map[string]any{"settings": map[string]any{"baseURL": "{env:OPENROUTER_BASE_URL}"}}
+	prov := r.keyProvider()
+	settings := map[string]any{"baseURL": "{env:OPENROUTER_BASE_URL}"}
+	if prov.Local {
+		// a model on this laptop, past nono's proxy (Build), without a
+		// key: the package takes none (2.4.3, ai/src/providers/
+		// openai-compatible.ts: auth optional), and a provider of the
+		// config is there without one (config/plugin/provider.ts:
+		// activation "enabled")
+		settings["baseURL"] = prov.Base(provider.Chat)
+	}
+	p := map[string]any{"settings": settings}
 	if r.Model.ID != "" {
 		p["models"] = map[string]any{r.Model.ID: map[string]any{"limit": map[string]any{"context": r.compactAt()}}}
 	}
-	prov := r.keyProvider()
 	if !prov.Named() {
 		return "openrouter", p
 	}
 	p["name"] = prov.Name
 	p["package"] = "@opencode/ai/providers/openai-compatible"
-	p["env"] = []string{"OPENROUTER_API_KEY"}
+	if !prov.Local {
+		p["env"] = []string{"OPENROUTER_API_KEY"}
+	}
 	return openCodeNamed, p
 }
 

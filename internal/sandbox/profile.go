@@ -41,13 +41,23 @@ type Spec struct {
 	// programs may register (macOS only; Chrome for look and clickthrough).
 	MachRegister []string
 	// Ports on this laptop the agent may connect to: the student's dev
-	// server, the course's apps.
+	// server, the course's apps, a model server (Direct).
 	Ports []int
 	// OpenLaptop opens every port on this laptop, to connect and to
 	// listen: the agent started without questions (kcy, kcyl, koy; Frank,
 	// 2 Dec 2026).
 	OpenLaptop bool
+	// Direct: the model is on this laptop, without a key (plan "Modelle
+	// auf dem eigenen Laptop", part L3). The agent asks it at its port in
+	// Ports itself, and the route of OpenRouter's way is never used:
+	// Upstream and UpstreamCA count for nothing then.
+	Direct bool
 }
+
+// unusedUpstream is the upstream of the route of a Direct profile, which
+// no request takes: an address of the internet (OpenRouter's), as a route
+// to this laptop would take it out of NO_PROXY (Profile).
+const unusedUpstream = "https://openrouter.ai/api"
 
 // keyCapture is the name of the command that gives nono the key
 // (credential_key "cmd://kingo_key"; nono 0.65 and newer). nono runs it
@@ -107,7 +117,7 @@ func Profile(s Spec) map[string]any {
 	}
 	if len(s.Ports) > 0 {
 		// The student's dev server for clickthrough --dev, the course's
-		// apps. Mac: a rule for exactly each connection; a program in the
+		// apps, a model on this laptop (Direct). Mac: a rule for exactly each connection; a program in the
 		// sandbox cannot listen there (Seatbelt cannot limit listening to
 		// one port, so nono's open_port is not used on a Mac). Linux and
 		// WSL: open_port, which is limited to these ports there; a program
@@ -151,7 +161,7 @@ func Profile(s Spec) map[string]any {
 			"inject_header":     "Authorization",
 			"credential_format": "Bearer {}",
 		}
-		if s.UpstreamCA != "" {
+		if s.UpstreamCA != "" && !s.Direct {
 			route["tls_ca"] = s.UpstreamCA
 		}
 		// nono names the address of its proxy after the route:
@@ -159,10 +169,19 @@ func Profile(s Spec) map[string]any {
 		// stand-in for the key into env_var; kingo must not set that
 		// variable, or nono's proxy refuses the request.
 		name := "openrouter" // OPENROUTER_BASE_URL, for OpenCode and Codex
-		if s.Agent == "claude" {
+		switch {
+		case s.Direct:
+			// a model on this laptop: the route is only there for the
+			// proxy (below), under a name no agent reads, so that nono
+			// sets KINGO_LOCAL_BASE_URL and its stand-in in KINGO_LOCAL_KEY,
+			// not the variables where the agent finds its model
+			name = "kingo_local"
+			route["upstream"] = unusedUpstream
+			route["env_var"] = "KINGO_LOCAL_KEY"
+		case s.Agent == "claude":
 			name = "anthropic" // ANTHROPIC_BASE_URL, where Claude Code looks (kingo 1.4)
 			route["env_var"] = "ANTHROPIC_AUTH_TOKEN"
-		} else {
+		default:
 			route["env_var"] = "OPENROUTER_API_KEY"
 		}
 		// No allow_domain: the proxy lets every host through; the route only
@@ -173,7 +192,8 @@ func Profile(s Spec) map[string]any {
 		// nono allows all network on a Mac, those sockets too. Both ways
 		// have one (Login: claude_code_oauth); probe 5 of step 4 found the
 		// sockets closed with kc and kcl, and O6 and O7 show it in every
-		// mode. Do not drop the route.
+		// mode. Do not drop the route, not for a model on this laptop
+		// either (Direct).
 		p["network"] = map[string]any{
 			"credentials":        []string{name},
 			"custom_credentials": map[string]any{name: route},
@@ -214,7 +234,8 @@ func Profile(s Spec) map[string]any {
 	// have it put back (network.no_proxy: "conflicts with proxy route
 	// upstream '127.0.0.1'", CI run 46579953491), and every program that
 	// follows the proxy variables reaches every service here through
-	// nono's proxy. The apps' ports are in Ports instead (docs/sandbox.md).
+	// nono's proxy. The apps' ports are in Ports instead (docs/sandbox.md),
+	// as a model server's on this laptop (Direct).
 	return p
 }
 

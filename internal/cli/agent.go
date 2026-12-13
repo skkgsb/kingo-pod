@@ -174,8 +174,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	var checks keys.Checks
 	var to provider.Provider // where the key goes, for its check
 	if !login {
-		if key, kf, checks, to, err = a.findKey(l, p, name); err != nil {
+		var ms *models
+		if key, kf, checks, ms, err = a.findKey(l, p, name); err != nil {
 			return err
+		}
+		if to = ms.providerOf(key, p); to.Local && !a.DryRun() {
+			if err := a.localAtStart(ctx, ms, key.Name, ms.of(key, p), name); err != nil {
+				return err
+			}
 		}
 		if key.IsSealed() && !a.DryRun() {
 			if _, err := a.opener().Identity(ctx, kf.Seal); err != nil {
@@ -298,7 +304,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	env := agent.Env{
 		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
 		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
+		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p),
 		KeyCache:   max(cache, 0),
 		BrowserMCP: browserMCP,
 	}
@@ -384,29 +390,31 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 // findKey is the project's key for the agent: the project's, the only
 // one (in the playground, a course's after a question), or the one the
 // student picks. It opens nothing.
-// findKey is the key the agent takes in p, with where it goes as the
-// courses on this laptop are now (the start then takes a new version).
-func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, provider.Provider, error) {
+// findKey is the key the agent takes in p, with what kp knows of the
+// models and of where the key goes as the courses on this laptop are now
+// (the start then takes a new version).
+func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, *models, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
-		return keys.Key{}, nil, nil, provider.Provider{}, err
+		return keys.Key{}, nil, nil, nil, err
 	}
 	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
 	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
-		return keys.Key{}, nil, nil, provider.Provider{}, err
+		return keys.Key{}, nil, nil, nil, err
 	case picked == nil:
-		return keys.Key{}, nil, nil, provider.Provider{}, a.noAgentKey(ms, f, p, agentName)
+		return keys.Key{}, nil, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
 	ms.giveKey(f, p, *picked)
-	return *picked, f, checks, ms.providerOf(*picked, p), nil
+	return *picked, f, checks, ms, nil
 }
 
 // noAgentKey says why the agent found no key in p that it can use, and
 // what to do, for the first of the student's keys that tells: kp cannot
-// read the course that says where the key goes; the provider that its
-// course names does not offer the agent's API (plan "Anbieter mit
+// read the course that says where the key goes; models.toml no longer
+// says where a model on this laptop is; the provider that its course
+// names does not offer the agent's API (plan "Anbieter mit
 // Adresse"); Anthropic's keys are for Claude Code only. Else there is no
 // key yet.
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
@@ -415,6 +423,8 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 		switch km := ms.named(k, p); {
 		case km.From == fromBroken:
 			return ms.err
+		case km.From == fromLost:
+			return errors.New(lostLocal(k))
 		case km.CourseErr != nil:
 			return unreadCourse(k, km)
 		case km.Provider.Named() && !km.Provider.Speaks(api):
@@ -561,21 +571,26 @@ func appPorts(courses map[string]*course.Spec) []int {
 
 // devPort is the port of the student's dev server for clickthrough --dev:
 // Vite's 5173, or the one in KINGO_DEV_PORT (kingo 1.4), unless apps
-// answer there.
-func (a *App) devPort(appPorts []int) int {
-	v := a.Getenv("KINGO_DEV_PORT")
-	if v == "" {
-		return 5173
+// answer there or the agent's model on this laptop (modelPorts).
+func (a *App) devPort(appPorts, modelPorts []int) int {
+	if v := a.Getenv("KINGO_DEV_PORT"); v != "" {
+		n, ok := provider.LaptopPort(v)
+		switch {
+		case !ok:
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
+		case slices.Contains(appPorts, n):
+			// the sandbox would open it to every program in it (kingo 1.4)
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+		case slices.Contains(modelPorts, n):
+			// a page could ask the model server then
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+		default:
+			return n
+		}
 	}
-	n, ok := provider.LaptopPort(v)
-	switch {
-	case !ok:
-		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
-	case slices.Contains(appPorts, n):
-		// the sandbox would open it to every program in it (kingo 1.4)
-		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
-	default:
-		return n
+	if slices.Contains(modelPorts, 5173) {
+		// clickthrough and the browser refuse it (KINGO_MODEL_PORTS)
+		fmt.Fprintln(a.Err, "! Your model on this laptop has port 5173, the dev server's, which the browser never opens. For a dev server, start the agent with another port for it, for example: KINGO_DEV_PORT=5174 kpc")
 	}
 	return 5173
 }

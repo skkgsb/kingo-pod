@@ -858,8 +858,15 @@ func (w *world) lastWords() string {
 // answer is the probe's answer in the model's last notes, by its line.
 func (w *world) answer(t *testing.T) func(string) string {
 	t.Helper()
+	return answerIn(t, w.model.Notes())
+}
+
+// answerIn is what the probe printed inside the sandbox, by its keys
+// ("P1"), from the last words among notes, the requests a stand-in saw.
+func answerIn(t *testing.T, notes []fakemodel.Note) func(string) string {
+	t.Helper()
 	var answer string
-	for _, n := range w.model.Notes() {
+	for _, n := range notes {
 		if n.Kind == "last words" {
 			answer = strings.Join(n.Results, "\n")
 		}

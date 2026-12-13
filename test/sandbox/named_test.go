@@ -77,30 +77,39 @@ const (
 // model, with the key.
 func (w *world) asks(agent, path string, args []string, model, key string) {
 	w.t.Helper()
-	before := len(w.model.Notes())
+	w.asksAt(w.model, agent, path, args, model, func(auth string) bool { return auth == "Bearer "+key })
+}
+
+// asksAt is asks of the stand-in srv, with an Authorization header that
+// auth accepts. It returns the requests srv saw of this start.
+func (w *world) asksAt(srv *fakemodel.Server, agent, path string, args []string, model string, auth func(string) bool) []fakemodel.Note {
+	w.t.Helper()
+	before := len(srv.Notes())
 	out, err := w.kingo("", 15*time.Minute, append([]string{agent, "~/projects/practice"}, args...)...)
 	w.t.Logf("%s:\n%s", agent, out)
 	if err != nil {
 		w.t.Errorf("%s failed: %v", agent, err)
-		return
+		return nil
 	}
 	if !strings.Contains(out, fakemodel.Done) {
 		w.t.Errorf("%s did not finish its turn", agent)
 	}
 	asked := false
-	for _, n := range w.model.Notes()[before:] {
+	notes := srv.Notes()[before:]
+	for _, n := range notes {
 		w.t.Logf("%s: the model saw %s %s model=%s auth=%.16s…", agent, n.Kind, n.Path, n.Model, n.Auth)
 		if n.Model == "" { // a key check, a count of tokens
 			continue
 		}
 		asked = true
-		if n.Model != model || !strings.HasSuffix(n.Path, path) || n.Auth != "Bearer "+key {
+		if n.Model != model || !strings.HasSuffix(n.Path, path) || !auth(n.Auth) {
 			w.t.Errorf("%s asked for %s at %s with %.16s…, not for %s at %s with its key", agent, n.Model, n.Path, n.Auth, model, path)
 		}
 	}
 	if !asked {
 		w.t.Errorf("%s asked no model", agent)
 	}
+	return notes
 }
 
 // addNamedCourse makes the course with KT's key (ktLine) and installs it

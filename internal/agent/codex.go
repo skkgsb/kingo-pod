@@ -25,6 +25,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
@@ -86,7 +87,11 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	}
 	p.Files[filepath.Join(f.cfg, "config.toml")] = append([]byte("# kingo-pod writes this file at each start of Codex; what you change here goes then.\n"), data...)
 	p.Profile = routeProfile("codex", r, e, f)
-	p.inner = []string{"--codex"}
+	if !r.keyProvider().Local {
+		// the address of nono's proxy (CodexArgv); a model on this
+		// laptop has its own in config.toml (codexConfig)
+		p.inner = []string{"--codex"}
+	}
 	if r.Continue {
 		// Codex goes on with "resume --last": the newest session in this
 		// folder (cli/src/main.rs of 0.174.0: ResumeCommand, which takes
@@ -122,13 +127,8 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		"check_for_update_on_startup": false, // a fixed copy
 		// Codex's search runs at OpenAI, which OpenRouter's key does not
 		// reach; the agent fetches a page with curl, as the others do.
-		"web_search": "disabled",
-		"model_providers": map[string]any{codexProvider: map[string]any{
-			"name": r.keyProvider().Name,
-			// nono's stand-in, which its proxy swaps for the key
-			"env_key":  "OPENROUTER_API_KEY",
-			"wire_api": "responses",
-		}},
+		"web_search":      "disabled",
+		"model_providers": map[string]any{codexProvider: codexModelProvider(r)},
 		// no traffic the student did not ask for (config/src/types.rs: the
 		// metrics went to ab.chatgpt.com by default)
 		"analytics": map[string]any{"enabled": false},
@@ -169,7 +169,7 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		// that runs code asks, as a command does, but with kpxy, which asks
 		// nothing ("never" turns a question into a no).
 		browser := map[string]any{"command": e.BrowserMCP, "args": []string{}, "startup_timeout_sec": 30,
-			"env_vars":                    []string{"KINGO_DEV_PORT", "KINGO_APP_PORTS", "KINGO_OPEN_LAPTOP", "KINGO_BROWSER_MODE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"},
+			"env_vars":                    []string{"KINGO_DEV_PORT", "KINGO_APP_PORTS", "KINGO_MODEL_PORTS", "KINGO_OPEN_LAPTOP", "KINGO_BROWSER_MODE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"},
 			"default_tools_approval_mode": "approve"}
 		if !r.Yolo {
 			browser["tools"] = map[string]any{tools.RunCode: map[string]any{"approval_mode": "prompt"}}
@@ -192,6 +192,21 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		},
 	}
 	return conf
+}
+
+// codexModelProvider is kingo's provider in Codex's config.toml: nono's
+// stand-in for the key in OPENROUTER_API_KEY, which its proxy swaps for
+// the key, at the address of nono's proxy (CodexArgv); for a model on
+// this laptop its own address, past nono's proxy (Build), and no key.
+func codexModelProvider(r Request) map[string]any {
+	prov := r.keyProvider()
+	p := map[string]any{"name": prov.Name, "wire_api": "responses"}
+	if prov.Local {
+		p["base_url"] = prov.Base(provider.Responses)
+	} else {
+		p["env_key"] = "OPENROUTER_API_KEY"
+	}
+	return p
 }
 
 // codexHookHash is the hash under which Codex trusts a hook before tools

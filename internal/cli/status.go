@@ -265,6 +265,13 @@ func (a *App) keyFinding(lk *looked) finding {
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
 	case lk.key == nil:
+		// a model on this laptop that models.toml no longer names is no
+		// key the agents can use; kpc says why (noAgentKey)
+		for _, k := range lk.keys.Keys {
+			if k.Keyless() && lk.models.named(k, lk.p).From == fromLost {
+				return finding{bad, lostLocal(k)}
+			}
+		}
 		return finding{bad, "You " + a.noKeyYet(lk.keys)}
 	}
 	k := lk.key

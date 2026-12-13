@@ -580,9 +580,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 }
 
 // checkLocalKey says whether the model on this laptop k answers there and
-// has its model (checkLocal); false when it does not work. Nothing
-// answering is no failure, as no answer from a provider elsewhere: the
-// student may start the model server later.
+// has its model (localCheck); false when it does not work.
 func (a *App) checkLocalKey(ctx context.Context, ms *models, k keys.Key) bool {
 	km := ms.of(k, nil)
 	switch km.From {
@@ -593,18 +591,26 @@ func (a *App) checkLocalKey(ctx context.Context, ms *models, k keys.Key) bool {
 		fmt.Fprintf(a.Out, "✗ %s\n", lostLocal(k))
 		return false
 	}
+	f := a.localCheck(ctx, k.Name, km)
+	fmt.Fprintf(a.Out, "%s %s\n", f.sign, sentence(errors.New(f.text)))
+	return f.sign != bad
+}
+
+// localCheck asks the model server of km, the model on this laptop of
+// the key named name, now (checkLocal): good when it answers and has the
+// model; warn when nothing answers, which is no failure, as no answer from
+// a provider elsewhere: the student may start the server later; else bad.
+// kp keys check says it, and kp doctor.
+func (a *App) localCheck(ctx context.Context, name string, km keyModel) finding {
 	var off notRunning
 	switch err := a.checkLocal(ctx, km); {
 	case err == nil:
-		fmt.Fprintf(a.Out, "✓ Your model %q on this laptop: %s answers and has %s.\n", k.Name, localName(km.Provider), km.ID)
-		return true
+		return finding{good, fmt.Sprintf("Your model %q on this laptop: %s answers and has %s", name, localName(km.Provider), km.ID)}
 	case errors.As(err, &off):
-		fmt.Fprintf(a.Out, "! Your model %q on this laptop: %s.\n", k.Name, err)
-		return true
+		return finding{warn, fmt.Sprintf("Your model %q on this laptop: %v", name, err)}
 	default:
-		fmt.Fprintf(a.Out, "✗ Your model %q on this laptop: %s\n", k.Name, sentence(err))
+		return finding{bad, fmt.Sprintf("Your model %q on this laptop: %v", name, err)}
 	}
-	return false
 }
 
 func (a *App) keysRemove(name string, yes bool) error {
@@ -666,6 +672,10 @@ func (a *App) keysGet(name string) error {
 			return fmt.Errorf("there is no key named %q", name)
 		case k.IsSealed():
 			return fmt.Errorf("Touch ID guards your key %q, and kp gives it to an agent only while it runs one. Start the agent again", k.Name)
+		case k.Keyless():
+			// nono's route for it is never used (part L3); if a request
+			// took it, nono gets no key for it
+			return fmt.Errorf("%q is a model on this laptop, without a key", k.Name)
 		}
 		value, err = k.Value, nil
 	}
