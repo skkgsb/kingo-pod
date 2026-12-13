@@ -44,8 +44,8 @@ changes = "First version."
 
 # These are the keys the course needs. kingo-pod asks each student once for
 # each key, checks the key, and keeps it on the laptop, outside the project.
-# for says who uses the key: "agents" (Claude Code, OpenCode), "langflow"
-# or "n8n".
+# for says who uses the key: "agents" (Claude Code, OpenCode and Codex),
+# "langflow" or "n8n".
 # The agents never see the key itself. Langflow gets it as a global
 # variable named like the kind of the key, for example "openrouter", and
 # n8n as a credential named like its provider, "OpenRouter (your key)". A
@@ -58,6 +58,18 @@ changes = "First version."
 # it holds that many tokens; a session costs less then. Alone, it is for
 # KINGOMODEL, which holds KINGOCONTEXT tokens:
 #   openrouter = { for = ["agents"], context = 200000 }
+# For a provider other than OpenRouter, give its key a part of its own
+# below the lines of [keys], with the provider's name, the model there, how
+# many tokens it holds, and the address of each API it offers, from its
+# docs: anthropic for Claude Code, openai-chat for OpenCode,
+# openai-responses for Codex. The guide for teachers explains it, in
+# "Another provider". For example, with made-up addresses:
+#   [keys.kt]
+#   for = ["agents"]
+#   name = "KT"
+#   model = "kt-model-1"
+#   context = 131072
+#   address.openai-chat = "https://api.kt.example.com/v1"
 [keys]
 openrouter = { for = ["agents"] }
 

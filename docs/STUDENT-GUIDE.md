@@ -165,10 +165,12 @@ not the example above, and press Enter. kingo-pod asks, in this order:
    install it. Press Enter for yes.
 2. **Where the course's project should be.** Press Enter for the folder
    that kingo-pod shows, such as `~/ai-mba-2027`.
-3. **Your course's OpenRouter key,** if the course needs one. Your teacher
-   gives you this key. Paste it and press Enter. You see stars or dots in
-   place of the key: that is on purpose. kingo-pod names the key after the
-   course, such as `OpenRouter ai-mba-2027 key`. If you added a key before,
+3. **Your course's key,** if the course needs one. Your teacher gives you
+   this key: usually one for OpenRouter, or one for the provider your
+   teacher chose, such as KT. Paste it and press Enter. You see stars or
+   dots in place of the key: that is on purpose. kingo-pod names the key
+   after its provider and the course, such as `OpenRouter ai-mba-2027 key`
+   or `KT ai-mba-2027 key`. If you added a key before,
    kingo-pod asks whether to use it. Press Enter for yes if it is the key
    from your teacher for this course. If it is a key of your own, press n,
    then add the course's key with
@@ -308,7 +310,7 @@ can test a web app the way a developer does.
 **On Windows,** all open ports in WSL are accessible to the agent, also
 without y, such as the apps of your other courses.
 
-**Give the course only its OpenRouter key from your teacher,**
+**Give the course only its key from your teacher,**
 which has a limit on what it may spend, and never a key of your own that
 you use for other things. n8n and Langflow never show the keys stored in
 them, but the agent can still get at them. It can build a workflow that
@@ -543,6 +545,11 @@ as `OpenRouter ai-mba-2027 key`. The model is **GLM 5.3 Flash**, unless your
 teacher chose another one. Your course's key always takes the course's
 model.
 
+**If your course uses another provider,** such as KT, your teacher gives
+you a key for it, and kingo-pod names it `KT ai-mba-2027 key`. Some
+providers do not offer what one of the agents needs. That agent then does
+not start with the key, and kingo-pod names the agents that work with it.
+
 **A long session costs more.** At each step, the agent sends the whole
 session so far to the model, and your key pays for all of it. So start a
 new session for a new task, or type `/compact`: the agent then sums up the
@@ -635,8 +642,41 @@ key pays.
 **To go back to the course's model**, choose **Choose its keys** again and
 pick OpenRouter's. Your apps keep your course's OpenRouter key either way.
 
-Other providers, such as a model on your own laptop or a server of your
-company, do not work with kingo-pod.
+### A key of another provider
+
+**For a key of another provider,** such as DeepSeek or a server of your
+company, the agents need to know where its APIs are. Each agent speaks one API:
+Anthropic's Messages API (`kpc`), OpenAI's Chat Completions API (`kpo`) or
+OpenAI's Responses API (`kpx`). The provider's docs say which of them it
+offers, and at which address.
+
+1. **Add the key** with a short name. kingo-pod asks you to paste it:
+
+   ```sh
+   kp keys add deepseek
+   ```
+
+2. **Answer kingo-pod's questions:** what the key is for (one word, such
+   as `deepseek`); whether `kpc`, `kpo` or `kpx` use it (press y for yes);
+   the address of each API, from the provider's docs, or Enter for an API
+   it does not offer; then the ID of the model at the provider and how many
+   tokens it holds, from its list of models. kingo-pod then checks the key
+   with the provider and names the agents that take it.
+3. **Give the key to your project:** run `kp projects`, pick the project,
+   choose **Choose its keys**, and tick the new key. If the project has
+   another key for the agents too, kingo-pod asks which kind they should
+   use.
+
+`kp keys` shows the key's model and the provider's server. n8n gets the
+key too, with the provider's address. `kp keys add --help` shows how to
+give all of it in one line.
+
+**A model on your own laptop or in your local network,** such as one in
+Ollama, does not work with kingo-pod yet: a way to your laptop would open
+its apps to the agents. kingo-pod's tests use a made-up provider; it has
+not been tried with KT or other real providers yet. If the agents cannot
+work with a provider, run `kp status --all` and send what it shows to your
+teacher.
 
 ### Touch ID for your keys (on a Mac)
 
