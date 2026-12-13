@@ -18,19 +18,47 @@ import (
 // N8nEmail is the login kingo makes in n8n.
 const N8nEmail = "student@kingo-pod.local"
 
-// n8nKinds are the credential types of the kinds of keys, with the one
-// address n8n may send each to, the host of the provider's API (Frank, 1
-// Dec: a credential only for its provider; probe 2 of step 4: n8n then
-// refuses "Domain not allowed"), and the credential's name.
-var n8nKinds = map[string]struct{ Type, Domain, Name string }{
-	provider.OpenRouter.Kind: {"openRouterApi", provider.OpenRouter.Host(), CredOpenRouter},
-	provider.Anthropic.Kind:  {"anthropicApi", provider.Anthropic.Host(), CredAnthropic},
+// n8nTypes are n8n's credential types for the providers kp knows.
+var n8nTypes = map[string]string{provider.OpenRouter.Kind: "openRouterApi", provider.Anthropic.Kind: "anthropicApi"}
+
+// keyCredential is the credential of the key k in n8n, named after its
+// provider (CredOpenRouter), with the one place n8n may send the key to:
+// the server of the provider's API (Frank, 1 Dec: a credential only for
+// its provider; probe 2 of step 4: n8n then refuses "Domain not
+// allowed"). A provider kp knows has a type of its own in n8n. One that a
+// course or the student names by its addresses gets n8n's credential for
+// OpenAI's API, with its address of OpenAI's Chat Completions API as the
+// Base URL; or, when it offers only Anthropic's Messages API, n8n's for
+// Anthropic's, which sends the key as x-api-key, not as Authorization:
+// Bearer (plan "Anbieter mit Adresse", part E). ok is false for a key
+// without a provider, or one at a provider that offers neither.
+func keyCredential(k Key) (cred n8nCredential, ok bool) {
+	p := k.Provider
+	data := map[string]any{"apiKey": k.shown(), "allowedHttpRequestDomains": "domains", "allowedDomains": p.Host()}
+	t, ok := n8nTypes[p.Kind]
+	if p.Named() {
+		var api provider.API
+		switch {
+		case p.Speaks(provider.Chat):
+			t, api = "openAiApi", provider.Chat
+		case p.Speaks(provider.Messages):
+			t, api = "anthropicApi", provider.Messages
+		default:
+			return n8nCredential{}, false
+		}
+		data["url"], data["allowedDomains"], ok = p.Base(api), p.HostOf(api), true
+	}
+	if !ok {
+		return n8nCredential{}, false
+	}
+	return n8nCredential{Name: p.Name + " (your key)", Type: t, Data: data, key: &k}, true
 }
 
 // The names of the credentials kingo-pod makes in n8n: the app, and what
 // the credential is for (Frank, 5 Dec 2026: "eher länger (z.b. mail ist
-// auch mailbox)", then "App und Zweck"). AGENTS.md and the skill
-// use-the-apps name them from here (internal/project).
+// auch mailbox)", then "App und Zweck"); a key's after its provider
+// (keyCredential). AGENTS.md and the skill use-the-apps name them from here
+// (internal/project).
 const (
 	CredClassroom  = "PostgreSQL (classroom)"
 	CredOpenRouter = "OpenRouter (your key)"
@@ -308,8 +336,8 @@ func (want n8nCredential) send(ctx context.Context, key api, method, path string
 }
 
 // wantedCredentials are the credentials n8n gets: PostgreSQL (classroom),
-// as the role student, one for each key of the project whose kind n8n
-// takes (n8nKinds), and what the course's other apps give
+// as the role student, one for each key of the project for n8n
+// (keyCredential), and what the course's other apps give
 // (hooks.credentials).
 func wantedCredentials(c Course, sec Secrets) []n8nCredential {
 	out := []n8nCredential{{Name: CredClassroom, Type: "postgres", Data: map[string]any{
@@ -318,13 +346,9 @@ func wantedCredentials(c Course, sec Secrets) []n8nCredential {
 		"ssl": "disable", "allowUnauthorizedCerts": false, "sshTunnel": false,
 	}}}
 	for _, k := range c.Keys {
-		t, ok := n8nKinds[k.Kind]
-		if !ok || !slices.Contains(k.Apps, "n8n") {
-			continue
+		if cred, ok := keyCredential(k); ok && slices.Contains(k.Apps, "n8n") {
+			out = append(out, cred)
 		}
-		out = append(out, n8nCredential{Name: t.Name, Type: t.Type, Data: map[string]any{
-			"apiKey": k.shown(), "allowedHttpRequestDomains": "domains", "allowedDomains": t.Domain,
-		}, key: &k})
 	}
 	for _, a := range c.Apps() { // the way to Qdrant (part 6d)
 		if h := appHooks[a.Name].credentials; h != nil {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
@@ -150,10 +151,11 @@ func TestSetUpAgain(t *testing.T) {
 	}
 }
 
-// testKey is a key as kp gives it to the apps: its stamp, and the key
-// itself only when an app gets it.
+// testKey is a key as kp gives it to the apps: its stamp, the provider kp
+// knows of its kind, and the key itself only when an app gets it.
 func testKey(kind, value string, apps ...string) Key {
-	return Key{Kind: kind, Sum: "stamp-of-" + value, Apps: apps, Open: func(context.Context) (string, error) { return value, nil }}
+	p, _ := provider.Builtin(kind)
+	return Key{Kind: kind, Sum: "stamp-of-" + value, Apps: apps, Provider: p, Open: func(context.Context) (string, error) { return value, nil }}
 }
 
 // The key goes into an app only inside the request (part 7d): once for
@@ -322,6 +324,55 @@ func TestWantedCredentials(t *testing.T) {
 	got := wantedCredentials(c, Secrets{})
 	if len(got) != 1 || got[0].Name != CredClassroom {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A key of a provider that a course or the student names by its addresses
+// (plan "Anbieter mit Adresse", part E): n8n's credential for OpenAI's API
+// at the provider's address of OpenAI's Chat Completions API, else n8n's
+// for Anthropic's at its Messages API; only for the server of that API.
+func TestCredentialAtAnAddress(t *testing.T) {
+	named := func(kind, name string, at map[string]string) Key {
+		p, err := provider.Named(kind, name, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := testKey(kind, "sk-"+kind, "n8n")
+		k.Provider = p
+		return k
+	}
+	c := Course{Name: "om-2027", Keys: []Key{
+		named("kt", "KT", map[string]string{"anthropic": "https://api.kt.example.com/anthropic", "openai-chat": "https://chat.kt.example.com/v1/chat/completions"}),
+		named("claudish", "claudish", map[string]string{"anthropic": "https://api.claudish.example.com/anthropic/v1/messages"}),
+		named("codexish", "codexish", map[string]string{"openai-responses": "https://api.codexish.example.com/v1"}), // n8n speaks neither
+		testKey("groq", "gsk_x", "n8n"), // no provider
+	}}
+	got := map[string]n8nCredential{}
+	for _, cr := range wantedCredentials(c, Secrets{}) {
+		got[cr.Name] = cr
+	}
+	if len(got) != 3 {
+		t.Errorf("%+v", got)
+	}
+	for name, want := range map[string]struct{ typ, url, domain string }{
+		"KT (your key)":       {"openAiApi", "https://chat.kt.example.com/v1", "chat.kt.example.com"},
+		"claudish (your key)": {"anthropicApi", "https://api.claudish.example.com/anthropic", "api.claudish.example.com"},
+	} {
+		cr := got[name]
+		if cr.Type != want.typ || cr.Data["url"] != want.url || cr.Data["allowedDomains"] != want.domain ||
+			cr.Data["allowedHttpRequestDomains"] != "domains" || cr.Data["apiKey"] != cr.key.shown() {
+			t.Errorf("%s: %+v", name, cr)
+		}
+	}
+	// the providers kp knows: their own types, and no Base URL, as before
+	for _, k := range []Key{testKey("openrouter", "sk-or-v1-x", "n8n"), testKey("anthropic", "sk-ant-x", "n8n")} {
+		cr, ok := keyCredential(k)
+		if want := k.Provider.Name + " (your key)"; !ok || cr.Name != want || cr.Data["url"] != nil || cr.Data["allowedDomains"] != k.Provider.Host() {
+			t.Errorf("%s: %+v", k.Kind, cr)
+		}
+	}
+	if CredOpenRouter != provider.OpenRouter.Name+" (your key)" || CredAnthropic != provider.Anthropic.Name+" (your key)" {
+		t.Error("the names of the credentials of OpenRouter's and Anthropic's keys changed")
 	}
 }
 

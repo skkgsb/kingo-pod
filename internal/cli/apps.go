@@ -444,9 +444,10 @@ func specApps(name string, spec *course.Spec) apps.Course {
 	return apps.Course{Name: name, Offset: spec.PortOffset, On: spec.Apps.On, From: spec.Apps.From, Variants: spec.Apps.Variants}
 }
 
-// appKeys are the project's keys for the apps, by kind. A key goes to
-// every app, unless the course names its kind and says who uses it: then
-// only to the apps it names (for = ["agents", "n8n"]).
+// appKeys are the project's keys for the apps, by kind, each with where it
+// goes (appProvider). A key goes to every app, unless the course names its
+// kind and says who uses it: then only to the apps it names (for =
+// ["agents", "n8n"]).
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
 	if len(p.Keys) == 0 {
 		return nil, nil
@@ -455,6 +456,16 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	if err != nil {
 		return nil, err
 	}
+	// the course of p as spec has it; with models.toml unread, the
+	// providers of keys of one's own are unknown, and n8n gets no
+	// credential for them (named)
+	ms, _ := a.loadModels(nil, sync.OnceValue(func() map[string]*course.Spec {
+		courses := a.coursesHere()
+		if p.Course != "" {
+			courses[p.Course] = spec
+		}
+		return courses
+	}))
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
@@ -466,7 +477,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
-			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to,
+			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p),
 				Open: func(ctx context.Context) (string, error) { return a.keyValue(ctx, f, k) }})
 		}
 	}

@@ -221,3 +221,60 @@ func TestOwnAddresses(t *testing.T) {
 		t.Error("lots")
 	}
 }
+
+// The apps send a key where the agents would (plan "Anbieter mit
+// Adresse", part E): a key of one's own to the provider the student named
+// for it, a course's key to the provider its course names, also when the
+// course gives that key to n8n alone; while models.toml, which may name
+// the provider of a key, cannot be read, only a key named after its course
+// goes anywhere (named).
+func TestAppProvider(t *testing.T) {
+	l := newLaptop(t)
+	f := &keys.File{}
+	for _, k := range []keys.Key{{Name: "my deepseek key", Kind: "deepseek", Value: ownKey}, {Name: "KT kt-2027 key", Kind: "kt", Value: "sk-kt-course-0123456789"}} {
+		if err := f.Put(k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Save(l.places.KeysFile()); err != nil {
+		t.Fatal(err)
+	}
+	own := keys.OwnProvider{Model: "deepseek-chat", Context: 131072, Address: map[string]string{"openai-chat": "https://api.deepseek.example.com/v1"}}
+	if err := keys.ChangeModels(l.places.ModelsFile(), l.places.ModelsLock(), func(m *keys.ModelsFile) { m.Providers["my-deepseek-key"] = own }); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := course.Parse([]byte("title = \"x\"\nversion = \"1.0.0\"\nchanges = \"New.\"\nport-offset = 2028\n[keys]\n" +
+		"kt = { for = [\"n8n\"], name = \"KT\", address.openai-chat = \"https://api.kt.example.com/v1\" }\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &project.Project{Course: "kt-2027", Keys: map[string]string{"deepseek": "my-deepseek-key", "kt": "kt-kt-2027-key"}}
+	a, _ := l.app()
+	providers := func() map[string]provider.Provider {
+		t.Helper()
+		ks, err := a.appKeys(p, &spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]provider.Provider{}
+		for _, k := range ks {
+			out[k.Kind] = k.Provider
+		}
+		return out
+	}
+	got := providers()
+	if ds := got["deepseek"]; ds.Name != "deepseek" || ds.Base(provider.Chat) != "https://api.deepseek.example.com/v1" {
+		t.Errorf("a key of one's own: %+v", ds)
+	}
+	if kt := got["kt"]; kt.Name != "KT" || kt.Base(provider.Chat) != "https://api.kt.example.com/v1" {
+		t.Errorf("the course's key for n8n: %+v", kt)
+	}
+	os.WriteFile(l.places.ModelsFile(), []byte("[provider.my-deepseek-key\n"), 0o600)
+	got = providers()
+	if ds := got["deepseek"]; ds.Kind != "" {
+		t.Errorf("with models.toml unread: %+v", ds)
+	}
+	if kt := got["kt"]; kt.Name != "KT" {
+		t.Errorf("the course's key, with models.toml unread: %+v", kt)
+	}
+}

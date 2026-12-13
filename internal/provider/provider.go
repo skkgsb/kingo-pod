@@ -125,19 +125,29 @@ func (p Provider) ForAgents() bool {
 // OpenCode /chat/completions and Codex /responses.
 func (p Provider) Base(a API) string { return p.Bases[a] }
 
+// HostOf is the server of p's API a ("api.deepseek.com"), "" when p does
+// not speak it: the one place n8n may send a key to that it sends there.
+func (p Provider) HostOf(a API) string {
+	u, err := url.Parse(p.Bases[a])
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 // Hosts are the servers of p's APIs, each once, in the order of APIs.
 func (p Provider) Hosts() []string {
 	var out []string
 	for _, a := range APIs {
-		if u, err := url.Parse(p.Bases[a]); err == nil && u.Hostname() != "" && !slices.Contains(out, u.Hostname()) {
-			out = append(out, u.Hostname())
+		if h := p.HostOf(a); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
 		}
 	}
 	return out
 }
 
-// Host is the server of p's first API, the one place n8n may send its key
-// to ("openrouter.ai").
+// Host is the server of p's first API: for a provider kp knows, the one
+// place n8n may send its key to ("openrouter.ai").
 func (p Provider) Host() string {
 	if h := p.Hosts(); len(h) > 0 {
 		return h[0]

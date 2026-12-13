@@ -403,6 +403,12 @@ func (m *models) of(k keys.Key, here *project.Project) keyModel {
 // course's (fromBroken for the others): a key never goes where kp cannot
 // say.
 func (m *models) named(k keys.Key, here *project.Project) keyModel {
+	return m.namedFor(k, here, true)
+}
+
+// namedFor is named; with agents false, also for a key that its course
+// gives n8n or Langflow only (appProvider).
+func (m *models) namedFor(k keys.Key, here *project.Project, agents bool) keyModel {
 	if _, known := provider.Builtin(k.Kind); known {
 		return keyModel{}
 	}
@@ -423,7 +429,7 @@ func (m *models) named(k keys.Key, here *project.Project) keyModel {
 			return keyModel{From: fromCourse, Course: at, CourseErr: err}
 		}
 		return keyModel{}
-	case !slices.Contains(s.Keys[k.Kind].For, "agents"):
+	case agents && !slices.Contains(s.Keys[k.Kind].For, "agents"):
 		return keyModel{}
 	}
 	p, _ := s.Provider(k.Kind)
@@ -452,6 +458,17 @@ func (m *models) providerOf(k keys.Key, here *project.Project) provider.Provider
 		return p
 	}
 	return m.named(k, here).Provider
+}
+
+// appProvider is the provider the apps of here, the project whose apps get
+// the key k, send it to: as providerOf says, also when its course gives
+// the key to n8n or Langflow only. n8n gets no credential for the zero
+// Provider (plan "Anbieter mit Adresse", part E).
+func (m *models) appProvider(k keys.Key, here *project.Project) provider.Provider {
+	if p, ok := provider.Builtin(k.Kind); ok {
+		return p
+	}
+	return m.namedFor(k, here, false).Provider
 }
 
 // namedAfterCourse is the course of courses, by its folder, that the key k

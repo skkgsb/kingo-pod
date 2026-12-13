@@ -287,6 +287,55 @@ func (w *world) giveKey(dir string) {
 	}
 }
 
+// ownValue is the value of the keys of one's own that giveOwnKeys gives.
+const ownValue = "kt-own-0123456789abcdef0123"
+
+// giveOwnKeys puts two keys of one's own at an address into keys.toml,
+// with their providers in models.toml (plan "Anbieter mit Adresse", parts
+// D and E), and gives them to the project in dir: deepseek at OpenAI's
+// Chat Completions API and Anthropic's Messages API, claudish at
+// Anthropic's only.
+func (w *world) giveOwnKeys(dir string) {
+	f, err := keys.Load(w.places.KeysFile())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	own := map[string]keys.OwnProvider{
+		"deepseek": {Model: "deepseek-chat", Context: 131072, Address: map[string]string{
+			"openai-chat": "https://api.deepseek.example.com/v1", "anthropic": "https://api.deepseek.example.com/anthropic"}},
+		"claudish": {Model: "claudish-1", Context: 200000, Address: map[string]string{"anthropic": "https://api.claudish.example.com/anthropic"}},
+	}
+	for kind := range own {
+		if err := f.Put(keys.Key{Name: "my " + kind + " key", Kind: kind, Value: ownValue, Added: time.Now()}); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	if err := f.Save(w.places.KeysFile()); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := keys.ChangeModels(w.places.ModelsFile(), w.places.ModelsLock(), func(m *keys.ModelsFile) {
+		for kind, o := range own {
+			m.Providers["my-"+kind+"-key"] = o
+		}
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	l, err := project.Load(w.places.ProjectsFile())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	p, _ := l.Find(dir, w.home)
+	if p == nil {
+		w.t.Fatalf("no project in %s", dir)
+	}
+	for kind := range own {
+		p.Keys[kind] = "my-" + kind + "-key"
+	}
+	if err := l.Save(w.places.ProjectsFile()); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 // call sends body (JSON; "" for none) to url with the header lines, and
 // returns the status and the answer.
 func call(c *http.Client, method, url, body string, header ...string) (int, string) {
@@ -966,6 +1015,28 @@ func TestAppsInPodman(t *testing.T) {
 			!strings.Contains(out, `"allowedHttpRequestDomains":"domains"`) || !strings.Contains(out, `"allowedDomains":"openrouter.ai"`) {
 			t.Errorf("openrouter: %d %.500s", code, out)
 		}
+		// keys of one's own at an address (plan "Anbieter mit Adresse",
+		// part E): n8n's credential for OpenAI's API at the provider's
+		// address, or for Anthropic's when it offers only that one; each
+		// only for the server of its API. Langflow: a variable by the kind.
+		w.giveOwnKeys(dir)
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		ids = credentials(t, sec)
+		for name, want := range map[string]struct{ url, host string }{
+			"deepseek (your key) openAiApi":    {"https://api.deepseek.example.com/v1", "api.deepseek.example.com"},
+			"claudish (your key) anthropicApi": {"https://api.claudish.example.com/anthropic", "api.claudish.example.com"},
+		} {
+			code, out := call(owner, "GET", n8nURL+"/rest/credentials/"+ids[name]+"?includeData=true", "", "browser-id", "test")
+			if ids[name] == "" || code != 200 || !strings.Contains(out, `"url":"`+want.url+`"`) || !strings.Contains(out, `"allowedHttpRequestDomains":"domains"`) ||
+				!strings.Contains(out, `"allowedDomains":"`+want.host+`"`) {
+				t.Errorf("%s: %d %.500s", name, code, out)
+			}
+		}
+		if len(ids) != 8 {
+			t.Errorf("credentials with the keys at an address: %v", ids)
+		}
 		// the agent's key: workflows yes, credentials only to look at
 		if code, _ := call(http.DefaultClient, "GET", n8nURL+"/api/v1/workflows", "", "X-N8N-API-KEY", sec.N8n.AgentKey); code != 200 {
 			t.Errorf("the agent lists workflows: %d", code)
@@ -975,7 +1046,8 @@ func TestAppsInPodman(t *testing.T) {
 		}
 		// Langflow: the key as a variable of the kind Credential, whose value its API keeps to itself
 		code, out := call(http.DefaultClient, "GET", langflowURL+"/api/v1/variables/", "", "x-api-key", sec.Langflow.APIKey)
-		if code != 200 || !strings.Contains(out, `"name":"openrouter"`) || !strings.Contains(out, `"name":"`+apps.OpenRouterVariable+`"`) || !strings.Contains(out, "Credential") || strings.Contains(out, fakeKey) {
+		if code != 200 || !strings.Contains(out, `"name":"openrouter"`) || !strings.Contains(out, `"name":"`+apps.OpenRouterVariable+`"`) || !strings.Contains(out, "Credential") || strings.Contains(out, fakeKey) ||
+			!strings.Contains(out, `"name":"deepseek"`) || !strings.Contains(out, `"name":"claudish"`) || strings.Contains(out, ownValue) {
 			t.Errorf("Langflow's variables: %d %.500s", code, out)
 		}
 		// a second up puts nothing in again

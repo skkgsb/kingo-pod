@@ -16,6 +16,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -376,6 +377,11 @@ type Course struct {
 // Langflow und n8n").
 type Key struct {
 	Kind string // "openrouter", "anthropic"
+	// Provider is where the key goes: the provider kp knows of its kind,
+	// or the one a course or the student names by its addresses (plan
+	// "Anbieter mit Adresse", part E); the zero Provider for none, and n8n
+	// gets no credential for the key then.
+	Provider provider.Provider
 	// Sum stands for the key in kingo-pod's sums of the apps (keys.Key.
 	// Stamp): it changes with the key, and not when Touch ID turns on or
 	// off. Open gives the key itself, only inside the request that puts
