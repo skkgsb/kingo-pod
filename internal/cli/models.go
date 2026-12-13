@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -174,6 +175,7 @@ const (
 	fromProject                  // a key of one's own without a choice, in the project of the course Course
 	fromBroken                   // unknown: models.toml cannot be read
 	fromAddress                  // a key of one's own at the provider the student named, with the model named with it (models.toml)
+	fromLost                     // a model on this laptop whose model server models.toml no longer names (lostLocal)
 )
 
 // keyModel is the model the agents take with an OpenRouter key, and
@@ -198,6 +200,8 @@ func (m keyModel) String() string {
 	switch {
 	case m.From == fromBroken:
 		return "the model that models.toml names, which kingo-pod cannot read"
+	case m.From == fromLost:
+		return "a model on this laptop that models.toml no longer names"
 	case m.CourseErr != nil:
 		return "unknown while kingo-pod cannot read the course"
 	case m.ID == "":
@@ -235,15 +239,33 @@ func (m keyModel) which() string {
 	case fromKingo:
 		return fmt.Sprintf("%s, or the course's in its project", m)
 	case fromAddress:
+		if m.Provider.Local {
+			return fmt.Sprintf("%s on this laptop, at %s", m, portList(m.Provider.Ports()))
+		}
 		return fmt.Sprintf("%s at %s", m, andList(m.Provider.Hosts()))
 	}
 	return m.String()
 }
 
+// portList names the ports of a model server on this laptop: "port
+// 11434", "ports 1234 and 8080".
+func portList(ports []int) string {
+	s := make([]string, len(ports))
+	for i, n := range ports {
+		s[i] = strconv.Itoa(n)
+	}
+	if len(s) == 1 {
+		return "port " + s[0]
+	}
+	return "ports " + andList(s)
+}
+
 // fixed reports whether the model comes with the key's provider: the
-// course's, or the one the student gave with its address. kp keys shows it
-// and offers no other.
-func (m keyModel) fixed() bool { return m.From == fromCourse || m.From == fromAddress }
+// course's, or the one the student gave with its address, or one on this
+// laptop that kp lost. kp keys shows it and offers no other.
+func (m keyModel) fixed() bool {
+	return m.From == fromCourse || m.From == fromAddress || m.From == fromLost
+}
 
 // models tells the model of each key, from what it reads once per command
 // and only when it needs it (code review of 7q): the student's choices,
@@ -430,14 +452,19 @@ func (m *models) named(k keys.Key, here *project.Project) keyModel {
 // know: fromAddress with the provider the student named for it; fromBroken
 // while kp cannot read the file, which may name one, unless k is named
 // after a course of m's, whose provider it may then take. ok is false for
-// neither: then a course says where k goes (named, appProvider).
+// neither: then a course says where k goes (named, appProvider). A model on
+// this laptop (keys.Key.Keyless) goes only to its model server there: with
+// none, nowhere (fromLost).
 func (m *models) byAddress(k keys.Key) (km keyModel, ok bool) {
-	if o, ok := m.own[k.ID()]; ok {
+	o, named := m.own[k.ID()]
+	switch {
+	case named && (!k.Keyless() || o.Local()):
 		p, _ := o.Provider(k.Kind) // LoadModels checked it
 		return keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}, true
-	}
-	if m.err != nil && namedAfterCourse(k, m.courses()) == "" {
+	case m.err != nil && (k.Keyless() || namedAfterCourse(k, m.courses()) == ""):
 		return keyModel{From: fromBroken}, true
+	case k.Keyless():
+		return keyModel{From: fromLost}, true
 	}
 	return keyModel{}, false
 }
@@ -737,12 +764,19 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 		return a.noKey(f, name)
 	}
 	ms, _ := a.loadModels(nil, nil)
-	if km := ms.of(k, nil); km.From == fromAddress {
+	switch km := ms.of(k, nil); km.From {
+	case fromLost:
+		return errors.New(lostLocal(k))
+	case fromAddress:
+		goes := "goes to the provider you gave with it"
+		if km.Provider.Local {
+			goes = "is a model on this laptop"
+		}
 		if id == "" {
-			fmt.Fprintf(a.Out, "Your key %q goes to the provider you gave with it. Its agents take the model %s.\n", k.Name, km.which())
+			fmt.Fprintf(a.Out, "Your key %q %s. Its agents take the model %s.\n", k.Name, goes, km.which())
 			return nil
 		}
-		return fmt.Errorf("your key %q goes to the provider you gave with it, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
+		return fmt.Errorf("your key %q %s, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, goes, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
 	}
 	if id != "" && id != "default" {
 		if err := keys.CheckModel(id); err != nil {

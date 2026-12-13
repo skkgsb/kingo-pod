@@ -114,13 +114,23 @@ type Key struct {
 }
 
 // Masked shows the key without its middle: "sk-or-v1-…3f9a". It never
-// opens a sealed key.
+// opens a sealed key. A model on this laptop shows "no key" (Keyless).
 func (k Key) Masked() string {
-	if k.Value != "" {
+	switch {
+	case k.Value != "":
 		return Mask(k.Value)
+	case k.Keyless():
+		return "no key"
 	}
 	return k.Shown
 }
+
+// Keyless reports whether k stands for a model on this laptop, which
+// takes no key (plan "Modelle auf dem eigenen Laptop", part L2): a key
+// without a value, which models.toml names the model server of
+// (OwnProvider.Local). An older kp reads it as a key: Seal.lock leaves it
+// as it is, and FoundIn finds nothing of it.
+func (k Key) Keyless() bool { return k.Value == "" && k.Sealed == "" }
 
 // IsSealed reports whether Touch ID guards the key: kingo must open it
 // to use it.
@@ -300,7 +310,8 @@ func (f *File) Find(nameOrID string) (Key, bool) {
 
 // Accepts says why f cannot take k, or nil: its name, kind and value must
 // do, its beginning must not say another kind, and a key that replaces
-// one keeps its kind.
+// one keeps its kind. A model on this laptop has no value (Keyless), and
+// is of a kind kp does not know.
 func (f *File) Accepts(k Key) error {
 	if err := CheckName(k.Name); err != nil {
 		return err
@@ -308,16 +319,18 @@ func (f *File) Accepts(k Key) error {
 	if err := CheckKind(k.Kind); err != nil {
 		return err
 	}
-	value := strings.TrimSpace(k.Value)
-	if err := CheckValue(value); err != nil {
-		return err
-	}
-	seen, err := KindOf(value)
-	switch {
-	case err != nil:
-		return err
-	case seen != "" && seen != k.Kind:
-		return fmt.Errorf("this looks like a key for %s, not for %s", KindName(seen), KindName(k.Kind))
+	_, known := provider.Builtin(k.Kind) // its keys go to its own address
+	if value := strings.TrimSpace(k.Value); !k.Keyless() || known {
+		if err := CheckValue(value); err != nil {
+			return err
+		}
+		seen, err := KindOf(value)
+		switch {
+		case err != nil:
+			return err
+		case seen != "" && seen != k.Kind:
+			return fmt.Errorf("this looks like a key for %s, not for %s", KindName(seen), KindName(k.Kind))
+		}
 	}
 	if old, ok := f.Find(k.Name); ok && old.Kind != k.Kind {
 		return fmt.Errorf("your key %q is for %s, and this one is for %s. Give the new key a name of its own", old.Name, KindName(old.Kind), KindName(k.Kind))

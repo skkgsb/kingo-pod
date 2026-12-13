@@ -1,0 +1,333 @@
+package cli
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+)
+
+// fakeServer is a model server on this laptop: Ollama of the version
+// it names (none: another server, which has no /api/version), with the
+// models it lists.
+type fakeServer struct {
+	mu      sync.Mutex
+	version string
+	models  []string
+	asked   []string
+	srv     *httptest.Server
+}
+
+func newFakeServer(t *testing.T, version string, models ...string) *fakeServer {
+	t.Helper()
+	s := &fakeServer{version: version, models: models}
+	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.asked = append(s.asked, r.URL.Path+" "+r.Header.Get("Authorization"))
+		switch {
+		case r.URL.Path == "/api/version" && s.version != "":
+			fmt.Fprintf(w, `{"version":%q}`, s.version)
+		case r.URL.Path == "/v1/models":
+			var data []string
+			for _, m := range s.models {
+				data = append(data, fmt.Sprintf(`{"id":%q,"object":"model"}`, m))
+			}
+			fmt.Fprintf(w, `{"object":"list","data":[%s]}`, strings.Join(data, ","))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+// address is the server's address as a student types it.
+func (s *fakeServer) address() string {
+	u, _ := url.Parse(s.srv.URL)
+	return "http://localhost:" + u.Port()
+}
+
+func (s *fakeServer) port() string {
+	u, _ := url.Parse(s.srv.URL)
+	return u.Port()
+}
+
+// deadPort is a port on this laptop where nothing answers.
+func deadPort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	ln.Close()
+	return port
+}
+
+// A model on this laptop (plan "Modelle auf dem eigenen Laptop", part
+// L2): kp keys add with its address asks the server what it is and which
+// models it has, keeps a key without a value and the server in
+// models.toml's [local], and kp keys, kp keys check, kp keys model, kp
+// status and kp keys remove know it. The apps get nothing of it, and an
+// agent does not start with it until part L3.
+func TestLocalModel(t *testing.T) {
+	l := newLaptop(t)
+	dir := newProject(t, l, "practice")
+	ollama := newFakeServer(t, "0.21.0", "qwen3-coder:30b", "gpt-oss:120b-cloud")
+	add := func(stdin string, args ...string) result {
+		t.Helper()
+		return l.run(stdin, append([]string{"keys", "add"}, args...)...)
+	}
+
+	// refused before anything is asked
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"x", "--address", ollama.address()}, "a model on this laptop needs its ID, from the model server's list, and how many tokens a session holds"},
+		{[]string{"x", "--address", ollama.address(), "--model", "m 1", "--context", "65536"}, "is not the ID of a model"},
+		{[]string{"x", "--address", ollama.address(), "--model", "m", "--context", "32768"}, "must be between 64000 and"},
+		{[]string{"x", "--address", "http://localhost", "--model", "m", "--context", "65536"}, "names no port from 1024 to 65535"},
+		{[]string{"x", "--address", "https://localhost:11434", "--model", "m", "--context", "65536"}, "is not an address on this laptop that kingo-pod takes"},
+		{[]string{"x", "--address", "anthropic=" + ollama.address(), "--address", "openai-chat=https://api.x.example.com/v1", "--model", "m", "--context", "65536"}, "is not an address on this laptop that kingo-pod takes"},
+		{[]string{"x", "--address", ollama.address(), "--model", "m", "--context", "65536", "--kind", "openrouter"}, "openrouter is the kind of OpenRouter's keys"},
+	} {
+		if r := add("", c.args...); r.code != 2 || !strings.Contains(r.err, c.want) {
+			t.Errorf("%v: %d %q, want %q", c.args, r.code, r.err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"x", "--address", "http://localhost:" + deadPort(t), "--model", "m", "--context", "65536"}, "nothing answers at http://localhost:"},
+		{[]string{"x", "--address", "http://localhost:5678", "--model", "m", "--context", "65536"}, "the port 5678 is one of the course's apps"},
+		{[]string{"x", "--address", ollama.address(), "--model", "qwen3-coder:31b", "--context", "65536"}, "Ollama lists no model qwen3-coder:31b. Did you mean qwen3-coder:30b? Nothing changed"},
+	} {
+		if r := add("", c.args...); r.code != 1 || !strings.Contains(r.err, c.want) {
+			t.Errorf("%v: %d %q, want %q", c.args, r.code, r.err, c.want)
+		}
+	}
+	if _, err := os.Stat(l.places.KeysFile()); err == nil {
+		t.Error("kp kept a key")
+	}
+
+	// the model, at Ollama's address alone: its APIs where Ollama offers
+	// them, and no key in any request
+	r := add("", "ollama", "--address", ollama.address(), "--model", "qwen3-coder:30b", "--context", "65536")
+	port := ollama.port()
+	if r.code != 0 {
+		t.Fatalf("keys add: %d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "keys add", r.out, "✓ ollama: qwen3-coder:30b on this laptop, without a key.\n",
+		"  With it, kpc, kpo and kpx take the model qwen3-coder:30b on this laptop, at port "+port+".\n",
+		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length), or start Ollama with OLLAMA_CONTEXT_LENGTH=65536.")
+	for _, asked := range ollama.asked {
+		if strings.HasSuffix(asked, " ") == false {
+			t.Errorf("a request with a key: %q", asked)
+		}
+	}
+	f, err := keys.Load(l.places.KeysFile())
+	if k, ok := f.Find("ollama"); err != nil || !ok || !k.Keyless() || k.Kind != "ollama" {
+		t.Errorf("keys.toml: %+v %v", f, err)
+	}
+	data, _ := os.ReadFile(l.places.ModelsFile())
+	contains(t, "models.toml", string(data), "[local.ollama]", `anthropic = '`+ollama.address()+`'`, `openai-chat = '`+ollama.address()+`/v1'`, `openai-responses = '`+ollama.address()+`/v1'`, "your models on this laptop ([local])")
+	if r := l.run("", "keys"); !strings.Contains(r.out, "ollama · no key · model qwen3-coder:30b on this laptop, at port "+port+"\n") {
+		t.Errorf("keys:\n%s", r.out)
+	}
+	if r := l.run("", "keys", "check", "ollama"); r.code != 0 || !strings.Contains(r.out, "✓ Your model \"ollama\" on this laptop: Ollama answers and has qwen3-coder:30b.\n") {
+		t.Errorf("keys check: %d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "keys", "model", "ollama"); r.code != 0 || !strings.Contains(r.out, "Your key \"ollama\" is a model on this laptop. Its agents take the model qwen3-coder:30b on this laptop, at port "+port+".\n") {
+		t.Errorf("keys model: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// a key under its name is refused: the model takes none
+	if r := add("", "ollama", "--address", ollama.address(), "--model", "qwen3-coder:30b", "--context", "65536"); r.code != 1 || !strings.Contains(r.err, `you already have a key named "ollama"`) {
+		t.Errorf("again: %d %q", r.code, r.err)
+	}
+	if r := add(goodKey+"\n", "ollama", "--replace"); r.code != 1 || !strings.Contains(r.err, `your key "ollama" is a model on this laptop, which takes no key. To replace it, give its address: kp keys add "ollama" --replace --address anthropic=`+ollama.address()+` --address openai-chat=`) {
+		t.Errorf("a key for it: %d %q", r.code, r.err)
+	}
+	if r := add("\n", "my key"); r.code != 1 || !strings.Contains(r.err, `you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add "my key" --address http://localhost:11434`) {
+		t.Errorf("no key from a pipe: %d %q", r.code, r.err)
+	}
+
+	// the project takes it as its only key; kp status says so, the apps
+	// get nothing of it, and the agent waits for part L3
+	l.cwd = dir
+	contains(t, "status", l.run("", "status").out, "  AI         qwen3-coder:30b on this laptop, at port "+port+", without a key\n",
+		"ollama: no key, a model on this laptop; check that it answers: kp keys check")
+	l.cwd = ""
+	l.env["KINGO_DRY_RUN"] = "1"
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code == 0 || !strings.Contains(r.err, "kingo-pod cannot start an agent with a model on this laptop yet (ollama)") {
+		t.Errorf("kpc: %d %s %s", r.code, r.out, r.err)
+	}
+	delete(l.env, "KINGO_DRY_RUN")
+	spec, err := course.Parse([]byte("title = \"x\"\nversion = \"1.0.0\"\nchanges = \"New.\"\nport-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := l.app()
+	if ks, err := a.appKeys(&project.Project{Course: "kt-2027", Keys: map[string]string{"ollama": "ollama"}}, &spec); err != nil || len(ks) != 0 {
+		t.Errorf("the apps' keys: %+v %v", ks, err)
+	}
+
+	// one of Ollama's cloud models; a second model of the kind
+	r = add("", "cloud", "--address", ollama.address(), "--model", "gpt-oss:120b-cloud", "--context", "131072")
+	contains(t, "a cloud model", r.out, "! gpt-oss:120b-cloud runs at ollama.com, not on this laptop: what your agent sends goes there, through your Ollama account.\n",
+		"  Your projects keep their keys. To give a project this key, run: kp projects")
+
+	// nothing answers now: kp keys check says so, and fails for no model
+	ollama.srv.Close()
+	if r := l.run("", "keys", "check", "ollama"); r.code != 0 || !strings.Contains(r.out, "! Your model \"ollama\" on this laptop: nothing answers at http://localhost:"+port+". Start Ollama, then try again.\n") {
+		t.Errorf("keys check, nothing there: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// removed, models.toml forgets it
+	if r := l.run("", "keys", "remove", "ollama", "--yes"); r.code != 0 || r.err != "" {
+		t.Errorf("remove: %d %q", r.code, r.err)
+	}
+	if mf, _ := keys.LoadModels(l.places.ModelsFile()); len(mf.Providers) != 1 {
+		t.Errorf("models.toml after the removal: %+v", mf)
+	}
+
+	// an older kp wrote models.toml without [local]: every command says to
+	// add the model again
+	os.WriteFile(l.places.ModelsFile(), nil, 0o600)
+	lost := `kingo-pod no longer knows where the model of "cloud" is on this laptop (an older kingo-pod may have rewritten models.toml). Add it again: kp keys add "cloud" --replace`
+	if r := l.run("", "keys"); !strings.Contains(r.out, "ollama · no key · "+lost) {
+		t.Errorf("keys, without [local]:\n%s", r.out)
+	}
+	if r := l.run("", "keys", "check", "cloud"); r.code != 1 || !strings.Contains(r.out, "✗ "+lost) {
+		t.Errorf("keys check, without [local]: %d %s", r.code, r.out)
+	}
+	if r := l.run("", "keys", "model", "cloud", "x"); r.code != 1 || !strings.Contains(r.err, lost) {
+		t.Errorf("keys model, without [local]: %d %s", r.code, r.err)
+	}
+}
+
+// An older Ollama offers fewer APIs, which kp leaves out and says; a
+// server that is not Ollama is of the kind local, with the APIs where
+// Ollama, LM Studio and llama.cpp offer them; a model server that lists
+// no model is refused.
+func TestLocalServers(t *testing.T) {
+	l := newLaptop(t)
+	old := newFakeServer(t, "0.13.0", "llama3.2:3b")
+	r := l.run("", "keys", "add", "old", "--address", old.address(), "--model", "llama3.2:3b", "--context", "65536")
+	if r.code != 0 {
+		t.Fatalf("an older Ollama: %d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "an older Ollama", r.out, "! Ollama 0.13.0 does not offer Anthropic's Messages API yet, so kpc cannot use it.",
+		"! Ollama 0.13.0 does not offer OpenAI's Responses API yet, so kpx cannot use it.", "  With it, kpo takes the model llama3.2:3b on this laptop")
+
+	lms := newFakeServer(t, "", "qwen/qwen3-coder-30b")
+	r = l.run("", "keys", "add", "lm studio", "--address", lms.address(), "--model", "qwen/qwen3-coder-30b", "--context", "65536")
+	if r.code != 0 {
+		t.Fatalf("LM Studio: %d %s %s", r.code, r.out, r.err)
+	}
+	contains(t, "LM Studio", r.out, "✓ lm studio: qwen/qwen3-coder-30b on this laptop, without a key.\n",
+		"  With it, kpc, kpo and kpx take the model", "  The model server must hold 65536 tokens too.",
+		"  kingo-pod takes it that the model server offers all three APIs at "+lms.address()+", as Ollama, LM Studio and llama.cpp do.")
+	if f, _ := keys.Load(l.places.KeysFile()); func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
+		t.Errorf("its kind: %+v", f)
+	}
+	mf, _ := keys.LoadModels(l.places.ModelsFile())
+	if o := mf.Providers["lm-studio"]; o.Address["anthropic"] != lms.address() || o.Address["openai-responses"] != lms.address()+"/v1" {
+		t.Errorf("its addresses: %+v", o)
+	}
+
+	// replaced, at Ollama now, it keeps its kind: projects find it by it
+	r = l.run("", "keys", "add", "lm studio", "--replace", "--address", old.address(), "--model", "llama3.2:3b", "--context", "65536")
+	if f, _ := keys.Load(l.places.KeysFile()); r.code != 0 || func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
+		t.Errorf("replaced: %d %s %s", r.code, r.out, r.err)
+	}
+
+	empty := newFakeServer(t, "0.21.0")
+	if r := l.run("", "keys", "add", "empty", "--address", empty.address(), "--model", "m", "--context", "65536"); r.code != 1 || !strings.Contains(r.err, "Ollama has no model yet. Load one with ollama pull <model>, then try again. Nothing changed") {
+		t.Errorf("no model: %d %q", r.code, r.err)
+	}
+}
+
+// Where a key without a value goes (models.byAddress): to its model
+// server on this laptop only; with none in models.toml, or a provider
+// elsewhere there, nowhere, which kp keys says; while kp cannot read
+// models.toml, nobody knows.
+func TestKeylessGoesNowhereElse(t *testing.T) {
+	kt := &course.Spec{Keys: map[string]course.Use{"ollama": {For: []string{"agents"}, Name: "KT", Model: "glm-5", Context: 200000,
+		Address: map[string]string{"openai-chat": "https://api.kt.example.com/v1"}}}}
+	ms := noCourses()
+	ms.courses = func() map[string]*course.Spec { return map[string]*course.Spec{"ai-mba-2027": kt} }
+	ms.installed = func() []course.Install { return []course.Install{{Name: "ai-mba-2027"}} }
+	ms.hasCourse = func(at string) bool { return at == "ai-mba-2027" }
+	local := keys.OwnProvider{Model: "qwen3", Context: 65536, Address: map[string]string{"openai-chat": "http://localhost:11434/v1"}}
+	far := keys.OwnProvider{Model: "qwen3", Context: 131072, Address: map[string]string{"openai-chat": "https://api.x.example.com/v1"}}
+	ms.own = keys.OwnProviders{"here": local, "far": far}
+	here, gone, elsewhere := keys.Key{Name: "here", Kind: "ollama"}, keys.Key{Name: "gone", Kind: "ollama"}, keys.Key{Name: "far", Kind: "ollama"}
+	if km := ms.of(here, nil); km.From != fromAddress || !km.Provider.Local || km.Provider.Base(provider.Chat) != "http://127.0.0.1:11434/v1" {
+		t.Errorf("here: %+v", km)
+	}
+	for _, k := range []keys.Key{gone, elsewhere} {
+		if km := ms.of(k, nil); km.From != fromLost || km.fixed() == false || ms.providerOf(k, nil).Kind != "" || strings.Contains(km.which(), keys.KingoModelName) {
+			t.Errorf("%s: %+v", k.Name, km)
+		}
+	}
+	a := &App{}
+	if line := a.keyLine(gone, keys.Checks{}, ms); !strings.Contains(line, `ollama · no key · kingo-pod no longer knows where the model of "gone" is on this laptop`) {
+		t.Errorf("its line: %s", line)
+	}
+	ms.own, ms.err = nil, os.ErrInvalid
+	if km := ms.of(here, nil); km.From != fromBroken {
+		t.Errorf("with models.toml unread: %+v", km)
+	}
+}
+
+// The addresses of a model server on this laptop: an address alone
+// without a path is the server's (serverAPIs); one with a path counts for
+// all three APIs.
+func TestLocalAddresses(t *testing.T) {
+	at, all, local, err := ownAddresses([]string{"http://localhost:11434"})
+	if err != nil || !local || all != "http://localhost:11434" || at["anthropic"] != "http://localhost:11434" || at["openai-chat"] != "http://localhost:11434/v1" || at["openai-responses"] != "http://localhost:11434/v1" {
+		t.Errorf("the server: %v %q %v", at, all, err)
+	}
+	if _, _, _, err := ownAddresses([]string{"http://localhost:11434", "antropic=http://localhost:1234"}); err == nil || !strings.Contains(err.Error(), "kingo-pod knows no API antropic") {
+		t.Errorf("an unknown API beside the server: %v", err)
+	}
+	if at, _, _, err := ownAddresses([]string{"http://127.0.0.1:1234/v1"}); err != nil || at["anthropic"] != "http://127.0.0.1:1234/v1" || at["openai-chat"] != "http://127.0.0.1:1234/v1" {
+		t.Errorf("with a path: %v %v", at, err)
+	}
+	if !(keys.OwnProvider{Address: at}).Local() {
+		t.Error("not on this laptop")
+	}
+	for _, answer := range []string{"", "http://localhost:1234", "http://127.0.0.1:8080/v1"} {
+		if err := localAnswer(answer); err != nil {
+			t.Errorf("%q: %v", answer, err)
+		}
+	}
+	for _, answer := range []string{"localhost:11434", "https://localhost:11434", "http://192.168.1.5:11434"} {
+		if localAnswer(answer) == nil {
+			t.Errorf("%q taken", answer)
+		}
+	}
+	if n, err := localContextAnswer("m", ""); n != localContext || err != nil {
+		t.Errorf("Enter: %d %v", n, err)
+	}
+	if _, err := localContextAnswer("m", "32768"); err == nil {
+		t.Error("32768 taken")
+	}
+	if !cloudModel("gpt-oss:120b-cloud") || !cloudModel("glm-4.6:cloud") || cloudModel("qwen3-coder:30b") {
+		t.Error("cloudModel")
+	}
+}

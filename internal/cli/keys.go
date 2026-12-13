@@ -44,7 +44,9 @@ func (a *App) keysCmd() *cobra.Command {
 			"For the key of another provider, give with --address where each of its\n" +
 			"APIs is, as its docs say: anthropic=<url> for kpc, openai-chat=<url> for\n" +
 			"kpo, openai-responses=<url> for kpx. A url alone counts for all three.\n" +
-			"Give the model there with --model, the tokens it holds with --context.",
+			"Give the model there with --model, the tokens it holds with --context.\n" +
+			"For a model on this laptop, such as in Ollama, press Enter in place of\n" +
+			"a key, or give its address: --address " + ollamaServer + ".",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.keysAdd(c.Context(), args[0], kind, model, tokens, addresses, replace)
@@ -135,7 +137,7 @@ func (a *App) checksFile() string { return filepath.Join(a.Places.State, "checks
 // (errUnchecked).
 func (a *App) checkKey(ctx context.Context, f *keys.File, k keys.Key, p provider.Provider, checks keys.Checks, wait time.Duration, listed *[]string) (keys.Credit, error) {
 	var credit keys.Credit
-	if p.Check == 0 {
+	if p.Check == 0 { // also a model on this laptop, which checkLocal asks
 		return credit, errUnchecked
 	}
 	value, err := a.keyValue(ctx, f, k) // Touch ID, if it guards the key: before the clock runs
@@ -197,7 +199,7 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 			return usageError{err.Error()}
 		}
 	}
-	at, all, err := ownAddresses(addresses)
+	at, all, local, err := ownAddresses(addresses)
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -219,7 +221,10 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		return err
 	}
 	old, existed := f.Find(name)
-	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind says
+	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
+	if local {
+		return a.addLocal(ctx, ms, f, name, kind, modelID, tokens, at, all, replace)
+	}
 	var own *keys.OwnProvider
 	if at != nil {
 		if kind, err = a.ownKind(ms, f, name, kind, old, existed, at); err != nil {
@@ -249,17 +254,19 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		kind = "openrouter"
 	}
 	if existed && !replace {
-		if !a.interactive() {
-			return fmt.Errorf("you already have a key named %q. To replace it, run: kp keys add %q --replace", old.Name, old.Name)
-		}
-		yes, err := a.confirm(fmt.Sprintf("Replace your key %q (%s)?", old.Name, old.Masked()))
-		if err != nil {
+		if yes, err := a.confirmReplace(old); err != nil || !yes {
 			return err
 		}
-		if !yes {
-			fmt.Fprintln(a.Out, "Nothing changed.")
-			return nil
+	}
+	if existed && old.Keyless() && at == nil && modelID == "" { // a model on this laptop takes no key: its questions again
+		if !a.interactive() {
+			args := localLine
+			if o, ok := ms.own[old.ID()]; ok {
+				args = strings.TrimSpace(ownArgs(o))
+			}
+			return fmt.Errorf("your key %q is a model on this laptop, which takes no key. To replace it, give its address: kp keys add %q --replace %s", old.Name, old.Name, args)
 		}
+		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true)
 	}
 	var model keys.Model
 	if modelID != "" {
@@ -277,19 +284,33 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 			return fmt.Errorf("your keys changed while kingo-pod asked OpenRouter. Nothing changed. Run it again: kp keys add %q --model %s%s", name, modelID, contextArg(tokens))
 		}
 	}
+	stopDisk := func() {}
 	if a.interactive() {
 		// the disk's check while the student pastes the key (saveKey waits
 		// for its answer)
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
+		stopDisk = cancel
 		go a.disk(ctx)
 	}
-	value, err := a.askSecret("Paste your key, then press Enter. The key stays hidden on the screen.")
+	// Enter alone: a model on this laptop, which takes no key (part L2)
+	enter := at == nil && modelID == "" && a.mayBeLocal(ms, name, old, existed)
+	prompt := "Paste your key, then press Enter. The key stays hidden on the screen."
+	if enter {
+		prompt += " For a model on this laptop, such as in Ollama, press Enter alone."
+	}
+	value, err := a.askSecret(prompt)
 	if err != nil {
 		return err
 	}
 	value = strings.TrimSpace(value)
-	if value == "" {
+	switch {
+	case value == "" && enter && a.interactive():
+		stopDisk() // a model on this laptop keeps no secret
+		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true)
+	case value == "" && enter:
+		return fmt.Errorf("you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add %q %s", name, localLine)
+	case value == "":
 		return errors.New("you gave no key. Nothing changed")
 	}
 	if err := keys.CheckValue(value); err != nil {
@@ -339,6 +360,19 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 		}
 	}
 	return nil
+}
+
+// confirmReplace asks whether the key old may be replaced; without a
+// terminal, it may not. false: nothing changes, which it said.
+func (a *App) confirmReplace(old keys.Key) (bool, error) {
+	if !a.interactive() {
+		return false, fmt.Errorf("you already have a key named %q. To replace it, run: kp keys add %q --replace", old.Name, old.Name)
+	}
+	yes, err := a.confirm(fmt.Sprintf("Replace your key %q (%s)?", old.Name, old.Masked()))
+	if err == nil && !yes {
+		fmt.Fprintln(a.Out, "Nothing changed.")
+	}
+	return yes, err
 }
 
 // courseKeyKind refuses a key of another kind under a course key's name:
@@ -510,6 +544,10 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 	failed := false
 	ms, _ := a.loadModels(nil, nil) // the provider a course or the student names
 	for _, k := range list {
+		if k.Keyless() {
+			failed = !a.checkLocalKey(ctx, ms, k) || failed
+			continue
+		}
 		who := ms.kindName(k, nil)
 		credit, err := a.checkKey(ctx, f, k, ms.providerOf(k, nil), checks, 10*time.Second, nil)
 		switch {
@@ -541,6 +579,34 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 	return nil
 }
 
+// checkLocalKey says whether the model on this laptop k answers there and
+// has its model (checkLocal); false when it does not work. Nothing
+// answering is no failure, as no answer from a provider elsewhere: the
+// student may start the model server later.
+func (a *App) checkLocalKey(ctx context.Context, ms *models, k keys.Key) bool {
+	km := ms.of(k, nil)
+	switch km.From {
+	case fromBroken:
+		fmt.Fprintf(a.Out, "✗ %v.\n", ms.err)
+		return false
+	case fromLost:
+		fmt.Fprintf(a.Out, "✗ %s\n", lostLocal(k))
+		return false
+	}
+	var off notRunning
+	switch err := a.checkLocal(ctx, km); {
+	case err == nil:
+		fmt.Fprintf(a.Out, "✓ Your model %q on this laptop: %s answers and has %s.\n", k.Name, localName(km.Provider), km.ID)
+		return true
+	case errors.As(err, &off):
+		fmt.Fprintf(a.Out, "! Your model %q on this laptop: %s.\n", k.Name, err)
+		return true
+	default:
+		fmt.Fprintf(a.Out, "✗ Your model %q on this laptop: %s\n", k.Name, sentence(err))
+	}
+	return false
+}
+
 func (a *App) keysRemove(name string, yes bool) error {
 	f, checks, err := a.loadKeys()
 	if err != nil {
@@ -554,7 +620,11 @@ func (a *App) keysRemove(name string, yes bool) error {
 		if !a.interactive() {
 			return fmt.Errorf("kingo-pod asks before it removes a key. To remove %q without the question, run: kp keys remove %q --yes", k.Name, k.Name)
 		}
-		sure, err := a.confirm(fmt.Sprintf("Remove your key %q (%s)?", k.Name, k.Masked()))
+		ask := fmt.Sprintf("Remove your key %q (%s)?", k.Name, k.Masked())
+		if k.Keyless() {
+			ask = fmt.Sprintf("Remove %q, your model on this laptop? The model server keeps the model.", k.Name)
+		}
+		sure, err := a.confirm(ask)
 		if err != nil {
 			return err
 		}
@@ -633,7 +703,14 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 
 func (a *App) keyLine(k keys.Key, checks keys.Checks, ms *models) string {
 	s := k.Kind + " · " + k.Masked() + " · "
-	if m := ms.of(k, nil).words(); m != "" {
+	km := ms.of(k, nil)
+	switch {
+	case km.From == fromLost:
+		return s + lostLocal(k)
+	case k.Keyless(): // kp asks its model server with kp keys check only
+		return s + km.words()
+	}
+	if m := km.words(); m != "" {
 		s += m + " · "
 	}
 	c, ok := checks[k.ID()]

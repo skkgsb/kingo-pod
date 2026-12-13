@@ -229,7 +229,7 @@ func TestLocal(t *testing.T) {
 		"openai-chat":      "http://LOCALHOST:11434/v1/chat/completions",
 		"openai-responses": "http://127.0.0.1:11434/v1/",
 	})
-	if err != nil || !p.Local || !p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
+	if err != nil || !p.Local || !p.Named() || !p.ForAgents() || p.Check != 0 ||
 		p.Base(Messages) != "http://127.0.0.1:11434" || p.Base(Chat) != "http://127.0.0.1:11434/v1" || p.Base(Responses) != "http://127.0.0.1:11434/v1" ||
 		!slices.Equal(p.Ports(), []int{11434}) || p.ModelsURL() != "http://127.0.0.1:11434/v1/models" || p.Host() != "127.0.0.1" {
 		t.Errorf("%+v %v", p, err)
@@ -292,6 +292,24 @@ func TestCheckLocalBase(t *testing.T) {
 	for s, want := range map[string]int{"1024": 1024, "11434": 11434, "65535": 65535, "1023": 0, "65536": 0, "011434": 0, "": 0, "x": 0, "-1": 0} {
 		if n, ok := LaptopPort(s); ok != (want != 0) || ok && n != want {
 			t.Errorf("LaptopPort(%q) = %d %v", s, n, ok)
+		}
+	}
+}
+
+// OnLaptop sends an address to CheckLocalBase whatever else is wrong with
+// it; Path is what each agent adds to its base.
+func TestOnLaptopAndPath(t *testing.T) {
+	for address, want := range map[string]bool{
+		"http://localhost:11434": true, "https://LOCALHOST:11434/v1": true, "http://127.0.0.1": true,
+		"localhost:11434": false, "https://api.localhost.example.com/v1": false, "http://192.168.1.5:11434": false, "http://[::1]:11434": false,
+	} {
+		if got := OnLaptop(address); got != want {
+			t.Errorf("%s: %v", address, got)
+		}
+	}
+	for a, want := range map[API]string{Messages: "/v1/messages", Chat: "/chat/completions", Responses: "/responses"} {
+		if a.Path() != want {
+			t.Errorf("%s: %s", a, a.Path())
 		}
 	}
 }

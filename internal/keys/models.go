@@ -137,6 +137,12 @@ func (m Model) checkAt(named string, least int) error {
 // CheckContext says whether tokens can be the context of the model id.
 func CheckContext(id string, tokens int) error { return checkContext(id, tokens, MinContext) }
 
+// CheckLocalContext says whether tokens can be the context of the model
+// id on this laptop: from MinLocalContext.
+func CheckLocalContext(id string, tokens int) error {
+	return checkContext(id, tokens, MinLocalContext)
+}
+
 // checkContext says whether tokens, from least to maxContext, can be the
 // context of the model id.
 func checkContext(id string, tokens, least int) error {
@@ -413,7 +419,7 @@ func (f ModelsFile) onDisk() modelsOnDisk {
 	return d
 }
 
-const choicesHeader = "# The models of your OpenRouter keys and the providers you named for your keys, by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>, and kp keys add <name> --replace --address <address>\n\n"
+const choicesHeader = "# The models of your OpenRouter keys, the providers you named for your keys, and your models on this laptop ([local]), by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>, and kp keys add <name> --replace\n\n"
 
 // LoadModels reads models.toml at path; a missing file means no choices.
 // Unknown fields stay unread, so that a later kp may add some.

@@ -447,7 +447,9 @@ func specApps(name string, spec *course.Spec) apps.Course {
 // appKeys are the project's keys for the apps, by kind, each with where it
 // goes (appProvider). A key goes to every app, unless the course names its
 // kind and says who uses it: then only to the apps it names (for =
-// ["agents", "n8n"]).
+// ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
+// and the apps' containers reach the laptop by another way (plan "Modelle
+// auf dem eigenen Laptop", not in it).
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
 	if len(p.Keys) == 0 {
 		return nil, nil
@@ -462,7 +464,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
-		if !ok {
+		if !ok || k.Keyless() {
 			continue
 		}
 		to := apps.KeyApps(spec.Apps.From)

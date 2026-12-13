@@ -230,12 +230,17 @@ func ByPrefix(value string) (Provider, bool) {
 
 // ends are what an agent adds to the base of each API itself, which an
 // address copied from a provider's docs may end in: kp takes it off, as
-// kingo 1.x did /v1 and /v1/messages for Claude Code.
+// kingo 1.x did /v1 and /v1/messages for Claude Code. The first is the
+// path of the agent's requests (Path).
 var ends = map[API][]string{
 	Messages:  {"/v1/messages", "/v1"},
 	Chat:      {"/chat/completions"},
 	Responses: {"/responses"},
 }
+
+// Path is what the agent of a adds to its base for its requests:
+// /v1/messages, /chat/completions, /responses.
+func (a API) Path() string { return ends[a][0] }
 
 // Named is the provider of the key kind that a course or a student names:
 // its name, and the address of each API it offers, by the API's name, as
@@ -256,7 +261,7 @@ func Named(kind, name string, addresses map[string]string) (Provider, error) {
 // listens, as the apps' addresses do: a Mac may take localhost for ::1.
 func Local(kind, name string, addresses map[string]string) (Provider, error) {
 	p, err := named(kind, name, addresses, CheckLocalBase)
-	p.Local = true
+	p.Local, p.Check = true, 0 // no key to check; kp asks its list of models itself (cli, checkLocal)
 	return p, err
 }
 
@@ -394,13 +399,23 @@ func CheckLocalBase(address string) error {
 		return err
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.Scheme != "http" || u.Opaque != "" || !slices.Contains([]string{"localhost", "127.0.0.1"}, strings.ToLower(u.Hostname())) {
+	if err != nil || u.Scheme != "http" || u.Opaque != "" || !OnLaptop(address) {
 		return fmt.Errorf("%q is not an address on this laptop that kingo-pod takes. It takes http://localhost and a port, such as http://localhost:11434 for Ollama", address)
 	}
 	if _, ok := LaptopPort(u.Port()); !ok {
 		return fmt.Errorf("the address %s names no port from 1024 to 65535. A model server on this laptop listens at one, such as 11434 for Ollama", address)
 	}
 	return nil
+}
+
+// OnLaptop reports whether address names this laptop as CheckLocalBase
+// takes it, localhost or 127.0.0.1, whatever else may be wrong with it:
+// kp checks such an address as one of a model server here
+// (CheckLocalBase), not as one elsewhere (CheckBase), and says what is
+// wrong with it for a server here.
+func OnLaptop(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && slices.Contains([]string{"localhost", "127.0.0.1"}, strings.ToLower(u.Hostname()))
 }
 
 // LaptopPort is s as a port on this laptop that the sandbox may open for

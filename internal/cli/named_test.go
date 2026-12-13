@@ -176,7 +176,7 @@ func TestNamedKeyOfAnUnreadCourse(t *testing.T) {
 		}
 		return nil
 	}
-	ka := keys.Key{Name: "KT course-a key", Kind: "kt"}
+	ka := keys.Key{Name: "KT course-a key", Kind: "kt", Value: ownKey}
 	if p := ms.providerOf(ka, nil); p.Kind != "" {
 		t.Errorf("course-a's key goes to %v", p.Bases)
 	}
@@ -188,7 +188,7 @@ func TestNamedKeyOfAnUnreadCourse(t *testing.T) {
 		t.Errorf("unreadCourse: %v", err)
 	}
 	// course-b's own key goes to course-b's server
-	kb := keys.Key{Name: "KT course-b key", Kind: "kt"}
+	kb := keys.Key{Name: "KT course-b key", Kind: "kt", Value: ownKey}
 	if p := ms.providerOf(kb, nil); p.Base(provider.Chat) != "https://kt-b.example.com/v1" {
 		t.Errorf("course-b's key: %+v", p)
 	}

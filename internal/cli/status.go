@@ -270,6 +270,8 @@ func (a *App) keyFinding(lk *looked) finding {
 	k := lk.key
 	c, ok := lk.checks[k.ID()]
 	switch {
+	case k.Keyless():
+		return finding{good, fmt.Sprintf("Your model %q is on this laptop. To check that it answers: kp keys check", k.Name)}
 	case !ok:
 		return finding{good, fmt.Sprintf("kingo-pod has not checked your key %q yet", k.Name)}
 	case c.Rejected:
@@ -434,10 +436,15 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		case k != nil:
 			km := lk.models.of(*k, lk.p)
 			via := ""
-			if km.Provider.Named() {
+			switch {
+			case km.Provider.Local: // the agents take a model on this laptop only where kp knows its server
+				row("AI", km.which()+", without a key")
+			case km.Provider.Named():
 				via = " through " + km.Provider.Name // "glm-5 through KT"
+				fallthrough
+			default:
+				row("AI", km.String()+via+", paid with your key")
 			}
-			row("AI", km.String()+via+", paid with your key")
 		default: // kpc asks which key: the model of one of one's own
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
@@ -446,6 +453,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		}
 		if k := lk.key; k != nil {
 			text := "not checked yet; check it: kp keys check"
+			if k.Keyless() {
+				text = "no key, a model on this laptop; check that it answers: kp keys check"
+			}
 			if c, ok := lk.checks[k.ID()]; ok {
 				text = a.checkSays(lk.models.kindName(*k, lk.p), c)
 			}

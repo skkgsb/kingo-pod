@@ -172,7 +172,7 @@ func TestOwnProviderBeforeTheCourse(t *testing.T) {
 	ms.installed = func() []course.Install { return []course.Install{{Name: "ai-mba-2027"}} }
 	ms.hasCourse = func(at string) bool { return at == "ai-mba-2027" }
 	ms.own = keys.OwnProviders{"my-kt-key": {Model: "kt-mine", Context: 131072, Address: map[string]string{"anthropic": "https://kt.mine.example.com/anthropic"}}}
-	mine, theirs := keys.Key{Name: "my KT key", Kind: "kt"}, keys.Key{Name: "KT ai-mba-2027 key", Kind: "kt"}
+	mine, theirs := keys.Key{Name: "my KT key", Kind: "kt", Value: ownKey}, keys.Key{Name: "KT ai-mba-2027 key", Kind: "kt", Value: ownKey}
 	if km := ms.of(mine, nil); km.From != fromAddress || km.ID != "kt-mine" || km.Provider.Base(provider.Messages) != "https://kt.mine.example.com/anthropic" || ms.kindName(mine, nil) != "kt" {
 		t.Errorf("mine: %+v", km)
 	}
@@ -197,14 +197,14 @@ func TestOwnProviderBeforeTheCourse(t *testing.T) {
 // The kind of a key by its provider's address (provider.KindOf), as
 // kp keys add --address takes it without --kind.
 func TestOwnAddresses(t *testing.T) {
-	at, all, err := ownAddresses([]string{"anthropic=https://api.deepseek.com/anthropic", "openai-chat=https://api.deepseek.com"})
-	if err != nil || all != "" || len(at) != 2 || at["openai-chat"] != "https://api.deepseek.com" {
+	at, all, local, err := ownAddresses([]string{"anthropic=https://api.deepseek.com/anthropic", "openai-chat=https://api.deepseek.com"})
+	if err != nil || local || all != "" || len(at) != 2 || at["openai-chat"] != "https://api.deepseek.com" {
 		t.Errorf("%v %q %v", at, all, err)
 	}
-	if at, all, err := ownAddresses([]string{"https://api.x.com/v1"}); err != nil || all != "https://api.x.com/v1" || len(at) != 3 {
+	if at, all, _, err := ownAddresses([]string{"https://api.x.com/v1"}); err != nil || all != "https://api.x.com/v1" || len(at) != 3 {
 		t.Errorf("one for all: %v %q %v", at, all, err)
 	}
-	if at, _, err := ownAddresses(nil); at != nil || err != nil {
+	if at, _, _, err := ownAddresses(nil); at != nil || err != nil {
 		t.Errorf("none: %v %v", at, err)
 	}
 	for _, answer := range []string{"", "https://api.deepseek.com/v1"} {
@@ -215,10 +215,10 @@ func TestOwnAddresses(t *testing.T) {
 	if addressAnswer("api.deepseek.com") == nil || addressAnswer("https://127.0.0.1/v1") == nil {
 		t.Error("an address kp does not take")
 	}
-	if n, err := contextAnswer("m", "131,072"); n != 131072 || err != nil {
+	if n, err := contextAnswer("m", "131,072", keys.CheckContext); n != 131072 || err != nil {
 		t.Errorf("131,072: %d %v", n, err)
 	}
-	if _, err := contextAnswer("m", "lots"); err == nil {
+	if _, err := contextAnswer("m", "lots", keys.CheckContext); err == nil {
 		t.Error("lots")
 	}
 }

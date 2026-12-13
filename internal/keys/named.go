@@ -27,15 +27,20 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // list of models at url (provider.Provider.ModelsURL), with the key in the
 // Authorization header, as nono puts it into the agents' requests, and
 // with Anthropic's version header, which Anthropic's API wants and others
-// do not read. A list ({"data": [...]}, as OpenAI's and Anthropic's APIs
-// give it) means it accepts the key; with list, CheckModels reads the IDs
+// do not read; without a key (value ""), with no Authorization, as a
+// model server on this laptop takes none. A list ({"data": [...]}, as
+// OpenAI's and Anthropic's APIs give it) means it accepts the key; with list, CheckModels reads the IDs
 // in it, else it reads no further than the list's start (an agent's start
 // waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
 // may come for a key that may use models but not list them (OpenAI's
 // restricted keys), and a 200 that is no list from a web page at a wrong
 // address.
 func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]string, error) {
-	resp, err := get(ctx, client, url, "Authorization", "Bearer "+value, "anthropic-version", anthropicVersion)
+	header := []string{"anthropic-version", anthropicVersion}
+	if value != "" {
+		header = append(header, "Authorization", "Bearer "+value)
+	}
+	resp, err := get(ctx, client, url, header...)
 	if err != nil {
 		return nil, err
 	}
