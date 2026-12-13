@@ -81,6 +81,11 @@ const (
 	// AnthropicCheck asks GET /v1/models with Anthropic's version header,
 	// which costs no tokens (kingo 1.4).
 	AnthropicCheck
+	// ModelsCheck asks the list of models of a provider that a course or a
+	// student names (ModelsURL), which costs no tokens either: 200 means
+	// it accepts the key, 401 and 403 that it does not (plan "Anbieter mit
+	// Adresse", part D).
+	ModelsCheck
 )
 
 // Provider is one provider of models.
@@ -222,7 +227,7 @@ var ends = map[API][]string{
 // the provider's docs give it; CleanBase takes off what the agent adds.
 // An *AddressError says which address kp does not take.
 func Named(kind, name string, addresses map[string]string) (Provider, error) {
-	p := Provider{Kind: kind, Name: name, Bases: map[API]string{}}
+	p := Provider{Kind: kind, Name: name, Bases: map[API]string{}, Check: ModelsCheck}
 	for _, api := range slices.Sorted(maps.Keys(addresses)) {
 		a := API(api)
 		switch err := CheckBase(addresses[api]); {
@@ -234,6 +239,47 @@ func Named(kind, name string, addresses map[string]string) (Provider, error) {
 		p.Bases[a] = CleanBase(a, addresses[api])
 	}
 	return p, nil
+}
+
+// ModelsURL is where kp asks p for its list of models, with the key
+// (ModelsCheck): GET /models at the base of OpenAI's APIs, as OpenAI's
+// own clients ask it there; else GET /v1/models at the base of
+// Anthropic's, as Anthropic's API lists them. "" for none.
+func (p Provider) ModelsURL() string {
+	for _, a := range []API{Chat, Responses} {
+		if p.Speaks(a) {
+			return p.Base(a) + "/models"
+		}
+	}
+	if p.Speaks(Messages) {
+		return p.Base(Messages) + "/v1/models"
+	}
+	return ""
+}
+
+// secondLevel are the parts of a server's name before a country's ending
+// that are no name of their own: api.example.co.kr is example's.
+var secondLevel = []string{"ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"}
+
+// KindOf is the kind kp gives the keys of a provider by the address of
+// one of its APIs: the name before the server's ending, so
+// https://api.deepseek.com/v1 is deepseek's and
+// https://api.tokenfactory.kt.com/v1 kt's; "" when that name cannot be a
+// kind.
+func KindOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	labels := strings.Split(strings.ToLower(u.Hostname()), ".")
+	if len(labels) < 2 {
+		return ""
+	}
+	kind := labels[len(labels)-2]
+	if len(labels) >= 3 && slices.Contains(secondLevel, kind) {
+		kind = labels[len(labels)-3]
+	}
+	return kind
 }
 
 // AddressError: kp does not take the address for the API.

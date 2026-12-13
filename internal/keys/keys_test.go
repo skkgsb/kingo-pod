@@ -13,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 func TestID(t *testing.T) {
@@ -396,7 +399,7 @@ func TestLookUpModel(t *testing.T) {
 func TestChoices(t *testing.T) {
 	dir := t.TempDir()
 	path, lock := filepath.Join(dir, "models.toml"), filepath.Join(dir, "models.lock")
-	if c, err := LoadChoices(path); err != nil || len(c) != 0 {
+	if c, err := loadChoices(path); err != nil || len(c) != 0 {
 		t.Fatalf("no file: %v %v", c, err)
 	}
 	gpt := Model{"openai/gpt-oss-20b", "OpenAI: gpt-oss-20b", 131072}
@@ -429,7 +432,7 @@ func TestChoices(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Errorf("after the lock: %v", err)
 	}
-	if c, _ := LoadChoices(path); len(c) != 2 {
+	if c, _ := loadChoices(path); len(c) != 2 {
 		t.Errorf("after the lock: %v", c)
 	}
 	ChangeChoices(path, lock, func(c Choices) { delete(c, "late") })
@@ -445,14 +448,104 @@ func TestChoices(t *testing.T) {
 	os.WriteFile(path, data, 0o600)
 	// a field of a later kp is no mistake
 	os.WriteFile(path, append(data, []byte("output = 64000\n")...), 0o600)
-	if c, err := LoadChoices(path); err != nil || c["my-own"] != gpt || len(c) != 1 {
+	if c, err := loadChoices(path); err != nil || c["my-own"] != gpt || len(c) != 1 {
 		t.Errorf("%v %v", c, err)
 	}
-	for _, bad := range []string{"[key.x]\nmodel = 'gpt oss'\ncontext = 131072\n", "[key.x]\nmodel = 'a/b'\ncontext = 10\n", "[key.x\n"} {
+	for _, bad := range []string{"[key.x]\nmodel = 'gpt oss'\ncontext = 131072\n", "[key.x]\nmodel = 'a/b'\ncontext = 10\n", "[key.x\n",
+		"[provider.x]\nmodel = 'm-1'\ncontext = 131072\n", // no address
+		"[provider.x]\nmodel = 'm-1'\ncontext = 131072\naddress = { openai-chat = 'http://api.example.com/v1' }\n",
+		"[provider.x]\nmodel = 'm 1'\ncontext = 131072\naddress = { openai-chat = 'https://api.example.com/v1' }\n",
+		"[provider.x]\nmodel = 'm-1'\naddress = { openai-chat = 'https://api.example.com/v1' }\n", // no context
+		"[provider.x]\nmodel = 'm-1'\ncontext = 131072\naddress = { gemini = 'https://api.example.com/v1' }\n",
+	} {
 		os.WriteFile(path, []byte(bad), 0o600)
-		if _, err := LoadChoices(path); err == nil {
+		if _, err := loadChoices(path); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
+	}
+}
+
+// loadChoices are the models of the OpenRouter keys in models.toml.
+func loadChoices(path string) (Choices, error) {
+	f, err := LoadModels(path)
+	return f.Keys, err
+}
+
+// The provider of a key of one's own lives in models.toml beside the
+// models of the OpenRouter keys, in a table an older kp does not read
+// (plan "Anbieter mit Adresse", part D); a change of one keeps the other.
+func TestOwnProviders(t *testing.T) {
+	dir := t.TempDir()
+	path, lock := filepath.Join(dir, "models.toml"), filepath.Join(dir, "models.lock")
+	gpt := Model{"openai/gpt-oss-20b", "OpenAI: gpt-oss-20b", 131072}
+	ds := OwnProvider{Model: "deepseek-chat", Context: 131072, Address: map[string]string{"anthropic": "https://api.deepseek.com/anthropic", "openai-chat": "https://api.deepseek.com/v1"}}
+	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Providers["my-deepseek-key"] = ds }); err != nil {
+		t.Fatal(err)
+	}
+	if err := ChangeChoices(path, lock, func(c Choices) { c["my-own"] = gpt }); err != nil {
+		t.Fatal(err)
+	}
+	f, err := LoadModels(path)
+	if err != nil || f.Keys["my-own"] != gpt || f.Providers["my-deepseek-key"].Address["openai-chat"] != "https://api.deepseek.com/v1" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	p, err := f.Providers["my-deepseek-key"].Provider("deepseek")
+	if err != nil || p.Name != "deepseek" || p.Base(provider.Chat) != "https://api.deepseek.com/v1" || p.Base(provider.Messages) != "https://api.deepseek.com/anthropic" || p.Speaks(provider.Responses) {
+		t.Errorf("the provider: %+v %v", p, err)
+	}
+	// an older kp reads the models of its keys as before: [key.<ID>] only
+	data, _ := os.ReadFile(path)
+	var old struct {
+		Keys map[string]Model `toml:"key"`
+	}
+	if err := toml.Unmarshal(data, &old); err != nil || len(old.Keys) != 1 || old.Keys["my-own"] != gpt {
+		t.Errorf("as an older kp reads it: %+v %v\n%s", old, err, data)
+	}
+}
+
+// A provider that a course or a student names says with its list of
+// models whether it takes a key: 200 yes, with the models it lists, 401
+// and 403 no, anything else cannot tell (part D).
+func TestCheckModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer good":
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"deepseek-chat","object":"model"},{"id":"deepseek-reasoner","object":"model"}]}`)
+		case "Bearer plain":
+			fmt.Fprint(w, `ok`)
+		case "Bearer gone":
+			w.WriteHeader(http.StatusNotFound)
+		case "Bearer banned":
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good"); err != nil || strings.Join(ids, " ") != "deepseek-chat deepseek-reasoner" {
+		t.Errorf("good: %v %v", ids, err)
+	}
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "plain"); err != nil || ids != nil {
+		t.Errorf("an answer without a list: %v %v", ids, err)
+	}
+	for value, want := range map[string]error{"bad": ErrRejected, "banned": ErrRejected, "gone": ErrNoList} {
+		if _, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", value); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", value, err, want)
+		}
+	}
+	if _, err := CheckModels(ctx, srv.Client(), "http://127.0.0.1:1/v1/models", "good"); !errors.Is(err, ErrOffline) {
+		t.Errorf("offline: %v", err)
+	}
+	ids := []string{"deepseek-chat", "deepseek-reasoner"}
+	for id, want := range map[string]string{"deepseek-chat": "", "deepseek-chatt": "Did you mean deepseek-chat?", "glm-5": "deepseek lists no model glm-5. Copy its ID"} {
+		err := Listed(id, "deepseek", ids)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("Listed(%s): %v", id, err)
+		}
+	}
+	if err := Listed("anything", "deepseek", nil); err != nil {
+		t.Errorf("a provider that lists none: %v", err)
 	}
 }
 

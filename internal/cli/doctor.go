@@ -227,12 +227,12 @@ func (a *App) liveKeyFinding(ctx context.Context, lk *looked) finding {
 	if k == nil || a.DryRun() || k.IsSealed() { // a dry run checks no key
 		return a.keyFinding(lk)
 	}
-	_, err := a.checkKey(ctx, lk.keys, *k, lk.checks, 10*time.Second)
+	_, _, err := a.checkKey(ctx, lk.keys, *k, lk.models.providerOf(*k, lk.p), lk.checks, 10*time.Second)
 	lk.checks.Save(a.checksFile())
 	switch {
 	case errors.Is(err, keys.ErrOffline):
-		return finding{warn, fmt.Sprintf("kingo-pod could not reach %s to check your key %q. Check the internet connection", keys.KindName(k.Kind), k.Name)}
-	case err != nil && !errors.Is(err, keys.ErrRejected):
+		return finding{warn, fmt.Sprintf("kingo-pod could not reach %s to check your key %q. Check the internet connection", lk.models.kindName(*k, lk.p), k.Name)}
+	case err != nil && !errors.Is(err, keys.ErrRejected) && !errors.Is(err, errUnchecked):
 		return finding{warn, fmt.Sprintf("kingo-pod could not check your key %q. The error was: %v", k.Name, err)}
 	}
 	return a.keyFinding(lk)

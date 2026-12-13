@@ -84,9 +84,14 @@ func TestStartWithNamedProvider(t *testing.T) {
 
 	// kp keys names the provider and the course's model
 	l.cwd = ""
+	l.asked = nil
 	if r := l.run("sk-kt-9876543210\n", "keys", "add", "KT ai-mba-2027 key 2", "--kind", "kt"); !strings.Contains(r.out, "✓ kingo-pod saved your KT key \"KT ai-mba-2027 key 2\"") ||
-		!strings.Contains(r.out, "kingo-pod cannot ask KT whether the key works.") {
-		t.Errorf("keys add: %s %s", r.out, r.err)
+		!strings.Contains(r.out, "  KT accepts it.\n") || strings.Join(l.asked, " ") != "/api.kt.example.com/v1/models" {
+		t.Errorf("keys add: %s %s %v", r.out, r.err, l.asked)
+	}
+	// a key KT does not take: not kept (part D)
+	if r := l.run("not-a-kt-key-0123456789\n", "keys", "add", "KT ai-mba-2027 key 3", "--kind", "kt"); r.code == 0 || !strings.Contains(r.err, "KT does not accept this key. Nothing changed.") {
+		t.Errorf("a key KT refuses: %d %s %s", r.code, r.out, r.err)
 	}
 	if r := l.run("", "keys"); !strings.Contains(r.out, "model glm-5, the course ai-mba-2027's") {
 		t.Errorf("keys:\n%s", r.out)

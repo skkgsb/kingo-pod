@@ -273,9 +273,9 @@ func (a *App) keyFinding(lk *looked) finding {
 	case !ok:
 		return finding{good, fmt.Sprintf("kingo-pod has not checked your key %q yet", k.Name)}
 	case c.Rejected:
-		return finding{bad, rejected(*k)}
+		return finding{bad, rejected(*k, lk.models.kindName(*k, lk.p))}
 	case !c.Credit.Known:
-		return finding{good, fmt.Sprintf("Your key %q works. %s accepts it", k.Name, keys.KindName(k.Kind))}
+		return finding{good, fmt.Sprintf("Your key %q works. %s accepts it", k.Name, lk.models.kindName(*k, lk.p))}
 	case c.Credit.Low():
 		return finding{warn, fmt.Sprintf("Your key %q has only %s. %s", k.Name, c.Credit, refill(c.Credit))}
 	}
@@ -447,7 +447,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		if k := lk.key; k != nil {
 			text := "not checked yet; check it: kp keys check"
 			if c, ok := lk.checks[k.ID()]; ok {
-				text = a.checkSays(*k, c)
+				text = a.checkSays(lk.models.kindName(*k, lk.p), c)
 			}
 			if lk.askKey {
 				text += " · kpc asks before your playground uses it, as it is your course's"

@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -8,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -332,64 +332,87 @@ func distance(a, b string) int {
 }
 
 // Choices are the models the student chose for their OpenRouter keys, by
-// the key's ID (Key.ID): models.toml, in kp's config folder beside
-// keys.toml, where the sandbox can neither read nor write, so no agent
-// changes the model or what it costs. A key without an entry takes the
-// course's model, or kingo-pod's.
+// the key's ID (Key.ID). A key without an entry takes the course's model,
+// or kingo-pod's.
 type Choices map[string]Model
 
-type choicesFile struct {
-	Keys Choices `toml:"key"`
+// OwnProviders are the providers the student named for keys of their own,
+// by the key's ID.
+type OwnProviders map[string]OwnProvider
+
+// ModelsFile is models.toml, in kp's config folder beside keys.toml, where
+// the sandbox can neither read nor write, so no agent changes the model,
+// what it costs, or where a key goes: the models of the OpenRouter keys
+// ([key.<ID>]) and the providers of keys of other kinds ([provider.<ID>],
+// part D). An older kp reads the first table only: it reads no field it
+// does not know. A provider is not in keys.toml, which an older kp reads
+// with DisallowUnknownFields, and would read no key at all (see Stamp).
+type ModelsFile struct {
+	Keys      Choices      `toml:"key"`
+	Providers OwnProviders `toml:"provider,omitempty"`
 }
 
-const choicesHeader = "# The models of your OpenRouter keys, by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>\n\n"
+const choicesHeader = "# The models of your OpenRouter keys and the providers you named for your keys, by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>, and kp keys add <name> --replace --address <address>\n\n"
 
-// LoadChoices reads models.toml at path; a missing file means no choices.
+// LoadModels reads models.toml at path; a missing file means no choices.
 // Unknown fields stay unread, so that a later kp may add some.
-func LoadChoices(path string) (Choices, error) {
+func LoadModels(path string) (ModelsFile, error) {
+	f := ModelsFile{Keys: Choices{}, Providers: OwnProviders{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Choices{}, nil
+		return f, nil
 	}
 	if err != nil {
-		return nil, err
+		return ModelsFile{}, err
 	}
-	var f choicesFile
 	if err := toml.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("there is a mistake in it: %w", err)
+		return ModelsFile{}, fmt.Errorf("there is a mistake in it: %w", err)
 	}
 	for id, m := range f.Keys {
 		if m.Check() != nil {
-			return nil, fmt.Errorf("it names no model kingo-pod can use for the key %s", id)
+			return ModelsFile{}, fmt.Errorf("it names no model kingo-pod can use for the key %s", id)
+		}
+	}
+	for id, o := range f.Providers {
+		if err := o.Check(id); err != nil {
+			return ModelsFile{}, fmt.Errorf("it names no provider kingo-pod can use for the key %s: %w", id, err)
 		}
 	}
 	if f.Keys == nil {
 		f.Keys = Choices{}
 	}
-	return f.Keys, nil
+	if f.Providers == nil {
+		f.Providers = OwnProviders{}
+	}
+	return f, nil
 }
 
-// ChangeChoices changes the choices at path in one step: under the lock
-// in lockFile it reads them, lets change change them, and writes them,
-// readable by the user only, unless nothing changed. keys.toml stays as
-// it is.
-func ChangeChoices(path, lockFile string, change func(Choices)) error {
+// ChangeModels changes models.toml at path in one step: under the lock in
+// lockFile it reads it, lets change change it, and writes it, readable by
+// the user only, unless nothing changed. keys.toml stays as it is.
+func ChangeModels(path, lockFile string, change func(*ModelsFile)) error {
 	unlock, err := fsx.Lock(lockFile)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	c, err := LoadChoices(path)
+	f, err := LoadModels(path)
 	if err != nil {
 		return err
 	}
-	was := maps.Clone(c)
-	if change(c); maps.Equal(was, c) {
-		return nil
-	}
-	body, err := toml.Marshal(choicesFile{c})
+	was, err := toml.Marshal(f)
 	if err != nil {
+		return err
+	}
+	change(&f)
+	body, err := toml.Marshal(f)
+	if err != nil || bytes.Equal(was, body) {
 		return err
 	}
 	return fsx.WriteFile(path, append([]byte(choicesHeader), body...), 0o600, 0o700)
+}
+
+// ChangeChoices is ChangeModels for the models of the OpenRouter keys.
+func ChangeChoices(path, lockFile string, change func(Choices)) error {
+	return ChangeModels(path, lockFile, func(f *ModelsFile) { change(f.Keys) })
 }

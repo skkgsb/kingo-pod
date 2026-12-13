@@ -630,7 +630,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 				continue
 			}
 			k := keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
-			if err := a.saveKey(ctx, f, checks, k, false); err != nil {
+			if err := a.saveKey(ctx, f, checks, k, false, nil); err != nil {
 				fmt.Fprintf(a.Err, "! %v. Add the key later with: %s\n", err, later)
 				continue
 			}

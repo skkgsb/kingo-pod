@@ -285,6 +285,8 @@ func keysByKind(f *keys.File, picked []string) (map[string]string, error) {
 // with an OpenRouter key, or one of a provider a course names, the model m.
 func agentLabel(kind, name string, m keyModel) string {
 	switch {
+	case m.From == fromAddress:
+		return fmt.Sprintf("%s's: %s (key %q)", m.Provider.Name, m.which(), name)
 	case m.Provider.Named():
 		return fmt.Sprintf("%s's: the course's model, %s (key %q)", m.Provider.Name, m, name)
 	case kind == "openrouter" && m.Course != "":

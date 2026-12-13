@@ -172,8 +172,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	var key keys.Key
 	var kf *keys.File
 	var checks keys.Checks
+	var to keyProvider // where the key goes, for its check
 	if !login {
-		if key, kf, checks, err = a.findKey(l, p, name); err != nil {
+		if key, kf, checks, to, err = a.findKey(l, p, name); err != nil {
 			return err
 		}
 		if key.IsSealed() && !a.DryRun() {
@@ -190,7 +191,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 
 	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Continue: opts.cont, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
 	if !login {
-		if err := a.checkAtStart(ctx, kf, key, checks); err != nil {
+		if err := a.checkAtStart(ctx, kf, key, to, checks); err != nil {
 			return err
 		}
 		req.KeyID = key.ID()
@@ -383,21 +384,29 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 // findKey is the project's key for the agent: the project's, the only
 // one (in the playground, a course's after a question), or the one the
 // student picks. It opens nothing.
-func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, error) {
+// keyProvider is the provider a key goes to, and how kp names it there.
+type keyProvider struct {
+	provider.Provider
+	who string // models.kindName
+}
+
+// findKey is the key the agent takes in p, with where it goes as the
+// courses on this laptop are now (the start then takes a new version).
+func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, keyProvider, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
-		return keys.Key{}, nil, nil, err
+		return keys.Key{}, nil, nil, keyProvider{}, err
 	}
 	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
 	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
-		return keys.Key{}, nil, nil, err
+		return keys.Key{}, nil, nil, keyProvider{}, err
 	case picked == nil:
-		return keys.Key{}, nil, nil, a.noAgentKey(ms, f, p, agentName)
+		return keys.Key{}, nil, nil, keyProvider{}, a.noAgentKey(ms, f, p, agentName)
 	}
 	ms.giveKey(f, p, *picked)
-	return *picked, f, checks, nil
+	return *picked, f, checks, keyProvider{ms.providerOf(*picked, p), ms.kindName(*picked, p)}, nil
 }
 
 // noAgentKey says why the agent found no key in p that it can use, and
@@ -410,10 +419,12 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 	api := provider.AgentAPI(agent)
 	for _, k := range f.Keys {
 		switch km := ms.named(k, p); {
+		case km.From == fromBroken:
+			return ms.err
 		case km.CourseErr != nil:
 			return unreadCourse(k, km)
 		case km.Provider.Named() && !km.Provider.Speaks(api):
-			return errors.New(notOffered(agent, km))
+			return errors.New(notOffered(agent, k, km))
 		}
 	}
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
@@ -422,37 +433,43 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 	return errors.New("you " + a.noKeyYet(f))
 }
 
-// notOffered says that the provider the course of km names does not offer
-// the agent's API, and with which agents its key works: "Codex needs
-// OpenAI's Responses API, which KT does not offer for the course
-// ai-mba-2027. Its key works with kpc and kpo."
-func notOffered(agent string, km keyModel) string {
+// notOffered says that the provider of the key k (km: the one its course
+// names, or the one the student named) does not offer the agent's API,
+// and with which agents k works: "Codex needs OpenAI's Responses API,
+// which KT does not offer for the course ai-mba-2027. Its key works with
+// kpc and kpo."
+func notOffered(agent string, k keys.Key, km keyModel) string {
 	var with []string
 	for _, api := range provider.APIs {
 		if km.Provider.Speaks(api) {
 			with = append(with, shortcut.Plain(provider.AgentOf(api)))
 		}
 	}
+	label, api := versions.Label(agent), provider.AgentAPI(agent)
+	if km.From == fromAddress {
+		return fmt.Sprintf("%s needs %s, and you gave your key %q no address for it. That key works with %s. To give it one: kp keys add %q --replace --address %s=<address> --address …",
+			label, api.Title(), k.Name, andList(with), k.Name, api)
+	}
 	return fmt.Sprintf("%s needs %s, which %s does not offer for the course %s. Its key works with %s",
-		versions.Label(agent), provider.AgentAPI(agent).Title(), km.Provider.Name, km.Course, andList(with))
+		label, api.Title(), km.Provider.Name, km.Course, andList(with))
 }
 
 // checkAtStart asks the provider about k in a few seconds; without an
 // answer the agent starts anyway (Runde 34: offline is fine). Not in a
 // dry run.
-func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, checks keys.Checks) error {
+func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to keyProvider, checks keys.Checks) error {
 	if a.DryRun() {
 		return nil
 	}
-	credit, err := a.checkKey(ctx, f, k, checks, 3*time.Second)
+	credit, _, err := a.checkKey(ctx, f, k, to.Provider, checks, 3*time.Second)
 	checks.Save(a.checksFile())
 	switch {
 	case errors.Is(err, keys.ErrCancelled), errors.Is(err, keys.ErrLocked), errors.Is(err, keys.ErrOtherMac):
 		return fmt.Errorf("%w. The agent did not start", keysHint(err))
 	case errors.Is(err, keys.ErrRejected):
-		return errors.New(rejected(k))
+		return errors.New(rejected(k, to.who))
 	case errors.Is(err, errUnchecked):
-		// a provider a course names: kp knows no way to ask it yet
+		// a provider whose answer does not tell
 	case errors.Is(err, keys.ErrOffline):
 		fmt.Fprintln(a.Err, "! kingo-pod could not check your key, because this laptop seems to be offline. The agent starts anyway.")
 	case err != nil:
