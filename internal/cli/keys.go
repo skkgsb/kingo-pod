@@ -672,8 +672,30 @@ func (a *App) keysRemove(name string, yes bool) error {
 	delete(checks, k.ID())
 	checks.Save(a.checksFile())
 	a.forgetModel(k)
+	// an agent that took the key with --key takes the project's again
+	a.changeProjects(func(p *project.Project) bool { return p.Forget(k.ID()) })
 	fmt.Fprintf(a.Out, "✓ kingo-pod removed your key %q.\n", k.Name)
 	return nil
+}
+
+// changeProjects runs change on each project, saves the list when it
+// changed one, and reports whether it did. A list kp cannot read stays as
+// it is; kp says why where it needs the list.
+func (a *App) changeProjects(change func(p *project.Project) bool) bool {
+	l, err := a.loadProjects()
+	if err != nil {
+		return false
+	}
+	changed := false
+	for i := range l.Projects {
+		changed = change(&l.Projects[i]) || changed
+	}
+	if changed {
+		if err := a.saveProjects(l); err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod could not change the list of your projects: %v.\n", err)
+		}
+	}
+	return changed
 }
 
 // keysGet prints one key and nothing else. nono runs it outside the

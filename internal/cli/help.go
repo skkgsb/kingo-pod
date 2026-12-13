@@ -70,7 +70,8 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 		// by name (Frank, 12 Dec 2026), each on a line of its own
 		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names")
 		fmt.Fprintln(w, "  --yolo: it acts without asking (kp claude --yolo is kpcy)")
-		fmt.Fprintln(w, "  --login: with your Claude login (kp claude --login is kpcl)")
+		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kp claude --login is kpcl)")
+		fmt.Fprintln(w, "  --key <name>: this key, here and next time (kpc --key ollama)")
 		fmt.Fprintln(w, "\nCommands:")
 	}
 	for _, c := range student {

@@ -225,7 +225,7 @@ func (a *App) programFinding(name string) finding {
 // (localCheck).
 func (a *App) liveKeyFinding(ctx context.Context, lk *looked) finding {
 	k := lk.key
-	if k == nil || a.DryRun() || k.IsSealed() { // a dry run checks no key
+	if k == nil || a.DryRun() || k.IsSealed() || lk.keptErr != nil { // a dry run checks no key; kpc refuses a kept key it cannot take
 		return a.keyFinding(lk)
 	}
 	if k.Keyless() { // a key the agents can use: its server is known

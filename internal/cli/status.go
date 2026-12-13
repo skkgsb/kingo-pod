@@ -113,6 +113,8 @@ type looked struct {
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
 	askKey    bool      // key is a course's: the playground takes it after a question
+	kcLogin   bool      // kc takes the login in p, as the student chose with --login
+	keptErr   error     // kc cannot take the key kept for it with --key
 
 	newer      newer
 	newest     update.Release
@@ -196,8 +198,17 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
 	lk.c = a.pick(lk.projects, cwd)
-	lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
-	lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
+	// what kc takes: the login or the key that the student chose for it
+	// (--login, --key), else the project's
+	switch kept := keptKey(lk.keys, lk.p, "claude"); {
+	case takesLogin(lk.p, "claude"):
+		lk.kcLogin = true
+	case kept != nil:
+		lk.key, lk.keptErr = kept, lk.models.keptKeyErr(lk.keys, lk.p, "claude", *kept)
+	default:
+		lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
+		lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
+	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -260,8 +271,16 @@ func (a *App) problems(lk *looked) []finding {
 // keyFinding is what the last check said about the key kc takes.
 func (a *App) keyFinding(lk *looked) finding {
 	switch {
+	case lk.kcLogin:
+		s := "kpc takes your Claude login in this project, as you chose with --login"
+		if !lk.login {
+			s += ". It asks you to log in when it starts"
+		}
+		return finding{good, s}
 	case lk.keysBroken:
 		return finding{} // said already
+	case lk.keptErr != nil:
+		return finding{bad, lk.keptErr.Error()}
 	case lk.keyChoice:
 		return finding{good, "kpc asks which of your keys to use"}
 	case lk.key == nil:
@@ -436,7 +455,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	if lk.c != lk.p {
 		courseLines()
 	}
-	if len(lk.keys.Keys) > 0 {
+	if lk.kcLogin {
+		row("AI", "Claude's models with your own Claude account: kpc takes your login here")
+	} else if len(lk.keys.Keys) > 0 {
 		switch k := lk.key; {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")
@@ -468,6 +489,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			}
 			if lk.askKey {
 				text += " · kpc asks before your playground uses it, as it is your course's"
+			}
+			if keptKey(lk.keys, lk.p, "claude") != nil {
+				text += " · kpc takes it here, as you chose with --key"
 			}
 			row("Your key", k.Name+": "+text)
 		}

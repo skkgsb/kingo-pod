@@ -591,7 +591,20 @@ session", "kingo-pod: after session"; off with `commits = false` in
 repository kingo-pod does not commit.
 
 Each project has its key for the model; with one key there is nothing to
-choose, with more `kp projects` or `--key` picks it.
+choose, with more `kp projects` or `kp projects new --key` picks it.
+
+A start with `--key <name>` (`kpc --key ollama`) gives the key to that
+agent alone, in that project (Frank, 13 Dec 2026: "Pro Agent"). kp keeps
+it in `projects.toml` (`agent-keys`), so the next `kpc` takes it too; the
+other agents and the apps keep the project's keys. `--login` is kept the
+same way (`(login)` in `agent-keys`): after `kpcl`, `kpc` takes the login
+in that project.
+kp checks that the agent can take the key, asks once before a project
+takes a course's key that it does not use yet, and `--key` with the
+project's key ends the choice. **Choose its keys** in `kp projects` is for all the agents
+and ends every choice of one; `kp keys remove` ends the choices that named
+the key, `kp login logout` those of the login. `kp projects` and
+`kp status` show them ("kpc: ollama", "kpc: login").
 
 A course key, the OpenRouter key kp names after its course
 ("OpenRouter ai-mba-2027 key", or "OpenRouter ai-mba-2027 key 2", …;
@@ -667,6 +680,9 @@ keeps the real tokens outside the sandbox, in
 by you only, for 90 days); Claude Code gets stand-ins only, in
 `agents/claude-login/`. One session with the login runs at a time: two
 would break each other's login (nono issue 2087, not fixed in nono 0.83).
+kp keeps `--login` for the project: after `kpcl`, `kpc` takes the login
+there too, until `kpc --key <name>`, **Choose its keys** or
+`kp login logout`, and the one session at a time holds for it as well.
 
 `kp login` says whether this laptop has your login, and in a terminal asks
 whether to log out. `kp login logout` logs out: kingo-pod deletes the
