@@ -503,6 +503,64 @@ func TestOwnProviders(t *testing.T) {
 	}
 }
 
+// The model servers on this laptop live in a table of their own (part
+// L1): an older kp reads the file as before, and LoadModels checks them
+// as local, from MinLocalContext.
+func TestLocalModels(t *testing.T) {
+	dir := t.TempDir()
+	path, lock := filepath.Join(dir, "models.toml"), filepath.Join(dir, "models.lock")
+	ds := OwnProvider{Model: "deepseek-chat", Context: 131072, Address: map[string]string{"openai-chat": "https://api.deepseek.com/v1"}}
+	ollama := OwnProvider{Model: "qwen3-coder:30b", Context: MinLocalContext, Address: map[string]string{
+		"anthropic": "http://localhost:11434", "openai-chat": "http://localhost:11434/v1", "openai-responses": "http://localhost:11434/v1",
+	}}
+	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Providers["my-deepseek-key"] = ds; f.Local["ollama"] = ollama }); err != nil {
+		t.Fatal(err)
+	}
+	f, err := LoadModels(path)
+	if err != nil || f.Local["ollama"].Model != "qwen3-coder:30b" || f.Providers["my-deepseek-key"].Model != "deepseek-chat" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	p, err := f.Local["ollama"].LocalProvider("ollama")
+	if err != nil || !p.Local || p.Base(provider.Messages) != "http://127.0.0.1:11434" || !slices.Equal(p.Ports(), []int{11434}) {
+		t.Errorf("the provider: %+v %v", p, err)
+	}
+	// an older kp (rc.23) reads the models and the providers as before
+	data, _ := os.ReadFile(path)
+	var old struct {
+		Keys      map[string]Model       `toml:"key"`
+		Providers map[string]OwnProvider `toml:"provider"`
+	}
+	if err := toml.Unmarshal(data, &old); err != nil || len(old.Providers) != 1 || old.Providers["my-deepseek-key"].Check("my-deepseek-key") != nil {
+		t.Errorf("as an older kp reads it: %+v %v\n%s", old, err, data)
+	}
+	// and an older kp reads a key without a value, which a model server
+	// on this laptop has in keys.toml
+	if kf, err := parse([]byte("[[key]]\nname = \"ollama\"\nkind = \"ollama\"\nadded = 2026-12-13T10:00:00Z\n"), "keys.toml"); err != nil || len(kf.Keys) != 1 || kf.Keys[0].IsSealed() {
+		t.Errorf("a key without a value: %+v %v", kf, err)
+	}
+	for name, o := range map[string]OwnProvider{
+		"a small context":   {Model: "qwen3", Context: MinLocalContext - 1, Address: ollama.Address},
+		"no address":        {Model: "qwen3", Context: MinLocalContext},
+		"an address online": {Model: "qwen3", Context: MinLocalContext, Address: ds.Address},
+		"no model":          {Context: MinLocalContext, Address: ollama.Address},
+	} {
+		if err := o.CheckLocal("ollama"); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	if err := ollama.Check("ollama"); err == nil {
+		t.Error("a model server on this laptop taken as a provider on the internet")
+	}
+	if err := ChangeModels(path, lock, func(f *ModelsFile) {
+		f.Local["broken"] = OwnProvider{Model: "x", Context: MinLocalContext, Address: ds.Address}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadModels(path); err == nil || !strings.Contains(err.Error(), "no model on this laptop") {
+		t.Errorf("a broken entry: %v", err)
+	}
+}
+
 // A provider that a course or a student names says with its list of
 // models whether it takes a key: a list yes, with the models in it, 401
 // no, anything else cannot tell (part D).

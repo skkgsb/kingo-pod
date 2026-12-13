@@ -219,3 +219,74 @@ func TestCheckBase(t *testing.T) {
 		}
 	}
 }
+
+// A model server on this laptop (part L1): its bases at 127.0.0.1, where
+// Ollama listens, its ports for the sandbox, no key; a remote provider
+// has no ports, and Named still refuses the laptop.
+func TestLocal(t *testing.T) {
+	p, err := Local("ollama", "ollama", map[string]string{
+		"anthropic":        "http://localhost:11434",
+		"openai-chat":      "http://LOCALHOST:11434/v1/chat/completions",
+		"openai-responses": "http://127.0.0.1:11434/v1/",
+	})
+	if err != nil || !p.Local || !p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
+		p.Base(Messages) != "http://127.0.0.1:11434" || p.Base(Chat) != "http://127.0.0.1:11434/v1" || p.Base(Responses) != "http://127.0.0.1:11434/v1" ||
+		!slices.Equal(p.Ports(), []int{11434}) || p.ModelsURL() != "http://127.0.0.1:11434/v1/models" || p.Host() != "127.0.0.1" {
+		t.Errorf("%+v %v", p, err)
+	}
+	two, err := Local("mine", "mine", map[string]string{"anthropic": "http://localhost:8082", "openai-chat": "http://localhost:1234/v1"})
+	if err != nil || !slices.Equal(two.Ports(), []int{1234, 8082}) {
+		t.Errorf("two ports: %v %v", two.Ports(), err)
+	}
+	remote, _ := Named("kt", "KT", map[string]string{"openai-chat": "https://api.kt.example.com/v1"})
+	if remote.Local || remote.Ports() != nil || OpenRouter.Ports() != nil {
+		t.Errorf("a provider on the internet: %+v", remote)
+	}
+	var bad *AddressError
+	if _, err := Local("ollama", "ollama", map[string]string{"openai-chat": "https://api.kt.example.com/v1"}); !errors.As(err, &bad) || bad.API != "openai-chat" {
+		t.Errorf("an address on the internet: %v", err)
+	}
+	if _, err := Named("ollama", "ollama", map[string]string{"openai-chat": "http://localhost:11434/v1"}); !errors.As(err, &bad) {
+		t.Errorf("Named takes the laptop: %v", err)
+	}
+}
+
+func TestCheckLocal(t *testing.T) {
+	for _, ok := range []string{
+		"http://localhost:11434",
+		"http://127.0.0.1:1234/v1",
+		"http://LocalHost:8080/v1/chat/completions",
+		"http://localhost:65535",
+		"http://localhost:1024/",
+	} {
+		if err := CheckLocal(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for bad, want := range map[string]string{
+		"https://localhost:11434":                            "not an address on this laptop",
+		"http://localhost":                                   "names no port",
+		"http://localhost:":                                  "names no port",
+		"http://localhost:80":                                "names no port",
+		"http://localhost:1023":                              "names no port",
+		"http://localhost:65536":                             "names no port",
+		"http://localhost:011434":                            "names no port",
+		"http://192.168.1.5:11434":                           "not an address on this laptop",
+		"http://gpu.local:11434":                             "not an address on this laptop",
+		"http://127.1:11434":                                 "not an address on this laptop",
+		"http://0.0.0.0:11434":                               "not an address on this laptop",
+		"http://ollama.localhost:11434":                      "not an address on this laptop",
+		"http://api.example.com:11434/v1":                    "not an address on this laptop",
+		"http://[::1]:11434":                                 "holds a character",
+		"http://me@localhost:11434":                          "holds a character",
+		"http://localhost:11434/v1?x=1":                      "holds a character",
+		"http://localhost:11434/%2e%2e":                      "holds a character",
+		"http:localhost:11434":                               "not an address on this laptop",
+		"localhost:11434":                                    "not an address on this laptop",
+		"http://localhost:11434/" + strings.Repeat("a", 200): "longer than 200",
+	} {
+		if err := CheckLocal(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", bad, err, want)
+		}
+	}
+}

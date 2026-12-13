@@ -45,6 +45,15 @@ const (
 	maxContext = 10_000_000
 )
 
+// MinLocalContext is the fewest tokens of a model on this laptop (part
+// L1; Frank, 13 Dec 2026): what Ollama asks for agents
+// (docs.ollama.com/context-length: "agents, and coding tools should be set
+// to at least 64000 tokens"), as a laptop seldom has the memory for
+// MinContext. Below MinContext Claude Code compacts at
+// CLAUDE_CODE_MAX_CONTEXT_TOKENS, which counts for a model it does not
+// know (part L3).
+const MinLocalContext = 64_000
+
 // ZDREndpointsURL lists the endpoints of OpenRouter's models that keep
 // nothing of what they get (openrouter.ai/docs/guides/features/zdr:
 // "this list is also available programmatically via
@@ -112,9 +121,13 @@ func (m Model) CheckAt(named string) error {
 }
 
 // CheckContext says whether tokens can be the context of the model id.
-func CheckContext(id string, tokens int) error {
-	if tokens < MinContext || tokens > maxContext {
-		return fmt.Errorf("the context of the model %s must be between %d and %d tokens, not %d", id, MinContext, maxContext, tokens)
+func CheckContext(id string, tokens int) error { return checkContext(id, tokens, MinContext) }
+
+// checkContext says whether tokens, from least to maxContext, can be the
+// context of the model id.
+func checkContext(id string, tokens, least int) error {
+	if tokens < least || tokens > maxContext {
+		return fmt.Errorf("the context of the model %s must be between %d and %d tokens, not %d", id, least, maxContext, tokens)
 	}
 	return nil
 }
@@ -352,13 +365,20 @@ type OwnProviders map[string]OwnProvider
 // ModelsFile is models.toml, in kp's config folder beside keys.toml, where
 // the sandbox can neither read nor write, so no agent changes the model,
 // what it costs, or where a key goes: the models of the OpenRouter keys
-// ([key.<ID>]) and the providers of keys of other kinds ([provider.<ID>],
-// part D). An older kp reads the first table only: it reads no field it
+// ([key.<ID>]), the providers of keys of other kinds ([provider.<ID>],
+// part D) and the model servers on this laptop ([local.<ID>], plan
+// "Modelle auf dem eigenen Laptop", part L1), whose key in keys.toml has
+// no value. An older kp reads the first table only: it reads no field it
 // does not know. A provider is not in keys.toml, which an older kp reads
 // with DisallowUnknownFields, and would read no key at all (see Stamp).
+// The model servers have a table of their own, as an older kp refuses
+// the whole file for an address of [provider.<ID>] it does not take; it
+// reads their keys, and finds no provider for them, so no agent of it
+// takes one.
 type ModelsFile struct {
 	Keys      Choices      `toml:"key"`
 	Providers OwnProviders `toml:"provider,omitempty"`
+	Local     OwnProviders `toml:"local,omitempty"`
 }
 
 const choicesHeader = "# The models of your OpenRouter keys and the providers you named for your keys, by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>, and kp keys add <name> --replace --address <address>\n\n"
@@ -387,11 +407,19 @@ func LoadModels(path string) (ModelsFile, error) {
 			return ModelsFile{}, fmt.Errorf("it names no provider kingo-pod can use for the key %s: %w", id, err)
 		}
 	}
+	for id, o := range f.Local {
+		if err := o.CheckLocal(id); err != nil {
+			return ModelsFile{}, fmt.Errorf("it names no model on this laptop that kingo-pod can use for %s: %w", id, err)
+		}
+	}
 	if f.Keys == nil {
 		f.Keys = Choices{}
 	}
 	if f.Providers == nil {
 		f.Providers = OwnProviders{}
+	}
+	if f.Local == nil {
+		f.Local = OwnProviders{}
 	}
 	return f, nil
 }
