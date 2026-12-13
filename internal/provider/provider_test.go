@@ -229,7 +229,7 @@ func TestLocal(t *testing.T) {
 		"openai-chat":      "http://LOCALHOST:11434/v1/chat/completions",
 		"openai-responses": "http://127.0.0.1:11434/v1/",
 	})
-	if err != nil || !p.Local || !p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
+	if err != nil || !p.Local || p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
 		p.Base(Messages) != "http://127.0.0.1:11434" || p.Base(Chat) != "http://127.0.0.1:11434/v1" || p.Base(Responses) != "http://127.0.0.1:11434/v1" ||
 		!slices.Equal(p.Ports(), []int{11434}) || p.ModelsURL() != "http://127.0.0.1:11434/v1/models" || p.Host() != "127.0.0.1" {
 		t.Errorf("%+v %v", p, err)
@@ -239,7 +239,7 @@ func TestLocal(t *testing.T) {
 		t.Errorf("two ports: %v %v", two.Ports(), err)
 	}
 	remote, _ := Named("kt", "KT", map[string]string{"openai-chat": "https://api.kt.example.com/v1"})
-	if remote.Local || remote.Ports() != nil || OpenRouter.Ports() != nil {
+	if remote.Local || !remote.Named() || remote.Ports() != nil || OpenRouter.Ports() != nil {
 		t.Errorf("a provider on the internet: %+v", remote)
 	}
 	var bad *AddressError

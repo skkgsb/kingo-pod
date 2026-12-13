@@ -698,8 +698,9 @@ func (a *App) changeModel(id string, m keys.Model) error {
 }
 
 // forgetModel forgets what models.toml says of the key k, which is removed
-// or new under an old name: the model chosen for it, the provider named
-// for it. It names nothing for an Anthropic key.
+// or new under an old name: the model chosen for it, the provider or the
+// model server on this laptop named for it. It names nothing for an
+// Anthropic key.
 func (a *App) forgetModel(k keys.Key) {
 	if k.Kind == provider.Anthropic.Kind {
 		return
@@ -707,6 +708,7 @@ func (a *App) forgetModel(k keys.Key) {
 	err := keys.ChangeModels(a.Places.ModelsFile(), a.Places.ModelsLock(), func(f *keys.ModelsFile) {
 		delete(f.Keys, k.ID())
 		delete(f.Providers, k.ID())
+		delete(f.Local, k.ID())
 	})
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not forget the model or the provider of the key %q: %v\n", k.Name, err)

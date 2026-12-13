@@ -551,6 +551,25 @@ func TestLocalModels(t *testing.T) {
 	if err := ollama.Check("ollama"); err == nil {
 		t.Error("a model server on this laptop taken as a provider on the internet")
 	}
+	// the model's check knows the provider: 64000 tokens on this laptop
+	// only, an ID without a maker at a provider a student names
+	local, _ := ollama.LocalProvider("ollama")
+	named, _ := ds.Provider("deepseek")
+	small := Model{ID: "qwen3-coder:30b", Context: MinLocalContext}
+	if small.CheckFor(local) != nil || small.CheckFor(named) == nil || small.CheckFor(provider.OpenRouter) == nil ||
+		(Model{ID: "deepseek-chat", Context: MinContext}).CheckFor(named) != nil || (Model{ID: "openai/gpt-oss-20b", Context: MinContext}).CheckFor(provider.OpenRouter) != nil {
+		t.Error("CheckFor")
+	}
+	// a key's ID in one table only
+	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Local["my-deepseek-key"] = ollama }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadModels(path); err == nil || !strings.Contains(err.Error(), "another model or provider") {
+		t.Errorf("an ID in two tables: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := ChangeModels(path, lock, func(f *ModelsFile) {
 		f.Local["broken"] = OwnProvider{Model: "x", Context: MinLocalContext, Address: ds.Address}
 	}); err != nil {

@@ -120,6 +120,22 @@ func (m Model) CheckAt(named string) error {
 	return CheckContext(m.ID, m.Context)
 }
 
+// CheckFor says whether m can be a model of the agents at p: as CheckAt at
+// a provider on the internet that a course or a student names, with a
+// context from MinLocalContext at one on this laptop, else as Check.
+func (m Model) CheckFor(p provider.Provider) error {
+	switch {
+	case p.Local:
+		if err := CheckModelAt(m.ID, p.Name); err != nil {
+			return err
+		}
+		return checkContext(m.ID, m.Context, MinLocalContext)
+	case p.Named():
+		return m.CheckAt(p.Name)
+	}
+	return m.Check()
+}
+
 // CheckContext says whether tokens can be the context of the model id.
 func CheckContext(id string, tokens int) error { return checkContext(id, tokens, MinContext) }
 
@@ -374,7 +390,9 @@ type OwnProviders map[string]OwnProvider
 // The model servers have a table of their own, as an older kp refuses
 // the whole file for an address of [provider.<ID>] it does not take; it
 // reads their keys, and finds no provider for them, so no agent of it
-// takes one.
+// takes one. But it drops the table when it changes the file: then such a
+// key has no value and no server, and kp says to add it again (part L2).
+// A key's ID is in one table of the three at most.
 type ModelsFile struct {
 	Keys      Choices      `toml:"key"`
 	Providers OwnProviders `toml:"provider,omitempty"`
@@ -408,8 +426,10 @@ func LoadModels(path string) (ModelsFile, error) {
 		}
 	}
 	for id, o := range f.Local {
-		if err := o.CheckLocal(id); err != nil {
-			return ModelsFile{}, fmt.Errorf("it names no model on this laptop that kingo-pod can use for %s: %w", id, err)
+		_, chosen := f.Keys[id]
+		_, named := f.Providers[id]
+		if err := o.CheckLocal(id); err != nil || chosen || named {
+			return ModelsFile{}, fmt.Errorf("it names no model on this laptop that kingo-pod can use for %s: %w", id, cmp.Or(err, errors.New("it names another model or provider for it too")))
 		}
 	}
 	if f.Keys == nil {

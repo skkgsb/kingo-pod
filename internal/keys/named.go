@@ -139,26 +139,22 @@ func (o OwnProvider) LocalProvider(kind string) (provider.Provider, error) {
 // Check says whether o can be the provider of the agents for a key of the
 // kind: an address kp takes for each API it names, and a model with its
 // context (Model.CheckAt).
-func (o OwnProvider) Check(kind string) error { return o.check(kind, o.Provider, MinContext) }
+func (o OwnProvider) Check(kind string) error { return o.check(kind, o.Provider) }
 
 // CheckLocal says the same of o as a model server on this laptop: an
 // address provider.Local takes for each API, and a context from
 // MinLocalContext.
-func (o OwnProvider) CheckLocal(kind string) error {
-	return o.check(kind, o.LocalProvider, MinLocalContext)
-}
+func (o OwnProvider) CheckLocal(kind string) error { return o.check(kind, o.LocalProvider) }
 
 // check says whether o names an address that as takes for each API, and a
-// model with a context of least tokens or more.
-func (o OwnProvider) check(kind string, as func(string) (provider.Provider, error), least int) error {
+// model that the provider takes (Model.CheckFor).
+func (o OwnProvider) check(kind string, as func(string) (provider.Provider, error)) error {
 	if len(o.Address) == 0 {
 		return errors.New("it names no address")
 	}
-	if _, err := as(kind); err != nil {
+	p, err := as(kind)
+	if err != nil {
 		return err
 	}
-	if err := CheckModelAt(o.Model, kind); err != nil {
-		return err
-	}
-	return checkContext(o.Model, o.Context, least)
+	return o.ModelOf().CheckFor(p)
 }

@@ -112,9 +112,11 @@ type Provider struct {
 	Local bool
 }
 
-// Named reports whether p is a provider that a course or a student names
-// by the addresses of its APIs, not one kp knows; a Local one too.
-func (p Provider) Named() bool { return p.Kind != "" && p.Address == "" }
+// Named reports whether p is a provider on the internet that a course or
+// a student names by the addresses of its APIs, not one kp knows. A Local
+// one is not: the agents reach it in another way, and each place that
+// takes one says so (part L3).
+func (p Provider) Named() bool { return p.Kind != "" && p.Address == "" && !p.Local }
 
 // Speaks reports whether p speaks a.
 func (p Provider) Speaks(a API) bool { _, ok := p.Bases[a]; return ok }
@@ -273,7 +275,7 @@ func named(kind, name string, addresses map[string]string, local bool) (Provider
 			return p, &AddressError{api, err}
 		}
 		base := CleanBase(a, addresses[api])
-		if rest, ok := strings.CutPrefix(base, "http://localhost:"); ok {
+		if rest, ok := strings.CutPrefix(base, "http://localhost:"); ok && local {
 			base = "http://127.0.0.1:" + rest
 		}
 		p.Bases[a] = base

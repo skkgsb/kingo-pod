@@ -356,6 +356,11 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
+	case prov.Local:
+		// Until part L3: the route below would lead nono's proxy to this
+		// laptop, which opens every service here to the agent
+		// (docs/sandbox.md).
+		return Plan{}, fmt.Errorf("kingo-pod cannot start an agent with a model on this laptop yet (%s)", prov.Name)
 	case !prov.Speaks(api):
 		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
@@ -369,13 +374,7 @@ func Build(r Request, e Env) (Plan, error) {
 		return Plan{}, errors.New("the project has no valid ID")
 	}
 	if r.Model.ID != "" {
-		var err error
-		if prov.Named() {
-			err = r.Model.CheckAt(prov.Name)
-		} else {
-			err = r.Model.Check()
-		}
-		if err != nil {
+		if err := r.Model.CheckFor(prov); err != nil {
 			return Plan{}, err
 		}
 	}
