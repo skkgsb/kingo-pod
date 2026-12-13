@@ -9,7 +9,13 @@ permissions:
   contents: write
 
 jobs:
+  # The agents with a real Ollama, which a push runs only now and then
+  # (kingo2-ollama.yml): nothing is published before they passed.
+  ollama:
+    uses: ./.github/workflows/kingo2-ollama.yml
+
   release:
+    needs: ollama
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

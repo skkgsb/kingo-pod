@@ -589,7 +589,19 @@ var (
 // kingoEnv is kingo with more variables.
 func (w *world) kingoEnv(env []string, stdin string, wait time.Duration, args ...string) (string, error) {
 	w.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	return w.kingoCtx(context.Background(), env, stdin, wait, args...)
+}
+
+// kingoUntil is kingo until ctx ends, or wait.
+func (w *world) kingoUntil(ctx context.Context, wait time.Duration, args ...string) (string, error) {
+	w.t.Helper()
+	return w.kingoCtx(ctx, nil, "", wait, args...)
+}
+
+// kingoCtx runs kp with env added, until ctx ends or wait passed.
+func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait time.Duration, args ...string) (string, error) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(w.bin, "kp"), args...)
 	cmd.Dir = w.home

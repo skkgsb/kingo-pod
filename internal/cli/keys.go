@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -359,6 +360,9 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
 		}
 	}
+	if !existed { // after its model: the agents' menu names it
+		a.offerProjects(f, k)
+	}
 	return nil
 }
 
@@ -485,25 +489,39 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 		// "Standard Retention Timeframe"); zero retention only by contract.
 		fmt.Fprintln(a.Out, "  Anthropic keeps what your agent sends with this key for up to 30 days.")
 	}
-	if !existed {
-		a.offerProjects(f, k)
-	}
 	a.diskNote(<-disk)
 	return nil
 }
 
-// offerProjects lets the student tick the projects that use a new key, once
-// there are two of its kind; with one key kingo never asks (Skizze, "Keys
-// pro Projekt").
+// keepKeys says that kp gave a new key to no project.
+const keepKeys = "  Your projects keep their keys. To give a project this key, run: kp projects"
+
+// offerProjects lets the student tick the projects that use k, a new key
+// in f. With k alone, the agents of every project take it without a
+// question (agentKey). Else kp asks from the first key of a kind on, as a
+// project with another key keeps its agents' kind (giveKey) and would
+// never use k (Frank, 13 Dec 2026: "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
-	if len(f.OfKind(k.Kind)) < 2 || err != nil || len(l.Projects) == 0 {
+	if len(f.Keys) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
-		fmt.Fprintln(a.Out, "  Your projects keep their keys. To give a project this key, run: kp projects")
+		fmt.Fprintln(a.Out, keepKeys)
 		return
 	}
+	switch err := a.giveProjects(l, f, k); {
+	case errors.Is(err, errAborted):
+		fmt.Fprintln(a.Out, keepKeys)
+	case err != nil:
+		fmt.Fprintf(a.Err, "! kingo-pod gave the key to no project: %v. To give a project this key, run: kp projects\n", err)
+	}
+}
+
+// giveProjects asks which projects of l use k, one of f's keys. A ticked
+// project whose agents can take k and a key of another kind now gets the
+// question of Choose its keys: which kind they take (chooseAgents).
+func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	var list []choice
 	width := nameWidth(l)
 	for _, p := range l.Projects {
@@ -511,17 +529,22 @@ func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	}
 	picked, err := a.chooseSome(fmt.Sprintf("Which projects should use %q?  (Space ticks, Enter saves)", k.Name), list, nil)
 	if err != nil || len(picked) == 0 {
-		return
+		return err
 	}
 	ms, _ := a.loadModels(l, nil)
 	for _, id := range picked {
-		ms.giveKey(f, l.ByID(id), k)
+		p := l.ByID(id)
+		if both := ms.giveKey(f, p, k); both != nil {
+			if err := a.chooseAgents(ms, f, p, both); err != nil {
+				return err
+			}
+		}
 	}
 	if err := a.saveProjects(l); err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod could not save your projects: %v\n", err)
-		return
+		return err
 	}
 	fmt.Fprintf(a.Out, "✓ %d of your projects use %q now.\n", len(picked), k.Name)
+	return nil
 }
 
 func (a *App) keysCheck(ctx context.Context, name string) error {
