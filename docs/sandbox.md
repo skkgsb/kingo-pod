@@ -43,6 +43,34 @@ see "The open laptop").
   (Claude's models, `api.anthropic.com`). Both go out as
   `Authorization: Bearer`; the agent holds only nono's stand-in. The CI
   runs the probes with each (`TestClaudeCodeWithAnthropicKey`)
+- a model on this laptop, a key without a value (`kp keys add`, then
+  Enter; plan "Modelle auf dem eigenen Laptop"), such as one in Ollama:
+  the agent asks its server at its port itself, not through nono's
+  proxy, which has no key to add. The port is open as the apps' are: on a
+  Mac to connect, under Linux and WSL also to listen. Under Linux, nono's
+  `open_port` opens that port on every address, the internet's too, past
+  nono's proxy, as Landlock knows ports, not addresses; the same holds
+  for the apps' ports and the dev server's. nono's route stays, named
+  `kingo_local`, with OpenRouter's address, and no request takes it: it
+  keeps nono in proxy mode, so that on a Mac its network rules keep the
+  agent from Unix sockets (Docker). kingo-pod refuses a port of the apps
+  for the model server, checks before each start, before the apps, that
+  the server answers and has the model, and clickthrough and the
+  project's browser refuse its port (`KINGO_MODEL_PORTS`). The CI shows
+  it with the stand-in on a port of 127.0.0.1 (N1 to N5,
+  `TestLocalModelInTheSandbox`): the model's port answers, another
+  service of this laptop and Docker's socket do not. The job `ollama`
+  runs all three agents with a real Ollama and a small model, each with a
+  tool call (`TestOllamaInTheSandbox`).
+  - What this leaves open (named in the guide for students too). The
+    agent can do all that the server's API does, without a login: in
+    Ollama, download models (often many GB), delete them or make new
+    ones. With Ollama signed in at ollama.com, it can use Ollama's cloud
+    models, and what it sends goes to the internet through the student's
+    account; `kp keys add` says so when the chosen model is one of them.
+    Whatever listens at the port, the agent reaches: kingo-pod checks only
+    that a model server answers there. Under Linux, a program in the
+    sandbox can listen at the port while the server is off.
 - the student's dev server, on one port (`KINGO_DEV_PORT`, 5173 unless the
   student names another): on a Mac to connect, under Linux and WSL also to
   listen, so that the agent can start it there. Never a port of apps:
