@@ -131,6 +131,10 @@ func TestNamedProvider(t *testing.T) {
 func TestNamedProviderRefuses(t *testing.T) {
 	e := testEnv(t)
 	e.ServerPort = 4096
+	ollama, err := provider.Local("ollama", "ollama", map[string]string{"openai-chat": "http://localhost:11434/v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		r    Request
 		want string
@@ -142,6 +146,9 @@ func TestNamedProviderRefuses(t *testing.T) {
 		{Request{Agent: "opencode", Provider: kt(t), Model: keys.Model{ID: "deepseek-chat", Context: 8192}}, "must be between"},
 		// the same model ID with an OpenRouter key: there it needs a maker
 		{Request{Agent: "claude", Provider: provider.OpenRouter, Model: deepseek}, "openrouter.ai/models"},
+		// a model on this laptop waits for part L3: a route there would
+		// open the laptop
+		{Request{Agent: "opencode", Provider: ollama, Model: keys.Model{ID: "qwen3", Context: keys.MinLocalContext}}, "cannot start an agent with a model on this laptop yet (ollama)"},
 	} {
 		c.r.KeyID, c.r.ID = "kt-key", "abcdefghij"
 		if _, err := Build(c.r, e); err == nil || !strings.Contains(err.Error(), c.want) {

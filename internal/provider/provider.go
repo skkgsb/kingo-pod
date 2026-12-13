@@ -5,7 +5,8 @@
 // instead of naming them itself (Frank, 12 Dec 2026: "allgemeiner weg,
 // bitte planen"; plan "Anbieter mit Adresse", part A). A course names
 // any other by the address of each API it offers (part B; Frank, 13 Dec
-// 2026: "Je API eine").
+// 2026: "Je API eine"), and a student a model server on this laptop, such
+// as Ollama (Local; plan "Modelle auf dem eigenen Laptop", part L1).
 package provider
 
 import (
@@ -13,6 +14,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -106,10 +108,13 @@ type Provider struct {
 	// Prefix is how its keys begin, "" when they do not tell.
 	Prefix string
 	Check  Check
+	// Local: its server is on this laptop and takes no key (Local).
+	Local bool
 }
 
 // Named reports whether p is a provider that a course or a student names
-// by the addresses of its APIs, not one kp knows.
+// by the addresses of its APIs, not one kp knows; a Local one too, which
+// the agents reach in another way (part L3).
 func (p Provider) Named() bool { return p.Kind != "" && p.Address == "" }
 
 // Speaks reports whether p speaks a.
@@ -237,18 +242,61 @@ var ends = map[API][]string{
 // the provider's docs give it; CleanBase takes off what the agent adds.
 // An *AddressError says which address kp does not take.
 func Named(kind, name string, addresses map[string]string) (Provider, error) {
+	return named(kind, name, addresses, CheckBase)
+}
+
+// Local is a model server on this laptop that a student names, such as
+// Ollama, LM Studio or llama.cpp: its name, and the address of each API it
+// offers, as Named takes them, but each at http://localhost or
+// http://127.0.0.1 and a port (CheckLocalBase). It takes no key, so the agents
+// need no proxy to reach it: the sandbox opens its ports (Ports) as it
+// opens the course's apps', and the agents go there themselves (Frank,
+// 12 Dec 2026: "warum kann man nicht direkt den port ansteuern?"; 13 Dec:
+// any server on localhost). Its bases name 127.0.0.1, where Ollama
+// listens, as the apps' addresses do: a Mac may take localhost for ::1.
+func Local(kind, name string, addresses map[string]string) (Provider, error) {
+	p, err := named(kind, name, addresses, CheckLocalBase)
+	p.Local = true
+	return p, err
+}
+
+// named is the provider of Named and Local, whose addresses check takes.
+func named(kind, name string, addresses map[string]string, check func(string) error) (Provider, error) {
 	p := Provider{Kind: kind, Name: name, Bases: map[API]string{}, Check: ModelsCheck}
 	for _, api := range slices.Sorted(maps.Keys(addresses)) {
 		a := API(api)
-		switch err := CheckBase(addresses[api]); {
+		switch err := check(addresses[api]); {
 		case !slices.Contains(APIs, a):
 			return p, &AddressError{api, fmt.Errorf("kingo-pod knows no API %s. It knows %s", api, known())}
 		case err != nil:
 			return p, &AddressError{api, err}
 		}
-		p.Bases[a] = CleanBase(a, addresses[api])
+		base := CleanBase(a, addresses[api])
+		if rest, ok := strings.CutPrefix(base, "http://localhost:"); ok {
+			base = "http://127.0.0.1:" + rest // only Local's: CheckBase takes https
+		}
+		p.Bases[a] = base
 	}
 	return p, nil
+}
+
+// Ports are the ports of p's APIs on this laptop, each once, from the
+// smallest: those the sandbox opens for a Local provider; none for
+// another, which the agents reach through nono's proxy.
+func (p Provider) Ports() []int {
+	if !p.Local {
+		return nil
+	}
+	var out []int
+	for _, base := range p.Bases {
+		if u, err := url.Parse(base); err == nil {
+			if n, ok := LaptopPort(u.Port()); ok {
+				out = append(out, n)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // ModelsURL is where kp asks p for its list of models, with the key
@@ -319,23 +367,63 @@ func CleanBase(a API, address string) string {
 // provider that a course or a student names: https; a server by its name,
 // with a dot and a last part of letters, so no number such as 127.0.0.1
 // and no name of the local network (Frank, 12 Dec 2026: "Später, eigener
-// Teil": a route to the laptop would open its services to the agents);
-// and only characters that are safe in JSON, TOML and a command line,
-// where the address goes: so no name before an @ (https://a.edu@b.com
-// goes to b.com), no ?, no # and no %. A name that the network leads to
-// the laptop is not caught: a course is signed by its teacher, and a
-// student's own address is their own.
+// Teil": a route to the laptop would open its services to the agents; a
+// model on this laptop goes by Local instead); and the characters
+// checkChars takes. A name that the network leads to the laptop is not
+// caught: a course is signed by its teacher, and a student's own address
+// is their own.
 func CheckBase(address string) error {
+	if err := checkChars(address); err != nil {
+		return err
+	}
 	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "" {
+		return fmt.Errorf("%q is not an address kingo-pod takes. It takes an https address, such as https://api.example.com/v1", address)
+	}
+	return checkHost(u.Hostname())
+}
+
+// CheckLocalBase says whether address can be the address of an API of a
+// model server on this laptop (Local): http, the server localhost or
+// 127.0.0.1, a port LaptopPort takes, and the characters checkChars
+// takes. A server in the local network stays out: its port is not on this
+// laptop, so a hole in the sandbox would not reach it. Which program
+// answers at the port, kp asks before each start (part L3).
+func CheckLocalBase(address string) error {
+	if err := checkChars(address); err != nil {
+		return err
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "http" || u.Opaque != "" || !slices.Contains([]string{"localhost", "127.0.0.1"}, strings.ToLower(u.Hostname())) {
+		return fmt.Errorf("%q is not an address on this laptop that kingo-pod takes. It takes http://localhost and a port, such as http://localhost:11434 for Ollama", address)
+	}
+	if _, ok := LaptopPort(u.Port()); !ok {
+		return fmt.Errorf("the address %s names no port from 1024 to 65535. A model server on this laptop listens at one, such as 11434 for Ollama", address)
+	}
+	return nil
+}
+
+// LaptopPort is s as a port on this laptop that the sandbox may open for
+// a program the student runs (a model server, a dev server): from 1024 to
+// 65535, as the system's own services listen below (a web server, the
+// printer's), written without a 0 in front.
+func LaptopPort(s string) (int, bool) {
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n >= 1024 && n <= 65535 && strconv.Itoa(n) == s
+}
+
+// checkChars says whether address is short enough and holds only
+// characters that are safe in JSON, TOML and a command line, where the
+// address goes: so no name before an @ (https://a.edu@b.com goes to
+// b.com), no ?, no # and no %.
+func checkChars(address string) error {
 	switch {
 	case len(address) > 200:
 		return fmt.Errorf("the address %s is longer than 200 characters", address)
 	case strings.ContainsFunc(address, func(r rune) bool { return !safe(r) }):
 		return fmt.Errorf("the address %q holds a character that kingo-pod does not take in an address. It takes letters, digits and - . _ ~ / :", address)
-	case err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "":
-		return fmt.Errorf("%q is not an address kingo-pod takes. It takes an https address, such as https://api.example.com/v1", address)
 	}
-	return checkHost(u.Hostname())
+	return nil
 }
 
 // safe is a character CheckBase takes: no @, %, quote, space or sign that

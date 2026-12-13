@@ -115,7 +115,8 @@ func Listed(id, named string, ids []string) error {
 // the agents take there, with its context, which kp cannot look up there,
 // and the addresses, by the API's name, as the provider's docs give them
 // (provider.Named takes off what an agent adds itself). kp names it by
-// the kind of the key.
+// the kind of the key. With every address on this laptop, it is a model
+// server there (Local; part L1).
 type OwnProvider struct {
 	Model   string            `toml:"model"`
 	Context int               `toml:"context"`
@@ -124,7 +125,21 @@ type OwnProvider struct {
 
 // Provider is o as the provider of keys of the kind.
 func (o OwnProvider) Provider(kind string) (provider.Provider, error) {
+	if o.Local() {
+		return provider.Local(kind, kind, o.Address)
+	}
 	return provider.Named(kind, kind, o.Address)
+}
+
+// Local reports whether o is a model server on this laptop: it names
+// addresses, each one there (provider.CheckLocalBase).
+func (o OwnProvider) Local() bool {
+	for _, address := range o.Address {
+		if provider.CheckLocalBase(address) != nil {
+			return false
+		}
+	}
+	return len(o.Address) > 0
 }
 
 // ModelOf is the model o names, with its context.
@@ -132,13 +147,14 @@ func (o OwnProvider) ModelOf() Model { return Model{ID: o.Model, Context: o.Cont
 
 // Check says whether o can be the provider of the agents for a key of the
 // kind: an address kp takes for each API it names, and a model with its
-// context (Model.CheckAt).
+// context that the provider takes (Model.CheckFor).
 func (o OwnProvider) Check(kind string) error {
 	if len(o.Address) == 0 {
 		return errors.New("it names no address")
 	}
-	if _, err := o.Provider(kind); err != nil {
+	p, err := o.Provider(kind)
+	if err != nil {
 		return err
 	}
-	return o.ModelOf().CheckAt(kind)
+	return o.ModelOf().CheckFor(p)
 }
