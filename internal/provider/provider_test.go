@@ -117,6 +117,9 @@ func TestCleanBase(t *testing.T) {
 		{Chat, "https://api.example.com/v1/", "https://api.example.com/v1"},
 		{Responses, "https://api.example.com/v1/responses", "https://api.example.com/v1"},
 		{Responses, "https://api.example.com/v1/chat/completions", "https://api.example.com/v1/chat/completions"},
+		// the server in small letters, the path as written (part E)
+		{Chat, "HTTPS://API.Example.com/V1/chat/completions", "https://api.example.com/V1"},
+		{Chat, "https://API.Example.com", "https://api.example.com"},
 	} {
 		if got := CleanBase(c.api, c.address); got != c.want {
 			t.Errorf("%s %s: %s, want %s", c.api, c.address, got, c.want)

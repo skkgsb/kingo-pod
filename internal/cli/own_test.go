@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -225,13 +226,15 @@ func TestOwnAddresses(t *testing.T) {
 // The apps send a key where the agents would (plan "Anbieter mit
 // Adresse", part E): a key of one's own to the provider the student named
 // for it, a course's key to the provider its course names, also when the
-// course gives that key to n8n alone; while models.toml, which may name
-// the provider of a key, cannot be read, only a key named after its course
-// goes anywhere (named).
+// course gives that key to n8n alone, and never to the provider of another
+// course; while models.toml, which may name the provider of a key, cannot
+// be read, only a key named after its course goes anywhere, and kp up says
+// so.
 func TestAppProvider(t *testing.T) {
 	l := newLaptop(t)
 	f := &keys.File{}
-	for _, k := range []keys.Key{{Name: "my deepseek key", Kind: "deepseek", Value: ownKey}, {Name: "KT kt-2027 key", Kind: "kt", Value: "sk-kt-course-0123456789"}} {
+	for _, k := range []keys.Key{{Name: "my deepseek key", Kind: "deepseek", Value: ownKey}, {Name: "KT kt-2027 key", Kind: "kt", Value: "sk-kt-course-0123456789"},
+		{Name: "LG other-2027 key", Kind: "lg", Value: "sk-kt-other-0123456789"}} {
 		if err := f.Put(k); err != nil {
 			t.Fatal(err)
 		}
@@ -248,14 +251,17 @@ func TestAppProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &project.Project{Course: "kt-2027", Keys: map[string]string{"deepseek": "my-deepseek-key", "kt": "kt-kt-2027-key"}}
-	a, _ := l.app()
+	// lg: a key named after another course, whose kind this course does
+	// not name; appProvider never looks at another course
+	p := &project.Project{Course: "kt-2027", Keys: map[string]string{"deepseek": "my-deepseek-key", "kt": "kt-kt-2027-key", "lg": "lg-other-2027-key"}}
+	a, warned := l.app()
 	providers := func() map[string]provider.Provider {
 		t.Helper()
 		ks, err := a.appKeys(p, &spec)
 		if err != nil {
 			t.Fatal(err)
 		}
+		a.unreadModelsNote(apps.Course{Keys: ks})
 		out := map[string]provider.Provider{}
 		for _, k := range ks {
 			out[k.Kind] = k.Provider
@@ -269,6 +275,9 @@ func TestAppProvider(t *testing.T) {
 	if kt := got["kt"]; kt.Name != "KT" || kt.Base(provider.Chat) != "https://api.kt.example.com/v1" {
 		t.Errorf("the course's key for n8n: %+v", kt)
 	}
+	if lg := got["lg"]; lg.Kind != "" || warned.Len() > 0 {
+		t.Errorf("another course's provider: %+v %q", lg, warned)
+	}
 	os.WriteFile(l.places.ModelsFile(), []byte("[provider.my-deepseek-key\n"), 0o600)
 	got = providers()
 	if ds := got["deepseek"]; ds.Kind != "" {
@@ -276,5 +285,8 @@ func TestAppProvider(t *testing.T) {
 	}
 	if kt := got["kt"]; kt.Name != "KT" {
 		t.Errorf("the course's key, with models.toml unread: %+v", kt)
+	}
+	if !strings.Contains(warned.String(), "! n8n gets no credential for a key at an address you gave while kingo-pod cannot read") {
+		t.Errorf("no word of models.toml: %q", warned)
 	}
 }

@@ -129,13 +129,13 @@ func addressAnswer(s string) error {
 // askProvider asks, in a terminal, where the agents send the new key k,
 // when kp knows no provider for it: not one kp knows, and no course here
 // names one of its kind (models.named). No, or no address: the key is for
-// n8n or Langflow only, and nil.
+// Langflow only, and nil; n8n gets no credential for it (appProvider).
 func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
 	if _, known := provider.Builtin(k.Kind); known || ms.named(k, nil).From != noModel {
 		return nil, nil
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("Do kpc, kpo or kpx use this key for %s?", k.Kind),
-		"kingo-pod then asks for the address of each API of the provider, from its docs, and the model. Say no for a key that n8n or Langflow use.")
+		"kingo-pod then asks for the address of each API of the provider, from its docs, and the model; n8n then takes the key at that address too. Say no for a key that only Langflow uses.")
 	if err != nil || !yes {
 		return nil, err
 	}

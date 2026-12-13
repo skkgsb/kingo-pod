@@ -456,16 +456,9 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	if err != nil {
 		return nil, err
 	}
-	// the course of p as spec has it; with models.toml unread, the
-	// providers of keys of one's own are unknown, and n8n gets no
-	// credential for them (named)
-	ms, _ := a.loadModels(nil, sync.OnceValue(func() map[string]*course.Spec {
-		courses := a.coursesHere()
-		if p.Course != "" {
-			courses[p.Course] = spec
-		}
-		return courses
-	}))
+	// where a key of one's own goes (models.toml), and the course of p
+	// as spec has it: no other course (appProvider)
+	ms, _ := a.loadModels(nil, func() map[string]*course.Spec { return map[string]*course.Spec{p.Course: spec} })
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
@@ -477,11 +470,23 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
-			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p),
+			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),
 				Open: func(ctx context.Context) (string, error) { return a.keyValue(ctx, f, k) }})
 		}
 	}
 	return out, nil
+}
+
+// unreadModelsNote says, before kp up puts c's keys into its apps, that
+// n8n gets no credential for a key of c's without a provider while
+// models.toml, which may name it, cannot be read (byAddress).
+func (a *App) unreadModelsNote(c apps.Course) {
+	if !slices.ContainsFunc(c.Keys, func(k apps.Key) bool { return k.Provider.Kind == "" && slices.Contains(k.Apps, "n8n") }) {
+		return
+	}
+	if _, err := keys.LoadModels(a.Places.ModelsFile()); err != nil {
+		fmt.Fprintf(a.Err, "! n8n gets no credential for a key at an address you gave while kingo-pod cannot read %s: %v. Correct the file, then run kp up again.\n", a.short(a.Places.ModelsFile()), err)
+	}
 }
 
 // appsUp starts the apps of the course of the project want.
@@ -490,6 +495,7 @@ func (a *App) appsUp(ctx context.Context, want string) error {
 	if err != nil {
 		return err
 	}
+	a.unreadModelsNote(c)
 	m, err := a.courseManager(c, true)
 	if err != nil {
 		return err

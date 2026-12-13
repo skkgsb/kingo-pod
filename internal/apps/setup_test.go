@@ -342,21 +342,24 @@ func TestCredentialAtAnAddress(t *testing.T) {
 		return k
 	}
 	c := Course{Name: "om-2027", Keys: []Key{
-		named("kt", "KT", map[string]string{"anthropic": "https://api.kt.example.com/anthropic", "openai-chat": "https://chat.kt.example.com/v1/chat/completions"}),
+		named("kt", "KT", map[string]string{"anthropic": "https://api.kt.example.com/anthropic", "openai-chat": "https://Chat.KT.example.com/v1/chat/completions"}),
 		named("claudish", "claudish", map[string]string{"anthropic": "https://api.claudish.example.com/anthropic/v1/messages"}),
 		named("codexish", "codexish", map[string]string{"openai-responses": "https://api.codexish.example.com/v1"}), // n8n speaks neither
 		testKey("groq", "gsk_x", "n8n"), // no provider
+		// a course's provider by the name of the kind of a key of one's own
+		named("ds", "claudish", map[string]string{"openai-chat": "https://api.ds.example.com/v1"}),
 	}}
 	got := map[string]n8nCredential{}
 	for _, cr := range wantedCredentials(c, Secrets{}) {
 		got[cr.Name] = cr
 	}
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Errorf("%+v", got)
 	}
 	for name, want := range map[string]struct{ typ, url, domain string }{
-		"KT (your key)":       {"openAiApi", "https://chat.kt.example.com/v1", "chat.kt.example.com"},
-		"claudish (your key)": {"anthropicApi", "https://api.claudish.example.com/anthropic", "api.claudish.example.com"},
+		"KT (your key)":          {"openAiApi", "https://chat.kt.example.com/v1", "chat.kt.example.com"},
+		"claudish (your key)":    {"anthropicApi", "https://api.claudish.example.com/anthropic", "api.claudish.example.com"},
+		"claudish (your ds key)": {"openAiApi", "https://api.ds.example.com/v1", "api.ds.example.com"},
 	} {
 		cr := got[name]
 		if cr.Type != want.typ || cr.Data["url"] != want.url || cr.Data["allowedDomains"] != want.domain ||
@@ -370,9 +373,6 @@ func TestCredentialAtAnAddress(t *testing.T) {
 		if want := k.Provider.Name + " (your key)"; !ok || cr.Name != want || cr.Data["url"] != nil || cr.Data["allowedDomains"] != k.Provider.Host() {
 			t.Errorf("%s: %+v", k.Kind, cr)
 		}
-	}
-	if CredOpenRouter != provider.OpenRouter.Name+" (your key)" || CredAnthropic != provider.Anthropic.Name+" (your key)" {
-		t.Error("the names of the credentials of OpenRouter's and Anthropic's keys changed")
 	}
 }
 

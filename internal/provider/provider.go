@@ -294,9 +294,18 @@ type AddressError struct {
 
 func (e *AddressError) Error() string { return "the address for " + e.API + ": " + e.Err.Error() }
 
-// CleanBase is address as the base of a: without a slash at the end, and
-// without what the agent adds itself (ends).
+// CleanBase is address as the base of a: its scheme and server in small
+// letters, as DNS reads them, so that one server is written one way (n8n's
+// allowed domain, a course update's new address); without a slash at the
+// end; and without what the agent adds itself (ends).
 func CleanBase(a API, address string) string {
+	if i := strings.Index(address, "://"); i >= 0 {
+		end := len(address)
+		if j := strings.IndexByte(address[i+3:], '/'); j >= 0 {
+			end = i + 3 + j
+		}
+		address = strings.ToLower(address[:end]) + address[end:]
+	}
 	address = strings.TrimRight(address, "/")
 	for _, e := range ends[a] {
 		if base, ok := strings.CutSuffix(address, e); ok {

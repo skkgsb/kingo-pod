@@ -217,6 +217,15 @@ func checkModel(kind string, use Use) error {
 	return use.model().Check()
 }
 
+// forN8n reports whether n8n can take the key of the kind: a provider its
+// line names must speak an API n8n has a credential for (apps.N8nAPI). A
+// line without one stays as it was.
+func forN8n(s Spec, kind string) bool {
+	p, _ := s.Provider(kind)
+	api, _ := apps.N8nAPI(p)
+	return !s.Keys[kind].Named() || api != ""
+}
+
 // forAgents reports whether the agents can use a key of the kind: its
 // provider, one kp knows or the one the line names, speaks an agent's API.
 func forAgents(s Spec, kind string) bool {
@@ -426,6 +435,9 @@ func Parse(data []byte) (Spec, error) {
 				return s, fail(fmt.Sprintf("the key %s names %q twice", kind, t), "keys", kind, "for")
 			case t == "agents" && !forAgents(s, kind):
 				return s, fail(fmt.Sprintf(`kingo-pod knows no provider of the kind %s for the agents. It knows %s. For another provider, name it and the address of each API it offers in the line of the key, such as name = "KT" and address.openai-chat = "https://api.example.com/v1"`, kind, strings.Join(keys.ForAgents, " and ")), "keys", kind, "for")
+			case t == "n8n" && !forN8n(s, kind):
+				return s, fail(fmt.Sprintf("n8n takes the key %s only at the address of %s (address.%s) or of %s (address.%s), and its line names neither",
+					kind, provider.Chat.Title(), provider.Chat, provider.Messages.Title(), provider.Messages), "keys", kind, "for")
 			}
 		}
 		if err := checkModel(kind, use); err != nil {
