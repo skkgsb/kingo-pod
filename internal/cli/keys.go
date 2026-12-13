@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -492,18 +494,34 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 	return nil
 }
 
-// offerProjects lets the student tick the projects that use a new key, once
-// there are two of its kind; with one key kingo never asks (Skizze, "Keys
-// pro Projekt").
+// offerProjects lets the student tick the projects that use k, a new key
+// in f, once f has another key: with k alone, the agents of every project
+// take it without a question (agentKey). The Skizze asked only from the
+// second key of a kind on ("Keys pro Projekt", 30 Nov), when nearly every
+// key was OpenRouter's. Now each provider with an address and each model
+// server on this laptop is a kind of its own, and the first key of a kind
+// stayed unused in every project with another key, whose agents keep
+// theirs (giveKey); so kp asks from the first key on (Frank, 13 Dec 2026:
+// "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
-	if len(f.OfKind(k.Kind)) < 2 || err != nil || len(l.Projects) == 0 {
+	if len(f.Keys) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
 		fmt.Fprintln(a.Out, "  Your projects keep their keys. To give a project this key, run: kp projects")
 		return
 	}
+	if err := a.giveProjects(l, f, k); err != nil && !errors.Is(err, errAborted) {
+		fmt.Fprintf(a.Err, "! kingo-pod could not save your projects: %v\n", err)
+	}
+}
+
+// giveProjects asks which projects of l use k, one of f's keys. A ticked
+// project whose agents can take k and, before it, took a key of another
+// kind gets the question of Choose its keys: which kind they take now
+// (chooseAgents).
+func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	var list []choice
 	width := nameWidth(l)
 	for _, p := range l.Projects {
@@ -511,17 +529,24 @@ func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	}
 	picked, err := a.chooseSome(fmt.Sprintf("Which projects should use %q?  (Space ticks, Enter saves)", k.Name), list, nil)
 	if err != nil || len(picked) == 0 {
-		return
+		return err
 	}
 	ms, _ := a.loadModels(l, nil)
 	for _, id := range picked {
-		ms.giveKey(f, l.ByID(id), k)
+		p := l.ByID(id)
+		before := ms.agentKinds(f, p)
+		ms.giveKey(f, p, k)
+		if both := ms.agentKinds(f, p); len(both) > 1 && slices.Contains(both, k.Kind) && !slices.Contains(before, k.Kind) {
+			if err := a.chooseAgents(ms, f, p, both); err != nil {
+				return err
+			}
+		}
 	}
 	if err := a.saveProjects(l); err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod could not save your projects: %v\n", err)
-		return
+		return err
 	}
 	fmt.Fprintf(a.Out, "✓ %d of your projects use %q now.\n", len(picked), k.Name)
+	return nil
 }
 
 func (a *App) keysCheck(ctx context.Context, name string) error {

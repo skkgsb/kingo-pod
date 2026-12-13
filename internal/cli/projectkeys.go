@@ -216,17 +216,8 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 	ms, _ := a.loadModels(l, nil) // a broken models.toml: the labels say so
 	both := ms.agentKinds(f, p)
 	if len(both) > 1 {
-		var list []choice
-		for _, kind := range both {
-			k, _ := f.Find(p.Keys[kind])
-			list = append(list, choice{agentLabel(kind, k.Name, ms.of(k, p)), kind})
-		}
-		kind, err := a.choose(fmt.Sprintf("%s has keys for two kinds of model. Which should the agents use?", p.Name), list)
-		if err != nil {
+		if err := a.chooseAgents(ms, f, p, both); err != nil {
 			return err
-		}
-		if kind != both[0] { // the default
-			p.Agents = kind
 		}
 	}
 	if err := a.saveProjects(l); err != nil {
@@ -244,6 +235,25 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 			k, _ := f.Find(p.Keys[kind])
 			fmt.Fprintf(a.Out, "  Its agents use the %s key.\n", ms.kindName(k, p))
 		}
+	}
+	return nil
+}
+
+// chooseAgents asks which of both, the kinds of p's keys that its agents
+// can use (models.agentKinds), they take; the first is the default.
+func (a *App) chooseAgents(ms *models, f *keys.File, p *project.Project, both []string) error {
+	var list []choice
+	for _, kind := range both {
+		k, _ := f.Find(p.Keys[kind])
+		list = append(list, choice{agentLabel(kind, k.Name, ms.of(k, p)), kind})
+	}
+	kind, err := a.choose(fmt.Sprintf("%s has keys for two kinds of model. Which should the agents use?", p.Name), list)
+	if err != nil {
+		return err
+	}
+	p.Agents = ""
+	if kind != both[0] { // the default
+		p.Agents = kind
 	}
 	return nil
 }

@@ -342,6 +342,49 @@ func TestMovedProject(t *testing.T) {
 	}
 }
 
+// From the first key of a kind on, kp offers a new key to the projects
+// (Frank, 13 Dec 2026), and a ticked project whose agents took a key of
+// another kind is asked which they take now. The very first key is
+// offered to none: the agents of every project take it.
+func TestFirstKeyOfAKind(t *testing.T) {
+	l := newLaptop(t)
+	newProject(t, l, "thesis")
+	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 || strings.Contains(r.out, "keep their keys") {
+		t.Errorf("the very first key: %d %q", r.code, r.out)
+	}
+	dir := newProject(t, l, "practice")
+	if r := l.run(anthropicKey+"\n", "keys", "add", "claude"); r.code != 0 || !strings.Contains(r.out, "Your projects keep their keys. To give a project this key, run: kp projects") {
+		t.Errorf("the first Anthropic key, without a terminal: %d %q", r.code, r.out)
+	}
+	a, out := l.app()
+	list := projects(t, l)
+	f, _ := keys.Load(l.places.KeysFile())
+	k, _ := f.Find("claude")
+	// Space ticks practice and Enter saves; Enter takes the first entry of
+	// the agents' menu, the default (menuKeys: a menu reads once more
+	// after its answer)
+	var moves strings.Builder
+	for _, p := range list.Projects {
+		if p.Dir == dir {
+			moves.WriteString(" ")
+		}
+		moves.WriteString("\x1b[B")
+	}
+	a.In = &menuKeys{first: moves.String() + "\r", n: 3}
+	if err := a.giveProjects(list, f, k); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	contains(t, "after the menus", out.String(), "practice has keys for two kinds of model. Which should the agents use?", `✓ 1 of your projects use "claude" now.`)
+	for _, p := range projects(t, l).Projects {
+		switch {
+		case p.Dir == dir && p.Keys["anthropic"] != k.ID():
+			t.Errorf("practice did not get the key: %+v", p)
+		case p.Dir != dir && p.Keys["anthropic"] != "":
+			t.Errorf("thesis got the key: %+v", p)
+		}
+	}
+}
+
 func TestKeyPerProject(t *testing.T) {
 	l := newLaptop(t)
 	practice(t, l)
