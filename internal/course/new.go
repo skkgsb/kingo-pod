@@ -44,8 +44,8 @@ changes = "First version."
 
 # These are the keys the course needs. kingo-pod asks each student once for
 # each key, checks the key, and keeps it on the laptop, outside the project.
-# for says who uses the key: "agents" (Claude Code, OpenCode), "langflow"
-# or "n8n".
+# for says who uses the key: "agents" (Claude Code, OpenCode and Codex),
+# "langflow" or "n8n".
 # The agents never see the key itself. Langflow gets it as a global
 # variable named like the kind of the key, for example "openrouter", and
 # n8n as a credential named like its provider, "OpenRouter (your key)". A
@@ -60,6 +60,20 @@ changes = "First version."
 #   openrouter = { for = ["agents"], context = 200000 }
 [keys]
 openrouter = { for = ["agents"] }
+# For a provider other than OpenRouter, give its key a part of its own
+# here, as in this example with made-up values. Each address is that of one
+# API, from the provider's docs: anthropic for Claude Code, openai-chat for
+# OpenCode, openai-responses for Codex. The guide for teachers explains it
+# ("Another provider"):
+# https://skkgsb.github.io/kingo-pod/teacher-guide/keys-and-the-model/
+#   [keys.kt]
+#   for = ["agents"]
+#   name = "KT"
+#   model = "kt-model-1"
+#   context = 131072
+#   address.anthropic = "https://api.kt.example.com/anthropic"
+#   address.openai-chat = "https://api.kt.example.com/v1"
+#   address.openai-responses = "https://api.kt.example.com/v1"
 
 # kingo-pod adds these lines to the .gitignore of each project, so that git
 # skips these files, for example big data files: lines = ["data/raw/"]
