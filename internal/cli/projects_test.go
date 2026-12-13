@@ -360,9 +360,9 @@ func TestFirstKeyOfAKind(t *testing.T) {
 	list := projects(t, l)
 	f, _ := keys.Load(l.places.KeysFile())
 	k, _ := f.Find("claude")
-	// Space ticks practice and Enter saves; Enter takes the first entry of
-	// the agents' menu, the default (menuKeys: a menu reads once more
-	// after its answer)
+	// Space ticks practice and Enter saves; Enter keeps the agents at the
+	// kind they take now, where their menu starts (menuKeys: a menu reads
+	// once more after its answer)
 	var moves strings.Builder
 	for _, p := range list.Projects {
 		if p.Dir == dir {
@@ -375,10 +375,11 @@ func TestFirstKeyOfAKind(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	contains(t, "after the menus", out.String(), "practice has keys for two kinds of model. Which should the agents use?", `✓ 1 of your projects use "claude" now.`)
+	ms, _ := a.loadModels(list, nil)
 	for _, p := range projects(t, l).Projects {
-		switch {
-		case p.Dir == dir && p.Keys["anthropic"] != k.ID():
-			t.Errorf("practice did not get the key: %+v", p)
+		switch kind := agentsKind(p, ms.agentKinds(f, &p)); {
+		case p.Dir == dir && (p.Keys["anthropic"] != k.ID() || kind != "openrouter"):
+			t.Errorf("practice: %+v, its agents take %q", p, kind)
 		case p.Dir != dir && p.Keys["anthropic"] != "":
 			t.Errorf("thesis got the key: %+v", p)
 		}

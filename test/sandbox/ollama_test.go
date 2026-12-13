@@ -7,7 +7,8 @@
 // Ollama speaks them (Anthropic's Messages API for Claude Code, Chat
 // Completions for OpenCode, the Responses API for Codex), not what the
 // model is worth: whether the tool ran the right command is only logged,
-// and an agent that does not end in time fails only without the formats.
+// and once Ollama has answered the request with the tool's result, the
+// agent gets a minute to end before the test stops it.
 // The CI job ollama starts Ollama as a student does, with the context kp
 // asks for (test/sandbox/ollama-setup.sh). The test puts a recorder in
 // front of it, which kp adds as the model server and the agents ask in
@@ -16,6 +17,7 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -27,6 +29,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,12 +87,11 @@ func TestOllamaInTheSandbox(t *testing.T) {
 	for _, f := range toolFormats {
 		before := len(rec.notes())
 		start := time.Now()
+		stop, stopped := rec.stopAfter(f.path, f.call, f.result, time.Minute)
 		// 2 to 4 minutes on 13 Dec 2026; 10 at most, so that three
 		// agents and the downloads stay inside go test's 45
-		const limit = 10 * time.Minute
-		out, err := w.kingo("", limit, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
-		took := time.Since(start)
-		t.Logf("%s, after %s:\n%s", f.agent, took.Round(time.Second), out)
+		out, err := w.kingoUntil(stop, 10*time.Minute, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
+		t.Logf("%s, after %s:\n%s", f.agent, time.Since(start).Round(time.Second), out)
 		called, returned, ran := false, false, false
 		for _, n := range rec.notes()[before:] {
 			var asked struct {
@@ -118,13 +120,13 @@ func TestOllamaInTheSandbox(t *testing.T) {
 			called = called || f.call.Match(n.answer)
 		}
 		switch {
-		case err != nil && took >= limit && called && returned:
+		case err != nil && !stopped():
+			t.Errorf("%s failed: %v", f.agent, err)
+		case err != nil:
 			// the small model went on after the tool's result: kpc
 			// asked it 16 times in 10 minutes once (13 Dec 2026, after
-			// rc.24), but the formats were there
-			t.Logf("%s did not end in %s, after the tool call and its result", f.agent, limit)
-		case err != nil:
-			t.Errorf("%s failed: %v", f.agent, err)
+			// rc.24)
+			t.Logf("%s: stopped a minute after Ollama took the tool's result", f.agent)
 		}
 		switch {
 		case !called:
@@ -136,20 +138,23 @@ func TestOllamaInTheSandbox(t *testing.T) {
 	}
 }
 
-// ollamaNote is one request an agent sent Ollama, with Ollama's answer.
+// ollamaNote is one request an agent sent Ollama, with Ollama's answer;
+// done: the answer is complete.
 type ollamaNote struct {
 	path          string
 	status        int
 	asked, answer []byte
+	done          bool
 }
 
 // ollamaRecorder passes every request on to Ollama and keeps it with the
 // answer, which it streams on as Ollama sends it.
 type ollamaRecorder struct {
-	url   string
-	proxy *httputil.ReverseProxy
-	mu    sync.Mutex
-	seen  []*ollamaNote
+	url    string
+	proxy  *httputil.ReverseProxy
+	mu     sync.Mutex
+	seen   []*ollamaNote
+	onDone func(ollamaNote) // stopAfter's
 }
 
 func newOllamaRecorder(t *testing.T, ollama string) *ollamaRecorder {
@@ -175,6 +180,38 @@ func (rec *ollamaRecorder) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	rec.seen = append(rec.seen, n)
 	rec.mu.Unlock()
 	rec.proxy.ServeHTTP(&noted{ResponseWriter: rw, rec: rec, n: n}, r)
+	rec.mu.Lock()
+	n.done = true
+	note, onDone := *n, rec.onDone
+	rec.mu.Unlock()
+	if onDone != nil {
+		onDone(note)
+	}
+}
+
+// stopAfter returns a context that ends grace after Ollama has answered,
+// at path, a request that brings a tool's result (result) after an
+// answer with a tool call (call): the formats are proved then, and the
+// agent may end by itself meanwhile. stopped says whether it ended.
+func (rec *ollamaRecorder) stopAfter(path string, call, result *regexp.Regexp, grace time.Duration) (ctx context.Context, stopped func() bool) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var once sync.Once
+	var ended atomic.Bool
+	called := false
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	rec.onDone = func(n ollamaNote) {
+		if n.path != path || n.status != http.StatusOK {
+			return
+		}
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		if called && result.Match(n.asked) {
+			once.Do(func() { time.AfterFunc(grace, func() { ended.Store(true); cancel() }) })
+		}
+		called = called || call.Match(n.answer)
+	}
+	return ctx, ended.Load
 }
 
 // notes are copies of the requests the recorder saw, with the answers.

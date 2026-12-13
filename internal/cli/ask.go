@@ -114,11 +114,16 @@ type choice struct{ label, value string }
 
 // choose shows a menu; the list is the menu (Skizze, Runde 29).
 func (a *App) choose(title string, choices []choice) (string, error) {
+	return a.chooseAt(title, choices, "")
+}
+
+// chooseAt is choose with the cursor at the choice whose value is at.
+func (a *App) chooseAt(title string, choices []choice, at string) (string, error) {
 	opts := make([]huh.Option[string], len(choices))
 	for i, c := range choices {
 		opts[i] = huh.NewOption(c.label, c.value)
 	}
-	var v string
+	v := at // huh's Select starts at the option with its value
 	err := a.runForm(huh.NewSelect[string]().Title(title).Options(opts...).Value(&v))
 	return v, err
 }

@@ -2,28 +2,30 @@ name: kingo 2.0 ollama
 
 # The agents with a real Ollama, in a workflow of its own. Its job took
 # longer than any other in kingo2.yml (13 minutes under Ubuntu on 13 Dec
-# 2026, the rest of the run 9), so a push runs it only when it can find
+# 2026, the rest of the run 9), so it runs only where it can find
 # something (Frank, 13 Dec 2026: "nimm ollama test raus wenn nicht
-# nötig"): when the agents' versions change, its own test or setup, or
-# kp's part for a model on the laptop. Before each release it runs too:
-# kingo2-release.yml waits for it. By hand: gh workflow run
-# kingo2-ollama.yml --ref <branch>.
+# nötig"): before each release (kingo2-release.yml waits for it), and on
+# a side branch whose push changes what Ollama gets from kp. That is the
+# agents' versions, how kp sets the agents up (internal/agent), its part
+# for a model on the laptop, or this test. The merge to main brings the
+# same files again, so main runs it only by release. By hand: gh workflow
+# run kingo2-ollama.yml --ref <branch>.
 on:
   push:
-    branches: [main, "feature/kingo-2.0-*"]
+    branches: ["feature/kingo-2.0-*"]
     paths:
       - internal/versions/versions.toml
+      - internal/agent/**
       - internal/cli/local.go
+      - internal/keys/local.go
       - internal/provider/**
       - test/sandbox/ollama*
       - .github/workflows/kingo2-ollama.yml
   workflow_dispatch:
   workflow_call:
 
-# github.workflow: the release's name when it calls this one, so that a
-# release never waits for a push's run
 concurrency:
-  group: kingo2-ollama-${{ github.workflow }}-${{ github.ref }}
+  group: kingo2-ollama-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

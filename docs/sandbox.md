@@ -61,9 +61,8 @@ see "The open laptop").
   `TestLocalModelInTheSandbox`): the model's port answers, another
   service of this laptop and Docker's socket do not. The workflow
   `kingo2-ollama.yml` runs all three agents with a real Ollama and a
-  small model, each with a tool call (`TestOllamaInTheSandbox`): before
-  each release, and after a push that changes the agents' versions or
-  kp's part for a model on the laptop.
+  small model, each with a tool call (`TestOllamaInTheSandbox`); each
+  release waits for it.
   - What this leaves open (named in the guide for students too). The
     agent can do all that the server's API does, without a login: in
     Ollama, download models (often many GB), delete them or make new

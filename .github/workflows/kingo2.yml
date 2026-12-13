@@ -13,7 +13,8 @@ name: kingo 2.0
 # main runs them, so each merge is checked on a Mac before a
 # release. On a side branch, Mac-only code gets them when the subject of the
 # pushed commit (the last one of the push) begins with "[mac]", as in
-# "[mac] kingo-pod: …". The rule is the matrix list &systems below.
+# "[mac] kingo-pod: …". The rule is the matrix list &systems below, and
+# a copy of it in kingo2-ollama.yml (an anchor reaches no other file).
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]

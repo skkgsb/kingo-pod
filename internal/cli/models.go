@@ -557,8 +557,10 @@ func (m *models) agentKinds(f *keys.File, p *project.Project) []string {
 // they took before: a key of a second kind, which ko or kp keys add gives
 // a project, changes nothing for kc until the student says so (kingo
 // projects, then Keys); but a provider the project's course names for its
-// agents comes first, as the course chose it. f holds k.
-func (m *models) giveKey(f *keys.File, p *project.Project, k keys.Key) {
+// agents comes first, as the course chose it. f holds k. It returns the
+// kinds the agents can take now (agentKinds) when k brought them one more
+// to choose from, else nil.
+func (m *models) giveKey(f *keys.File, p *project.Project, k keys.Key) []string {
 	before := m.agentKinds(f, p)
 	if p.Keys == nil {
 		p.Keys = map[string]string{}
@@ -568,6 +570,10 @@ func (m *models) giveKey(f *keys.File, p *project.Project, k keys.Key) {
 	if p.Agents == "" && len(before) == 1 && len(after) > 1 && after[0] != before[0] && !slices.Contains(m.courseKinds(p), after[0]) {
 		p.Agents = before[0]
 	}
+	if len(after) > 1 && slices.Contains(after, k.Kind) && !slices.Contains(before, k.Kind) {
+		return after
+	}
+	return nil
 }
 
 // courseKinds are the kinds of the providers that the course of here

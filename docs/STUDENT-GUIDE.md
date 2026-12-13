@@ -630,10 +630,11 @@ key pays.
 
    kingo-pod says that Anthropic keeps what your agent sends with this key
    for up to 30 days.
-3. **Give the key to your project:** kingo-pod asks which of your
-   projects should use the key. Tick yours. If the project has your
-   course's key too, kingo-pod asks which kind the agents should use:
-   choose **Anthropic's**.
+3. **Give the key to your project:** if you have another key, such as
+   your course's, kingo-pod asks which of your projects should use the
+   new one. Tick yours. If the project has your course's key too,
+   kingo-pod asks which kind the agents should use: choose
+   **Anthropic's**.
 4. **Start Claude Code** with `kpc`. Type `/model` to pick another of
    Anthropic's models.
 
@@ -661,11 +662,11 @@ server on the internet. Each agent speaks one API: Anthropic's Messages API
    does not offer. Last, the model's ID at the provider and how many tokens
    it holds, from its list of models. kingo-pod then checks the key with
    the provider and names the agents that take it.
-3. **Give the key to your project:** kingo-pod asks which of your
-   projects should use the key. Tick yours. If the project has another
-   key for the agents too, kingo-pod asks which kind they should use.
-   Later, `kp projects` changes it: pick the project and choose
-   **Choose its keys**.
+3. **Give the key to your project:** if you have another key,
+   kingo-pod asks which of your projects should use the new one. Tick
+   yours. If the project has another key for the agents too, kingo-pod
+   asks which kind they should use. Later, `kp projects` changes it:
+   pick the project and choose **Choose its keys**.
 
 **To see the key's model and the provider's server,** run `kp keys`. If
 the provider offers OpenAI's Chat Completions API or Anthropic's Messages
@@ -742,11 +743,12 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnviron
 3. **Press Enter alone** where kingo-pod asks for the key, and Enter again
    for Ollama's address. Then pick the model, and press Enter for 65536
    tokens.
-4. **Give the model to your project:** kingo-pod asks which of your
-   projects should use the model. Tick yours. If the project has another
-   key for the agents too, such as your course's key, kingo-pod asks
-   which the agents should use: pick the model. Later, `kp projects`
-   changes it: pick the project and choose **Choose its keys**.
+4. **Give the model to your project:** if you have a key already,
+   kingo-pod asks which of your projects should use the model. Tick
+   yours. If the project has another key for the agents too, such as
+   your course's key, kingo-pod asks which the agents should use: pick
+   the model. Later, `kp projects` changes it: pick the project and
+   choose **Choose its keys**.
 5. **Start the agent** with `kpc`, `kpo` or `kpx`.
 
 **For another model server,** type the address it shows, such as

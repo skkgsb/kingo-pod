@@ -212,13 +212,14 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 		ticked = picked
 	}
 	p.Keys = chosen
-	p.Agents = ""
 	ms, _ := a.loadModels(l, nil) // a broken models.toml: the labels say so
 	both := ms.agentKinds(f, p)
 	if len(both) > 1 {
 		if err := a.chooseAgents(ms, f, p, both); err != nil {
 			return err
 		}
+	} else {
+		p.Agents = ""
 	}
 	if err := a.saveProjects(l); err != nil {
 		return err
@@ -240,14 +241,23 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 }
 
 // chooseAgents asks which of both, the kinds of p's keys that its agents
-// can use (models.agentKinds), they take; the first is the default.
+// can use (models.agentKinds), they take; the menu starts at the one they
+// take now, so that Enter changes nothing. The first is the default.
 func (a *App) chooseAgents(ms *models, f *keys.File, p *project.Project, both []string) error {
 	var list []choice
 	for _, kind := range both {
 		k, _ := f.Find(p.Keys[kind])
 		list = append(list, choice{agentLabel(kind, k.Name, ms.of(k, p)), kind})
 	}
-	kind, err := a.choose(fmt.Sprintf("%s has keys for two kinds of model. Which should the agents use?", p.Name), list)
+	how := "two"
+	if len(both) > 2 {
+		how = "several"
+	}
+	now := both[0]
+	if slices.Contains(both, p.Agents) {
+		now = p.Agents
+	}
+	kind, err := a.chooseAt(fmt.Sprintf("%s has keys for %s kinds of model. Which should the agents use?", p.Name, how), list, now)
 	if err != nil {
 		return err
 	}

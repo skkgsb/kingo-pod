@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/url"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -361,6 +360,9 @@ func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens in
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
 		}
 	}
+	if !existed { // after its model: the agents' menu names it
+		a.offerProjects(f, k)
+	}
 	return nil
 }
 
@@ -487,40 +489,38 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 		// "Standard Retention Timeframe"); zero retention only by contract.
 		fmt.Fprintln(a.Out, "  Anthropic keeps what your agent sends with this key for up to 30 days.")
 	}
-	if !existed {
-		a.offerProjects(f, k)
-	}
 	a.diskNote(<-disk)
 	return nil
 }
 
+// keepKeys says that kp gave a new key to no project.
+const keepKeys = "  Your projects keep their keys. To give a project this key, run: kp projects"
+
 // offerProjects lets the student tick the projects that use k, a new key
-// in f, once f has another key: with k alone, the agents of every project
-// take it without a question (agentKey). The Skizze asked only from the
-// second key of a kind on ("Keys pro Projekt", 30 Nov), when nearly every
-// key was OpenRouter's. Now each provider with an address and each model
-// server on this laptop is a kind of its own, and the first key of a kind
-// stayed unused in every project with another key, whose agents keep
-// theirs (giveKey); so kp asks from the first key on (Frank, 13 Dec 2026:
-// "ja, anpassen").
+// in f. With k alone, the agents of every project take it without a
+// question (agentKey). Else kp asks from the first key of a kind on, as a
+// project with another key keeps its agents' kind (giveKey) and would
+// never use k (Frank, 13 Dec 2026: "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
 	if len(f.Keys) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
-		fmt.Fprintln(a.Out, "  Your projects keep their keys. To give a project this key, run: kp projects")
+		fmt.Fprintln(a.Out, keepKeys)
 		return
 	}
-	if err := a.giveProjects(l, f, k); err != nil && !errors.Is(err, errAborted) {
-		fmt.Fprintf(a.Err, "! kingo-pod could not save your projects: %v\n", err)
+	switch err := a.giveProjects(l, f, k); {
+	case errors.Is(err, errAborted):
+		fmt.Fprintln(a.Out, keepKeys)
+	case err != nil:
+		fmt.Fprintf(a.Err, "! kingo-pod gave the key to no project: %v. To give a project this key, run: kp projects\n", err)
 	}
 }
 
 // giveProjects asks which projects of l use k, one of f's keys. A ticked
-// project whose agents can take k and, before it, took a key of another
-// kind gets the question of Choose its keys: which kind they take now
-// (chooseAgents).
+// project whose agents can take k and a key of another kind now gets the
+// question of Choose its keys: which kind they take (chooseAgents).
 func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	var list []choice
 	width := nameWidth(l)
@@ -534,9 +534,7 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	ms, _ := a.loadModels(l, nil)
 	for _, id := range picked {
 		p := l.ByID(id)
-		before := ms.agentKinds(f, p)
-		ms.giveKey(f, p, k)
-		if both := ms.agentKinds(f, p); len(both) > 1 && slices.Contains(both, k.Kind) && !slices.Contains(before, k.Kind) {
+		if both := ms.giveKey(f, p, k); both != nil {
 			if err := a.chooseAgents(ms, f, p, both); err != nil {
 				return err
 			}
