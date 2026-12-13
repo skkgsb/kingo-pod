@@ -21,12 +21,13 @@ import (
 const noCopy = "kingo-pod keeps no copy of this folder, because its commits and undo reach only the project"
 
 // startLine is what kpc takes from the start of its arguments: the
-// project's folder, --read and --write with theirs, and --yolo, --login
-// and --continue (Frank, 12 Dec 2026: kp claude --yolo is kpcy). The rest
-// goes to the agent.
+// project's folder, --read and --write with theirs, --key with the name of
+// a key, and --yolo, --login and --continue (Frank, 12 Dec 2026: kp claude
+// --yolo is kpcy). The rest goes to the agent.
 type startLine struct {
 	want              string   // the project's folder
 	read, write       []string // --read, --write
+	key               string   // --key: the agent takes this key here from now on
 	yolo, login, cont bool     // --yolo (y), --login (l), --continue
 	rest              []string // the agent's
 }
@@ -48,6 +49,20 @@ func splitStart(args []string) (startLine, error) {
 			continue
 		}
 		name, value, eq := strings.Cut(a, "=")
+		if name == "--key" {
+			args = args[1:]
+			if !eq && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+				value, args = args[0], args[1:]
+			}
+			switch {
+			case strings.TrimSpace(value) == "":
+				return startLine{}, usageError{"--key needs the name of one of your keys, for example: kpc --key ollama. To see them: kp keys"}
+			case s.key != "":
+				return startLine{}, usageError{"--key goes only once in a start"}
+			}
+			s.key = value
+			continue
+		}
 		if name != "--read" && name != "--write" {
 			if !took && !strings.HasPrefix(a, "-") {
 				s.want, took, args = a, true, args[1:]

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,6 +38,17 @@ type Project struct {
 	// of two kinds they can use (Frank, 30 Nov: "Agents use: …"); "" for
 	// OpenRouter's, the course's.
 	Agents string `toml:"agents,omitempty"`
+	// AgentKeys are the keys that single agents take in this project, by
+	// the agent ("claude" → "ollama"), as the student named them at a
+	// start with --key (Frank, 13 Dec 2026: "kpc wäre dann immer die
+	// zuletzt gewählte variante", "Pro Agent"). Such a key goes before
+	// Keys and Agents for its agent only: the apps keep Keys.
+	AgentKeys map[string]string `toml:"agent-keys,omitempty"`
+	// Logins are the agents that take the student's own login in this
+	// project, as at their last start with --login (Frank, 13 Dec 2026:
+	// "wenn ich zuletzt mit kp claude --login eingeloggt war, dann sollte
+	// kpc auch mit login arbeiten").
+	Logins []string `toml:"logins,omitempty"`
 	// AgentsMD is the SHA-256 of the AGENTS.md kingo wrote last: a file
 	// that differs was changed by someone else (Ensure).
 	AgentsMD string `toml:"agents-md,omitempty"`
@@ -54,6 +66,48 @@ type Project struct {
 	// "pro Projekt einschaltbar"). Off by default: its tools cost room in
 	// every request to the model.
 	Browser bool `toml:"browser,omitempty"`
+}
+
+// TakeKey keeps that the agent takes the key id in p from now on; "" gives
+// it the project's key again. Either way, it takes no login.
+func (p *Project) TakeKey(agent, id string) {
+	p.Logins = slices.DeleteFunc(p.Logins, func(a string) bool { return a == agent })
+	if id == "" {
+		delete(p.AgentKeys, agent)
+		return
+	}
+	if p.AgentKeys == nil {
+		p.AgentKeys = map[string]string{}
+	}
+	p.AgentKeys[agent] = id
+}
+
+// TakeLogin keeps that the agent takes the student's login in p from now
+// on, and none of the keys.
+func (p *Project) TakeLogin(agent string) {
+	delete(p.AgentKeys, agent)
+	if !p.UsesLogin(agent) {
+		p.Logins = append(p.Logins, agent)
+	}
+}
+
+// UsesLogin reports whether the agent takes the student's login in p.
+func (p Project) UsesLogin(agent string) bool { return slices.Contains(p.Logins, agent) }
+
+// ForgetKey takes the key id out of what the agents take in p, and
+// reports whether one took it.
+func (p *Project) ForgetKey(id string) bool {
+	n := len(p.AgentKeys)
+	maps.DeleteFunc(p.AgentKeys, func(_, k string) bool { return k == id })
+	return len(p.AgentKeys) < n
+}
+
+// ForgetLogins makes every agent in p take a key again, and reports
+// whether one took the login.
+func (p *Project) ForgetLogins() bool {
+	had := len(p.Logins) > 0
+	p.Logins = nil
+	return had
 }
 
 // Folder is one more folder of a project: to read, or to read and write.

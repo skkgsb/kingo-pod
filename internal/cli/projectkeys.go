@@ -12,6 +12,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -80,29 +81,117 @@ func (a *App) isPlayground(l *project.List, p *project.Project) bool {
 }
 
 // confirmCourseKey asks whether the playground p in l may use k, the key
-// of a course, one of f's; without a terminal, it may not. A yes is kept
-// at once, also when the start stops later.
+// of a course, one of f's (askCourseKey). A yes is kept at once, also when
+// the start stops later.
 func (a *App) confirmCourseKey(ms *models, f *keys.File, l *project.List, k keys.Key, p *project.Project, agent string) (*keys.Key, error) {
-	own := "Add a key of your own: " + addKey(ownKeyName)
-	if agent == "claude" {
-		own += ". Or start with kpcl, for your Claude subscription"
-	}
-	if !a.interactive() {
-		return nil, fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
-	}
-	yes, err := a.confirmWith(fmt.Sprintf("The key %q is your course's. Should %s use it too?", k.Name, p.Name),
-		"Your course's budget then pays for your work in "+p.Name+". kingo-pod asks this once.")
-	switch {
-	case err != nil:
+	if err := a.askCourseKey(k, p, agent); err != nil {
 		return nil, err
-	case !yes:
-		return nil, errors.New("nothing changed. " + own)
 	}
 	ms.giveKey(f, p, k)
 	if err := a.saveProjects(l); err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not keep your answer: %v. It asks again next time.\n", err)
 	}
 	return &k, nil
+}
+
+// askCourseKey asks whether p may use k, the key of a course; without a
+// terminal, it may not. nil: yes.
+func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
+	own := "Add a key of your own: " + addKey(ownKeyName)
+	if agent == "claude" {
+		own += ". Or start with kpcl, for your Claude subscription"
+	}
+	if !a.interactive() {
+		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
+	}
+	yes, err := a.confirmWith(fmt.Sprintf("The key %q is your course's. Should %s use it too?", k.Name, p.Name),
+		"Your course's budget then pays for your work in "+p.Name+". kingo-pod asks this once.")
+	switch {
+	case err != nil:
+		return err
+	case !yes:
+		return errors.New("nothing changed. " + own)
+	}
+	return nil
+}
+
+// namedKey is the key the agent takes in p of l because the student named
+// it: with --key now (named), else at an earlier start (p.AgentKeys); nil
+// and no error: the project's key counts (pickKey). Such a key goes to
+// the agent only: the project keeps its keys, for the other agents and the
+// apps. A key the agent cannot take stops the start (cannotTake); kp asks
+// once before a project without a course takes a course's key; and --key
+// with the project's key ends the choice (Frank, 13 Dec 2026: the plan for
+// --key, "Bauen, Login pro Projekt"). chose gets what kp says of a new
+// choice, once the list keeps it.
+func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Project, agent, named string, chose *string) (*keys.Key, error) {
+	label := versions.Label(agent)
+	back := "" // how to go back to the project's key
+	def, _ := ms.agentKey(f, p, agent)
+	if def != nil {
+		back = shortcut.Plain(agent) + " --key " + quoteArg(def.Name)
+	}
+	if named == "" {
+		id := p.AgentKeys[agent]
+		if id == "" {
+			return nil, nil
+		}
+		k, ok := f.Find(id)
+		if !ok { // gone from keys.toml: the project's key again
+			p.TakeKey(agent, "")
+			return nil, nil
+		}
+		if !ms.canUse(agent, p)(k) {
+			return nil, a.cannotTake(ms, p, agent, k)
+		}
+		note := fmt.Sprintf("%s takes your key %q, as you chose with --key.", label, k.Name)
+		if back != "" {
+			note += " For the project's key: " + back
+		}
+		fmt.Fprintln(a.Err, note)
+		return &k, nil
+	}
+	k, ok := f.Find(named)
+	if !ok {
+		return nil, a.noKey(f, named)
+	}
+	if !ms.canUse(agent, p)(k) {
+		return nil, a.cannotTake(ms, p, agent, k)
+	}
+	if def != nil && def.ID() == k.ID() {
+		if p.AgentKeys[agent] != "" || p.UsesLogin(agent) {
+			p.TakeKey(agent, "")
+			*chose = fmt.Sprintf("✓ %s takes the key of %s again, %q.", label, p.Name, k.Name)
+		}
+		return nil, nil
+	}
+	if p.AgentKeys[agent] == k.ID() && !p.UsesLogin(agent) {
+		return &k, nil
+	}
+	if p.Course == "" && p.Keys[k.Kind] != k.ID() && a.coursesKey(ms, l, k) {
+		if err := a.askCourseKey(k, p, agent); err != nil {
+			return nil, err
+		}
+	}
+	p.TakeKey(agent, k.ID())
+	*chose = fmt.Sprintf("✓ %s takes your key %q in %s now, and next time too. The other agents and the apps keep theirs.", label, k.Name, p.Name)
+	if back != "" {
+		*chose += "\n  To go back to the project's key: " + back
+	}
+	return &k, nil
+}
+
+// cannotTake says why the agent cannot take k in p (whyNot), else with
+// which agents k works.
+func (a *App) cannotTake(ms *models, p *project.Project, agent string, k keys.Key) error {
+	if err := ms.whyNot(p, agent, k); err != nil {
+		return err
+	}
+	label := versions.Label(agent)
+	if with := agentsOf(ms.providerOf(k, p)); len(with) > 0 {
+		return fmt.Errorf("%s cannot take your key %q. That key works with %s", label, k.Name, andList(with))
+	}
+	return fmt.Errorf("%s cannot take your key %q. kingo-pod does not know where it goes", label, k.Name)
 }
 
 // pickKey is the key the agent takes in p (nil: a new project) of l: the one
@@ -212,6 +301,10 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 		ticked = picked
 	}
 	p.Keys = chosen
+	// the keys for all the agents at once: what one of them took with
+	// --key or --login goes (Frank, 13 Dec 2026)
+	p.AgentKeys = nil
+	p.ForgetLogins()
 	ms, _ := a.loadModels(l, nil) // a broken models.toml: the labels say so
 	both := ms.agentKinds(f, p)
 	if len(both) > 1 {
@@ -321,19 +414,41 @@ func agentLabel(kind, name string, m keyModel) string {
 
 // projectKeysLine says which keys a project uses, and, with two kinds the
 // agents can use, which they take: "keys: OpenRouter ai-mba-2027 key, claude · agents:
-// Anthropic's".
+// Anthropic's"; then what single agents took with --key or --login
+// (choicesLine).
 func projectKeysLine(p project.Project, f *keys.File, ms *models) string {
 	names := projectKeyNames(p, f)
+	var s string
 	switch len(names) {
 	case 0:
-		return "no key yet"
+		s = "no key yet"
 	case 1:
-		return "key: " + names[0]
+		s = "key: " + names[0]
+	default:
+		s = "keys: " + strings.Join(names, ", ")
+		if kind := agentsKind(p, ms.agentKinds(f, &p)); kind != "" {
+			k, _ := f.Find(p.Keys[kind])
+			s += " · agents: " + ms.kindName(k, &p) + "'s"
+		}
 	}
-	s := "keys: " + strings.Join(names, ", ")
-	if kind := agentsKind(p, ms.agentKinds(f, &p)); kind != "" {
-		k, _ := f.Find(p.Keys[kind])
-		s += " · agents: " + ms.kindName(k, &p) + "'s"
+	return s + choicesLine(p, f)
+}
+
+// choicesLine says what single agents take in p because the student chose
+// it with --key or --login: " · kpc: ollama · kpo: claude", or "".
+func choicesLine(p project.Project, f *keys.File) string {
+	var s string
+	for _, sc := range shortcut.All {
+		if len(sc.Switches) > 0 {
+			continue
+		}
+		id := p.AgentKeys[sc.Agent]
+		switch k, ok := f.Find(id); {
+		case p.UsesLogin(sc.Agent):
+			s += " · " + sc.Name + ": login"
+		case id != "" && ok:
+			s += " · " + sc.Name + ": " + k.Name
+		}
 	}
 	return s
 }

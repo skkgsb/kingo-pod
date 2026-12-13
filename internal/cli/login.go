@@ -12,6 +12,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
@@ -93,12 +94,22 @@ func (a *App) logout() error {
 			return fmt.Errorf("kingo-pod could not delete %s: %w", a.short(f), err)
 		}
 	}
-	a.Log.Info("logout", "tokens", gone, "files", removed)
-	if gone == 0 && removed == 0 {
+	// kpc takes a key again where it took the login (Frank, 13 Dec 2026)
+	kept := false
+	a.changeProjects(func(p *project.Project) bool {
+		had := p.ForgetLogins()
+		kept = kept || had
+		return had
+	})
+	a.Log.Info("logout", "tokens", gone, "files", removed, "projects", kept)
+	if gone == 0 && removed == 0 && !kept {
 		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. Nothing changed.")
 		return nil
 	}
 	fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.")
+	if kept {
+		fmt.Fprintln(a.Out, "  kpc takes your keys again in the projects where it took your login.")
+	}
 	return nil
 }
 

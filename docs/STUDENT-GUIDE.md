@@ -247,7 +247,8 @@ change how it starts:
 | Option | What it does |
 |---|---|
 | `--yolo` | the agent acts without asking ("yolo") |
-| `--login` | Claude Code with your Claude login instead of your OpenRouter key (see [Your Claude subscription](#your-claude-subscription)) |
+| `--login` | Claude Code with your Claude login instead of your OpenRouter key, in this project from now on (see [Your Claude subscription](#your-claude-subscription)) |
+| `--key <name>` | the agent takes this key, in this project from now on (see [One agent, another key](#one-agent-another-key)) |
 | `--continue` | the agent goes on with your last session in this project |
 
 **Combine them**, and add a folder if you like:
@@ -609,11 +610,15 @@ before each command.
   placeholder that is of no use outside the sandbox.
 - Only one session can use the login at a time. Two at once would break the
   login, so kingo-pod does not start a second one.
-- **To go back** to the course's model, start with `kpc`. Both ways stay set
-  up, side by side.
+- **kingo-pod keeps your choice for the project:** after `kpcl`, `kpc`
+  takes your login there too. Your other projects keep their keys.
+- **To go back** to the course's model, start with `--key` and your
+  course's key, such as `kpc --key "OpenRouter ai-mba-2027 key"`. Both ways
+  stay set up, side by side.
 - Your apps still use your course's key.
-- **To log out**, run `kp login logout`: kingo-pod then forgets your login.
-  `kp login` shows whether this laptop has your login.
+- **To log out**, run `kp login logout`: kingo-pod then forgets your login,
+  and `kpc` takes your keys again. `kp login` shows whether this laptop has
+  your login.
 
 ### An API key from Anthropic
 
@@ -774,6 +779,27 @@ on your laptop.
 
 **kingo-pod's tests** run all three agents with Ollama and `qwen3.5:2b`.
 It has not been tried with LM Studio or llama.cpp yet.
+
+### One agent, another key
+
+**To let one agent use another key in a project**, start it with `--key`
+and the key's name:
+
+```sh
+kpc --key ollama
+```
+
+kingo-pod keeps this for Claude Code in this project, so the next `kpc`
+takes the key too. OpenCode, Codex and your apps keep the project's key.
+`--key` works after each of the sixteen short commands, such as
+`kpxy --key ollama`. If the agent cannot work with the key, it does not
+start, and kingo-pod names the agents that can. `kp projects` shows your
+choice, such as `kpc: ollama`.
+
+**To go back**, start with `--key` and the project's key, such as
+`kpc --key "OpenRouter ai-mba-2027 key"`. Or run `kp projects`, pick the
+project and choose **Choose its keys**, which sets the keys for all the
+agents at once.
 
 ### Touch ID for your keys (on a Mac)
 

@@ -41,7 +41,7 @@ import (
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, switches []string) *cobra.Command {
-		own := " [--yolo]"
+		own := " [--key <name>] [--yolo]"
 		if shortcut.Takes(agent, "--login") {
 			own += " [--login]" // l: Claude Code only
 		}
@@ -140,9 +140,25 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
 		return usageError{err.Error()}
 	}
+	if login && opts.key != "" {
+		return usageError{"--key and --login do not go together: with --login, " + versions.Label(name) + " takes your own login and no key"}
+	}
 	p, l, err := a.projectFor(opts.want)
 	if err != nil || p == nil {
 		return err
+	}
+	// --login is kept like a key (namedKey): the next start without --key
+	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
+	// claude --login eingeloggt war, dann sollte kpc auch mit login
+	// arbeiten"). chose says a new choice, once the list keeps it.
+	var chose string
+	switch {
+	case login && !p.UsesLogin(name):
+		p.TakeLogin(name)
+		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
+	case !login && opts.key == "" && p.UsesLogin(name) && shortcut.Takes(name, "--login"):
+		login = true
+		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
 	}
 	if opts.cont && !agent.Started(a.Places, name, p.ID) {
 		// no session to go on with, and Claude Code would stop: "No
@@ -175,7 +191,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	var to provider.Provider // where the key goes, for its check
 	if !login {
 		var ms *models
-		if key, kf, checks, ms, err = a.findKey(l, p, name); err != nil {
+		if key, kf, checks, ms, err = a.findKey(l, p, name, opts.key, &chose); err != nil {
 			return err
 		}
 		if to = ms.providerOf(key, p); to.Local && !a.DryRun() {
@@ -242,6 +258,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	}
 	if err := a.saveProjects(l); err != nil {
 		return err
+	}
+	if chose != "" {
+		fmt.Fprintln(a.Err, chose)
 	}
 	a.setLast(p)
 
@@ -393,13 +412,22 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 // findKey is the key the agent takes in p, with what kp knows of the
 // models and of where the key goes as the courses on this laptop are now
 // (the start then takes a new version).
-func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, *models, error) {
+func (a *App) findKey(l *project.List, p *project.Project, agentName, named string, chose *string) (keys.Key, *keys.File, keys.Checks, *models, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
 		return keys.Key{}, nil, nil, nil, err
 	}
 	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
-	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
+	picked, err := a.namedKey(ms, f, l, p, agentName, named, chose)
+	switch {
+	case err != nil:
+		return keys.Key{}, nil, nil, nil, err
+	case picked != nil: // the agent's alone: no giveKey
+		return *picked, f, checks, ms, nil
+	}
+	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(example string) string {
+		return fmt.Sprintf("%s --key %s, or kp projects, then %s, then Choose its keys", shortcut.Plain(agentName), quoteArg(example), p.Name)
+	})
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, nil, err
@@ -420,21 +448,47 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName string) (ke
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
 	api := provider.AgentAPI(agent)
 	for _, k := range f.Keys {
-		switch km := ms.named(k, p); {
-		case km.From == fromBroken:
-			return ms.err
-		case km.From == fromLost:
-			return errors.New(lostLocal(k))
-		case km.CourseErr != nil:
-			return unreadCourse(k, km)
-		case km.Provider.Named() && !km.Provider.Speaks(api):
-			return errors.New(notOffered(agent, k, km))
+		if err := ms.whyNot(p, agent, k); err != nil {
+			return err
 		}
 	}
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
 	return errors.New("you " + a.noKeyYet(f))
+}
+
+// whyNot says why the agent cannot take k in p, when one of these is why:
+// kp cannot read models.toml or the course that says where k goes,
+// models.toml no longer says where a model on this laptop is, or the
+// provider that k's course or the student named does not offer the
+// agent's API. Else nil.
+func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
+	switch km := m.named(k, p); {
+	case km.From == fromBroken:
+		return m.err
+	case km.From == fromLost:
+		return errors.New(lostLocal(k))
+	case km.CourseErr != nil:
+		return unreadCourse(k, km)
+	case km.Provider.Named() && !km.Provider.Speaks(provider.AgentAPI(agent)):
+		return errors.New(notOffered(agent, k, km))
+	}
+	return nil
+}
+
+// backToKey is how the student goes from the agent's login back to a key:
+// kpc --key with the key that the project gives the agent, if kp can
+// name it.
+func (a *App) backToKey(l *project.List, p *project.Project, agent string) string {
+	cmd := shortcut.Plain(agent) + " --key "
+	if f, _, err := a.loadKeys(); err == nil {
+		ms, _ := a.loadModels(l, nil)
+		if k, _ := ms.agentKey(f, p, agent); k != nil {
+			return cmd + quoteArg(k.Name)
+		}
+	}
+	return cmd + "<name>"
 }
 
 // notOffered says that the provider of the key k (km: the one its course

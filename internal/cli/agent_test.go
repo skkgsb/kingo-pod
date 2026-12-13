@@ -341,11 +341,15 @@ func TestAgentsByName(t *testing.T) {
 		{[]string{"kpc", dir, "--yolo"}, []string{"--dangerously-skip-permissions"}, nil, open},
 		{[]string{"claude", dir, "--login"}, []string{"/kingo-claude-login.json"}, []string{"/kingo-claude-course-key.json"}, ""},
 		{[]string{"kpcl", dir, "--yolo"}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions"}, nil, open},
+		// kpc takes the login from now on (TestAgentKeys); --key with the
+		// project's key goes back to it
+		{[]string{"kpc", dir, "--key", "course key"}, []string{"/kingo-claude-course-key.json"}, []string{"/kingo-claude-login.json"}, ""},
 		{[]string{"opencode", dir, "--continue"}, []string{"/kingo-opencode-course-key.json", " --continue\n"}, []string{"--auto"}, ""},
 		{[]string{"opencode", dir, "--yolo", "--continue", "run", "hi"}, []string{" run --auto --continue hi\n"}, nil, open},
 		// r is --continue (Frank, 12 Dec 2026: every combination)
 		{[]string{"kpcr", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", " --continue -p hi"}, []string{"--dangerously"}, ""},
 		{[]string{"kpcylr", dir}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions", " --continue"}, nil, open},
+		{[]string{"kpc", dir, "--key=course key"}, []string{"/kingo-claude-course-key.json"}, nil, ""},
 		{[]string{"kpor", dir, "run", "hi"}, []string{" run --continue hi\n"}, []string{"--auto"}, ""},
 		{[]string{"kpxyr", dir, "hi"}, []string{" resume --last hi\n"}, nil, open},
 		// the agents' own switches go on, with kp's line, and no y
@@ -353,6 +357,7 @@ func TestAgentsByName(t *testing.T) {
 			"The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it. For the open laptop: kp claude --yolo (kpcy)."},
 		{[]string{"claude", dir, "--permission-mode", "bypassPermissions"}, []string{"--permission-mode bypassPermissions"}, nil, "(--permission-mode bypassPermissions)"},
 		{[]string{"kpcl", dir, "--permission-mode=bypassPermissions"}, nil, nil, "kp claude --yolo --login (kpcyl)"},
+		{[]string{"kpc", dir, "--key", "course key"}, nil, nil, ""},
 		{[]string{"kpcr", dir, "--dangerously-skip-permissions"}, nil, nil, "kp claude --yolo --continue (kpcyr)"},
 		{[]string{"kpc", dir, "--permission-mode", "auto"}, []string{"--permission-mode auto"}, nil, "(--permission-mode auto)"},
 		{[]string{"kpor", dir, "--auto"}, nil, nil, "kp opencode --yolo --continue (kpoyr)"},
@@ -420,8 +425,12 @@ func TestKclWithoutKey(t *testing.T) {
 	if s["env"].(map[string]any)["ANTHROPIC_MODEL"] != "" {
 		t.Errorf("login settings pick a model: %v", s["env"])
 	}
-	if r := l.run("", "kpc", dir); r.code != 1 || !strings.Contains(r.err, "no key for the model yet") {
-		t.Errorf("kpc without key: %d %q", r.code, r.err)
+	// kpc takes the login from now on (TestAgentKeys)
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json") || !strings.Contains(r.err, "as you chose with --login. For a key: kpc --key <name>") {
+		t.Errorf("kpc after kpcl: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "kpc", dir, "--key", "mine"); r.code != 1 || !strings.Contains(r.err, `no key "mine"`) {
+		t.Errorf("kpc --key without key: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "kpcl", "~"); r.code != 1 || !strings.Contains(r.err, "home folder") {
 		t.Errorf("kpcl ~: %d %q", r.code, r.err)
