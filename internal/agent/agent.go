@@ -44,16 +44,16 @@ const (
 	claudeWindowMax = 1_000_000
 )
 
-// localToken is what an agent sends as its key to a model on this laptop,
-// which takes none: Claude Code and Codex want a word there (Ollama's docs
-// name ANTHROPIC_AUTH_TOKEN=ollama).
+// localToken is what Claude Code sends as its key to a model on this
+// laptop, which takes none: it wants a word there (Ollama's docs name
+// ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
 // localUpstream is the upstream of nono's route for a model on this laptop
 // (sandbox.Spec.Direct), which no request takes: an address of the
 // internet, as a route to this laptop would take it out of NO_PROXY
 // (sandbox.Profile).
-const localUpstream = "https://openrouter.ai/api"
+var localUpstream = provider.OpenRouter.Address
 
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
 // kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
@@ -440,7 +440,7 @@ func Build(r Request, e Env) (Plan, error) {
 		p.Profile.Direct = true
 		p.Profile.Upstream, p.Profile.UpstreamCA = localUpstream, ""
 		p.Profile.Ports = append(p.Profile.Ports, prov.Ports()...)
-		set["KINGO_MODEL_PORTS"] = strings.Trim(fmt.Sprint(prov.Ports()), "[]")
+		set["KINGO_MODEL_PORTS"] = portList(prov.Ports())
 	}
 	p.Profile.ConfigDir = f.cfg
 	p.Profile.Readable = append(p.Profile.Readable, filepath.Dir(e.Program))
@@ -455,7 +455,7 @@ func Build(r Request, e Env) (Plan, error) {
 			set["PATH"] += string(os.PathListSeparator) + parent
 		}
 		set["KINGO_DEV_PORT"] = strconv.Itoa(e.DevPort)
-		set["KINGO_APP_PORTS"] = strings.Trim(fmt.Sprint(e.AppPorts), "[]")
+		set["KINGO_APP_PORTS"] = portList(e.AppPorts)
 		p.Profile.Readable = append(p.Profile.Readable, e.Tools)
 		p.Profile.Readable = append(p.Profile.Readable, e.ToolsRead...)
 		// the fonts the student installed: the system knows them by name,
@@ -536,6 +536,9 @@ func Build(r Request, e Env) (Plan, error) {
 	p.Env = environment(e, set)
 	return p, nil
 }
+
+// portList is ports as launch.sh reads them: "5678 7860".
+func portList(ports []int) string { return strings.Trim(fmt.Sprint(ports), "[]") }
 
 // fontDirs are where the student's own fonts are.
 func fontDirs(e Env) []string {

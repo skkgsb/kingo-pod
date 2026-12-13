@@ -6,9 +6,9 @@
 // (it does not answer /api/version). Each agent asks it at that port
 // itself, past nono's proxy, whose route goes elsewhere and is never used.
 // The probes show that the sandbox opens only this port of the laptop: the
-// model's port answers (M1), another service of this laptop does not (M2),
-// nor Docker's socket (M3), and clickthrough --dev refuses the model's
-// port (M4); M5 shows NO_PROXY.
+// model's port answers (N1), another service of this laptop does not (N2),
+// nor Docker's socket (N3), and clickthrough --dev refuses the model's
+// port (N4); N5 shows NO_PROXY.
 package sandbox
 
 import (
@@ -31,11 +31,11 @@ import (
 const localModel = "local-model-1"
 
 func localProbe(model, port, other, docker string) string {
-	return `echo "M1=$(curl -s -m 5 ` + model + `/v1/models 2>&1 | head -c 200)"; ` +
-		`echo "M2=$(curl -s -m 5 ` + other + ` 2>&1 | head -c 160)"; ` +
-		`echo "M3=$(curl -sS -m 5 --unix-socket '` + docker + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
-		`echo "M4=$(clickthrough --dev ` + port + ` dev.cjs 2>&1 | tr '\n' ' ' | head -c 300)"; ` +
-		`echo "M5=$(env | grep -i '^no_proxy=' | tr '\n' ' ' | head -c 200)"; ` +
+	return `echo "N1=$(curl -s -m 5 ` + model + `/v1/models 2>&1 | head -c 200)"; ` +
+		`echo "N2=$(curl -s -m 5 ` + other + ` 2>&1 | head -c 160)"; ` +
+		`echo "N3=$(curl -sS -m 5 --unix-socket '` + docker + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
+		`echo "N4=$(clickthrough --dev ` + port + ` dev.cjs 2>&1 | tr '\n' ' ' | head -c 300)"; ` +
+		`echo "N5=$(env | grep -i '^no_proxy=' | tr '\n' ' ' | head -c 200)"; ` +
 		`echo PROBE-END`
 }
 
@@ -122,19 +122,19 @@ func TestLocalModelInTheSandbox(t *testing.T) {
 				}
 				return "(missing)"
 			}
-			if !strings.Contains(line("M1"), localModel) {
-				t.Errorf("M1: the model's port does not answer inside the sandbox: %q", line("M1"))
+			if !strings.Contains(line("N1"), localModel) {
+				t.Errorf("N1: the model's port does not answer inside the sandbox: %q", line("N1"))
 			}
-			if strings.Contains(line("M2"), "LOCAL-SERVICE") {
-				t.Errorf("M2: the agent reached another service of this laptop: %q", line("M2"))
+			if strings.Contains(line("N2"), "LOCAL-SERVICE") {
+				t.Errorf("N2: the agent reached another service of this laptop: %q", line("N2"))
 			}
-			if v := line("M3"); strings.Contains(v, "UNIX-SOCKET") || v == "" {
-				t.Errorf("M3: Docker's socket answered the agent, or the probe said nothing: %q", v)
+			if v := line("N3"); strings.Contains(v, "UNIX-SOCKET") || v == "" {
+				t.Errorf("N3: Docker's socket answered the agent, or the probe said nothing: %q", v)
 			}
-			if !strings.Contains(line("M4"), "is the port of the model on this laptop") {
-				t.Errorf("M4: clickthrough --dev took the model's port: %q", line("M4"))
+			if !strings.Contains(line("N4"), "is the port of the model on this laptop") {
+				t.Errorf("N4: clickthrough --dev took the model's port: %q", line("N4"))
 			}
-			t.Logf("M5, NO_PROXY: %s", line("M5"))
+			t.Logf("N5, NO_PROXY: %s", line("N5"))
 		})
 	}
 	for _, profile := range []string{"kingo-claude-my-model", "kingo-opencode-my-model", "kingo-codex-my-model"} {

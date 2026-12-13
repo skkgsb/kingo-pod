@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/url"
 	"slices"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -402,6 +404,35 @@ func (a *App) checkLocal(ctx context.Context, km keyModel) error {
 		return err
 	}
 	return keys.Listed(km.ID, localName(km.Provider), ids)
+}
+
+// localAtStart checks the model on this laptop of k before its agent
+// starts, and before the course's apps do (part L3): none of its ports is
+// an app's, which a course installed since kp keys add may have; its
+// server lists the model (checkLocal); and something answers at the
+// address of the agent's API, which may be another server's. There is no
+// key to check (checkAtStart).
+func (a *App) localAtStart(ctx context.Context, l *project.List, p *project.Project, k keys.Key, agent string) error {
+	ms, _ := a.loadModels(l, nil) // findKey read it
+	km := ms.of(k, p)
+	taken := appPorts(ms.courses())
+	if i := slices.IndexFunc(km.Provider.Ports(), func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
+		return fmt.Errorf("your model %q has the port %d on this laptop, which is one of the course's apps (n8n, Langflow and others), and kingo-pod never opens those to the agents. Let the model server listen at another port, then: kp keys add %q --replace", k.Name, km.Provider.Ports()[i], k.Name)
+	}
+	if err := a.checkLocal(ctx, km); err != nil {
+		return err
+	}
+	base, ok := km.Provider.Bases[provider.AgentAPI(agent)]
+	if !ok || laptopServer(base) == laptopServer(km.Provider.ModelsURL()) {
+		return nil // Build says what the server does not offer
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", strings.TrimPrefix(laptopServer(base), "http://"))
+	if err != nil {
+		return notRunning{at: shownServer(base), who: localName(km.Provider)}
+	}
+	return c.Close()
 }
 
 // lostLocal says that models.toml no longer says where the model of k,

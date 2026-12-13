@@ -228,8 +228,11 @@ func (a *App) liveKeyFinding(ctx context.Context, lk *looked) finding {
 	if k == nil || a.DryRun() || k.IsSealed() { // a dry run checks no key
 		return a.keyFinding(lk)
 	}
-	if km := lk.models.of(*k, lk.p); k.Keyless() && km.From == fromAddress {
-		return a.localCheck(ctx, k.Name, km)
+	if k.Keyless() {
+		if km := lk.models.of(*k, lk.p); km.From == fromAddress {
+			return a.localCheck(ctx, k.Name, km)
+		}
+		return a.keyFinding(lk)
 	}
 	_, err := a.checkKey(ctx, lk.keys, *k, lk.models.providerOf(*k, lk.p), lk.checks, 10*time.Second, nil)
 	lk.checks.Save(a.checksFile())

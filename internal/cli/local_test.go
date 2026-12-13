@@ -195,6 +195,14 @@ func TestLocalModel(t *testing.T) {
 		t.Errorf("kpc without the model: %d %s %s", r.code, r.out, r.err)
 	}
 	ollama.setModels("qwen3-coder:30b", "gpt-oss:120b-cloud")
+	// a port of the course's apps, which models.toml names now (by hand
+	// here; a course installed later may take one)
+	good, _ := os.ReadFile(l.places.ModelsFile())
+	os.WriteFile(l.places.ModelsFile(), []byte(strings.ReplaceAll(string(good), ":"+port, ":8888")), 0o600)
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, `kp: your model "ollama" has the port 8888 on this laptop, which is one of the course's apps`) {
+		t.Errorf("kpc at an app's port: %d %s %s", r.code, r.out, r.err)
+	}
+	os.WriteFile(l.places.ModelsFile(), good, 0o600)
 	if r := l.run("", "keys", "get", "ollama"); r.code != 1 || r.out != "" || !strings.Contains(r.err, `"ollama" is a model on this laptop, without a key`) {
 		t.Errorf("keys get: %d %q %q", r.code, r.out, r.err)
 	}
@@ -245,6 +253,16 @@ func TestLocalModel(t *testing.T) {
 	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, lost) {
 		t.Errorf("kpc, without [local]: %d %s", r.code, r.err)
 	}
+	// kp status, and so kp doctor, which reads it unless the server is known
+	list, _ := project.Load(l.places.ProjectsFile())
+	pr, _ := list.Find(dir, l.places.Home)
+	pr.Keys = map[string]string{"ollama": "cloud"}
+	list.Save(l.places.ProjectsFile())
+	l.cwd = dir
+	if r := l.run("", "status"); !strings.Contains(r.out, "✗ "+lost) {
+		t.Errorf("status, without [local]:\n%s", r.out)
+	}
+	l.cwd = ""
 }
 
 // An older Ollama offers fewer APIs, which kp leaves out and says; a

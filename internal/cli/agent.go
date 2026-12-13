@@ -177,6 +177,11 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		if key, kf, checks, to, err = a.findKey(l, p, name); err != nil {
 			return err
 		}
+		if to.Local && !a.DryRun() {
+			if err := a.localAtStart(ctx, l, p, key, name); err != nil {
+				return err
+			}
+		}
 		if key.IsSealed() && !a.DryRun() {
 			if _, err := a.opener().Identity(ctx, kf.Seal); err != nil {
 				return fmt.Errorf("%w. The agent did not start", keysHint(err))
@@ -234,14 +239,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		// version; a key whose provider kp does not know goes nowhere
 		if req.Provider = ms.providerOf(key, p); req.Provider.Kind == "" {
 			return fmt.Errorf("kingo-pod does not know where your key %q goes: no course on this laptop names a provider of the kind %s for the agents now", key.Name, key.Kind)
-		}
-		// a model on this laptop (part L3): its server answers and has
-		// the model, else the agent does not start; there is no key to
-		// check (checkAtStart)
-		if req.Provider.Local && !a.DryRun() {
-			if err := a.checkLocal(ctx, km); err != nil {
-				return err
-			}
 		}
 	}
 	if err := a.saveProjects(l); err != nil {
@@ -576,22 +573,24 @@ func appPorts(courses map[string]*course.Spec) []int {
 // Vite's 5173, or the one in KINGO_DEV_PORT (kingo 1.4), unless apps
 // answer there or the agent's model on this laptop (modelPorts).
 func (a *App) devPort(appPorts, modelPorts []int) int {
-	v := a.Getenv("KINGO_DEV_PORT")
-	if v == "" {
-		return 5173
+	if v := a.Getenv("KINGO_DEV_PORT"); v != "" {
+		n, ok := provider.LaptopPort(v)
+		switch {
+		case !ok:
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
+		case slices.Contains(appPorts, n):
+			// the sandbox would open it to every program in it (kingo 1.4)
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+		case slices.Contains(modelPorts, n):
+			// a page could ask the model server then
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+		default:
+			return n
+		}
 	}
-	n, ok := provider.LaptopPort(v)
-	switch {
-	case !ok:
-		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
-	case slices.Contains(appPorts, n):
-		// the sandbox would open it to every program in it (kingo 1.4)
-		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
-	case slices.Contains(modelPorts, n):
-		// a page could ask the model server then
-		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)
-	default:
-		return n
+	if slices.Contains(modelPorts, 5173) {
+		// clickthrough and the browser refuse it (KINGO_MODEL_PORTS)
+		fmt.Fprintln(a.Err, "! Your model on this laptop has port 5173, the dev server's, which the browser never opens. For a dev server, start the agent with another port for it, for example: KINGO_DEV_PORT=5174 kpc")
 	}
 	return 5173
 }

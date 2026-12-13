@@ -52,7 +52,7 @@ case "${1:-}" in
   '') usage 2 ;;
 esac
 # --dev <port>: the student's dev server on this laptop. Never nono's proxy, nor a port of the course's apps
-# (KINGO_APP_PORTS): a page could reach that service then. kingo names the one port the sandbox opens for it
+# (KINGO_APP_PORTS) or of the model on this laptop (KINGO_MODEL_PORTS): a page could reach that service then. kingo names the one port the sandbox opens for it
 # (KINGO_DEV_PORT).
 dev=""
 if [ "${1:-}" = --dev ] && [ "${KINGO_OPEN_LAPTOP:-}" = 1 ]; then
