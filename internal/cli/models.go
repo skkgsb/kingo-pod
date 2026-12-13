@@ -37,7 +37,9 @@ import (
 // is named after ("KT ai-mba-2027 key"), else a course whose project
 // takes it, else the one course here that names such a provider. Two
 // courses may each name the kind kt for another server; the key of each
-// goes to its own.
+// goes to its own. A key of one's own at a provider the student named by
+// its addresses (kp keys add --address, part D) goes there, with the model
+// named with it, before any course's.
 
 // courseKeyName is the name kp gives the OpenRouter key of the course c,
 // and the one the workbooks and kp's own hints use: "OpenRouter
@@ -171,6 +173,7 @@ const (
 	fromCourse                   // a course key: the course's (Course; "" while no course takes it)
 	fromProject                  // a key of one's own without a choice, in the project of the course Course
 	fromBroken                   // unknown: models.toml cannot be read
+	fromAddress                  // a key of one's own at the provider the student named, with the model named with it (models.toml)
 )
 
 // keyModel is the model the agents take with an OpenRouter key, and
@@ -183,10 +186,10 @@ type keyModel struct {
 	// its newest version, so the model it names is unknown; kpc stops a
 	// start with the course's key then (Frank, 12 Dec 2026)
 	CourseErr error
-	// Provider is the provider the course Course names for a key of a
-	// kind that kp does not know (named); the zero Provider for
-	// OpenRouter's and Anthropic's keys, and for a key that no course here
-	// names a provider for.
+	// Provider is the provider of a key of a kind that kp does not know
+	// (named): the one the course Course names (fromCourse), or the one
+	// the student named (fromAddress); the zero Provider for OpenRouter's
+	// and Anthropic's keys, and for a key no one here names a provider for.
 	Provider provider.Provider
 }
 
@@ -231,16 +234,24 @@ func (m keyModel) which() string {
 		return fmt.Sprintf("%s, the course's", m)
 	case fromKingo:
 		return fmt.Sprintf("%s, or the course's in its project", m)
+	case fromAddress:
+		return fmt.Sprintf("%s at %s", m, andList(m.Provider.Hosts()))
 	}
 	return m.String()
 }
+
+// fixed reports whether the model comes with the key's provider: the
+// course's, or the one the student gave with its address. kp keys shows it
+// and offers no other.
+func (m keyModel) fixed() bool { return m.From == fromCourse || m.From == fromAddress }
 
 // models tells the model of each key, from what it reads once per command
 // and only when it needs it (code review of 7q): the student's choices,
 // the projects, and the courses on this laptop.
 type models struct {
 	chosen    keys.Choices
-	err       error // models.toml cannot be read
+	own       keys.OwnProviders // the providers the student named for keys of their own
+	err       error             // models.toml cannot be read
 	projects  func() *project.List
 	courses   func() map[string]*course.Spec
 	installed func() []course.Install // the courses kp installed (courses.toml)
@@ -271,7 +282,8 @@ func (a *App) loadModels(l *project.List, courses func() map[string]*course.Spec
 		}
 		return list.Courses
 	})
-	if m.chosen, m.err = keys.LoadChoices(a.Places.ModelsFile()); m.err != nil {
+	f, err := keys.LoadModels(a.Places.ModelsFile())
+	if m.chosen, m.own, m.err = f.Keys, f.Providers, err; m.err != nil {
 		m.err = fmt.Errorf("kingo-pod cannot read the models of your keys (%s): %w. Correct the file, or delete it and choose the models again: kp keys model <name> <ID>", a.short(a.Places.ModelsFile()), m.err)
 	}
 	return m, m.err
@@ -381,14 +393,25 @@ func (m *models) of(k keys.Key, here *project.Project) keyModel {
 }
 
 // named is the provider and the model of a key of a kind kp does not
-// know, from the course namedCourse finds: fromCourse with the provider
-// and the model the course names for its agents; fromCourse with CourseErr
-// when kp cannot read that course, so the key goes nowhere; the zero
-// keyModel without such a course, or for a key the course does not give
-// the agents.
+// know: fromAddress with the provider the student named for it and its
+// model; else from the course namedCourse finds, fromCourse with the
+// provider and the model the course names for its agents, or with
+// CourseErr when kp cannot read that course, so the key goes nowhere; the
+// zero keyModel without such a course, or for a key the course does not
+// give the agents. While kp cannot read models.toml, which may name the
+// key's own provider, only a key named after a course goes to that
+// course's (fromBroken for the others): a key never goes where kp cannot
+// say.
 func (m *models) named(k keys.Key, here *project.Project) keyModel {
 	if _, known := provider.Builtin(k.Kind); known {
 		return keyModel{}
+	}
+	if o, ok := m.own[k.ID()]; ok {
+		p, _ := o.Provider(k.Kind) // LoadModels checked it
+		return keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}
+	}
+	if m.err != nil && namedAfterCourse(k, m.courses()) == "" {
+		return keyModel{From: fromBroken}
 	}
 	at := m.namedCourse(k, here)
 	s := m.courses()[at]
@@ -514,13 +537,16 @@ func (m *models) agentKey(f *keys.File, here *project.Project, agent string) (*k
 	return agentKey(f, here, m.courseKinds(here), m.canUse(agent, here))
 }
 
-// kindName is how kp names the provider of k in a sentence: the name its
-// course gives it ("KT"), else keys.KindName.
+// kindName is how kp names the provider of k in a sentence: the name of
+// the provider it goes to (providerOf: "OpenRouter", "KT", the kind of a
+// key at an address the student gave), else the name its course gives a
+// provider for n8n or Langflow only, else the kind.
 func (m *models) kindName(k keys.Key, here *project.Project) string {
-	if _, known := provider.Builtin(k.Kind); !known {
-		if s := m.courses()[m.namedCourse(k, here)]; s != nil {
-			return s.KindName(k.Kind)
-		}
+	if p := m.providerOf(k, here); p.Name != "" {
+		return p.Name
+	}
+	if s := m.courses()[m.namedCourse(k, here)]; s != nil {
+		return s.KindName(k.Kind)
 	}
 	return keys.KindName(k.Kind)
 }
@@ -639,14 +665,19 @@ func (a *App) changeModel(id string, m keys.Model) error {
 	})
 }
 
-// forgetModel forgets the model chosen for the OpenRouter key k, if there
-// is one: a key that is removed, or new under an old name.
+// forgetModel forgets what models.toml says of the key k, which is removed
+// or new under an old name: the model chosen for it, the provider named
+// for it. It names nothing for an Anthropic key.
 func (a *App) forgetModel(k keys.Key) {
-	if k.Kind != "openrouter" {
+	if k.Kind == provider.Anthropic.Kind {
 		return
 	}
-	if err := a.changeModel(k.ID(), keys.Model{}); err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod could not forget the model of the key %q: %v\n", k.Name, err)
+	err := keys.ChangeModels(a.Places.ModelsFile(), a.Places.ModelsLock(), func(f *keys.ModelsFile) {
+		delete(f.Keys, k.ID())
+		delete(f.Providers, k.ID())
+	})
+	if err != nil {
+		fmt.Fprintf(a.Err, "! kingo-pod could not forget the model or the provider of the key %q: %v\n", k.Name, err)
 	}
 }
 
@@ -665,14 +696,6 @@ func modelAnswer(s string) error {
 // terminal) or show it. What needs no network is refused before the
 // lookup; the choice is saved right after it (code review of 7q).
 func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error {
-	if id != "" && id != "default" {
-		if err := keys.CheckModel(id); err != nil {
-			return usageError{err.Error()}
-		}
-	}
-	if err := checkTokens(tokens, id, "kp keys model <name> <ID> --context <tokens>"); err != nil {
-		return err
-	}
 	f, _, err := a.loadKeys()
 	if err != nil {
 		return err
@@ -681,10 +704,25 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	if !ok {
 		return a.noKey(f, name)
 	}
+	ms, _ := a.loadModels(nil, nil)
+	if km := ms.of(k, nil); km.From == fromAddress {
+		if id == "" {
+			fmt.Fprintf(a.Out, "Your key %q goes to the provider you gave with it. Its agents take the model %s.\n", k.Name, km.which())
+			return nil
+		}
+		return fmt.Errorf("your key %q goes to the provider you gave with it, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
+	}
+	if id != "" && id != "default" {
+		if err := keys.CheckModel(id); err != nil {
+			return usageError{err.Error()}
+		}
+	}
+	if err := checkTokens(tokens, id, "kp keys model <name> <ID> --context <tokens>"); err != nil {
+		return err
+	}
 	if k.Kind != "openrouter" {
 		return fmt.Errorf("your key %q is for %s. Only an OpenRouter key takes a model that you choose", k.Name, keys.KindName(k.Kind))
 	}
-	ms, _ := a.loadModels(nil, nil)
 	now := ms.of(k, nil)
 	switch {
 	case now.CourseErr != nil: // a course key's only (ofCourse)

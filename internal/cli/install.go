@@ -578,6 +578,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 	if err != nil {
 		return nil, err
 	}
+	ms, _ := a.loadModels(nil, nil) // where a key goes, for its check
 	var out []keys.Key
 	for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
 		have := f.OfKind(kind)
@@ -630,7 +631,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 				continue
 			}
 			k := keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
-			if err := a.saveKey(ctx, f, checks, k, false); err != nil {
+			if err := a.saveKey(ctx, ms, f, checks, k, false, nil); err != nil {
 				fmt.Fprintf(a.Err, "! %v. Add the key later with: %s\n", err, later)
 				continue
 			}

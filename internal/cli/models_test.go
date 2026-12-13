@@ -24,11 +24,11 @@ const gptLine = `openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", 
 // choices are the models chosen on the laptop.
 func choices(t *testing.T, l *laptop) keys.Choices {
 	t.Helper()
-	c, err := keys.LoadChoices(l.places.ModelsFile())
+	f, err := keys.LoadModels(l.places.ModelsFile())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return f.Keys
 }
 
 func TestKeysAddWithModel(t *testing.T) {
@@ -259,10 +259,13 @@ func TestKeysModelRefuses(t *testing.T) {
 		})
 	}
 	l := newLaptop(t)
+	l.run(goodKey+"\n", "keys", "add", "x")
 	l.models = "http://127.0.0.1:1/none" // no refusal here may need OpenRouter
 	if r := l.run("", "keys", "model", "x", "claude sonnet"); r.code != 2 || !strings.Contains(r.err, `"claude sonnet" is not the ID of a model`) {
 		t.Errorf("letters: %d %q", r.code, r.err)
 	}
+	l = newLaptop(t)
+	l.models = "http://127.0.0.1:1/none"
 	// a course key, before the key is asked for; "course key" was its name
 	// up to rc.21
 	for _, name := range []string{"OpenRouter course key", "openrouter course key 2", "course key", "course key 2"} {

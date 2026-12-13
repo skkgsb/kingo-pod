@@ -1,8 +1,9 @@
 //go:build sandbox
 
 // A course that names its provider by the addresses of its APIs (plan
-// "Anbieter mit Adresse", parts C and G): a made-up KT, which the stand-in
-// for the model answers in place of its servers (KINGO_MODEL_UPSTREAM). No
+// "Anbieter mit Adresse", parts C and G), and a key of one's own at an
+// address (part D): a made-up KT, which the stand-in for the model answers
+// in place of its servers (KINGO_MODEL_UPSTREAM, KINGO_PROVIDER_URL). No
 // real KT: there is no key for it (Frank, 12 Dec 2026), so kingo-pod is
 // untested with KT itself.
 package sandbox
@@ -32,7 +33,8 @@ const ktLine = `kt = { for = ["agents"], name = "KT", model = "` + ktModel + `",
 
 // Each agent asks the stand-in at the path of its API, for the course's
 // model, with KT's key, which nono puts into the request; OpenCode through
-// its own package for the Chat Completions API.
+// its own package for the Chat Completions API. Then OpenCode with a key
+// of one's own at an address, which models.toml keeps.
 func TestNamedProviderInTheSandbox(t *testing.T) {
 	w := newWorld(t)
 	w.addNamedCourse()
@@ -44,38 +46,60 @@ func TestNamedProviderInTheSandbox(t *testing.T) {
 		{"kpx", "/responses", strictCX},
 		{"kpc", "/v1/messages", strict},
 	} {
-		before := len(w.model.Notes())
-		out, err := w.kingo("", 15*time.Minute, append([]string{run.agent, "~/projects/practice"}, run.args...)...)
-		t.Logf("%s:\n%s", run.agent, out)
-		if err != nil {
-			t.Errorf("%s failed: %v", run.agent, err)
-			continue
-		}
-		if !strings.Contains(out, fakemodel.Done) {
-			t.Errorf("%s did not finish its turn", run.agent)
-		}
-		asked := false
-		for _, n := range w.model.Notes()[before:] {
-			t.Logf("%s: the model saw %s %s model=%s auth=%.16s…", run.agent, n.Kind, n.Path, n.Model, n.Auth)
-			if n.Model == "" { // a key check, a count of tokens
-				continue
-			}
-			asked = true
-			if n.Model != ktModel || !strings.HasSuffix(n.Path, run.path) || n.Auth != "Bearer "+ktKey {
-				t.Errorf("%s asked for %s at %s with %.16s…, not for %s at %s with KT's key", run.agent, n.Model, n.Path, n.Auth, ktModel, run.path)
-			}
-		}
-		if !asked {
-			t.Errorf("%s asked no model", run.agent)
-		}
+		w.asks(run.agent, run.path, run.args, ktModel, ktKey)
 	}
+	if out, err := w.kingo(ownKey+"\n", time.Minute, "keys", "add", "my KT key", "--kind", "kt", "--address", "openai-chat=https://own.kt.example.com/v1", "--model", ownModel, "--context", "131072"); err != nil {
+		t.Fatalf("keys add --address: %v\n%s", err, out)
+	} else if !strings.Contains(out, "kt accepts it") {
+		t.Errorf("keys add --address checked nothing:\n%s", out)
+	}
+	w.practice(func(p *project.Project) { p.Keys = map[string]string{"kt": "my-kt-key"} })
+	w.key = ownKey
+	w.asks("kpo", "/chat/completions", strictOC, ownModel, ownKey)
 	// OpenCode's package for the Chat Completions API comes with OpenCode
 	// (core/src/provider.ts of 2.4.3: builtins); what it downloaded, if
 	// anything, shows here
 	downloaded, _ := filepath.Glob(filepath.Join(w.places.Cache, "agents", "opencode", "*", "*", "node_modules", "*"))
 	t.Logf("OpenCode's node_modules in its cache: %v", downloaded)
-	for _, profile := range []string{"kingo-opencode-kt-ci-course-key", "kingo-codex-kt-ci-course-key", "kingo-claude-kt-ci-course-key"} {
+	for _, profile := range []string{"kingo-opencode-kt-ci-course-key", "kingo-codex-kt-ci-course-key", "kingo-claude-kt-ci-course-key", "kingo-opencode-my-kt-key"} {
 		w.validate(profile)
+	}
+}
+
+// ownKey and ownModel: a key of one's own at an address, and its model.
+const (
+	ownKey   = "kt-kingotest-own-0123456789abcdef0123456789abcd"
+	ownModel = "own-model-1"
+)
+
+// asks runs the agent (kpo, kpx, kpc) in the practice project with args,
+// and checks that it asked the stand-in at the path of its API for the
+// model, with the key.
+func (w *world) asks(agent, path string, args []string, model, key string) {
+	w.t.Helper()
+	before := len(w.model.Notes())
+	out, err := w.kingo("", 15*time.Minute, append([]string{agent, "~/projects/practice"}, args...)...)
+	w.t.Logf("%s:\n%s", agent, out)
+	if err != nil {
+		w.t.Errorf("%s failed: %v", agent, err)
+		return
+	}
+	if !strings.Contains(out, fakemodel.Done) {
+		w.t.Errorf("%s did not finish its turn", agent)
+	}
+	asked := false
+	for _, n := range w.model.Notes()[before:] {
+		w.t.Logf("%s: the model saw %s %s model=%s auth=%.16s…", agent, n.Kind, n.Path, n.Model, n.Auth)
+		if n.Model == "" { // a key check, a count of tokens
+			continue
+		}
+		asked = true
+		if n.Model != model || !strings.HasSuffix(n.Path, path) || n.Auth != "Bearer "+key {
+			w.t.Errorf("%s asked for %s at %s with %.16s…, not for %s at %s with its key", agent, n.Model, n.Path, n.Auth, model, path)
+		}
+	}
+	if !asked {
+		w.t.Errorf("%s asked no model", agent)
 	}
 }
 

@@ -147,6 +147,34 @@ func TestNamed(t *testing.T) {
 	if Messages.Agent() != "Claude Code" || Chat.Agent() != "OpenCode" || Responses.Agent() != "Codex" || API("x").Agent() != "" {
 		t.Error("the agents of the APIs")
 	}
+	// kp asks it for its list of models, at OpenAI's base first (part D)
+	if p.Check != ModelsCheck || p.ModelsURL() != "https://chat.kt.example.com/v1/models" {
+		t.Errorf("the check: %v %s", p.Check, p.ModelsURL())
+	}
+	responses, _ := Named("x", "X", map[string]string{"openai-responses": "https://r.example.com/v1/responses", "anthropic": "https://a.example.com"})
+	messages, _ := Named("x", "X", map[string]string{"anthropic": "https://a.example.com/anthropic/v1/messages"})
+	if responses.ModelsURL() != "https://r.example.com/v1/models" || messages.ModelsURL() != "https://a.example.com/anthropic/v1/models" || (Provider{}).ModelsURL() != "" {
+		t.Errorf("the lists: %s %s", responses.ModelsURL(), messages.ModelsURL())
+	}
+}
+
+// The kind kp keys add --address gives a key without --kind: the name of
+// the server before its ending.
+func TestKindOf(t *testing.T) {
+	for host, want := range map[string]string{
+		"api.deepseek.com":        "deepseek",
+		"api.tokenfactory.kt.com": "kt",
+		"API.Moonshot.ai":         "moonshot",
+		"api.example.co.kr":       "example",
+		"openrouter.ai":           "openrouter",
+		"co.kr":                   "co",
+		"localhost":               "",
+		"":                        "",
+	} {
+		if got := KindOf(host); got != want {
+			t.Errorf("KindOf(%s) = %q, want %q", host, got, want)
+		}
+	}
 }
 
 func TestCheckBase(t *testing.T) {

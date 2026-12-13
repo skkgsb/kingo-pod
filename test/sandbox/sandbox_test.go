@@ -599,6 +599,9 @@ func (w *world) kingoEnv(env []string, stdin string, wait time.Duration, args ..
 		"KINGO_OPENROUTER_URL=" + w.url + "/api/v1/key",
 		"KINGO_ANTHROPIC_URL=" + w.url + "/v1/models",
 		"KINGO_MODEL_UPSTREAM=" + w.url,
+		// a provider that a course or a student names: its list of models,
+		// with which kp checks a key (part D)
+		"KINGO_PROVIDER_URL=" + w.url,
 		"KINGO_DEV_PORT=" + w.devPort,
 		// Chrome never as one program here: on a Mac the probes then show
 		// that the profile's Mach rule lets it start (setup.js)

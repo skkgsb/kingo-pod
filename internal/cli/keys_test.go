@@ -87,6 +87,7 @@ type laptop struct {
 	models    string                                                                 // OpenRouter's list of models; "": the fake one
 	lookup    func()                                                                 // what happens while kp looks up a model
 	zdr       string                                                                 // OpenRouter's endpoints without data retention; "": the fake one
+	asked     []string                                                               // what kp asked a provider that a course or the student names (KINGO_PROVIDER_URL)
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -115,6 +116,18 @@ func newLaptop(t *testing.T) *laptop {
 			fmt.Fprint(w, fakeZDR)
 			return
 		}
+		// a provider that a course or the student names, in place of its
+		// server (KINGO_PROVIDER_URL): its list of models takes the keys
+		// that begin with sk-kt-
+		if host, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); strings.HasSuffix(host, ".example.com") {
+			lap.asked = append(lap.asked, r.URL.Path)
+			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer sk-kt-") {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fmt.Fprint(w, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`)
+			return
+		}
 		if r.URL.Path == "/v1/models" { // Anthropic's
 			switch {
 			case r.Header.Get("anthropic-version") == "":
@@ -136,7 +149,7 @@ func newLaptop(t *testing.T) *laptop {
 	}))
 	t.Cleanup(srv.Close)
 	// no question to GitHub: nothing answers here (TestStatus… name their own)
-	env := map[string]string{"KINGO_UPDATE_FROM": "http://127.0.0.1:1/install.sh"}
+	env := map[string]string{"KINGO_UPDATE_FROM": "http://127.0.0.1:1/install.sh", "KINGO_PROVIDER_URL": srv.URL}
 	*lap = laptop{t: t, places: p, srv: srv, encrypted: true, env: env, goos: "darwin", cwd: p.Home,
 		machine: machine.Info{Kind: "Mac", System: "macOS 27.2.1", Chip: "Apple M3", Cores: 8,
 			MemTotal: 16 << 30, MemUsed: 8 << 30, DiskTotal: 500e9, DiskFree: 200e9}}
