@@ -71,7 +71,7 @@ func TestLocalModel(t *testing.T) {
 	}
 
 	// OpenCode: its package for the Chat Completions API at the server's
-	// address, with no key
+	// address, with no key, and the titles without thinking
 	p = build("opencode")
 	var conf struct {
 		Model     string
@@ -79,6 +79,14 @@ func TestLocalModel(t *testing.T) {
 			Package  string
 			Env      []string
 			Settings map[string]string
+			Models   map[string]struct {
+				Capabilities struct {
+					Reasoning struct {
+						Supported bool
+						Effort    []string
+					}
+				}
+			}
 		}
 	}
 	if err := json.Unmarshal(file(p, "opencode", "opencode.json"), &conf); err != nil {
@@ -87,6 +95,9 @@ func TestLocalModel(t *testing.T) {
 	ours := conf.Providers[openCodeNamed]
 	if conf.Model != "kingo-pod/qwen3-coder:30b" || ours.Settings["baseURL"] != "http://127.0.0.1:11434/v1" || ours.Env != nil || ours.Package == "" {
 		t.Errorf("opencode: %+v", conf)
+	}
+	if r := ours.Models["qwen3-coder:30b"].Capabilities.Reasoning; !r.Supported || !slices.Equal(r.Effort, []string{"none"}) {
+		t.Errorf("opencode: the model's levels of thinking: %+v", ours.Models)
 	}
 
 	// Codex: the server's address in its config, no key, and no address of
@@ -102,6 +113,34 @@ func TestLocalModel(t *testing.T) {
 	}
 	if slices.Contains(p.Argv, "--codex") {
 		t.Errorf("codex asks for the address of nono's proxy: %v", p.Argv)
+	}
+}
+
+// OpenCode's levels of thinking for the key's model (openCodeProvider):
+// none alone at Ollama, no level at another server on this laptop, and
+// what OpenCode makes up at a provider elsewhere.
+func TestOpenCodeLevels(t *testing.T) {
+	local := func(kind string) provider.Provider {
+		p, err := provider.Local(kind, kind, map[string]string{"openai-chat": "http://localhost:1234/v1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		prov provider.Provider
+		want string
+	}{
+		{local(provider.OllamaKind), `{"effort":["none"],"supported":true}`},
+		{local("local"), `{"supported":false}`},
+		{kt(t), `null`},
+	} {
+		_, p := openCodeProvider(Request{Provider: c.prov, Model: keys.Model{ID: "m-1", Context: keys.MinLocalContext}})
+		m, _ := p["models"].(map[string]any)["m-1"].(map[string]any)
+		caps, _ := m["capabilities"].(map[string]any)
+		if got, _ := json.Marshal(caps["reasoning"]); string(got) != c.want {
+			t.Errorf("%s: %s, not %s", c.prov.Kind, got, c.want)
+		}
 	}
 }
 

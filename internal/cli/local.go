@@ -36,7 +36,7 @@ const localContext = 65536
 // ollamaKind is the kind of a model in Ollama, which kp knows by its
 // answer (keys.AskOllama); any other model server here is localKindName.
 const (
-	ollamaKind    = "ollama"
+	ollamaKind    = provider.OllamaKind
 	localKindName = "local"
 )
 

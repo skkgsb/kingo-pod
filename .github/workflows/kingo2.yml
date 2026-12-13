@@ -143,6 +143,43 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
 
+  # A real Ollama with a small model, on Linux and on a Mac (plan "Modelle
+  # auf dem eigenen Laptop", part L4; test/sandbox/ollama_test.go): each
+  # agent asks it with a tool call and sends the result back. That checks
+  # the formats of the three APIs as Ollama speaks them, not the model.
+  # Linux's runner has no graphics card, so the model runs on the
+  # processor there (8 minutes on 13 Dec 2026); a Mac's runner lets
+  # Ollama use its own (MLX, 5 minutes). So a small model: of the four
+  # tried on 13 Dec 2026 only qwen3.5:2b called the tools of all three
+  # agents. llama3.2:1b and granite4:1b-h wrote the call as text for
+  # Claude Code, and qwen3.5:0.8b called OpenCode's tools for 20 minutes
+  # without an end. qwen3.5:2b has 2 GB and holds 262144 tokens, and its
+  # memory for 65536 of them is 0.8 GB, as only every fourth of its
+  # layers keeps one (a Mac runner has 7 GB).
+  ollama:
+    name: ollama (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: *systems
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      KINGO_TEST_OLLAMA_MODEL: qwen3.5:2b
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test/sandbox/ollama-setup.sh
+      - run: go test -tags 'sandbox ollama' -run '^TestOllamaInTheSandbox$' -v -timeout 45m ./test/sandbox
+      - name: Ollama's log
+        if: ${{ !cancelled() }}
+        run: |
+          curl -s http://127.0.0.1:11434/api/ps || true
+          echo
+          cat "$RUNNER_TEMP/ollama.log"
+
   # A course's apps in a real Podman, started by kingo (test/apps): Ubuntu
   # 24.04's Podman 4.9.3, as WSL's Ubuntu has. No Mac: GitHub's Mac runners
   # cannot run Podman's machine (no nested virtualization). One test per
