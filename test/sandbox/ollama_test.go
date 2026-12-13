@@ -96,7 +96,7 @@ func TestOllamaInTheSandbox(t *testing.T) {
 			}
 			switch {
 			case n.status != http.StatusOK:
-				t.Errorf("%s: Ollama refused the request at %s with %d: %.2000s", f.agent, n.path, n.status, n.answer)
+				t.Errorf("%s: Ollama refused the request at %s with %d: %.2000s\nThe request: %.4000s", f.agent, n.path, n.status, n.answer, n.asked)
 			case asked.Model != model:
 				t.Errorf("%s asked for %q, not for %q", f.agent, asked.Model, model)
 			case called && f.result.Match(n.asked):

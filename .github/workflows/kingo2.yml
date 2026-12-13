@@ -150,15 +150,16 @@ jobs:
   # Without a graphics card the model runs on the processor, so a small
   # one.
   ollama:
-    name: ollama (${{ matrix.os }})
+    name: ollama (${{ matrix.os }}, ${{ matrix.model }})
     strategy:
       fail-fast: false
       matrix:
-        os: *systems
+        os: [ubuntu-latest]
+        model: ["qwen3.5:0.8b", "qwen3.5:2b", "granite4:1b-h"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     env:
-      KINGO_TEST_OLLAMA_MODEL: llama3.2:1b
+      KINGO_TEST_OLLAMA_MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
