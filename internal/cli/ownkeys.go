@@ -22,11 +22,11 @@ import (
 // ownAddresses reads --address: <API>=<address>, the address of one API
 // as the provider's docs give it, or an address alone for all three
 // (provider.APIs), which all is then; nil for none. Addresses on this
-// laptop are a model server's there (provider.Local, part L2), where an
-// address alone without a path is the server's (serverAPIs).
-func ownAddresses(values []string) (at map[string]string, all string, err error) {
+// laptop are a model server's there (local; provider.Local, part L2),
+// where an address alone without a path is the server's (serverAPIs).
+func ownAddresses(values []string) (at map[string]string, all string, local bool, err error) {
 	if len(values) == 0 {
-		return nil, "", nil
+		return nil, "", false, nil
 	}
 	at = map[string]string{}
 	for _, v := range values {
@@ -38,22 +38,22 @@ func ownAddresses(values []string) (at map[string]string, all string, err error)
 		}
 		for _, api := range apis {
 			if _, twice := at[string(api)]; twice {
-				return nil, "", fmt.Errorf("--address names the address for %s twice", api)
+				return nil, "", false, fmt.Errorf("--address names the address for %s twice", api)
 			}
 			at[string(api)] = address
 		}
 	}
 	check := provider.Named
-	if slices.ContainsFunc(slices.Collect(maps.Values(at)), provider.OnLaptop) {
+	if local = slices.ContainsFunc(slices.Collect(maps.Values(at)), provider.OnLaptop); local {
 		if all != "" {
 			maps.Copy(at, serverAPIs(all)) // an unknown API given beside it stays, for the check
 		}
 		check = provider.Local
 	}
 	if _, err := check("own", "own", at); err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
-	return at, all, nil
+	return at, all, local, nil
 }
 
 // ownKind is the kind of a key of one's own at the addresses at: kind as
@@ -194,12 +194,18 @@ func (a *App) ownNote(km keyModel, kind, all string) {
 	}
 	fmt.Fprintf(a.Out, "  With it, %s %s the model %s.\n", andList(with), verb, km.which())
 	if all != "" {
-		var each []string
-		for _, api := range provider.APIs {
-			each = append(each, fmt.Sprintf("%s=<address> for %s", api, agentShortcut(api)))
-		}
-		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address %s.\n", all, kind, strings.Join(each, ", "))
+		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address %s.\n", all, kind, eachAddress())
 	}
+}
+
+// eachAddress is how kp keys add takes the address of each API:
+// "anthropic=<address> for kpc, openai-chat=<address> for kpo, …".
+func eachAddress() string {
+	var each []string
+	for _, api := range provider.APIs {
+		each = append(each, fmt.Sprintf("%s=<address> for %s", api, agentShortcut(api)))
+	}
+	return strings.Join(each, ", ")
 }
 
 // agentShortcut is the shortcut of the agent that speaks api: "kpc".

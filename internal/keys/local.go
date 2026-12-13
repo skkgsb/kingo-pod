@@ -6,11 +6,10 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
 // A model server on this laptop (plan "Modelle auf dem eigenen Laptop",
@@ -43,38 +42,23 @@ func AskOllama(ctx context.Context, client *http.Client, server string) (string,
 // release notes): Anthropic's Messages API from 0.14.0 (January 2026),
 // OpenAI's Responses API from 0.13.3. It has offered OpenAI's Chat
 // Completions API for much longer.
-var ollamaSince = map[provider.API][3]int{provider.Messages: {0, 14, 0}, provider.Responses: {0, 13, 3}}
+var ollamaSince = map[provider.API]string{provider.Messages: "0.14.0", provider.Responses: "0.13.3"}
 
 // OllamaAPIs are the APIs that Ollama offers in its version v, in the
-// order of provider.APIs: all three for a version kp cannot read, such as
-// 0.0.0, which a build from Ollama's source names.
+// order of provider.APIs; a release candidate counts as its release. All
+// three for a version kp cannot read, and for 0.0.0, which a build from
+// Ollama's source names.
 func OllamaAPIs(v string) []provider.API {
-	have, ok := readVersion(v)
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
 	var out []provider.API
 	for _, a := range provider.APIs {
-		if since, late := ollamaSince[a]; !ok || !late || slices.Compare(have[:], since[:]) >= 0 {
+		since, late := ollamaSince[a]
+		c, err := version.Compare(v, since)
+		if !late || err != nil || v == "0.0.0" || c >= 0 {
 			out = append(out, a)
 		}
 	}
 	return out
-}
-
-// readVersion reads v as three numbers, without what follows a - or a +;
-// ok is false for anything else, and for 0.0.0.
-func readVersion(v string) (out [3]int, ok bool) {
-	if i := strings.IndexAny(v, "-+"); i >= 0 {
-		v = v[:i]
-	}
-	parts := strings.Split(v, ".")
-	if len(parts) != 3 {
-		return out, false
-	}
-	for i, part := range parts {
-		n, err := strconv.Atoi(part)
-		if err != nil || n < 0 {
-			return out, false
-		}
-		out[i] = n
-	}
-	return out, out != [3]int{}
 }

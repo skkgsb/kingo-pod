@@ -280,7 +280,7 @@ func TestKeylessGoesNowhereElse(t *testing.T) {
 		t.Errorf("here: %+v", km)
 	}
 	for _, k := range []keys.Key{gone, elsewhere} {
-		if km := ms.of(k, nil); km.From != noModel || ms.providerOf(k, nil).Kind != "" {
+		if km := ms.of(k, nil); km.From != fromLost || km.fixed() == false || ms.providerOf(k, nil).Kind != "" || strings.Contains(km.which(), keys.KingoModelName) {
 			t.Errorf("%s: %+v", k.Name, km)
 		}
 	}
@@ -298,14 +298,14 @@ func TestKeylessGoesNowhereElse(t *testing.T) {
 // without a path is the server's (serverAPIs); one with a path counts for
 // all three APIs.
 func TestLocalAddresses(t *testing.T) {
-	at, all, err := ownAddresses([]string{"http://localhost:11434"})
-	if err != nil || all != "http://localhost:11434" || at["anthropic"] != "http://localhost:11434" || at["openai-chat"] != "http://localhost:11434/v1" || at["openai-responses"] != "http://localhost:11434/v1" {
+	at, all, local, err := ownAddresses([]string{"http://localhost:11434"})
+	if err != nil || !local || all != "http://localhost:11434" || at["anthropic"] != "http://localhost:11434" || at["openai-chat"] != "http://localhost:11434/v1" || at["openai-responses"] != "http://localhost:11434/v1" {
 		t.Errorf("the server: %v %q %v", at, all, err)
 	}
-	if _, _, err := ownAddresses([]string{"http://localhost:11434", "antropic=http://localhost:1234"}); err == nil || !strings.Contains(err.Error(), "kingo-pod knows no API antropic") {
+	if _, _, _, err := ownAddresses([]string{"http://localhost:11434", "antropic=http://localhost:1234"}); err == nil || !strings.Contains(err.Error(), "kingo-pod knows no API antropic") {
 		t.Errorf("an unknown API beside the server: %v", err)
 	}
-	if at, _, err := ownAddresses([]string{"http://127.0.0.1:1234/v1"}); err != nil || at["anthropic"] != "http://127.0.0.1:1234/v1" || at["openai-chat"] != "http://127.0.0.1:1234/v1" {
+	if at, _, _, err := ownAddresses([]string{"http://127.0.0.1:1234/v1"}); err != nil || at["anthropic"] != "http://127.0.0.1:1234/v1" || at["openai-chat"] != "http://127.0.0.1:1234/v1" {
 		t.Errorf("with a path: %v %v", at, err)
 	}
 	if !(keys.OwnProvider{Address: at}).Local() {
@@ -326,9 +326,6 @@ func TestLocalAddresses(t *testing.T) {
 	}
 	if _, err := localContextAnswer("m", "32768"); err == nil {
 		t.Error("32768 taken")
-	}
-	if appPort([]int{5678}, []string{"http://localhost:5678/v1"}) != 5678 || appPort([]int{5678}, []string{"http://localhost:11434"}) != 0 {
-		t.Error("appPort")
 	}
 	if !cloudModel("gpt-oss:120b-cloud") || !cloudModel("glm-4.6:cloud") || cloudModel("qwen3-coder:30b") {
 		t.Error("cloudModel")

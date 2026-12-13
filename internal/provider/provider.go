@@ -261,7 +261,7 @@ func Named(kind, name string, addresses map[string]string) (Provider, error) {
 // listens, as the apps' addresses do: a Mac may take localhost for ::1.
 func Local(kind, name string, addresses map[string]string) (Provider, error) {
 	p, err := named(kind, name, addresses, CheckLocalBase)
-	p.Local = true
+	p.Local, p.Check = true, 0 // no key to check; kp asks its list of models itself (cli, checkLocal)
 	return p, err
 }
 

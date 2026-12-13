@@ -270,8 +270,6 @@ func (a *App) keyFinding(lk *looked) finding {
 	k := lk.key
 	c, ok := lk.checks[k.ID()]
 	switch {
-	case k.Keyless() && !lk.models.of(*k, lk.p).Provider.Local:
-		return finding{bad, lostLocal(*k)}
 	case k.Keyless():
 		return finding{good, fmt.Sprintf("Your model %q is on this laptop. To check that it answers: kp keys check", k.Name)}
 	case !ok:
@@ -435,19 +433,18 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		switch k := lk.key; {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")
-		case k != nil && k.Keyless():
-			if km := lk.models.of(*k, lk.p); km.Provider.Local {
-				row("AI", km.which()+", without a key")
-			} else {
-				row("AI", lostLocal(*k))
-			}
 		case k != nil:
 			km := lk.models.of(*k, lk.p)
 			via := ""
-			if km.Provider.Named() {
+			switch {
+			case km.Provider.Local: // the agents take a model on this laptop only where kp knows its server
+				row("AI", km.which()+", without a key")
+			case km.Provider.Named():
 				via = " through " + km.Provider.Name // "glm-5 through KT"
+				fallthrough
+			default:
+				row("AI", km.String()+via+", paid with your key")
 			}
-			row("AI", km.String()+via+", paid with your key")
 		default: // kpc asks which key: the model of one of one's own
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
