@@ -148,18 +148,22 @@ jobs:
   # agent asks it with a tool call and sends the result back. That checks
   # the formats of the three APIs as Ollama speaks them, not the model.
   # Without a graphics card the model runs on the processor, so a small
-  # one.
+  # one. Of the four tried on 13 Dec 2026 only qwen3.5:2b called the
+  # tools of all three agents: llama3.2:1b and granite4:1b-h wrote the
+  # call as text for Claude Code, qwen3.5:0.8b called OpenCode's tools
+  # for 20 minutes without an end. It has 2 GB and holds 262144 tokens,
+  # and its memory for 65536 of them is 0.8 GB, as only every fourth of
+  # its layers keeps one (a Mac runner has 7 GB).
   ollama:
-    name: ollama (${{ matrix.os }}, ${{ matrix.model }})
+    name: ollama (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        model: ["qwen3.5:0.8b", "qwen3.5:2b", "granite4:1b-h"]
+        os: *systems
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     env:
-      KINGO_TEST_OLLAMA_MODEL: ${{ matrix.model }}
+      KINGO_TEST_OLLAMA_MODEL: qwen3.5:2b
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

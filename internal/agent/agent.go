@@ -838,7 +838,21 @@ func openCodeProvider(r Request) (string, map[string]any) {
 	}
 	p := map[string]any{"settings": settings}
 	if r.Model.ID != "" {
-		p["models"] = map[string]any{r.Model.ID: map[string]any{"limit": map[string]any{"context": r.compactAt()}}}
+		m := map[string]any{"limit": map[string]any{"context": r.compactAt()}}
+		if prov.Local {
+			// OpenCode takes a model it does not know for one that thinks
+			// at the levels low, medium and high, and asks for the titles
+			// of the sessions at the lowest, as reasoning_effort "low"
+			// (2.4.3, core/src/session/context.ts: minimalVariant). Ollama
+			// refuses that for a model that does not think, and a model
+			// that does thinks before each title: in the CI a small one
+			// thought for 17 minutes and held Ollama (part L4). With "none"
+			// as the only level the titles come without thinking, and the
+			// agent's own requests name no level, so the model server
+			// decides.
+			m["capabilities"] = map[string]any{"reasoning": map[string]any{"supported": true, "effort": []string{"none"}}}
+		}
+		p["models"] = map[string]any{r.Model.ID: m}
 	}
 	if !prov.Named() {
 		return "openrouter", p

@@ -54,6 +54,12 @@ var toolFormats = []struct {
 		regexp.MustCompile(`"type"\s*:\s*"function_call"`), regexp.MustCompile(`"type"\s*:\s*"function_call_output"`)},
 }
 
+// thinkLevel is a level of thinking in a request of the Chat Completions
+// API other than none: OpenCode asked for the titles of its sessions at
+// "low" before kp named none as the only level (internal/agent,
+// openCodeProvider).
+var thinkLevel = regexp.MustCompile(`"reasoning_effort"\s*:\s*"(low|medium|high|minimal|xhigh|max)"`)
+
 func TestOllamaInTheSandbox(t *testing.T) {
 	model := os.Getenv("KINGO_TEST_OLLAMA_MODEL")
 	if model == "" {
@@ -99,6 +105,8 @@ func TestOllamaInTheSandbox(t *testing.T) {
 				t.Errorf("%s: Ollama refused the request at %s with %d: %.2000s\nThe request: %.4000s", f.agent, n.path, n.status, n.answer, n.asked)
 			case asked.Model != model:
 				t.Errorf("%s asked for %q, not for %q", f.agent, asked.Model, model)
+			case thinkLevel.Match(n.asked):
+				t.Errorf("%s asked Ollama to think, at a level other than none: %.4000s", f.agent, n.asked)
 			case called && f.result.Match(n.asked):
 				returned = true
 				ran = ran || bytes.Contains(n.asked, []byte(mark))

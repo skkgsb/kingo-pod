@@ -71,7 +71,7 @@ func TestLocalModel(t *testing.T) {
 	}
 
 	// OpenCode: its package for the Chat Completions API at the server's
-	// address, with no key
+	// address, with no key, and the titles without thinking
 	p = build("opencode")
 	var conf struct {
 		Model     string
@@ -79,6 +79,14 @@ func TestLocalModel(t *testing.T) {
 			Package  string
 			Env      []string
 			Settings map[string]string
+			Models   map[string]struct {
+				Capabilities struct {
+					Reasoning struct {
+						Supported bool
+						Effort    []string
+					}
+				}
+			}
 		}
 	}
 	if err := json.Unmarshal(file(p, "opencode", "opencode.json"), &conf); err != nil {
@@ -87,6 +95,9 @@ func TestLocalModel(t *testing.T) {
 	ours := conf.Providers[openCodeNamed]
 	if conf.Model != "kingo-pod/qwen3-coder:30b" || ours.Settings["baseURL"] != "http://127.0.0.1:11434/v1" || ours.Env != nil || ours.Package == "" {
 		t.Errorf("opencode: %+v", conf)
+	}
+	if r := ours.Models["qwen3-coder:30b"].Capabilities.Reasoning; !r.Supported || !slices.Equal(r.Effort, []string{"none"}) {
+		t.Errorf("opencode: the model's levels of thinking: %+v", ours.Models)
 	}
 
 	// Codex: the server's address in its config, no key, and no address of
