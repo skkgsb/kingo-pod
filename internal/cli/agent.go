@@ -220,6 +220,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		switch {
 		case km.From == fromBroken:
 			return err
+		case km.From == fromLost:
+			return errors.New(lostLocal(key))
 		case km.CourseErr != nil: // a course key's only (ofCourse)
 			// here, after the start took a new version of the course,
 			// which may be readable
@@ -232,6 +234,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		// version; a key whose provider kp does not know goes nowhere
 		if req.Provider = ms.providerOf(key, p); req.Provider.Kind == "" {
 			return fmt.Errorf("kingo-pod does not know where your key %q goes: no course on this laptop names a provider of the kind %s for the agents now", key.Name, key.Kind)
+		}
+		// a model on this laptop (part L3): its server answers and has
+		// the model, else the agent does not start; there is no key to
+		// check (checkAtStart)
+		if req.Provider.Local && !a.DryRun() {
+			if err := a.checkLocal(ctx, km); err != nil {
+				return err
+			}
 		}
 	}
 	if err := a.saveProjects(l); err != nil {
@@ -298,7 +308,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	env := agent.Env{
 		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
 		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts), AppPorts: appPorts, Apps: a.agentApps(p),
+		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p),
 		KeyCache:   max(cache, 0),
 		BrowserMCP: browserMCP,
 	}
@@ -405,8 +415,9 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName string) (ke
 
 // noAgentKey says why the agent found no key in p that it can use, and
 // what to do, for the first of the student's keys that tells: kp cannot
-// read the course that says where the key goes; the provider that its
-// course names does not offer the agent's API (plan "Anbieter mit
+// read the course that says where the key goes; models.toml no longer
+// says where a model on this laptop is; the provider that its course
+// names does not offer the agent's API (plan "Anbieter mit
 // Adresse"); Anthropic's keys are for Claude Code only. Else there is no
 // key yet.
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
@@ -415,6 +426,8 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 		switch km := ms.named(k, p); {
 		case km.From == fromBroken:
 			return ms.err
+		case km.From == fromLost:
+			return errors.New(lostLocal(k))
 		case km.CourseErr != nil:
 			return unreadCourse(k, km)
 		case km.Provider.Named() && !km.Provider.Speaks(api):
@@ -561,8 +574,8 @@ func appPorts(courses map[string]*course.Spec) []int {
 
 // devPort is the port of the student's dev server for clickthrough --dev:
 // Vite's 5173, or the one in KINGO_DEV_PORT (kingo 1.4), unless apps
-// answer there.
-func (a *App) devPort(appPorts []int) int {
+// answer there or the agent's model on this laptop (modelPorts).
+func (a *App) devPort(appPorts, modelPorts []int) int {
 	v := a.Getenv("KINGO_DEV_PORT")
 	if v == "" {
 		return 5173
@@ -574,6 +587,9 @@ func (a *App) devPort(appPorts []int) int {
 	case slices.Contains(appPorts, n):
 		// the sandbox would open it to every program in it (kingo 1.4)
 		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+	case slices.Contains(modelPorts, n):
+		// a page could ask the model server then
+		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)
 	default:
 		return n
 	}

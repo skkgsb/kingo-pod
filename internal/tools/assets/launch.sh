@@ -16,7 +16,8 @@ need_copies() {
 
 # dev_port_problem <port>: why the port cannot be the student's dev server, or nothing. A number as kingo writes it,
 # without leading zeros (the ports below are compared as text, and Chrome takes 05678 for 5678); never nono's proxy,
-# nor a port of the course's apps (KINGO_APP_PORTS): a page could reach that service then.
+# nor a port of the course's apps (KINGO_APP_PORTS) or of the model on this laptop (KINGO_MODEL_PORTS): a page could
+# reach that service then.
 dev_port_problem() {
   local dev=$1 proxy_port
   case "$dev" in
@@ -25,6 +26,9 @@ dev_port_problem() {
   if [ "$dev" -lt 1 ] || [ "$dev" -gt 65535 ]; then echo "$dev is not a port"; return; fi
   case " ${KINGO_APP_PORTS:-} " in
     *" $dev "*) echo "port $dev is a port of the course's apps, which the browser never opens, so that no page can reach them. Use your dev server's port, for example 5173."; return ;;
+  esac
+  case " ${KINGO_MODEL_PORTS:-} " in
+    *" $dev "*) echo "port $dev is the port of the model on this laptop, which the browser never opens, so that no page can reach it. Use your dev server's port, for example 5173."; return ;;
   esac
   proxy_port=$(printf '%s' "${HTTPS_PROXY:-${https_proxy:-}}" | sed -n 's|.*:\([0-9][0-9]*\)/*$|\1|p')
   if [ "$dev" = "$proxy_port" ]; then echo "port $dev is nono's proxy, not a dev server"; fi

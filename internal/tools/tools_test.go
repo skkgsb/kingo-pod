@@ -119,16 +119,17 @@ func TestWrite(t *testing.T) {
 }
 
 // The dev server's port: one check for clickthrough --dev and browser-mcp
-// (launch.sh): not an app's port, not nono's proxy, a port.
+// (launch.sh): not an app's port, not the model's on this laptop, not
+// nono's proxy, a port.
 func TestDevPortProblem(t *testing.T) {
 	dir, err := Write(t.TempDir(), Paths{Node: "/x/node", Browser: "/x/chrome", Playwright: "/x/pw"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for port, want := range map[string]string{"5173": "", "05173": "without leading zeros", "70000": "is not a port", "5678": "a port of the course's apps",
-		"8080": "nono's proxy", "": "without leading zeros"} {
+		"11434": "the port of the model on this laptop", "8080": "nono's proxy", "": "without leading zeros"} {
 		cmd := exec.Command("bash", "-c", `me=t; here=$1; . "$here/launch.sh"; dev_port_problem "$2"`, "x", dir, port)
-		cmd.Env = []string{"KINGO_APP_PORTS=5678 7860", "HTTPS_PROXY=http://nono:secret@127.0.0.1:8080", "PATH=/usr/bin:/bin"}
+		cmd.Env = []string{"KINGO_APP_PORTS=5678 7860", "KINGO_MODEL_PORTS=1234 11434", "HTTPS_PROXY=http://nono:secret@127.0.0.1:8080", "PATH=/usr/bin:/bin"}
 		out, _ := cmd.CombinedOutput()
 		if want == "" && len(out) != 0 || want != "" && !strings.Contains(string(out), want) {
 			t.Errorf("%q: %q, want %q", port, out, want)

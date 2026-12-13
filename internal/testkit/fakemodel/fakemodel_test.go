@@ -133,3 +133,24 @@ func TestBrowse(t *testing.T) {
 		t.Errorf("without the tool:\n%s", got)
 	}
 }
+
+// The list of models: empty, as Anthropic's key check reads it, or the
+// models of a model server on this laptop (part L3).
+func TestModels(t *testing.T) {
+	for models, want := range map[*Server]string{
+		{}:                             `{"data":[],"has_more":false}`,
+		{Models: []string{"qwen3:4b"}}: `{"data":[{"id":"qwen3:4b","object":"model"}],"has_more":false}`,
+	} {
+		srv := httptest.NewServer(models)
+		resp, err := http.Get(srv.URL + "/v1/models")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		srv.Close()
+		if strings.TrimSpace(string(b)) != want {
+			t.Errorf("%v: %s", models.Models, b)
+		}
+	}
+}

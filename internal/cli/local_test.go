@@ -52,6 +52,13 @@ func newFakeServer(t *testing.T, version string, models ...string) *fakeServer {
 	return s
 }
 
+// setModels changes the models the server lists.
+func (s *fakeServer) setModels(models ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.models = models
+}
+
 // address is the server's address as a student types it.
 func (s *fakeServer) address() string {
 	u, _ := url.Parse(s.srv.URL)
@@ -79,8 +86,8 @@ func deadPort(t *testing.T) string {
 // L2): kp keys add with its address asks the server what it is and which
 // models it has, keeps a key without a value and the server in
 // models.toml's [local], and kp keys, kp keys check, kp keys model, kp
-// status and kp keys remove know it. The apps get nothing of it, and an
-// agent does not start with it until part L3.
+// status and kp keys remove know it. The apps get nothing of it. An agent
+// starts with it once its server answers and has the model (part L3).
 func TestLocalModel(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
@@ -166,16 +173,31 @@ func TestLocalModel(t *testing.T) {
 	}
 
 	// the project takes it as its only key; kp status says so, the apps
-	// get nothing of it, and the agent waits for part L3
+	// get nothing of it, and the agent starts with it, past nono's proxy
 	l.cwd = dir
 	contains(t, "status", l.run("", "status").out, "  AI         qwen3-coder:30b on this laptop, at port "+port+", without a key\n",
 		"ollama: no key, a model on this laptop; check that it answers: kp keys check")
 	l.cwd = ""
 	l.env["KINGO_DRY_RUN"] = "1"
-	if r := l.run("", "kpc", dir, "-p", "hello"); r.code == 0 || !strings.Contains(r.err, "kingo-pod cannot start an agent with a model on this laptop yet (ollama)") {
+	l.env["KINGO_DEV_PORT"] = port
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 0 || !strings.Contains(r.err, "! KINGO_DEV_PORT="+port+" is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n") {
 		t.Errorf("kpc: %d %s %s", r.code, r.out, r.err)
 	}
+	delete(l.env, "KINGO_DEV_PORT")
 	delete(l.env, "KINGO_DRY_RUN")
+	prof := readJSON(t, profileFile(t, l, "kingo-claude-ollama"))
+	if creds := fmt.Sprint(prof["network"].(map[string]any)["credentials"]); creds != "[kingo_local]" || !strings.Contains(fmt.Sprint(prof), "localhost:"+port) {
+		t.Errorf("kpc, the profile: %v", prof)
+	}
+	// a start asks the server first: the model must be there
+	ollama.setModels("gpt-oss:120b-cloud")
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, "kp: Ollama lists no model qwen3-coder:30b") {
+		t.Errorf("kpc without the model: %d %s %s", r.code, r.out, r.err)
+	}
+	ollama.setModels("qwen3-coder:30b", "gpt-oss:120b-cloud")
+	if r := l.run("", "keys", "get", "ollama"); r.code != 1 || r.out != "" || !strings.Contains(r.err, `"ollama" is a model on this laptop, without a key`) {
+		t.Errorf("keys get: %d %q %q", r.code, r.out, r.err)
+	}
 	spec, err := course.Parse([]byte("title = \"x\"\nversion = \"1.0.0\"\nchanges = \"New.\"\nport-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +216,9 @@ func TestLocalModel(t *testing.T) {
 	ollama.srv.Close()
 	if r := l.run("", "keys", "check", "ollama"); r.code != 0 || !strings.Contains(r.out, "! Your model \"ollama\" on this laptop: nothing answers at http://localhost:"+port+". Start Ollama, then try again.\n") {
 		t.Errorf("keys check, nothing there: %d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, "kp: nothing answers at http://localhost:"+port+". Start Ollama, then try again\n") {
+		t.Errorf("kpc, nothing there: %d %s %s", r.code, r.out, r.err)
 	}
 
 	// removed, models.toml forgets it
@@ -216,6 +241,9 @@ func TestLocalModel(t *testing.T) {
 	}
 	if r := l.run("", "keys", "model", "cloud", "x"); r.code != 1 || !strings.Contains(r.err, lost) {
 		t.Errorf("keys model, without [local]: %d %s", r.code, r.err)
+	}
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, lost) {
+		t.Errorf("kpc, without [local]: %d %s", r.code, r.err)
 	}
 }
 

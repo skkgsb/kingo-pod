@@ -146,9 +146,10 @@ func TestNamedProviderRefuses(t *testing.T) {
 		{Request{Agent: "opencode", Provider: kt(t), Model: keys.Model{ID: "deepseek-chat", Context: 8192}}, "must be between"},
 		// the same model ID with an OpenRouter key: there it needs a maker
 		{Request{Agent: "claude", Provider: provider.OpenRouter, Model: deepseek}, "openrouter.ai/models"},
-		// a model on this laptop waits for part L3: a route there would
-		// open the laptop
-		{Request{Agent: "opencode", Provider: ollama, Model: keys.Model{ID: "qwen3", Context: keys.MinLocalContext}}, "cannot start an agent with a model on this laptop yet (ollama)"},
+		// a model on this laptop: the APIs its server offers, and from
+		// keys.MinLocalContext
+		{Request{Agent: "claude", Provider: ollama, Model: keys.Model{ID: "qwen3", Context: keys.MinLocalContext}}, "Claude Code needs Anthropic's Messages API, which ollama does not offer"},
+		{Request{Agent: "opencode", Provider: ollama, Model: keys.Model{ID: "qwen3", Context: 32768}}, "must be between"},
 	} {
 		c.r.KeyID, c.r.ID = "kt-key", "abcdefghij"
 		if _, err := Build(c.r, e); err == nil || !strings.Contains(err.Error(), c.want) {

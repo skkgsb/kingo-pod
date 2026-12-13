@@ -69,6 +69,9 @@ type Server struct {
 	Probe  string
 	Look   []string
 	Browse string // a page for the browser's tool to open first; "" none
+	// Models are the IDs its list of models names, as a model server on
+	// this laptop lists its own (part L3); none for Anthropic's key check
+	Models []string
 	mu     sync.Mutex
 	notes  []Note
 }
@@ -214,9 +217,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.note(Note{Path: path, Kind: "key check", Auth: auth})
 		fmt.Fprint(w, `{"data":{"usage":0.5,"effective_budget":{"limit_usd":10,"remaining_usd":9.5,"reset_interval":"weekly","spend_usd":0.5}}}`)
 		return
-	case r.Method == http.MethodGet && strings.HasSuffix(path, "/v1/models"): // Anthropic's key check
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/v1/models"): // Anthropic's key check, a model server's list
 		s.note(Note{Path: path, Kind: "key check", Auth: auth})
-		fmt.Fprint(w, `{"data":[],"has_more":false}`)
+		data := []map[string]string{}
+		for _, id := range s.Models {
+			data = append(data, map[string]string{"id": id, "object": "model"})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data, "has_more": false})
 		return
 	case strings.HasSuffix(path, "/count_tokens"):
 		s.note(Note{Path: path, Kind: "count", Auth: auth})
