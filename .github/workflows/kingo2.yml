@@ -147,13 +147,15 @@ jobs:
   # auf dem eigenen Laptop", part L4; test/sandbox/ollama_test.go): each
   # agent asks it with a tool call and sends the result back. That checks
   # the formats of the three APIs as Ollama speaks them, not the model.
-  # Without a graphics card the model runs on the processor, so a small
-  # one. Of the four tried on 13 Dec 2026 only qwen3.5:2b called the
-  # tools of all three agents: llama3.2:1b and granite4:1b-h wrote the
-  # call as text for Claude Code, qwen3.5:0.8b called OpenCode's tools
-  # for 20 minutes without an end. It has 2 GB and holds 262144 tokens,
-  # and its memory for 65536 of them is 0.8 GB, as only every fourth of
-  # its layers keeps one (a Mac runner has 7 GB).
+  # Linux's runner has no graphics card, so the model runs on the
+  # processor there (8 minutes on 13 Dec 2026); a Mac's runner lets
+  # Ollama use its own (MLX, 5 minutes). So a small model: of the four
+  # tried on 13 Dec 2026 only qwen3.5:2b called the tools of all three
+  # agents. llama3.2:1b and granite4:1b-h wrote the call as text for
+  # Claude Code, and qwen3.5:0.8b called OpenCode's tools for 20 minutes
+  # without an end. qwen3.5:2b has 2 GB and holds 262144 tokens, and its
+  # memory for 65536 of them is 0.8 GB, as only every fourth of its
+  # layers keeps one (a Mac runner has 7 GB).
   ollama:
     name: ollama (${{ matrix.os }})
     strategy:

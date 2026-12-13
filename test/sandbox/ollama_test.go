@@ -85,7 +85,9 @@ func TestOllamaInTheSandbox(t *testing.T) {
 	for _, f := range toolFormats {
 		before := rec.count()
 		start := time.Now()
-		out, err := w.kingo("", 15*time.Minute, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
+		// 2 to 4 minutes on 13 Dec 2026; 10 at most, so that three
+		// agents and the downloads stay inside go test's 45
+		out, err := w.kingo("", 10*time.Minute, append([]string{f.agent, "~/projects/practice"}, f.args...)...)
 		t.Logf("%s, after %s:\n%s", f.agent, time.Since(start).Round(time.Second), out)
 		if err != nil {
 			t.Errorf("%s failed: %v", f.agent, err)

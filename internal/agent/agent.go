@@ -847,9 +847,11 @@ func openCodeProvider(r Request) (string, map[string]any) {
 			// refuses that for a model that does not think, and a model
 			// that does thinks before each title: in the CI a small one
 			// thought for 17 minutes and held Ollama (part L4). With "none"
-			// as the only level the titles come without thinking, and the
-			// agent's own requests name no level, so the model server
-			// decides.
+			// as the only level the titles come without thinking: Ollama
+			// takes it as think false, which it refuses for no model
+			// (0.40.22, openai/openai.go and server/routes.go). The
+			// agent's own requests still name no level (the CI's are as
+			// long as before), so the model server decides.
 			m["capabilities"] = map[string]any{"reasoning": map[string]any{"supported": true, "effort": []string{"none"}}}
 		}
 		p["models"] = map[string]any{r.Model.ID: m}

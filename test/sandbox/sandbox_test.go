@@ -614,6 +614,11 @@ func (w *world) kingoEnv(env []string, stdin string, wait time.Duration, args ..
 	cmd.Stdin = strings.NewReader(stdin)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
+	// After wait the context kills kp, which has become nono, and the
+	// agent below it may keep the output open: then Run waits 30 seconds
+	// more, not until it ends (an agent that called tools for 20 minutes,
+	// CI of part L4).
+	cmd.WaitDelay = 30 * time.Second
 	err := cmd.Run()
 	return out.String(), err
 }
