@@ -49,9 +49,7 @@ const (
 // L1; Frank, 13 Dec 2026): what Ollama asks for agents
 // (docs.ollama.com/context-length: "agents, and coding tools should be set
 // to at least 64000 tokens"), as a laptop seldom has the memory for
-// MinContext. Below MinContext Claude Code compacts at
-// CLAUDE_CODE_MAX_CONTEXT_TOKENS, which counts for a model it does not
-// know (part L3).
+// MinContext.
 const MinLocalContext = 64_000
 
 // ZDREndpointsURL lists the endpoints of OpenRouter's models that keep
@@ -113,27 +111,27 @@ func (m Model) Check() error {
 // CheckAt says whether m can be a model of the agents at the provider
 // named, one a course names by its address: an ID as CheckModelAt takes
 // it, and a context as Check does.
-func (m Model) CheckAt(named string) error {
-	if err := CheckModelAt(m.ID, named); err != nil {
-		return err
-	}
-	return CheckContext(m.ID, m.Context)
-}
+func (m Model) CheckAt(named string) error { return m.checkAt(named, MinContext) }
 
 // CheckFor says whether m can be a model of the agents at p: as CheckAt at
-// a provider on the internet that a course or a student names, with a
-// context from MinLocalContext at one on this laptop, else as Check.
+// a provider that a course or a student names, but from MinLocalContext at
+// one on this laptop; else as Check.
 func (m Model) CheckFor(p provider.Provider) error {
 	switch {
 	case p.Local:
-		if err := CheckModelAt(m.ID, p.Name); err != nil {
-			return err
-		}
-		return checkContext(m.ID, m.Context, MinLocalContext)
+		return m.checkAt(p.Name, MinLocalContext)
 	case p.Named():
 		return m.CheckAt(p.Name)
 	}
 	return m.Check()
+}
+
+// checkAt is CheckAt with a context of least tokens or more.
+func (m Model) checkAt(named string, least int) error {
+	if err := CheckModelAt(m.ID, named); err != nil {
+		return err
+	}
+	return checkContext(m.ID, m.Context, least)
 }
 
 // CheckContext says whether tokens can be the context of the model id.
@@ -375,28 +373,44 @@ func distance(a, b string) int {
 type Choices map[string]Model
 
 // OwnProviders are the providers the student named for keys of their own,
-// by the key's ID.
+// by the key's ID, those on this laptop too.
 type OwnProviders map[string]OwnProvider
 
 // ModelsFile is models.toml, in kp's config folder beside keys.toml, where
 // the sandbox can neither read nor write, so no agent changes the model,
 // what it costs, or where a key goes: the models of the OpenRouter keys
-// ([key.<ID>]), the providers of keys of other kinds ([provider.<ID>],
-// part D) and the model servers on this laptop ([local.<ID>], plan
-// "Modelle auf dem eigenen Laptop", part L1), whose key in keys.toml has
-// no value. An older kp reads the first table only: it reads no field it
+// ([key.<ID>]) and the providers of keys of other kinds ([provider.<ID>],
+// part D). An older kp reads the first table only: it reads no field it
 // does not know. A provider is not in keys.toml, which an older kp reads
 // with DisallowUnknownFields, and would read no key at all (see Stamp).
-// The model servers have a table of their own, as an older kp refuses
-// the whole file for an address of [provider.<ID>] it does not take; it
-// reads their keys, and finds no provider for them, so no agent of it
-// takes one. But it drops the table when it changes the file: then such a
-// key has no value and no server, and kp says to add it again (part L2).
-// A key's ID is in one table of the three at most.
 type ModelsFile struct {
 	Keys      Choices      `toml:"key"`
 	Providers OwnProviders `toml:"provider,omitempty"`
+}
+
+// modelsOnDisk is models.toml as kp writes it: a model server on this
+// laptop ([local.<ID>], part L1; its key in keys.toml has no value) in a
+// table of its own, since an older kp refuses the whole file for an
+// address of [provider.<ID>] it does not take. An older kp reads such a
+// key, finds no provider for it and gives it to no agent; but it drops the
+// table when it changes the file, and then kp says to add it again (L2).
+type modelsOnDisk struct {
+	Keys      Choices      `toml:"key"`
+	Providers OwnProviders `toml:"provider,omitempty"`
 	Local     OwnProviders `toml:"local,omitempty"`
+}
+
+// onDisk is f as kp writes it.
+func (f ModelsFile) onDisk() modelsOnDisk {
+	d := modelsOnDisk{Keys: f.Keys, Providers: OwnProviders{}, Local: OwnProviders{}}
+	for id, o := range f.Providers {
+		if o.Local() {
+			d.Local[id] = o
+		} else {
+			d.Providers[id] = o
+		}
+	}
+	return d
 }
 
 const choicesHeader = "# The models of your OpenRouter keys and the providers you named for your keys, by the key's name. kingo-pod writes this file.\n# Change them with: kp keys model <name> <ID>, and kp keys add <name> --replace --address <address>\n\n"
@@ -404,7 +418,7 @@ const choicesHeader = "# The models of your OpenRouter keys and the providers yo
 // LoadModels reads models.toml at path; a missing file means no choices.
 // Unknown fields stay unread, so that a later kp may add some.
 func LoadModels(path string) (ModelsFile, error) {
-	var f ModelsFile
+	var d modelsOnDisk
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		data, err = nil, nil
@@ -412,8 +426,18 @@ func LoadModels(path string) (ModelsFile, error) {
 	if err != nil {
 		return ModelsFile{}, err
 	}
-	if err := toml.Unmarshal(data, &f); err != nil {
+	if err := toml.Unmarshal(data, &d); err != nil {
 		return ModelsFile{}, fmt.Errorf("there is a mistake in it: %w", err)
+	}
+	f := ModelsFile{Keys: d.Keys, Providers: d.Providers}
+	if f.Providers == nil {
+		f.Providers = OwnProviders{}
+	}
+	for id, o := range d.Local {
+		if _, twice := f.Providers[id]; twice {
+			return ModelsFile{}, fmt.Errorf("it names two providers for the key %s", id)
+		}
+		f.Providers[id] = o
 	}
 	for id, m := range f.Keys {
 		if m.Check() != nil {
@@ -425,21 +449,8 @@ func LoadModels(path string) (ModelsFile, error) {
 			return ModelsFile{}, fmt.Errorf("it names no provider kingo-pod can use for the key %s: %w", id, err)
 		}
 	}
-	for id, o := range f.Local {
-		_, chosen := f.Keys[id]
-		_, named := f.Providers[id]
-		if err := o.CheckLocal(id); err != nil || chosen || named {
-			return ModelsFile{}, fmt.Errorf("it names no model on this laptop that kingo-pod can use for %s: %w", id, cmp.Or(err, errors.New("it names another model or provider for it too")))
-		}
-	}
 	if f.Keys == nil {
 		f.Keys = Choices{}
-	}
-	if f.Providers == nil {
-		f.Providers = OwnProviders{}
-	}
-	if f.Local == nil {
-		f.Local = OwnProviders{}
 	}
 	return f, nil
 }
@@ -457,12 +468,12 @@ func ChangeModels(path, lockFile string, change func(*ModelsFile)) error {
 	if err != nil {
 		return err
 	}
-	was, err := toml.Marshal(f)
+	was, err := toml.Marshal(f.onDisk())
 	if err != nil {
 		return err
 	}
 	change(&f)
-	body, err := toml.Marshal(f)
+	body, err := toml.Marshal(f.onDisk())
 	if err != nil || bytes.Equal(was, body) {
 		return err
 	}

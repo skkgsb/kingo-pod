@@ -503,9 +503,10 @@ func TestOwnProviders(t *testing.T) {
 	}
 }
 
-// The model servers on this laptop live in a table of their own (part
-// L1): an older kp reads the file as before, and LoadModels checks them
-// as local, from MinLocalContext.
+// A model server on this laptop is a provider of the key's own whose
+// addresses are all there (part L1): kp keeps it in a table of its own,
+// [local.<ID>], so that an older kp reads the file as before, and checks
+// its model from MinLocalContext.
 func TestLocalModels(t *testing.T) {
 	dir := t.TempDir()
 	path, lock := filepath.Join(dir, "models.toml"), filepath.Join(dir, "models.lock")
@@ -513,19 +514,25 @@ func TestLocalModels(t *testing.T) {
 	ollama := OwnProvider{Model: "qwen3-coder:30b", Context: MinLocalContext, Address: map[string]string{
 		"anthropic": "http://localhost:11434", "openai-chat": "http://localhost:11434/v1", "openai-responses": "http://localhost:11434/v1",
 	}}
-	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Providers["my-deepseek-key"] = ds; f.Local["ollama"] = ollama }); err != nil {
+	if !ollama.Local() || ds.Local() || (OwnProvider{}).Local() {
+		t.Error("Local")
+	}
+	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Providers["my-deepseek-key"] = ds; f.Providers["ollama"] = ollama }); err != nil {
 		t.Fatal(err)
 	}
+	data, _ := os.ReadFile(path)
+	if !strings.Contains(string(data), "[local.ollama]") || strings.Contains(string(data), "[provider.ollama]") || !strings.Contains(string(data), "[provider.my-deepseek-key]") {
+		t.Errorf("the tables:\n%s", data)
+	}
 	f, err := LoadModels(path)
-	if err != nil || f.Local["ollama"].Model != "qwen3-coder:30b" || f.Providers["my-deepseek-key"].Model != "deepseek-chat" {
+	if err != nil || f.Providers["ollama"].Model != "qwen3-coder:30b" || f.Providers["my-deepseek-key"].Model != "deepseek-chat" {
 		t.Fatalf("%+v %v", f, err)
 	}
-	p, err := f.Local["ollama"].LocalProvider("ollama")
+	p, err := f.Providers["ollama"].Provider("ollama")
 	if err != nil || !p.Local || p.Base(provider.Messages) != "http://127.0.0.1:11434" || !slices.Equal(p.Ports(), []int{11434}) {
 		t.Errorf("the provider: %+v %v", p, err)
 	}
 	// an older kp (rc.23) reads the models and the providers as before
-	data, _ := os.ReadFile(path)
 	var old struct {
 		Keys      map[string]Model       `toml:"key"`
 		Providers map[string]OwnProvider `toml:"provider"`
@@ -533,50 +540,40 @@ func TestLocalModels(t *testing.T) {
 	if err := toml.Unmarshal(data, &old); err != nil || len(old.Providers) != 1 || old.Providers["my-deepseek-key"].Check("my-deepseek-key") != nil {
 		t.Errorf("as an older kp reads it: %+v %v\n%s", old, err, data)
 	}
-	// and an older kp reads a key without a value, which a model server
-	// on this laptop has in keys.toml
+	// and a key without a value, which a model server on this laptop has
+	// in keys.toml
 	if kf, err := parse([]byte("[[key]]\nname = \"ollama\"\nkind = \"ollama\"\nadded = 2026-12-13T10:00:00Z\n"), "keys.toml"); err != nil || len(kf.Keys) != 1 || kf.Keys[0].IsSealed() {
 		t.Errorf("a key without a value: %+v %v", kf, err)
+	}
+	// the model's check knows the provider: 64000 tokens on this laptop
+	// only, an ID without a maker at a provider a student names
+	named, _ := ds.Provider("deepseek")
+	small := Model{ID: "qwen3-coder:30b", Context: MinLocalContext}
+	if small.CheckFor(p) != nil || small.CheckFor(named) == nil || small.CheckFor(provider.OpenRouter) == nil ||
+		(Model{ID: "deepseek-chat", Context: MinContext}).CheckFor(named) != nil || (Model{ID: "openai/gpt-oss-20b", Context: MinContext}).CheckFor(provider.OpenRouter) != nil {
+		t.Error("CheckFor")
 	}
 	for name, o := range map[string]OwnProvider{
 		"a small context":   {Model: "qwen3", Context: MinLocalContext - 1, Address: ollama.Address},
 		"no address":        {Model: "qwen3", Context: MinLocalContext},
-		"an address online": {Model: "qwen3", Context: MinLocalContext, Address: ds.Address},
 		"no model":          {Context: MinLocalContext, Address: ollama.Address},
+		"half on it":        {Model: "qwen3", Context: MinContext, Address: map[string]string{"anthropic": "http://localhost:11434", "openai-chat": "https://api.deepseek.com/v1"}},
+		"a port below 1024": {Model: "qwen3", Context: MinLocalContext, Address: map[string]string{"openai-chat": "http://localhost:80/v1"}},
 	} {
-		if err := o.CheckLocal("ollama"); err == nil {
+		if err := o.Check("ollama"); err == nil {
 			t.Errorf("%s: taken", name)
 		}
 	}
-	if err := ollama.Check("ollama"); err == nil {
-		t.Error("a model server on this laptop taken as a provider on the internet")
-	}
-	// the model's check knows the provider: 64000 tokens on this laptop
-	// only, an ID without a maker at a provider a student names
-	local, _ := ollama.LocalProvider("ollama")
-	named, _ := ds.Provider("deepseek")
-	small := Model{ID: "qwen3-coder:30b", Context: MinLocalContext}
-	if small.CheckFor(local) != nil || small.CheckFor(named) == nil || small.CheckFor(provider.OpenRouter) == nil ||
-		(Model{ID: "deepseek-chat", Context: MinContext}).CheckFor(named) != nil || (Model{ID: "openai/gpt-oss-20b", Context: MinContext}).CheckFor(provider.OpenRouter) != nil {
-		t.Error("CheckFor")
-	}
-	// a key's ID in one table only
-	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Local["my-deepseek-key"] = ollama }); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadModels(path); err == nil || !strings.Contains(err.Error(), "another model or provider") {
-		t.Errorf("an ID in two tables: %v", err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := ChangeModels(path, lock, func(f *ModelsFile) {
-		f.Local["broken"] = OwnProvider{Model: "x", Context: MinLocalContext, Address: ds.Address}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadModels(path); err == nil || !strings.Contains(err.Error(), "no model on this laptop") {
-		t.Errorf("a broken entry: %v", err)
+	// a key's ID in both tables, or a model server kp does not take: kp
+	// reads none of the file, as for a provider
+	for name, text := range map[string]string{
+		"twice":  "[provider.ollama]\nmodel = 'x'\ncontext = 131072\naddress = {openai-chat = 'https://api.x.com/v1'}\n[local.ollama]\nmodel = 'x'\ncontext = 64000\naddress = {openai-chat = 'http://localhost:11434/v1'}\n",
+		"broken": "[local.ollama]\nmodel = 'x'\ncontext = 64000\naddress = {openai-chat = 'http://localhost:80/v1'}\n",
+	} {
+		os.WriteFile(path, []byte(text), 0o600)
+		if _, err := LoadModels(path); err == nil || !strings.Contains(err.Error(), "the key ollama") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

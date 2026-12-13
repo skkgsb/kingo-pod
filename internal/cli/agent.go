@@ -567,9 +567,9 @@ func (a *App) devPort(appPorts []int) int {
 	if v == "" {
 		return 5173
 	}
-	n, err := strconv.Atoi(v)
+	n, ok := provider.LaptopPort(v)
 	switch {
-	case err != nil || n < 1024 || n > 65535 || strconv.Itoa(n) != v:
+	case !ok:
 		fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
 	case slices.Contains(appPorts, n):
 		// the sandbox would open it to every program in it (kingo 1.4)

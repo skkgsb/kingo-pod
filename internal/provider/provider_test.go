@@ -229,7 +229,7 @@ func TestLocal(t *testing.T) {
 		"openai-chat":      "http://LOCALHOST:11434/v1/chat/completions",
 		"openai-responses": "http://127.0.0.1:11434/v1/",
 	})
-	if err != nil || !p.Local || p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
+	if err != nil || !p.Local || !p.Named() || !p.ForAgents() || p.Check != ModelsCheck ||
 		p.Base(Messages) != "http://127.0.0.1:11434" || p.Base(Chat) != "http://127.0.0.1:11434/v1" || p.Base(Responses) != "http://127.0.0.1:11434/v1" ||
 		!slices.Equal(p.Ports(), []int{11434}) || p.ModelsURL() != "http://127.0.0.1:11434/v1/models" || p.Host() != "127.0.0.1" {
 		t.Errorf("%+v %v", p, err)
@@ -251,7 +251,7 @@ func TestLocal(t *testing.T) {
 	}
 }
 
-func TestCheckLocal(t *testing.T) {
+func TestCheckLocalBase(t *testing.T) {
 	for _, ok := range []string{
 		"http://localhost:11434",
 		"http://127.0.0.1:1234/v1",
@@ -259,7 +259,7 @@ func TestCheckLocal(t *testing.T) {
 		"http://localhost:65535",
 		"http://localhost:1024/",
 	} {
-		if err := CheckLocal(ok); err != nil {
+		if err := CheckLocalBase(ok); err != nil {
 			t.Errorf("%s: %v", ok, err)
 		}
 	}
@@ -285,8 +285,13 @@ func TestCheckLocal(t *testing.T) {
 		"localhost:11434":                                    "not an address on this laptop",
 		"http://localhost:11434/" + strings.Repeat("a", 200): "longer than 200",
 	} {
-		if err := CheckLocal(bad); err == nil || !strings.Contains(err.Error(), want) {
+		if err := CheckLocalBase(bad); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", bad, err, want)
+		}
+	}
+	for s, want := range map[string]int{"1024": 1024, "11434": 11434, "65535": 65535, "1023": 0, "65536": 0, "011434": 0, "": 0, "x": 0, "-1": 0} {
+		if n, ok := LaptopPort(s); ok != (want != 0) || ok && n != want {
+			t.Errorf("LaptopPort(%q) = %d %v", s, n, ok)
 		}
 	}
 }
