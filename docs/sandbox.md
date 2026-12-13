@@ -66,11 +66,41 @@ see "The open laptop").
   - PostgreSQL as the role `agent` (`PGHOST`, `PGPORT`, `PGUSER`,
     `PGDATABASE`, `PGPASSWORD`; its own password only): it reads the
     course's data in `classroom` and builds only in the schema `project`.
-  - What this leaves open: a workflow or flow the agent builds can use the
-    project's keys that lie in n8n and Langflow, and so send them anywhere
-    (the starter of a course says so). In Langflow, whose one key the agent
-    has, code it sends (a custom component) runs in Langflow's container and
-    can read the stored keys itself; not tried. Under WSL the sandbox does not lock
+  - What this leaves open (Frank, 13 Dec 2026: name the gaps plainly). A
+    key that a course gives n8n or Langflow is a key the agent can get,
+    as the guides for teachers and students say: give such a key a small
+    credit limit.
+    - n8n: the agent's key cannot read a credential's secret (A3), but a
+      workflow it builds can use every key in n8n, and so spend its
+      credit. kingo-pod's credential of a key allows only the server of
+      its provider's API (n8n's "Allowed HTTP Request Domains"), so n8n
+      refuses to send the key anywhere else. That check has been got
+      around before: in 2026 through the GraphQL node, the AI nodes with a
+      base URL of their own, an internal endpoint and the pagination of
+      the HTTP Request node, each fixed before n8n 2.47.7, the version of
+      the set 2.0.0. A new way around it would hand the agent the key. Not
+      tried as an attack. A key of a provider that offers only Anthropic's
+      API goes out in `x-api-key`, as n8n's credential for Anthropic sends
+      it.
+    - n8n's Code node runs in the runners' container (external mode),
+      which holds no credential, no key of n8n's and no password of its
+      database. A way out of its Python sandbox (several in 2026, each
+      fixed before 2.47.7) reaches that container, the data of other Code
+      nodes, and the course's network, where Langflow answers without a
+      login.
+    - Langflow: one key with every right, and no login
+      (`LANGFLOW_AUTO_LOGIN`), so every request is its superuser's. Code
+      the agent sends, a custom component, runs in Langflow's own process
+      and can read the keys stored there and send them anywhere; not
+      tried. Courses need custom components, so kingo-pod does not set
+      `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
+      that switch has been got around too.
+    - A proxy that holds the keys for the apps, as nono's does for the
+      agents, would close the ways to a key in n8n and in Langflow: the
+      apps would hold stand-ins only, and a workflow or flow could still
+      spend the key's credit, but not take the key. Discussed on 13 Dec
+      2026, not built.
+  - Under WSL the sandbox does not lock
     the network (see `wsl2_proxy_policy` in `internal/sandbox/profile.go`):
     there the agent reaches every open port in WSL, and A14 does not hold.
     Windows' own ports that listen on localhost only are out of reach in

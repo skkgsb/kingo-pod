@@ -406,12 +406,8 @@ func (m *models) named(k keys.Key, here *project.Project) keyModel {
 	if _, known := provider.Builtin(k.Kind); known {
 		return keyModel{}
 	}
-	if o, ok := m.own[k.ID()]; ok {
-		p, _ := o.Provider(k.Kind) // LoadModels checked it
-		return keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}
-	}
-	if m.err != nil && namedAfterCourse(k, m.courses()) == "" {
-		return keyModel{From: fromBroken}
+	if km, ok := m.byAddress(k); ok {
+		return km
 	}
 	at := m.namedCourse(k, here)
 	s := m.courses()[at]
@@ -428,6 +424,42 @@ func (m *models) named(k keys.Key, here *project.Project) keyModel {
 	}
 	p, _ := s.Provider(k.Kind)
 	return keyModel{Model: s.ModelOf(k.Kind), From: fromCourse, Course: at, Provider: p}
+}
+
+// byAddress is where models.toml sends the key k of a kind kp does not
+// know: fromAddress with the provider the student named for it; fromBroken
+// while kp cannot read the file, which may name one, unless k is named
+// after a course of m's, whose provider it may then take. ok is false for
+// neither: then a course says where k goes (named, appProvider).
+func (m *models) byAddress(k keys.Key) (km keyModel, ok bool) {
+	if o, ok := m.own[k.ID()]; ok {
+		p, _ := o.Provider(k.Kind) // LoadModels checked it
+		return keyModel{Model: o.ModelOf(), From: fromAddress, Provider: p}, true
+	}
+	if m.err != nil && namedAfterCourse(k, m.courses()) == "" {
+		return keyModel{From: fromBroken}, true
+	}
+	return keyModel{}, false
+}
+
+// appProvider is where the apps of the course c send the key k (plan
+// "Anbieter mit Adresse", part E): to the provider kp knows of its kind;
+// else where models.toml sends it, as for the agents (byAddress); else to
+// the one c names for its kind. Never to another course's provider: the
+// apps are c's. The zero Provider for none, which n8n gets no credential
+// for.
+func (m *models) appProvider(k keys.Key, c string) provider.Provider {
+	if p, ok := provider.Builtin(k.Kind); ok {
+		return p
+	}
+	if km, ok := m.byAddress(k); ok {
+		return km.Provider
+	}
+	if s := m.courses()[c]; s != nil {
+		p, _ := s.Provider(k.Kind)
+		return p
+	}
+	return provider.Provider{}
 }
 
 // namedCourse is the course, by its folder, whose provider a key of k's

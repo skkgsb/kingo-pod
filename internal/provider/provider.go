@@ -125,19 +125,29 @@ func (p Provider) ForAgents() bool {
 // OpenCode /chat/completions and Codex /responses.
 func (p Provider) Base(a API) string { return p.Bases[a] }
 
+// HostOf is the server of p's API a ("api.deepseek.com"), "" when p does
+// not speak it: the one place n8n may send a key to that it sends there.
+func (p Provider) HostOf(a API) string {
+	u, err := url.Parse(p.Bases[a])
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 // Hosts are the servers of p's APIs, each once, in the order of APIs.
 func (p Provider) Hosts() []string {
 	var out []string
 	for _, a := range APIs {
-		if u, err := url.Parse(p.Bases[a]); err == nil && u.Hostname() != "" && !slices.Contains(out, u.Hostname()) {
-			out = append(out, u.Hostname())
+		if h := p.HostOf(a); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
 		}
 	}
 	return out
 }
 
-// Host is the server of p's first API, the one place n8n may send its key
-// to ("openrouter.ai").
+// Host is the server of p's first API: for a provider kp knows, the one
+// place n8n may send its key to ("openrouter.ai").
 func (p Provider) Host() string {
 	if h := p.Hosts(); len(h) > 0 {
 		return h[0]
@@ -284,9 +294,18 @@ type AddressError struct {
 
 func (e *AddressError) Error() string { return "the address for " + e.API + ": " + e.Err.Error() }
 
-// CleanBase is address as the base of a: without a slash at the end, and
-// without what the agent adds itself (ends).
+// CleanBase is address as the base of a: its scheme and server in small
+// letters, as DNS reads them, so that one server is written one way (n8n's
+// allowed domain, a course update's new address); without a slash at the
+// end; and without what the agent adds itself (ends).
 func CleanBase(a API, address string) string {
+	if i := strings.Index(address, "://"); i >= 0 {
+		end := len(address)
+		if j := strings.IndexByte(address[i+3:], '/'); j >= 0 {
+			end = i + 3 + j
+		}
+		address = strings.ToLower(address[:end]) + address[end:]
+	}
 	address = strings.TrimRight(address, "/")
 	for _, e := range ends[a] {
 		if base, ok := strings.CutSuffix(address, e); ok {

@@ -18,27 +18,70 @@ import (
 // N8nEmail is the login kingo makes in n8n.
 const N8nEmail = "student@kingo-pod.local"
 
-// n8nKinds are the credential types of the kinds of keys, with the one
-// address n8n may send each to, the host of the provider's API (Frank, 1
-// Dec: a credential only for its provider; probe 2 of step 4: n8n then
-// refuses "Domain not allowed"), and the credential's name.
-var n8nKinds = map[string]struct{ Type, Domain, Name string }{
-	provider.OpenRouter.Kind: {"openRouterApi", provider.OpenRouter.Host(), CredOpenRouter},
-	provider.Anthropic.Kind:  {"anthropicApi", provider.Anthropic.Host(), CredAnthropic},
+// n8nTypes are n8n's credential types for the providers kp knows.
+var n8nTypes = map[string]string{provider.OpenRouter.Kind: "openRouterApi", provider.Anthropic.Kind: "anthropicApi"}
+
+// N8nAPI is the API at whose address n8n uses a key of the provider p,
+// which a course or the student names by its addresses, with the type of
+// n8n's credential for it: OpenAI's Chat Completions API, with n8n's
+// credential for OpenAI's API; else Anthropic's Messages API, with n8n's
+// for Anthropic's, which sends the key as x-api-key, not as Authorization:
+// Bearer (plan "Anbieter mit Adresse", part E). "" for a provider that
+// speaks neither, which n8n gets no credential for.
+func N8nAPI(p provider.Provider) (api provider.API, credType string) {
+	switch {
+	case p.Speaks(provider.Chat):
+		return provider.Chat, "openAiApi"
+	case p.Speaks(provider.Messages):
+		return provider.Messages, n8nTypes[provider.Anthropic.Kind]
+	}
+	return "", ""
 }
+
+// keyCredential is the credential of the key k in n8n, named after its
+// provider (keyCredName), with the one place n8n may send the key to: the
+// server of the provider's API (Frank, 1 Dec: a credential only for its
+// provider; probe 2 of step 4: n8n then refuses "Domain not allowed"). A
+// provider kp knows has a type of its own in n8n; one a course or the
+// student names gets the credential N8nAPI says, with the address of that
+// API as its Base URL. ok is false for a key without a provider, or one
+// whose provider N8nAPI takes no API of.
+func keyCredential(k Key) (cred n8nCredential, ok bool) {
+	p := k.Provider
+	cred = n8nCredential{Name: keyCredName(p), Data: map[string]any{"apiKey": k.shown(), "allowedHttpRequestDomains": "domains"}, key: &k}
+	if t, ok := n8nTypes[p.Kind]; ok {
+		cred.Type, cred.Data["allowedDomains"] = t, p.Host()
+		return cred, true
+	}
+	api, t := N8nAPI(p)
+	if api == "" {
+		return n8nCredential{}, false
+	}
+	cred.Type, cred.Data["url"], cred.Data["allowedDomains"] = t, p.Base(api), p.HostOf(api)
+	return cred, true
+}
+
+// keyCredName is the name of the credential of a key of the provider p:
+// "OpenRouter (your key)", "KT (your key)".
+func keyCredName(p provider.Provider) string { return p.Name + " (your key)" }
 
 // The names of the credentials kingo-pod makes in n8n: the app, and what
 // the credential is for (Frank, 5 Dec 2026: "eher länger (z.b. mail ist
-// auch mailbox)", then "App und Zweck"). AGENTS.md and the skill
-// use-the-apps name them from here (internal/project).
+// auch mailbox)", then "App und Zweck"); a key's after its provider
+// (keyCredName). AGENTS.md and the skill use-the-apps name them from here
+// (internal/project).
 const (
-	CredClassroom  = "PostgreSQL (classroom)"
-	CredOpenRouter = "OpenRouter (your key)"
-	CredAnthropic  = "Anthropic (your key)"
-	CredQdrant     = "Qdrant (vector search)"
-	CredMail       = "Mailbox (mail tables)"
-	CredJupyter    = "Jupyter (run code)"
-	CredLangflow   = "Langflow (run flows)"
+	CredClassroom = "PostgreSQL (classroom)"
+	CredQdrant    = "Qdrant (vector search)"
+	CredMail      = "Mailbox (mail tables)"
+	CredJupyter   = "Jupyter (run code)"
+	CredLangflow  = "Langflow (run flows)"
+)
+
+// The names of the credentials of OpenRouter's and Anthropic's keys.
+var (
+	CredOpenRouter = keyCredName(provider.OpenRouter)
+	CredAnthropic  = keyCredName(provider.Anthropic)
 )
 
 // credentialWas: the short name each had until rc.12, and its name now. An
@@ -308,8 +351,8 @@ func (want n8nCredential) send(ctx context.Context, key api, method, path string
 }
 
 // wantedCredentials are the credentials n8n gets: PostgreSQL (classroom),
-// as the role student, one for each key of the project whose kind n8n
-// takes (n8nKinds), and what the course's other apps give
+// as the role student, one for each key of the project for n8n
+// (keyCredential), and what the course's other apps give
 // (hooks.credentials).
 func wantedCredentials(c Course, sec Secrets) []n8nCredential {
 	out := []n8nCredential{{Name: CredClassroom, Type: "postgres", Data: map[string]any{
@@ -318,13 +361,17 @@ func wantedCredentials(c Course, sec Secrets) []n8nCredential {
 		"ssl": "disable", "allowUnauthorizedCerts": false, "sshTunnel": false,
 	}}}
 	for _, k := range c.Keys {
-		t, ok := n8nKinds[k.Kind]
+		cred, ok := keyCredential(k)
 		if !ok || !slices.Contains(k.Apps, "n8n") {
 			continue
 		}
-		out = append(out, n8nCredential{Name: t.Name, Type: t.Type, Data: map[string]any{
-			"apiKey": k.shown(), "allowedHttpRequestDomains": "domains", "allowedDomains": t.Domain,
-		}, key: &k})
+		// a course's provider named like the kind of a key of one's own
+		// ("deepseek"): the second key's credential by its kind too, so
+		// that two never share a name, nor their sum in the secrets file
+		if slices.ContainsFunc(out, func(o n8nCredential) bool { return o.Name == cred.Name }) {
+			cred.Name = fmt.Sprintf("%s (your %s key)", k.Provider.Name, k.Kind)
+		}
+		out = append(out, cred)
 	}
 	for _, a := range c.Apps() { // the way to Qdrant (part 6d)
 		if h := appHooks[a.Name].credentials; h != nil {

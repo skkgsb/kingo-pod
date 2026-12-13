@@ -552,7 +552,7 @@ func appsSection(names []string) string {
 		b.WriteString(". You reach them by the addresses below, on this laptop.\n")
 	}
 	if slices.Contains(names, "n8n") {
-		b.WriteString("- n8n: its API at `$N8N_BASE_URL/api/v1/`, with the header `X-N8N-API-KEY: $N8N_API_KEY`. Your key makes, reads, changes and activates workflows and reads their executions; it does not delete workflows or make credentials. Use the credentials n8n has, by their names: `" + apps.CredClassroom + "` for the database, and one per key, such as `" + apps.CredOpenRouter + "`.")
+		b.WriteString("- n8n: its API at `$N8N_BASE_URL/api/v1/`, with the header `X-N8N-API-KEY: $N8N_API_KEY`. Your key makes, reads, changes and activates workflows and reads their executions; it does not delete workflows or make credentials. Use the credentials n8n has, by their names: `" + apps.CredClassroom + "` for the database, and one per key, named after its provider, such as `" + apps.CredOpenRouter + "`. " + keyCredentials)
 		if slices.Contains(names, "langflow") {
 			b.WriteString(" A workflow runs a Langflow flow with the credential `" + apps.CredLangflow + "` (Header Auth); the skill /use-the-apps has a node to copy.")
 		}
@@ -584,7 +584,7 @@ func appsSection(names []string) string {
 		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; a mailbox of the student's own you cannot read.\n")
 	}
 	if slices.Contains(names, "langflow") {
-		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use.\n")
+		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use. A flow that uses the key of a provider named by its address needs that address in its component too, such as the base URL of the OpenAI component: take it from the course's flows, or ask the student.\n")
 	}
 	b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read the course's data in the schema `public`; make your own tables only in the schema `project`. When `psql --version` names kingo-pod, it is kingo-pod's small psql: SQL, and of the backslash commands only those `psql --help` names.\n")
 	b.WriteString("- The apps' pages are for the student, in the browser; look and clickthrough do not open them.\n")
@@ -592,6 +592,10 @@ func appsSection(names []string) string {
 	b.WriteString("- Recipes: the skill /use-the-apps.\n")
 	return b.String()
 }
+
+// keyCredentials says, in AGENTS.md and the skill use-the-apps, which
+// credential n8n has for a key at an address (apps.N8nAPI).
+const keyCredentials = "A key of a provider that the course or the student names by its address is n8n's credential for OpenAI's API (`openAiApi`) with that address, or for Anthropic's (`anthropicApi`) when the provider offers only Anthropic's API."
 
 // networkURL is where the app called name answers in the course's network.
 func networkURL(name string) string {
@@ -623,7 +627,7 @@ curl -s -H "$H" "$N8N_BASE_URL/api/v1/executions?workflowId=<id>&includeData=tru
 curl -s -H "$H" "$N8N_BASE_URL/api/v1/credentials"                  # their names and kinds, never their secrets
 ` + "```" + `
 
-- A workflow's node uses a credential by its ID and name: list the credentials and take the one named ` + "`" + apps.CredClassroom + "`" + ` for the database, or the key's, such as ` + "`" + apps.CredOpenRouter + "`" + `. kingo-pod's credentials name the app, and in brackets what they are for. You cannot make credentials; if one is missing, ask the student.
+- A workflow's node uses a credential by its ID and name: list the credentials and take the one named ` + "`" + apps.CredClassroom + "`" + ` for the database, or the key's, named after its provider, such as ` + "`" + apps.CredOpenRouter + "`" + `. ` + keyCredentials + ` kingo-pod's credentials name the app or the provider, and in brackets what they are for. You cannot make credentials; if one is missing, ask the student.
 - A webhook of an active workflow answers at ` + "`$N8N_BASE_URL/webhook/<path>`" + `.
 - You cannot delete a workflow. To start over, change it, or make a new one and ask the student to delete the old one.
 - Keep a copy of each workflow you make in the project, as JSON, so that the student's git has it.
