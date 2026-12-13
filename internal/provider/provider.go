@@ -82,9 +82,9 @@ const (
 	// which costs no tokens (kingo 1.4).
 	AnthropicCheck
 	// ModelsCheck asks the list of models of a provider that a course or a
-	// student names (ModelsURL), which costs no tokens either: 200 means
-	// it accepts the key, 401 and 403 that it does not (plan "Anbieter mit
-	// Adresse", part D).
+	// student names (ModelsURL), which costs no tokens either: a list
+	// means it accepts the key, 401 that it does not, anything else tells
+	// nothing (plan "Anbieter mit Adresse", part D; keys.CheckModels).
 	ModelsCheck
 )
 
@@ -261,17 +261,11 @@ func (p Provider) ModelsURL() string {
 // that are no name of their own: api.example.co.kr is example's.
 var secondLevel = []string{"ac", "co", "com", "edu", "go", "gov", "ne", "net", "or", "org"}
 
-// KindOf is the kind kp gives the keys of a provider by the address of
-// one of its APIs: the name before the server's ending, so
-// https://api.deepseek.com/v1 is deepseek's and
-// https://api.tokenfactory.kt.com/v1 kt's; "" when that name cannot be a
-// kind.
-func KindOf(address string) string {
-	u, err := url.Parse(address)
-	if err != nil {
-		return ""
-	}
-	labels := strings.Split(strings.ToLower(u.Hostname()), ".")
+// KindOf is the kind kp gives the keys of a provider by the server of its
+// APIs (Host): the name before the server's ending, so api.deepseek.com
+// is deepseek's and api.tokenfactory.kt.com kt's; "" when there is none.
+func KindOf(host string) string {
+	labels := strings.Split(strings.ToLower(host), ".")
 	if len(labels) < 2 {
 		return ""
 	}

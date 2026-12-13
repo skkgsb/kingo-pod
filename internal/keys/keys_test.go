@@ -504,15 +504,17 @@ func TestOwnProviders(t *testing.T) {
 }
 
 // A provider that a course or a student names says with its list of
-// models whether it takes a key: 200 yes, with the models it lists, 401
-// and 403 no, anything else cannot tell (part D).
+// models whether it takes a key: a list yes, with the models in it, 401
+// no, anything else cannot tell (part D).
 func TestCheckModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get("Authorization") {
 		case "Bearer good":
 			fmt.Fprint(w, `{"object":"list","data":[{"id":"deepseek-chat","object":"model"},{"id":"deepseek-reasoner","object":"model"}]}`)
 		case "Bearer plain":
-			fmt.Fprint(w, `ok`)
+			fmt.Fprint(w, `<html>a web page</html>`)
+		case "Bearer empty":
+			fmt.Fprint(w, `{"data":[],"has_more":false}`)
 		case "Bearer gone":
 			w.WriteHeader(http.StatusNotFound)
 		case "Bearer banned":
@@ -523,22 +525,34 @@ func TestCheckModels(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good"); err != nil || strings.Join(ids, " ") != "deepseek-chat deepseek-reasoner" {
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good", true); err != nil || strings.Join(ids, " ") != "deepseek-chat deepseek-reasoner" {
 		t.Errorf("good: %v %v", ids, err)
 	}
-	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "plain"); err != nil || ids != nil {
-		t.Errorf("an answer without a list: %v %v", ids, err)
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "empty", true); err != nil || len(ids) != 0 {
+		t.Errorf("an empty list: %v %v", ids, err)
 	}
-	for value, want := range map[string]error{"bad": ErrRejected, "banned": ErrRejected, "gone": ErrNoList} {
-		if _, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", value); !errors.Is(err, want) {
+	// without list, only as far as the list's start: at an agent's start
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good", false); err != nil || ids != nil {
+		t.Errorf("good, without the list: %v %v", ids, err)
+	}
+	for value, want := range map[string]error{"plain": ErrNoList, "bad": ErrRejected} {
+		if _, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", value, false); !errors.Is(err, want) {
+			t.Errorf("%s, without the list: %v", value, err)
+		}
+	}
+	// a 403 may be a key that cannot list models, a 200 without a list a
+	// web page at a wrong address: kp cannot tell
+	for value, want := range map[string]error{"bad": ErrRejected, "banned": ErrNoList, "gone": ErrNoList, "plain": ErrNoList} {
+		if _, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", value, true); !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", value, err, want)
 		}
 	}
-	if _, err := CheckModels(ctx, srv.Client(), "http://127.0.0.1:1/v1/models", "good"); !errors.Is(err, ErrOffline) {
+	if _, err := CheckModels(ctx, srv.Client(), "http://127.0.0.1:1/v1/models", "good", false); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
 	ids := []string{"deepseek-chat", "deepseek-reasoner"}
-	for id, want := range map[string]string{"deepseek-chat": "", "deepseek-chatt": "Did you mean deepseek-chat?", "glm-5": "deepseek lists no model glm-5. Copy its ID"} {
+	ids = append(ids, "models/gemini-2.0-flash")
+	for id, want := range map[string]string{"deepseek-chat": "", "gemini-2.0-flash": "", "deepseek-chatt": "Did you mean deepseek-chat?", "glm-5": "deepseek lists no model glm-5. Copy its ID"} {
 		err := Listed(id, "deepseek", ids)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("Listed(%s): %v", id, err)

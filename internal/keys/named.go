@@ -27,48 +27,85 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // list of models at url (provider.Provider.ModelsURL), with the key in the
 // Authorization header, as nono puts it into the agents' requests, and
 // with Anthropic's version header, which Anthropic's API wants and others
-// do not read. 200 means it accepts the key, and CheckModels returns the
-// IDs it lists (nil for none it can read); 401 and 403 are ErrRejected;
-// any other answer is ErrNoList.
-func CheckModels(ctx context.Context, client *http.Client, url, value string) ([]string, error) {
-	resp, err := get(ctx, client, url, "Authorization", "Bearer "+value, "anthropic-version", "2023-06-01")
+// do not read. A list ({"data": [...]}, as OpenAI's and Anthropic's APIs
+// give it) means it accepts the key; with list, CheckModels reads the IDs
+// in it, else it reads no further than the list's start (an agent's start
+// waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
+// may come for a key that may use models but not list them (OpenAI's
+// restricted keys), and a 200 that is no list from a web page at a wrong
+// address.
+func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]string, error) {
+	resp, err := get(ctx, client, url, "Authorization", "Bearer "+value, "anthropic-version", anthropicVersion)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return nil, ErrRejected
 	default:
 		return nil, fmt.Errorf("%w (the error %d)", ErrNoList, resp.StatusCode)
 	}
-	var list struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&list) != nil {
-		return nil, nil
-	}
-	var ids []string
-	for _, m := range list.Data {
-		if m.ID != "" {
-			ids = append(ids, m.ID)
-		}
+	ids, err := readList(json.NewDecoder(io.LimitReader(resp.Body, 16<<20)), list)
+	if err != nil {
+		return nil, fmt.Errorf("%w (its answer is no list)", ErrNoList)
 	}
 	return ids, nil
 }
 
+// readList reads a list of models, {"data": [{"id": …}, …], …}, from dec:
+// with list the IDs in it, else only up to the start of "data".
+func readList(dec *json.Decoder, list bool) ([]string, error) {
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("no object")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		if key != "data" {
+			var skip json.RawMessage
+			if err := dec.Decode(&skip); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if !list {
+			t, err := dec.Token()
+			if err != nil || t != json.Delim('[') {
+				return nil, errors.New("no list")
+			}
+			return nil, nil
+		}
+		var models []struct {
+			ID string `json:"id"`
+		}
+		if err := dec.Decode(&models); err != nil || models == nil {
+			return nil, errors.New("no list")
+		}
+		ids := []string{}
+		for _, m := range models {
+			if m.ID != "" {
+				ids = append(ids, m.ID)
+			}
+		}
+		return ids, nil
+	}
+	return nil, errors.New("no data")
+}
+
 // Listed says whether the provider named lists the model id among ids,
-// the models it answered (CheckModels); a provider that listed none is
+// the models it answered (CheckModels), also behind a folder of its own
+// (Gemini lists models/gemini-2.0-flash); a provider that listed none is
 // taken at its word.
 func Listed(id, named string, ids []string) error {
-	if len(ids) == 0 || slices.Contains(ids, id) {
+	if len(ids) == 0 || slices.ContainsFunc(ids, func(listed string) bool { return listed == id || strings.HasSuffix(listed, "/"+id) }) {
 		return nil
 	}
-	if like := closest(id, ids, 3); len(like) > 0 {
-		return fmt.Errorf("%s lists no model %s. Did you mean %s?", named, id, strings.Join(like, ", "))
+	if like := didYouMean(id, ids); like != "" {
+		return fmt.Errorf("%s lists no model %s. %s", named, id, like)
 	}
 	return fmt.Errorf("%s lists no model %s. Copy its ID from %s's list of models", named, id, named)
 }

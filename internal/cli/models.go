@@ -235,10 +235,15 @@ func (m keyModel) which() string {
 	case fromKingo:
 		return fmt.Sprintf("%s, or the course's in its project", m)
 	case fromAddress:
-		return fmt.Sprintf("%s at %s", m, strings.Join(m.Provider.Hosts(), " and "))
+		return fmt.Sprintf("%s at %s", m, andList(m.Provider.Hosts()))
 	}
 	return m.String()
 }
+
+// fixed reports whether the model comes with the key's provider: the
+// course's, or the one the student gave with its address. kp keys shows it
+// and offers no other.
+func (m keyModel) fixed() bool { return m.From == fromCourse || m.From == fromAddress }
 
 // models tells the model of each key, from what it reads once per command
 // and only when it needs it (code review of 7q): the student's choices,
@@ -532,14 +537,16 @@ func (m *models) agentKey(f *keys.File, here *project.Project, agent string) (*k
 	return agentKey(f, here, m.courseKinds(here), m.canUse(agent, here))
 }
 
-// kindName is how kp names the provider of k in a sentence: the name its
-// course gives it ("KT"), else keys.KindName, as for a provider the
-// student named.
+// kindName is how kp names the provider of k in a sentence: the name of
+// the provider it goes to (providerOf: "OpenRouter", "KT", the kind of a
+// key at an address the student gave), else the name its course gives a
+// provider for n8n or Langflow only, else the kind.
 func (m *models) kindName(k keys.Key, here *project.Project) string {
-	if _, known := provider.Builtin(k.Kind); !known && m.own[k.ID()].Address == nil {
-		if s := m.courses()[m.namedCourse(k, here)]; s != nil {
-			return s.KindName(k.Kind)
-		}
+	if p := m.providerOf(k, here); p.Name != "" {
+		return p.Name
+	}
+	if s := m.courses()[m.namedCourse(k, here)]; s != nil {
+		return s.KindName(k.Kind)
 	}
 	return keys.KindName(k.Kind)
 }
@@ -658,10 +665,18 @@ func (a *App) changeModel(id string, m keys.Model) error {
 	})
 }
 
-// forgetModel forgets what models.toml says of the key k that is removed:
-// the model chosen for it, the provider named for it.
+// forgetModel forgets what models.toml says of the key k, which is removed
+// or new under an old name: the model chosen for it, the provider named
+// for it. It names nothing for an Anthropic key.
 func (a *App) forgetModel(k keys.Key) {
-	if err := a.keepProvider(k, false, nil); err != nil {
+	if k.Kind == provider.Anthropic.Kind {
+		return
+	}
+	err := keys.ChangeModels(a.Places.ModelsFile(), a.Places.ModelsLock(), func(f *keys.ModelsFile) {
+		delete(f.Keys, k.ID())
+		delete(f.Providers, k.ID())
+	})
+	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not forget the model or the provider of the key %q: %v\n", k.Name, err)
 	}
 }
@@ -691,6 +706,10 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	}
 	ms, _ := a.loadModels(nil, nil)
 	if km := ms.of(k, nil); km.From == fromAddress {
+		if id == "" {
+			fmt.Fprintf(a.Out, "Your key %q goes to the provider you gave with it. Its agents take the model %s.\n", k.Name, km.which())
+			return nil
+		}
 		return fmt.Errorf("your key %q goes to the provider you gave with it, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
 	}
 	if id != "" && id != "default" {

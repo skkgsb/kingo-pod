@@ -172,7 +172,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	var key keys.Key
 	var kf *keys.File
 	var checks keys.Checks
-	var to keyProvider // where the key goes, for its check
+	var to provider.Provider // where the key goes, for its check
 	if !login {
 		if key, kf, checks, to, err = a.findKey(l, p, name); err != nil {
 			return err
@@ -384,29 +384,23 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 // findKey is the project's key for the agent: the project's, the only
 // one (in the playground, a course's after a question), or the one the
 // student picks. It opens nothing.
-// keyProvider is the provider a key goes to, and how kp names it there.
-type keyProvider struct {
-	provider.Provider
-	who string // models.kindName
-}
-
 // findKey is the key the agent takes in p, with where it goes as the
 // courses on this laptop are now (the start then takes a new version).
-func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, keyProvider, error) {
+func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, provider.Provider, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
-		return keys.Key{}, nil, nil, keyProvider{}, err
+		return keys.Key{}, nil, nil, provider.Provider{}, err
 	}
 	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
 	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
-		return keys.Key{}, nil, nil, keyProvider{}, err
+		return keys.Key{}, nil, nil, provider.Provider{}, err
 	case picked == nil:
-		return keys.Key{}, nil, nil, keyProvider{}, a.noAgentKey(ms, f, p, agentName)
+		return keys.Key{}, nil, nil, provider.Provider{}, a.noAgentKey(ms, f, p, agentName)
 	}
 	ms.giveKey(f, p, *picked)
-	return *picked, f, checks, keyProvider{ms.providerOf(*picked, p), ms.kindName(*picked, p)}, nil
+	return *picked, f, checks, ms.providerOf(*picked, p), nil
 }
 
 // noAgentKey says why the agent found no key in p that it can use, and
@@ -439,12 +433,7 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 // which KT does not offer for the course ai-mba-2027. Its key works with
 // kpc and kpo."
 func notOffered(agent string, k keys.Key, km keyModel) string {
-	var with []string
-	for _, api := range provider.APIs {
-		if km.Provider.Speaks(api) {
-			with = append(with, shortcut.Plain(provider.AgentOf(api)))
-		}
-	}
+	with := agentsOf(km.Provider)
 	label, api := versions.Label(agent), provider.AgentAPI(agent)
 	if km.From == fromAddress {
 		return fmt.Sprintf("%s needs %s, and you gave your key %q no address for it. That key works with %s. To give it one: kp keys add %q --replace --address %s=<address> --address …",
@@ -457,17 +446,17 @@ func notOffered(agent string, k keys.Key, km keyModel) string {
 // checkAtStart asks the provider about k in a few seconds; without an
 // answer the agent starts anyway (Runde 34: offline is fine). Not in a
 // dry run.
-func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to keyProvider, checks keys.Checks) error {
+func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to provider.Provider, checks keys.Checks) error {
 	if a.DryRun() {
 		return nil
 	}
-	credit, _, err := a.checkKey(ctx, f, k, to.Provider, checks, 3*time.Second)
+	credit, err := a.checkKey(ctx, f, k, to, checks, 3*time.Second, nil)
 	checks.Save(a.checksFile())
 	switch {
 	case errors.Is(err, keys.ErrCancelled), errors.Is(err, keys.ErrLocked), errors.Is(err, keys.ErrOtherMac):
 		return fmt.Errorf("%w. The agent did not start", keysHint(err))
 	case errors.Is(err, keys.ErrRejected):
-		return errors.New(rejected(k, to.who))
+		return errors.New(rejected(k, to.Name)) // a provider kp checks has a name
 	case errors.Is(err, errUnchecked):
 		// a provider whose answer does not tell
 	case errors.Is(err, keys.ErrOffline):

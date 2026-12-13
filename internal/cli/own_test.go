@@ -52,12 +52,9 @@ func TestOwnProvider(t *testing.T) {
 		t.Error("kp kept a key")
 	}
 
-	// a key the provider does not take, a model it does not list
+	// a key the provider does not take
 	if r := add("other-0123456789abcdef\n", append(ds, "--model", "deepseek-chat")...); r.code != 1 || !strings.Contains(r.err, "deepseek does not accept this key. Nothing changed") {
 		t.Errorf("a key it refuses: %d %q", r.code, r.err)
-	}
-	if r := add(ownKey+"\n", append(ds, "--model", "deepseek-chatt")...); r.code != 1 || !strings.Contains(r.err, "deepseek lists no model deepseek-chatt. Did you mean deepseek-chat?") {
-		t.Errorf("a model it does not list: %d %q", r.code, r.err)
 	}
 	if _, err := os.Stat(l.places.ModelsFile()); err == nil {
 		t.Error("kp wrote models.toml")
@@ -77,6 +74,9 @@ func TestOwnProvider(t *testing.T) {
 	}
 	if r := l.run("", "keys"); !strings.Contains(r.out, "deepseek · sk-kt-own-…cdef · model deepseek-chat at api.deepseek.example.com · deepseek accepts it") {
 		t.Errorf("keys:\n%s", r.out)
+	}
+	if r := l.run("", "keys", "model", "my deepseek key"); r.code != 0 || !strings.Contains(r.out, "Its agents take the model deepseek-chat at api.deepseek.example.com.") {
+		t.Errorf("keys model, to show it: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "keys", "model", "my deepseek key", "deepseek-reasoner"); r.code != 1 || !strings.Contains(r.err, `your key "my deepseek key" goes to the provider you gave with it, with the model deepseek-chat at api.deepseek.example.com. To change the model, add the key again with it: kp keys add "my deepseek key" --replace --address anthropic=https://api.deepseek.example.com/anthropic --address openai-chat=`) {
 		t.Errorf("keys model: %d %q", r.code, r.err)
@@ -138,6 +138,25 @@ func TestOwnProvider(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "saved your example key") || !strings.Contains(r.out, "  With it, kpc, kpo and kpx take the model glm-5 at api.all.example.com.\n") ||
 		!strings.Contains(r.out, "  kingo-pod takes https://api.all.example.com/v1 for all three APIs.") {
 		t.Errorf("one address: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// a model the provider does not list: kept, with a line
+	r = add(ownKey+"\n", "typo", "--kind", "typo", "--address", "openai-chat=https://api.typo.example.com/v1", "--model", "glm-55", "--context", "200000")
+	if r.code != 0 || !strings.Contains(r.out, "! typo lists no model glm-55. Did you mean glm-5? kingo-pod keeps the model as you gave it. To change it, add the key again: kp keys add \"typo\" --replace --address openai-chat=https://api.typo.example.com/v1 --model glm-55 --context 200000\n") {
+		t.Errorf("a model it does not list: %d %s %s", r.code, r.out, r.err)
+	}
+	// a provider kp cannot reach: its server shows, so a typo shows
+	delete(l.env, "KINGO_PROVIDER_URL")
+	r = add(ownKey+"\n", "far", "--kind", "far", "--address", "openai-chat=https://api.far.example.com/v1", "--model", "glm-5", "--context", "200000")
+	if r.code != 0 || !strings.Contains(r.out, "! kingo-pod could not reach far at api.far.example.com. If the address is right, it checks the key at your next start.\n") {
+		t.Errorf("offline: %d %s %s", r.code, r.out, r.err)
+	}
+	// a models.toml kp cannot read would not keep where the key goes
+	os.WriteFile(l.places.ModelsFile(), []byte("[key.x\n"), 0o600)
+	before, _ := os.ReadFile(l.places.KeysFile())
+	r = add(ownKey+"\n", "broken", "--kind", "broken", "--address", "openai-chat=https://api.broken.example.com/v1", "--model", "glm-5", "--context", "200000")
+	if after, _ := os.ReadFile(l.places.KeysFile()); r.code == 0 || !strings.Contains(r.err, "kingo-pod cannot read the models of your keys") || string(after) != string(before) {
+		t.Errorf("a broken models.toml: %d %s %s", r.code, r.out, r.err)
 	}
 }
 

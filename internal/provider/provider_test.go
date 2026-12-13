@@ -161,18 +161,18 @@ func TestNamed(t *testing.T) {
 // The kind kp keys add --address gives a key without --kind: the name of
 // the server before its ending.
 func TestKindOf(t *testing.T) {
-	for address, want := range map[string]string{
-		"https://api.deepseek.com/v1":        "deepseek",
-		"https://api.tokenfactory.kt.com/v1": "kt",
-		"https://api.moonshot.ai/anthropic":  "moonshot",
-		"https://api.example.co.kr/v1":       "example",
-		"https://openrouter.ai/api/v1":       "openrouter",
-		"https://co.kr/v1":                   "co",
-		"https://localhost/v1":               "",
-		"%":                                  "",
+	for host, want := range map[string]string{
+		"api.deepseek.com":        "deepseek",
+		"api.tokenfactory.kt.com": "kt",
+		"API.Moonshot.ai":         "moonshot",
+		"api.example.co.kr":       "example",
+		"openrouter.ai":           "openrouter",
+		"co.kr":                   "co",
+		"localhost":               "",
+		"":                        "",
 	} {
-		if got := KindOf(address); got != want {
-			t.Errorf("KindOf(%s) = %q, want %q", address, got, want)
+		if got := KindOf(host); got != want {
+			t.Errorf("KindOf(%s) = %q, want %q", host, got, want)
 		}
 	}
 }

@@ -235,8 +235,8 @@ func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Mode
 				ids = append(ids, m.ID)
 			}
 		}
-		if like := closest(id, ids, 3); len(like) > 0 {
-			return Model{}, fmt.Errorf("%w: %s. Did you mean %s?", errUnknownModel, id, strings.Join(like, ", "))
+		if like := didYouMean(id, ids); like != "" {
+			return Model{}, fmt.Errorf("%w: %s. %s", errUnknownModel, id, like)
 		}
 		return Model{}, fmt.Errorf("%w: %s. Copy the ID from openrouter.ai/models", errUnknownModel, id)
 	}
@@ -286,6 +286,15 @@ func KeepsNothing(ctx context.Context, client *http.Client, url, id string) (boo
 		}
 	}
 	return false, nil
+}
+
+// didYouMean asks after up to three of ids that differ least from id
+// (closest): "Did you mean deepseek-chat?"; "" for none.
+func didYouMean(id string, ids []string) string {
+	if like := closest(id, ids, 3); len(like) > 0 {
+		return "Did you mean " + strings.Join(like, ", ") + "?"
+	}
+	return ""
 }
 
 // closest are up to n of ids that differ least from id, by the letters to
@@ -357,10 +366,10 @@ const choicesHeader = "# The models of your OpenRouter keys and the providers yo
 // LoadModels reads models.toml at path; a missing file means no choices.
 // Unknown fields stay unread, so that a later kp may add some.
 func LoadModels(path string) (ModelsFile, error) {
-	f := ModelsFile{Keys: Choices{}, Providers: OwnProviders{}}
+	var f ModelsFile
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return f, nil
+		data, err = nil, nil
 	}
 	if err != nil {
 		return ModelsFile{}, err

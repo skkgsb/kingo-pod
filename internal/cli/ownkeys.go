@@ -27,27 +27,18 @@ func ownAddresses(values []string) (at map[string]string, all string, err error)
 		return nil, "", nil
 	}
 	at = map[string]string{}
-	set := func(api, address string) error {
-		if _, twice := at[api]; twice {
-			return fmt.Errorf("--address names the address for %s twice", api)
-		}
-		at[api] = address
-		return nil
-	}
 	for _, v := range values {
-		api, address, named := strings.Cut(v, "=")
-		if named {
-			err = set(api, address)
+		apis, address := provider.APIs, v
+		if api, rest, named := strings.Cut(v, "="); named {
+			apis, address = []provider.API{provider.API(api)}, rest
 		} else {
 			all = v
-			for _, a := range provider.APIs {
-				if err = set(string(a), v); err != nil {
-					break
-				}
-			}
 		}
-		if err != nil {
-			return nil, "", err
+		for _, api := range apis {
+			if _, twice := at[string(api)]; twice {
+				return nil, "", fmt.Errorf("--address names the address for %s twice", api)
+			}
+			at[string(api)] = address
 		}
 	}
 	if _, err := provider.Named("own", "own", at); err != nil {
@@ -56,29 +47,20 @@ func ownAddresses(values []string) (at map[string]string, all string, err error)
 	return at, all, nil
 }
 
-// firstAddress is the address of the first API in at, in the order of
-// provider.APIs.
-func firstAddress(at map[string]string) string {
-	for _, a := range provider.APIs {
-		if v, ok := at[string(a)]; ok {
-			return v
-		}
-	}
-	return ""
-}
-
 // ownKind is the kind of a key of one's own at the addresses at: kind as
 // given (--kind), else the kind of the key it replaces (old), else the one
-// its first address makes (provider.KindOf). Never the kind of a provider
-// kp knows, whose address it knows itself, and never under the name of a
-// course's key, which goes where its course says.
-func (a *App) ownKind(f *keys.File, name, kind string, old keys.Key, existed bool, at map[string]string) (string, error) {
+// the server of its APIs makes (provider.KindOf). Never the kind of a
+// provider kp knows, whose address it knows itself, and never that of a
+// course's key under its name, which goes where its course says
+// (courseKeyKind refuses the name of a course's OpenRouter key).
+func (a *App) ownKind(ms *models, f *keys.File, name, kind string, old keys.Key, existed bool, at map[string]string) (string, error) {
 	switch {
 	case kind != "":
 	case existed:
 		kind = old.Kind
 	default:
-		kind = provider.KindOf(firstAddress(at))
+		p, _ := provider.Named("", "", at) // ownAddresses checked them
+		kind = provider.KindOf(p.Host())
 	}
 	if keys.CheckKind(kind) != nil {
 		return "", usageError{"kingo-pod cannot make a kind of key from the address. Say what the key is for: --kind <word>, such as --kind deepseek"}
@@ -86,8 +68,10 @@ func (a *App) ownKind(f *keys.File, name, kind string, old keys.Key, existed boo
 	if p, ok := provider.Builtin(kind); ok {
 		return "", usageError{fmt.Sprintf("kingo-pod knows the address of %s itself, so a key for %s needs no --address. For another provider at that address, give the key a kind of its own: --kind <word>", p.Name, p.Name)}
 	}
-	ms, _ := a.loadModels(nil, nil)
-	if a.isCourseKey(name) || namedAfterCourse(keys.Key{Name: name, Kind: kind}, ms.courses()) != "" {
+	switch {
+	case ms.err != nil: // models.toml would not keep where the key goes
+		return "", ms.err
+	case namedAfterCourse(keys.Key{Name: name, Kind: kind}, ms.courses()) != "":
 		return "", fmt.Errorf("the name %q is for your course's key, which goes where the course says. Nothing changed. Give your own key a name of its own: %s --address …", name, addKey(newKeyName(f, kind)))
 	}
 	return kind, nil
@@ -97,9 +81,8 @@ func (a *App) ownKind(f *keys.File, name, kind string, old keys.Key, existed boo
 // addresses at, with the model id there and its context (tokens), which
 // kp cannot look up there: asked in a terminal when the line lacks them.
 func (a *App) ownModel(kind, id string, tokens int, at map[string]string) (*keys.OwnProvider, error) {
-	line := "kp keys add <name> --address <address> --model <ID> --context <tokens>"
 	if (id == "" || tokens == 0) && !a.interactive() {
-		return nil, usageError{fmt.Sprintf("a key at an address you give needs the model the agents take at %s, and how many tokens that model holds, as the provider's list of models says: %s", kind, line)}
+		return nil, usageError{fmt.Sprintf("a key at an address you give needs the model the agents take at %s, and how many tokens that model holds, as the provider's list of models says: kp keys add <name> --address <address> --model <ID> --context <tokens>", kind)}
 	}
 	var err error
 	if id == "" {
@@ -108,23 +91,20 @@ func (a *App) ownModel(kind, id string, tokens int, at map[string]string) (*keys
 			return nil, err
 		}
 	}
-	if err := keys.CheckModelAt(id, kind); err != nil {
+	if err := keys.CheckModelAt(id, kind); err != nil { // before the question about its tokens
 		return nil, usageError{err.Error()}
 	}
 	if tokens == 0 {
-		answer, err := a.askText(fmt.Sprintf("How many tokens %s holds, from its provider's list of models, such as 131072. The agents compact a session there", id), "", func(s string) error {
-			_, err := contextAnswer(id, s)
-			return err
-		})
-		if err != nil {
+		check := func(s string) (err error) { tokens, err = contextAnswer(id, s); return err }
+		if _, err := a.askText(fmt.Sprintf("How many tokens %s holds, from its provider's list of models, such as 131072. The agents compact a session there", id), "", check); err != nil {
 			return nil, err
 		}
-		tokens, _ = contextAnswer(id, answer)
 	}
-	if err := keys.CheckContext(id, tokens); err != nil {
+	o := &keys.OwnProvider{Model: id, Context: tokens, Address: at}
+	if err := o.Check(kind); err != nil { // as models.toml takes it
 		return nil, usageError{err.Error()}
 	}
-	return &keys.OwnProvider{Model: id, Context: tokens, Address: at}, nil
+	return o, nil
 }
 
 // contextAnswer reads an answer to ownModel's question about the tokens
@@ -150,11 +130,8 @@ func addressAnswer(s string) error {
 // when kp knows no provider for it: not one kp knows, and no course here
 // names one of its kind (models.named). No, or no address: the key is for
 // n8n or Langflow only, and nil.
-func (a *App) askProvider(k keys.Key) (*keys.OwnProvider, error) {
-	if _, known := provider.Builtin(k.Kind); known {
-		return nil, nil
-	}
-	if ms, _ := a.loadModels(nil, nil); ms.named(k, nil).From != noModel {
+func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
+	if _, known := provider.Builtin(k.Kind); known || ms.named(k, nil).From != noModel {
 		return nil, nil
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("Do kpc, kpo or kpx use this key for %s?", k.Kind),
@@ -164,7 +141,7 @@ func (a *App) askProvider(k keys.Key) (*keys.OwnProvider, error) {
 	}
 	at := map[string]string{}
 	for _, api := range provider.APIs {
-		v, err := a.askText(fmt.Sprintf("The address of %s for %s at %s, from its docs. Press Enter if it offers none", api.Title(), shortcut.Plain(provider.AgentOf(api)), k.Kind), "https://api.example.com/v1", addressAnswer)
+		v, err := a.askText(fmt.Sprintf("The address of %s for %s at %s, from its docs. Press Enter if it offers none", api.Title(), agentShortcut(api), k.Kind), "https://api.example.com/v1", addressAnswer)
 		if err != nil {
 			return nil, err
 		}
@@ -179,22 +156,11 @@ func (a *App) askProvider(k keys.Key) (*keys.OwnProvider, error) {
 	return a.ownModel(k.Kind, "", 0, at)
 }
 
-// keepProvider writes what models.toml says of the key k that saveKey
-// saved just now: where it goes, for a key of one's own at a provider the
-// student names (own); nothing for a new key without one, so that nothing
-// of a key of that name before counts; and for a key that replaces one,
-// what it said before.
-func (a *App) keepProvider(k keys.Key, existed bool, own *keys.OwnProvider) error {
-	_, known := provider.Builtin(k.Kind)
-	if own == nil && (existed || known && k.Kind != provider.OpenRouter.Kind) {
-		return nil // models.toml names nothing for Anthropic's keys
-	}
+// setProvider keeps o in models.toml as where the key k goes.
+func (a *App) setProvider(k keys.Key, o keys.OwnProvider) error {
 	return keys.ChangeModels(a.Places.ModelsFile(), a.Places.ModelsLock(), func(f *keys.ModelsFile) {
 		delete(f.Keys, k.ID())
-		delete(f.Providers, k.ID())
-		if own != nil {
-			f.Providers[k.ID()] = *own
-		}
+		f.Providers[k.ID()] = o
 	})
 }
 
@@ -207,24 +173,47 @@ func ownArgs(o keys.OwnProvider) string {
 	return strings.Join(args, " ") + fmt.Sprintf(" --model %s --context %d", o.Model, o.Context)
 }
 
-// ownNote says which agents take a key of one's own of the kind at the
-// provider o, and its model: "With it, kpc and kpo take the model
+// ownNote says which agents take a key of one's own of the kind, whose
+// model km is (fromAddress): "With it, kpc and kpo take the model
 // deepseek-chat at api.deepseek.com." When one address counts for all
 // three APIs (all), it says so too.
-func (a *App) ownNote(o keys.OwnProvider, kind, all string) {
-	p, _ := o.Provider(kind)
-	var with []string
-	for _, api := range provider.APIs {
-		if p.Speaks(api) {
-			with = append(with, shortcut.Plain(provider.AgentOf(api)))
-		}
-	}
+func (a *App) ownNote(km keyModel, kind, all string) {
+	with := agentsOf(km.Provider)
 	verb := "take"
 	if len(with) == 1 {
 		verb = "takes"
 	}
-	fmt.Fprintf(a.Out, "  With it, %s %s the model %s at %s.\n", andList(with), verb, o.Model, strings.Join(p.Hosts(), " and "))
+	fmt.Fprintf(a.Out, "  With it, %s %s the model %s.\n", andList(with), verb, km.which())
 	if all != "" {
-		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address anthropic=<address> for kpc, openai-chat=<address> for kpo, openai-responses=<address> for kpx.\n", all, kind)
+		var each []string
+		for _, api := range provider.APIs {
+			each = append(each, fmt.Sprintf("%s=<address> for %s", api, agentShortcut(api)))
+		}
+		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address %s.\n", all, kind, strings.Join(each, ", "))
 	}
+}
+
+// agentShortcut is the shortcut of the agent that speaks api: "kpc".
+func agentShortcut(api provider.API) string { return shortcut.Plain(provider.AgentOf(api)) }
+
+// agentsOf are the shortcuts of the agents whose APIs p speaks, in the
+// order of provider.APIs: "kpc", "kpo".
+func agentsOf(p provider.Provider) []string {
+	var out []string
+	for _, api := range provider.APIs {
+		if p.Speaks(api) {
+			out = append(out, agentShortcut(api))
+		}
+	}
+	return out
+}
+
+// sentence is err as a sentence: with a stop, unless it ends in a
+// question ("Did you mean glm-5?").
+func sentence(err error) string {
+	s := err.Error()
+	if strings.HasSuffix(s, "?") {
+		return s
+	}
+	return s + "."
 }
