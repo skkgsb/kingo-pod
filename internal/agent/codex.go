@@ -200,10 +200,13 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 // this laptop its own address, past nono's proxy (Build), and no key.
 func codexModelProvider(r Request) map[string]any {
 	prov := r.keyProvider()
+	p := map[string]any{"name": prov.Name, "wire_api": "responses"}
 	if prov.Local {
-		return map[string]any{"name": prov.Name, "base_url": prov.Base(provider.Responses), "wire_api": "responses"}
+		p["base_url"] = prov.Base(provider.Responses)
+	} else {
+		p["env_key"] = "OPENROUTER_API_KEY"
 	}
-	return map[string]any{"name": prov.Name, "env_key": "OPENROUTER_API_KEY", "wire_api": "responses"}
+	return p
 }
 
 // codexHookHash is the hash under which Codex trusts a hook before tools

@@ -49,9 +49,15 @@ type Spec struct {
 	OpenLaptop bool
 	// Direct: the model is on this laptop, without a key (plan "Modelle
 	// auf dem eigenen Laptop", part L3). The agent asks it at its port in
-	// Ports itself, and the route of OpenRouter's way is never used.
+	// Ports itself, and the route of OpenRouter's way is never used:
+	// Upstream and UpstreamCA count for nothing then.
 	Direct bool
 }
+
+// unusedUpstream is the upstream of the route of a Direct profile, which
+// no request takes: an address of the internet (OpenRouter's), as a route
+// to this laptop would take it out of NO_PROXY (Profile).
+const unusedUpstream = "https://openrouter.ai/api"
 
 // keyCapture is the name of the command that gives nono the key
 // (credential_key "cmd://kingo_key"; nono 0.65 and newer). nono runs it
@@ -155,7 +161,7 @@ func Profile(s Spec) map[string]any {
 			"inject_header":     "Authorization",
 			"credential_format": "Bearer {}",
 		}
-		if s.UpstreamCA != "" {
+		if s.UpstreamCA != "" && !s.Direct {
 			route["tls_ca"] = s.UpstreamCA
 		}
 		// nono names the address of its proxy after the route:
@@ -170,6 +176,7 @@ func Profile(s Spec) map[string]any {
 			// sets KINGO_LOCAL_BASE_URL and its stand-in in KINGO_LOCAL_KEY,
 			// not the variables where the agent finds its model
 			name = "kingo_local"
+			route["upstream"] = unusedUpstream
 			route["env_var"] = "KINGO_LOCAL_KEY"
 		case s.Agent == "claude":
 			name = "anthropic" // ANTHROPIC_BASE_URL, where Claude Code looks (kingo 1.4)

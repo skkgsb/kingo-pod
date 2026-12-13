@@ -23,7 +23,7 @@ func TestLocalModel(t *testing.T) {
 	e.ServerPort = 4096
 	e.Tools = filepath.Join(e.Places.Home, "tools")
 	e.DevPort = 5173
-	e.Upstream = "http://127.0.0.1:9" // a test's fake model, which a local model never takes
+	e.Upstream, e.UpstreamCA = "http://127.0.0.1:9", "/ca.pem" // a test's fake model, which a local model never takes
 	ollama, err := provider.Local("ollama", "ollama", map[string]string{
 		"anthropic": "http://localhost:11434", "openai-chat": "http://localhost:11434/v1", "openai-responses": "http://localhost:11434/v1",
 	})
@@ -38,11 +38,12 @@ func TestLocalModel(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", agent, err)
 		}
-		if !p.Profile.Direct || p.Profile.Upstream != localUpstream || p.Profile.UpstreamCA != "" || !slices.Contains(p.Profile.Ports, 11434) || !slices.Contains(p.Profile.Ports, 5173) {
+		if !p.Profile.Direct || !slices.Contains(p.Profile.Ports, 11434) || !slices.Contains(p.Profile.Ports, 5173) {
 			t.Errorf("%s, the profile: %+v", agent, p.Profile)
 		}
 		network, _ := sandbox.Profile(p.Profile)["network"].(map[string]any)
-		if creds, _ := network["credentials"].([]string); strings.Join(creds, " ") != "kingo_local" {
+		route, _ := network["custom_credentials"].(map[string]any)["kingo_local"].(map[string]string)
+		if creds, _ := network["credentials"].([]string); strings.Join(creds, " ") != "kingo_local" || route["upstream"] != provider.OpenRouter.Address || route["tls_ca"] != "" {
 			t.Errorf("%s, the route: %v", agent, network)
 		}
 		env := strings.Join(p.Env, "\n") + "\n"

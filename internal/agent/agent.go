@@ -49,12 +49,6 @@ const (
 // ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
-// localUpstream is the upstream of nono's route for a model on this laptop
-// (sandbox.Spec.Direct), which no request takes: an address of the
-// internet, as a route to this laptop would take it out of NO_PROXY
-// (sandbox.Profile).
-var localUpstream = provider.OpenRouter.Address
-
 // Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
 // kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
 type Request struct {
@@ -437,10 +431,10 @@ func Build(r Request, e Env) (Plan, error) {
 		// (sandbox.Spec.Direct). clickthrough and the project's browser
 		// never open these ports (KINGO_MODEL_PORTS): a page could ask the
 		// model server then.
+		ports := prov.Ports()
 		p.Profile.Direct = true
-		p.Profile.Upstream, p.Profile.UpstreamCA = localUpstream, ""
-		p.Profile.Ports = append(p.Profile.Ports, prov.Ports()...)
-		set["KINGO_MODEL_PORTS"] = portList(prov.Ports())
+		p.Profile.Ports = append(p.Profile.Ports, ports...)
+		set["KINGO_MODEL_PORTS"] = envPorts(ports)
 	}
 	p.Profile.ConfigDir = f.cfg
 	p.Profile.Readable = append(p.Profile.Readable, filepath.Dir(e.Program))
@@ -455,7 +449,7 @@ func Build(r Request, e Env) (Plan, error) {
 			set["PATH"] += string(os.PathListSeparator) + parent
 		}
 		set["KINGO_DEV_PORT"] = strconv.Itoa(e.DevPort)
-		set["KINGO_APP_PORTS"] = portList(e.AppPorts)
+		set["KINGO_APP_PORTS"] = envPorts(e.AppPorts)
 		p.Profile.Readable = append(p.Profile.Readable, e.Tools)
 		p.Profile.Readable = append(p.Profile.Readable, e.ToolsRead...)
 		// the fonts the student installed: the system knows them by name,
@@ -537,8 +531,8 @@ func Build(r Request, e Env) (Plan, error) {
 	return p, nil
 }
 
-// portList is ports as launch.sh reads them: "5678 7860".
-func portList(ports []int) string { return strings.Trim(fmt.Sprint(ports), "[]") }
+// envPorts is ports as launch.sh reads them: "5678 7860".
+func envPorts(ports []int) string { return strings.Trim(fmt.Sprint(ports), "[]") }
 
 // fontDirs are where the student's own fonts are.
 func fontDirs(e Env) []string {

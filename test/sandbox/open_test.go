@@ -94,6 +94,29 @@ const { chromium } = require('playwright-core');
 })().catch((e) => { console.log('FAILED=' + e.message.split('\n')[0]); process.exit(1); });
 `
 
+// unixSocket serves a Unix socket at path that answers UNIX-SOCKET, and
+// makes sure that it answers without the sandbox: a probe that finds it
+// closed proves nothing otherwise.
+func unixSocket(t *testing.T, path string) {
+	t.Helper()
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	ul, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatalf("a Unix socket at %s: %v", path, err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { io.WriteString(rw, "UNIX-SOCKET") })}
+	go srv.Serve(ul)
+	t.Cleanup(func() { srv.Close() })
+	c := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}}
+	r, err := c.Get("http://kingo-pod/")
+	if err != nil {
+		t.Fatalf("the Unix socket at %s does not answer outside the sandbox: %v", path, err)
+	}
+	r.Body.Close()
+}
+
 func TestTheOpenLaptop(t *testing.T) {
 	w := newWorld(t)
 	// another service on this laptop; it counts who reached it
@@ -135,25 +158,7 @@ func TestTheOpenLaptop(t *testing.T) {
 	// where Docker Desktop has its own
 	sockets := [2]string{filepath.Join(w.project, "kingo-test.sock"), filepath.Join(w.home, ".docker", "run", "docker.sock")}
 	for _, path := range sockets {
-		os.MkdirAll(filepath.Dir(path), 0o755)
-		ul, err := net.Listen("unix", path)
-		if err != nil {
-			t.Fatalf("a Unix socket at %s: %v", path, err)
-		}
-		srv := &http.Server{Handler: http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { io.WriteString(rw, "UNIX-SOCKET") })}
-		go srv.Serve(ul)
-		t.Cleanup(func() { srv.Close() })
-	}
-	// without the sandbox, both answer
-	for _, path := range sockets {
-		c := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", path)
-		}}}
-		r, err := c.Get("http://kingo-pod/")
-		if err != nil {
-			t.Fatalf("the Unix socket at %s does not answer outside the sandbox: %v", path, err)
-		}
-		r.Body.Close()
+		unixSocket(t, path)
 	}
 	w.model.Probe = openProbe(other.URL, port, sockets, foreign)
 	model, ca := w.modelOnCard()

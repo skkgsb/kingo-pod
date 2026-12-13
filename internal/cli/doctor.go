@@ -228,11 +228,8 @@ func (a *App) liveKeyFinding(ctx context.Context, lk *looked) finding {
 	if k == nil || a.DryRun() || k.IsSealed() { // a dry run checks no key
 		return a.keyFinding(lk)
 	}
-	if k.Keyless() {
-		if km := lk.models.of(*k, lk.p); km.From == fromAddress {
-			return a.localCheck(ctx, k.Name, km)
-		}
-		return a.keyFinding(lk)
+	if k.Keyless() { // a key the agents can use: its server is known
+		return a.localCheck(ctx, k.Name, lk.models.of(*k, lk.p))
 	}
 	_, err := a.checkKey(ctx, lk.keys, *k, lk.models.providerOf(*k, lk.p), lk.checks, 10*time.Second, nil)
 	lk.checks.Save(a.checksFile())

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
-	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -122,9 +121,8 @@ func (a *App) localServer(ctx context.Context, ms *models, f *keys.File, name, k
 	}
 	// the ports the sandbox opens for it (part L3), never one of the apps'
 	asked, _ := provider.Local("", "", given) // the line's checked, the answer too
-	taken := appPorts(ms.courses())
-	if i := slices.IndexFunc(asked.Ports(), func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
-		return p, nil, "", fmt.Errorf("the port %d is one of the course's apps (n8n, Langflow and others), and kingo-pod never opens those to the agents. Let the model server listen at another port. Nothing changed", asked.Ports()[i])
+	if port, ok := ms.appPortOf(asked); ok {
+		return p, nil, "", fmt.Errorf("the port %d %s. Let the model server listen at another port. Nothing changed", port, appPortWhy)
 	}
 	server := laptopServer(slices.Min(slices.Collect(maps.Values(given))))
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -406,29 +404,46 @@ func (a *App) checkLocal(ctx context.Context, km keyModel) error {
 	return keys.Listed(km.ID, localName(km.Provider), ids)
 }
 
-// localAtStart checks the model on this laptop of k before its agent
-// starts, and before the course's apps do (part L3): none of its ports is
-// an app's, which a course installed since kp keys add may have; its
-// server lists the model (checkLocal); and something answers at the
-// address of the agent's API, which may be another server's. There is no
-// key to check (checkAtStart).
-func (a *App) localAtStart(ctx context.Context, l *project.List, p *project.Project, k keys.Key, agent string) error {
-	ms, _ := a.loadModels(l, nil) // findKey read it
-	km := ms.of(k, p)
-	taken := appPorts(ms.courses())
-	if i := slices.IndexFunc(km.Provider.Ports(), func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
-		return fmt.Errorf("your model %q has the port %d on this laptop, which is one of the course's apps (n8n, Langflow and others), and kingo-pod never opens those to the agents. Let the model server listen at another port, then: kp keys add %q --replace", k.Name, km.Provider.Ports()[i], k.Name)
+// appPortWhy is why kp refuses a model server at a port of the apps.
+const appPortWhy = "is one of the course's apps (n8n, Langflow and others), and kingo-pod never opens those to the agents"
+
+// appPortOf is the first port of the model server p on this laptop where
+// the apps of a course on this laptop answer (appPorts); the sandbox
+// would open that app to the agent.
+func (m *models) appPortOf(p provider.Provider) (int, bool) {
+	taken := appPorts(m.courses())
+	ports := p.Ports()
+	if i := slices.IndexFunc(ports, func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
+		return ports[i], true
 	}
+	return 0, false
+}
+
+// localAtStart checks km, the model on this laptop of the key named name
+// that the agent takes, before the agent starts, and before the course's apps do (part
+// L3), in a few seconds, as checkAtStart asks a provider elsewhere: none
+// of its ports is an app's, which a course installed since kp keys add may
+// have; its server lists the model (checkLocal); and something answers at
+// the address of the agent's API, which may be another server's.
+func (a *App) localAtStart(ctx context.Context, ms *models, name string, km keyModel, agent string) error {
+	if port, ok := ms.appPortOf(km.Provider); ok {
+		return fmt.Errorf("your model %q has the port %d on this laptop, which %s. Let the model server listen at another port, then: kp keys add %q --replace", name, port, appPortWhy, name)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	if err := a.checkLocal(ctx, km); err != nil {
 		return err
 	}
-	base, ok := km.Provider.Bases[provider.AgentAPI(agent)]
-	if !ok || laptopServer(base) == laptopServer(km.Provider.ModelsURL()) {
+	api := provider.AgentAPI(agent)
+	if !km.Provider.Speaks(api) {
 		return nil // Build says what the server does not offer
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", strings.TrimPrefix(laptopServer(base), "http://"))
+	base := km.Provider.Base(api)
+	port, listed := laptopPort(base), laptopPort(km.Provider.ModelsURL())
+	if port == listed {
+		return nil
+	}
+	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {
 		return notRunning{at: shownServer(base), who: localName(km.Provider)}
 	}
@@ -459,19 +474,19 @@ func contextPlace(p provider.Provider) string {
 	return "the model server"
 }
 
+// laptopPort is the port of address, an address on this laptop.
+func laptopPort(address string) string {
+	u, _ := url.Parse(address)
+	return u.Port()
+}
+
 // laptopServer is the server of address, an address on this laptop, as
 // the agents reach it: http://127.0.0.1:11434 (provider.Local).
-func laptopServer(address string) string {
-	u, _ := url.Parse(address)
-	return "http://127.0.0.1:" + u.Port()
-}
+func laptopServer(address string) string { return "http://127.0.0.1:" + laptopPort(address) }
 
 // shownServer is the server of address, an address on this laptop, as the
 // student knows it: http://localhost:11434.
-func shownServer(address string) string {
-	u, _ := url.Parse(address)
-	return "http://localhost:" + u.Port()
-}
+func shownServer(address string) string { return "http://localhost:" + laptopPort(address) }
 
 // cloudModel reports whether id is one of Ollama's cloud models, which
 // run at ollama.com: gpt-oss:120b-cloud, glm-4.6:cloud.

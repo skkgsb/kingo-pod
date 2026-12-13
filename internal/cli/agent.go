@@ -174,11 +174,12 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	var checks keys.Checks
 	var to provider.Provider // where the key goes, for its check
 	if !login {
-		if key, kf, checks, to, err = a.findKey(l, p, name); err != nil {
+		var ms *models
+		if key, kf, checks, ms, err = a.findKey(l, p, name); err != nil {
 			return err
 		}
-		if to.Local && !a.DryRun() {
-			if err := a.localAtStart(ctx, l, p, key, name); err != nil {
+		if to = ms.providerOf(key, p); to.Local && !a.DryRun() {
+			if err := a.localAtStart(ctx, ms, key.Name, ms.of(key, p), name); err != nil {
 				return err
 			}
 		}
@@ -225,8 +226,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		switch {
 		case km.From == fromBroken:
 			return err
-		case km.From == fromLost:
-			return errors.New(lostLocal(key))
 		case km.CourseErr != nil: // a course key's only (ofCourse)
 			// here, after the start took a new version of the course,
 			// which may be readable
@@ -391,23 +390,24 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 // findKey is the project's key for the agent: the project's, the only
 // one (in the playground, a course's after a question), or the one the
 // student picks. It opens nothing.
-// findKey is the key the agent takes in p, with where it goes as the
-// courses on this laptop are now (the start then takes a new version).
-func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, provider.Provider, error) {
+// findKey is the key the agent takes in p, with what kp knows of the
+// models and of where the key goes as the courses on this laptop are now
+// (the start then takes a new version).
+func (a *App) findKey(l *project.List, p *project.Project, agentName string) (keys.Key, *keys.File, keys.Checks, *models, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
-		return keys.Key{}, nil, nil, provider.Provider{}, err
+		return keys.Key{}, nil, nil, nil, err
 	}
 	ms, _ := a.loadModels(l, nil) // a broken models.toml counts later in the start
 	picked, err := a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return "kp projects, then " + p.Name + ", then Choose its keys" })
 	switch {
 	case err != nil:
-		return keys.Key{}, nil, nil, provider.Provider{}, err
+		return keys.Key{}, nil, nil, nil, err
 	case picked == nil:
-		return keys.Key{}, nil, nil, provider.Provider{}, a.noAgentKey(ms, f, p, agentName)
+		return keys.Key{}, nil, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
 	ms.giveKey(f, p, *picked)
-	return *picked, f, checks, ms.providerOf(*picked, p), nil
+	return *picked, f, checks, ms, nil
 }
 
 // noAgentKey says why the agent found no key in p that it can use, and

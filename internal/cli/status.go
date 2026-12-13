@@ -268,7 +268,7 @@ func (a *App) keyFinding(lk *looked) finding {
 		// a model on this laptop that models.toml no longer names is no
 		// key the agents can use; kpc says why (noAgentKey)
 		for _, k := range lk.keys.Keys {
-			if lk.models.named(k, lk.p).From == fromLost {
+			if k.Keyless() && lk.models.named(k, lk.p).From == fromLost {
 				return finding{bad, lostLocal(k)}
 			}
 		}
