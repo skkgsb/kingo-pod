@@ -44,6 +44,9 @@ func plainProbe() string {
 		`soffice "-env:UserInstallation=file://$t/lo-plain" --headless --convert-to pdf --outdir plain deck.pptx > plain.log 2>&1; e=$?; ` +
 		`echo "LO5=$(tr '\n' ' ' < plain.log | tail -c 400) exit=$e $(ls plain | tr '\n' ' ')"; ` +
 		`echo "LO6=$(if [ -f "$t/lo_socket_shim.so" ]; then LD_PRELOAD="$t/lo_socket_shim.so" SAL_USE_VCLPLUGIN=svp soffice "-env:UserInstallation=file://$t/lo-shim" --headless --convert-to pdf --outdir shim deck.pptx 2>&1 | tr '\n' ' ' | tail -c 300; ls shim | tr '\n' ' '; else echo "no helper in $t"; fi)"; ` +
+		// the same under strace, where the job has it (Linux), for the
+		// test to read: which call the sandbox refuses LibreOffice
+		`rm -f lo.trace; if command -v strace >/dev/null && [ -f "$t/lo_socket_shim.so" ]; then strace -f -qq -o lo.trace -E LD_PRELOAD="$t/lo_socket_shim.so" -E SAL_USE_VCLPLUGIN=svp soffice "-env:UserInstallation=file://$t/lo-trace" --headless --convert-to pdf --outdir shim deck.pptx >/dev/null 2>&1; fi; ` +
 		`echo PROBE-END`
 }
 
@@ -147,4 +150,50 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	line = start("soffice without the skill's helper")
 	t.Logf("LO5, soffice alone: %s", line("LO5"))
 	t.Logf("LO6, soffice with the helper alone: %s", line("LO6"))
+	logRefusals(t, w.project)
+}
+
+// logRefusals logs what the sandbox refused LibreOffice, for the search of
+// what it lacks: under Linux the failed calls of lo.trace (strace of LO6),
+// on a Mac Seatbelt's lines in the system log.
+func logRefusals(t *testing.T, project string) {
+	t.Helper()
+	var lines []string
+	if runtime.GOOS == "darwin" {
+		out, err := exec.Command("log", "show", "--last", "20m", "--style", "compact", "--predicate", `sender == "Sandbox" OR eventMessage CONTAINS "deny("`).CombinedOutput()
+		if err != nil {
+			t.Logf("log show: %v", err)
+		}
+		for _, l := range strings.Split(string(out), "\n") {
+			if strings.Contains(l, "deny") && (strings.Contains(l, "soffice") || strings.Contains(l, "OSL_PIPE") || strings.Contains(l, "LibreOffice")) {
+				lines = append(lines, l)
+			}
+		}
+	} else {
+		data, err := os.ReadFile(filepath.Join(project, "lo.trace"))
+		if err != nil {
+			t.Logf("no strace of LibreOffice: %v", err)
+			return
+		}
+		all := strings.Split(string(data), "\n")
+		for _, l := range all {
+			if strings.Contains(l, "= -1 E") && !strings.Contains(l, "ENOENT") && !strings.Contains(l, "EAGAIN") {
+				lines = append(lines, l)
+			}
+		}
+		lines = append(lines, "… the end of the trace:")
+		lines = append(lines, all[max(0, len(all)-40):]...)
+	}
+	seen := map[string]bool{}
+	var keep []string
+	for _, l := range lines {
+		if len(l) > 300 {
+			l = l[:300]
+		}
+		if !seen[l] && len(keep) < 150 {
+			seen[l] = true
+			keep = append(keep, l)
+		}
+	}
+	t.Logf("what the sandbox refused LibreOffice (%d lines):\n%s", len(keep), strings.Join(keep, "\n"))
 }

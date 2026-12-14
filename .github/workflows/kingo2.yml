@@ -165,7 +165,7 @@ jobs:
           go-version-file: go.mod
       - name: LibreOffice, gcc, pdftoppm and venv
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libreoffice-impress gcc poppler-utils python3-venv
+        run: sudo apt-get update && sudo apt-get install -y libreoffice-impress gcc poppler-utils python3-venv strace
       - name: LibreOffice and pdftoppm
         if: runner.os == 'macOS'
         run: brew install --cask libreoffice && brew install poppler
