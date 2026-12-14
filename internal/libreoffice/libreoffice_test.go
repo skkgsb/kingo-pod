@@ -1,0 +1,42 @@
+package libreoffice
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestMissing(t *testing.T) {
+	has := func(names ...string) func(string) bool {
+		return func(n string) bool { return slices.Contains(names, n) }
+	}
+	for _, c := range []struct {
+		name      string
+		goos      string
+		installed func(string) bool
+		onPath    func(string) bool
+		want      []string
+	}{
+		{"Linux, all there", "linux", has("poppler-utils", "python3-venv"), has(), nil},
+		// dpkg counts, not the PATH: python3-venv has no command
+		{"Linux, no venv", "linux", has("poppler-utils"), has("pdftoppm"), []string{"python3-venv"}},
+		{"Linux, fresh", "linux", has(), has(), []string{"poppler-utils", "python3-venv"}},
+		{"Linux without dpkg", "linux", nil, has(), []string{"poppler-utils"}},
+		{"Mac, all there", "darwin", nil, has("pdftoppm"), nil},
+		{"Mac, fresh", "darwin", nil, has(), []string{"poppler"}},
+		{"another system", "windows", nil, has(), nil},
+	} {
+		if got := missing(c.goos, c.installed, c.onPath); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLacks(t *testing.T) {
+	if got := Lacks("linux", []string{"poppler-utils", "python3-venv"}); !strings.HasSuffix(got, "Install them once: sudo apt-get install -y poppler-utils python3-venv") {
+		t.Errorf("linux: %q", got)
+	}
+	if got := Lacks("darwin", []string{"poppler"}); !strings.Contains(got, "Install it once: brew install poppler") {
+		t.Errorf("mac: %q", got)
+	}
+}

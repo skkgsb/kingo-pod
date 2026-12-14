@@ -40,6 +40,21 @@ func TestParseGood(t *testing.T) {
 	}
 }
 
+// A course may give its agents LibreOffice (part P); without the line, it
+// does not.
+func TestParseAgents(t *testing.T) {
+	head := "title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n"
+	if s, err := Parse([]byte(head)); err != nil || s.Agents.LibreOffice {
+		t.Errorf("without [agents]: %+v %v", s.Agents, err)
+	}
+	if s, err := Parse([]byte(head + "\n[agents]\nlibreoffice = true\n")); err != nil || !s.Agents.LibreOffice {
+		t.Errorf("with it: %+v %v", s.Agents, err)
+	}
+	if _, err := Parse([]byte(head + "\n[agents]\nlibreoffice = \"yes\"\n")); err == nil || !strings.Contains(err.Error(), "the value of agents.libreoffice has the wrong kind") {
+		t.Errorf("a word for a switch: %v", err)
+	}
+}
+
 // The course's key may name the model of its agents (part 7q).
 func TestParseModel(t *testing.T) {
 	s, err := Parse([]byte(strings.Replace(good, `openrouter = { for = ["agents", "langflow"] }`, `openrouter = { for = ["agents", "langflow"], model = "openai/gpt-oss-20b", context = 131072 }`, 1)))

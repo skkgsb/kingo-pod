@@ -75,7 +75,26 @@ type Request struct {
 	// the project's (kingo projects, then Folders) and those of kc --read
 	// and --write. nono opens them; the agent learns of them at its start.
 	Read, Write []string
+	// LibreOffice: the project's or its course's (part P). It runs in a
+	// container of its own (apps.OfficeUp); Env.Apps holds its address in
+	// OfficeVar when it answered at this start.
+	LibreOffice bool
 }
+
+// OfficeVar holds the address of LibreOffice's container for the command
+// soffice in the sandbox (internal/tools; part P).
+const OfficeVar = "KINGO_LIBREOFFICE_URL"
+
+// libreOfficeNote is what the agent learns at a start in a project with
+// LibreOffice (kp projects libreoffice on, or its course; part P), when its
+// container answered. soffice.py of the pptx skill builds a helper with
+// gcc under Linux, where kp's lock refuses Unix sockets, so the agent calls
+// soffice itself.
+const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it: soffice --headless --convert-to pdf --outdir <folder> <file> writes the PDF into the folder. Only PDF comes back. Call soffice directly, not through a skill's soffice.py: that one needs a compiler that is not here. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Python packages that a skill needs go into a .venv in the project folder: python3 -m venv .venv, then .venv/bin/pip install the packages, and run the skill's scripts with .venv/bin/python. If pdftoppm or python3's venv is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
+
+// libreOfficeDownNote is the same when the container did not answer:
+// kingo-pod said why before the start.
+const libreOfficeDownNote = "This project gives you LibreOffice, but its container did not start this time; kingo-pod told the student why, before it started you. Do not look for a way around it, such as another LibreOffice or a compiler. Tell the student what kingo-pod said at the start, and to start you again once it is fixed."
 
 // startNote tells the agent at its start what holds for this start only:
 // its more folders, not in AGENTS.md, which lies in git and would show paths
@@ -98,6 +117,16 @@ func (r Request) startNote(e Env) string {
 			b.WriteString("\n\n")
 		}
 		b.WriteString(openNote)
+	}
+	if r.LibreOffice {
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		if e.Apps != nil && e.Apps.Env[OfficeVar] != "" {
+			b.WriteString(libreOfficeNote)
+		} else {
+			b.WriteString(libreOfficeDownNote)
+		}
 	}
 	if e.BrowserMCP != "" {
 		if b.Len() > 0 {

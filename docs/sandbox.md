@@ -4,8 +4,8 @@
 [nono](https://github.com/nolabs-ai/nono). This page says what the agent can
 reach there, what it cannot, and what stays shared. Every line under
 "cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
-and S1, L1 to D1 for look and clickthrough, and M1 to M7 for a project's
-browser), on Ubuntu (x86-64 and arm64) and on macOS, with
+and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
+browser, and LO1 to LO5 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
@@ -31,6 +31,10 @@ see "The open laptop").
   Node.js and playwright-core among them, and the fonts you installed
   (`~/Library/Fonts`; `~/.local/share/fonts`, `~/.fonts`), so that a page
   shows them
+- with LibreOffice on in the project (`kp projects libreoffice on`, or the
+  course's `[agents] libreoffice = true`), the port of LibreOffice's
+  container on this laptop, 3300, as the apps' ports (see "A project's
+  LibreOffice")
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
@@ -315,6 +319,83 @@ What the profile adds for them:
 
 The pictures land in the project's `look/`, which kingo-pod's `.gitignore`
 block keeps out of git.
+
+## A project's LibreOffice
+
+`kp projects libreoffice on` (or `kp projects`, the project, "Give its
+agents LibreOffice"), or a course's `[agents] libreoffice = true`, lets a
+project's agents turn slides and documents into PDF and pictures, to check
+them by eye (part P; a colleague found on 14 Dec 2026 that Claude Code's
+pptx skill could not run LibreOffice in `kp claude` under Linux).
+
+LibreOffice cannot start in the sandbox. At its start it binds a Unix
+socket of its own (`/tmp/OSL_PIPE_…`), to find a LibreOffice that runs
+already, and without it it ends without a word. kingo-pod's lock refuses
+every new Unix socket under Linux, also with the pptx skill's helper
+(`soffice.py`, which swaps the socket for a pair); on a Mac, Seatbelt
+refuses its `bind()`. Opening that would open the sockets of Docker and
+Podman (CI runs of 15 Dec 2026). So LibreOffice runs outside the sandbox,
+in a container of its own:
+
+- One container for the whole laptop, `kingo-pod-libreoffice`: Gotenberg
+  9.13.1 (LibreOffice behind a small HTTP API, MIT license), by the digest
+  of its image, about 390 MB to download and 0.9 GB on the disk. kingo-pod starts it at the start
+  of an agent in a project with LibreOffice, beside the course's apps, and
+  `kp down` stops it with them. It needs Podman, as the apps do.
+- Its port on the laptop is 3300, on `127.0.0.1` only. The sandbox opens
+  it as it opens the apps' ports, and the agent finds it in
+  `KINGO_LIBREOFFICE_URL`. `clickthrough` and the project's browser never
+  open it to a page.
+- In the sandbox, `soffice` is kingo-pod's: a small script among `look` and
+  `clickthrough` (read only), which sends each file with `curl` to the
+  container and writes the PDF. Only PDF comes back. The agent calls it
+  directly: the pptx skill's `soffice.py` builds its helper with gcc under
+  Linux, which the laptop need not have. `pdftoppm` (poppler) makes the
+  pictures in the sandbox.
+- The container's network has no way out (`podman network create
+  --internal`): LibreOffice reaches neither the internet nor a service of
+  this laptop, so a link in a document fetches nothing. It has no volume
+  and no folder of the laptop, so a linked file such as `file:///…/.ssh/id_rsa`
+  points into the container and finds nothing there. It holds no data:
+  Gotenberg keeps each file only while it converts it. It runs without
+  capabilities and new privileges, with at most 2 GB of memory. Gotenberg's
+  own locks come on top: no downloads, no webhooks, no request of
+  LibreOffice's to any address, and macros stay off.
+
+kingo-pod checks before each start what the laptop lacks beside it
+(`poppler-utils` and `python3-venv` with dpkg; `pdftoppm` on a Mac), asks
+under Linux to install it with `sudo apt-get` (as for the browser's
+packages), and names the line otherwise (`brew install poppler` on a Mac).
+The agent learns of it in its start note, also when the container did not
+start; without it, the briefing tells the agent to name `kp projects
+libreoffice on` instead of looking for a way around the sandbox. The start
+note also tells the agent where a skill's Python packages go: into a
+`.venv` of the project, which kingo-pod's `.gitignore` block keeps out of
+git. Ubuntu's `python3` comes without pip, hence `python3-venv`, and the
+sandbox cannot write `~/.local` (nor, on a Mac, `~/Library`) for `pip
+install --user`. pip reaches PyPI through nono's proxy, which lets every
+host through.
+
+- What this leaves open. The agent can send any file it can read to the
+  container, and LibreOffice reads it there. A flaw in LibreOffice that a
+  crafted file sets off stays in the container, as long as Podman's
+  isolation holds; there it finds no network and no file of the laptop,
+  only the next files the agents send. Every project on the laptop with
+  LibreOffice uses the same container, one file after the other. Under
+  Linux, nono's `open_port` opens port 3300 on every address, as it does
+  the apps' ports (above).
+- The CI job `sandbox-libreoffice` shows it with the real nono and Claude
+  Code (`test/sandbox/libreoffice_test.go`): without the switch, `soffice`
+  says so and no PDF comes; with it, on Ubuntu (x86-64 and arm64), kingo-pod
+  starts the container in Podman, and the agent makes the PDF of a deck
+  (LO1, LO2) and a picture of its first page (LO3), with no Unix socket
+  (LO4) and kingo-pod's `soffice` (LO5). Outside, the test finds the
+  network without a way out (the container reaches neither the internet nor
+  a service on the runner's network card), the port on `127.0.0.1` only, no
+  folder of the laptop in it, and `kp down` stopping it. GitHub's Mac
+  runners have no Podman: there a stand-in answers at port 3300, which
+  shows the sandbox's part on a Mac (the port, `soffice`, `pdftoppm`). The
+  container on a Mac is a test by hand.
 
 ## A project's browser: Playwright's MCP server
 

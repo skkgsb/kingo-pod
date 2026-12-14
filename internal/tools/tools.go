@@ -73,12 +73,13 @@ var files = []struct {
 	{"bin/look", "assets/look.sh", 0o755},
 	{"bin/clickthrough", "assets/clickthrough.sh", 0o755},
 	{"bin/browser-mcp", "assets/browser-mcp.sh", 0o755},
+	{"bin/soffice", "assets/soffice.sh", 0o755},
 	{"launch.sh", "assets/launch.sh", 0o644},
 	{"setup.js", "assets/setup.js", 0o644},
 	{"look.cjs", "assets/look.cjs", 0o644},
 }
 
-// Write puts look, clickthrough, browser-mcp and psql into
+// Write puts look, clickthrough, browser-mcp, soffice and psql into
 // <programs>/tools/<name> and returns that folder; its bin/ goes on the
 // agent's PATH. Other folders there go, but the newest of them, for a
 // session that may still use it.
@@ -146,6 +147,8 @@ Start every server on 127.0.0.1, never on all network cards (0.0.0.0), where eve
 When look or clickthrough says the browser is missing or cannot start, do not try to install anything: tell the student the command it names.
 
 A browser you drive step by step (open a page, click, type, read it), with the same locks, comes when the student gives this project a browser: ` + "`kp projects`" + `, then the project, then "Give its agents a browser" (or ` + "`kp projects browser on`" + ` in the project's folder), and a new start. Then you have the tools of the server ` + "`browser`" + `; it opens https pages and the dev server, not files.
+
+To turn documents and slides into PDF (soffice) and pictures (pdftoppm), this project needs LibreOffice, which runs in a container of kingo-pod's, outside the sandbox. Your start note says when the project has it. Without it, do not look for a way around it, such as another LibreOffice or a compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
 `
 
 // MCPServer is the name of browser-mcp among the agent's MCP servers: its

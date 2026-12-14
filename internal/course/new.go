@@ -94,6 +94,14 @@ lines = []
 # Some apps come in variants, with other packages. To choose one, add a
 # line to [apps], for example: variants = { jupyter = "ml" }
 VARIANTLIST
+# The agents of the course can turn documents and slides into PDF and
+# pictures, to check them by eye. LibreOffice then runs on each laptop in
+# a container of its own, beside the apps, which needs Podman and about
+# 390 MB, and kingo-pod names what else to install. To give it to them,
+# take out the # in front of the two lines:
+# [agents]
+# libreoffice = true
+
 # [reset] says what kp undo offers to start anew, at "the beginning": the
 # apps, and course-data, which means the tables of course-data/. Without
 # [reset], kp undo offers all the parts that the course has. "everything" is

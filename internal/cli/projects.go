@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 )
@@ -73,36 +75,39 @@ func (a *App) projectsCmd() *cobra.Command {
 			return a.loadPacked(c.Context(), args[0], firstArg(args[1:]))
 		},
 	}
-	browser := &cobra.Command{
-		Use:   "browser on|off [<folder>]",
-		Short: "give its agents a browser they drive, or take it away",
-		Args:  cobra.RangeArgs(1, 2),
-		RunE: func(_ *cobra.Command, args []string) error {
-			if args[0] != "on" && args[0] != "off" {
-				return fmt.Errorf("kp projects browser takes on or off, not %q. For example: kp projects browser on", args[0])
-			}
-			return a.projectsBrowser(args[0] == "on", firstArg(args[1:]))
-		},
-	}
-	cmd.AddCommand(add, pack, load, browser, remove)
+	browser := a.switchCmd("browser", "give its agents a browser they drive, or take it away",
+		func(_ context.Context, l *project.List, p *project.Project, on bool) error {
+			return a.setBrowser(l, p, on)
+		})
+	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDFs of slides, or take it away", a.setLibreOffice)
+	cmd.AddCommand(add, pack, load, browser, office, remove)
 	return cmd
 }
 
-// projectsBrowser gives the agents of the project in want, or of the folder
-// the student is in, a browser, or takes it away (part 7c).
-func (a *App) projectsBrowser(on bool, want string) error {
-	l, err := a.loadProjects()
-	if err != nil {
-		return err
+// switchCmd is kp projects <name> on|off [<folder>]: it turns a switch of
+// the project in the folder, or of the one the student is in: the browser
+// (part 7c), LibreOffice (part P).
+func (a *App) switchCmd(name, short string, set func(context.Context, *project.List, *project.Project, bool) error) *cobra.Command {
+	return &cobra.Command{
+		Use:   name + " on|off [<folder>]",
+		Short: short,
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(c *cobra.Command, args []string) error {
+			if args[0] != "on" && args[0] != "off" {
+				return fmt.Errorf("kp projects %s takes on or off, not %q. For example: kp projects %s on", name, args[0], name)
+			}
+			l, err := a.loadProjects()
+			if err != nil {
+				return err
+			}
+			want := cmp.Or(firstArg(args[1:]), a.cwd())
+			p := a.findProject(l, want)
+			if p == nil {
+				return fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects %s on ~/projects/practice. See yours: kp projects", a.short(a.full(want)), name)
+			}
+			return set(c.Context(), l, p, args[0] == "on")
+		},
 	}
-	if want == "" {
-		want = a.cwd()
-	}
-	p := a.findProject(l, want)
-	if p == nil {
-		return fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects browser on ~/projects/practice. See yours: kp projects", a.short(a.full(want)))
-	}
-	return a.setBrowser(l, p, on)
 }
 
 // setBrowser turns the browser of p's agents on or off, from their next
@@ -128,6 +133,72 @@ func (a *App) setBrowser(l *project.List, p *project.Project, on bool) error {
 		fmt.Fprintf(a.Out, "✓ The agents of %s have no browser from their next start. look and clickthrough stay.\n", p.Name)
 	}
 	return nil
+}
+
+// setLibreOffice gives p's agents LibreOffice, or takes it away, from
+// their next start (part P). With it on, it offers what the laptop lacks
+// for it. A course that gives it keeps it on in its project.
+func (a *App) setLibreOffice(ctx context.Context, l *project.List, p *project.Project, on bool) error {
+	byCourse := a.courseGivesLibreOffice(p)
+	switch {
+	case on && (p.LibreOffice || byCourse):
+		fmt.Fprintf(a.Out, "The agents of %s have LibreOffice already.\n", p.Name)
+		a.offerLibreOffice(ctx, a.Out, a.interactive())
+		return nil
+	case !on && !p.LibreOffice && !byCourse:
+		fmt.Fprintf(a.Out, "The agents of %s have no LibreOffice. Nothing changed.\n", p.Name)
+		return nil
+	case p.LibreOffice != on:
+		p.LibreOffice = on
+		if err := a.saveProjects(l); err != nil {
+			return err
+		}
+	}
+	switch {
+	case on:
+		fmt.Fprintf(a.Out, "✓ The agents of %s have LibreOffice from their next start: they turn documents and slides into PDF and pictures.\n", p.Name)
+		a.offerLibreOffice(ctx, a.Out, a.interactive())
+		fmt.Fprintln(a.Out, "  To take it away again: kp projects libreoffice off")
+	case byCourse:
+		fmt.Fprintf(a.Out, "The course %s gives the agents of %s LibreOffice. kingo-pod keeps it on there.\n", p.Course, p.Name)
+	default:
+		fmt.Fprintf(a.Out, "✓ The agents of %s have no LibreOffice from their next start.\n", p.Name)
+	}
+	return nil
+}
+
+// libreOfficeOn reports whether p's agents have LibreOffice: the
+// project's switch, or its course's.
+func (a *App) libreOfficeOn(p *project.Project) bool {
+	return p.LibreOffice || a.courseGivesLibreOffice(p)
+}
+
+// courseGivesLibreOffice reports whether p's course gives its agents
+// LibreOffice ([agents] libreoffice = true), in the version on this laptop.
+func (a *App) courseGivesLibreOffice(p *project.Project) bool {
+	if p.Course == "" {
+		return false
+	}
+	in, err := course.Installed(a.Places.Courses(), p.Course)
+	return err == nil && in != nil && in.Spec.Agents.LibreOffice
+}
+
+// offerLibreOffice asks to install what the agents lack beside
+// LibreOffice on this laptop (libreoffice.Missing): under Linux with sudo apt-get, as for the browser
+// (aptGet). On a Mac, when it may not ask (ask), and after a no, it names
+// the line in w.
+func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
+	need := func() []string { return a.LibreOfficeNeeds(ctx, a.GOOS) }
+	pkgs := need()
+	if len(pkgs) == 0 {
+		return
+	}
+	if ask && a.GOOS == "linux" && a.aptGet("LibreOffice for the agents needs a few packages of your Linux beside it: "+strings.Join(pkgs, " ")+". Install them now?",
+		pkgs, func() []string { pkgs = need(); return pkgs }) {
+		fmt.Fprintln(w, "✓ kingo-pod installed the packages. The agents can turn documents and slides into PDF and pictures now.")
+		return
+	}
+	fmt.Fprintln(w, "! "+libreoffice.Lacks(a.GOOS, pkgs))
 }
 
 func (a *App) loadProjects() (*project.List, error) { return project.Load(a.Places.ProjectsFile()) }
@@ -748,6 +819,9 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if p.Browser {
 		parts = append(parts, "browser")
 	}
+	if a.libreOfficeOn(&p) {
+		parts = append(parts, "libreoffice")
+	}
 	if p.ID == a.last() {
 		parts = append(parts, "used last")
 	}
@@ -793,6 +867,11 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	if p.Browser {
 		browser.label = "Take the browser from its agents"
 	}
+	office := choice{"Give its agents LibreOffice", "libreoffice"}
+	hasOffice := a.libreOfficeOn(p) // the course's: setLibreOffice says so
+	if hasOffice {
+		office.label = "Take LibreOffice from its agents"
+	}
 	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), []choice{
 		{"Open with Claude Code", "claude"},
 		{"Open with OpenCode", "opencode"},
@@ -803,6 +882,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		{"Choose its keys", "keys"},
 		{"Give its agents more folders", "folders"},
 		browser,
+		office,
 		{"Remove …", "remove"},
 	})
 	if err != nil {
@@ -831,6 +911,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.projectFolders(l, p)
 	case "browser":
 		return a.setBrowser(l, p, !p.Browser)
+	case "libreoffice":
+		return a.setLibreOffice(ctx, l, p, !hasOffice)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

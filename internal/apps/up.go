@@ -917,9 +917,14 @@ func (m *Manager) running(ctx context.Context, name string) bool {
 
 // answers reports whether a answers on its health address now.
 func (m *Manager) answers(ctx context.Context, c Course, a App) bool {
+	return m.answersAt(ctx, c.HostPort(a), a.Health)
+}
+
+// answersAt reports whether path on port of this laptop answers 200 now.
+func (m *Manager) answersAt(ctx context.Context, port int, path string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", c.HostPort(a), a.Health), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
 	if err != nil {
 		return false
 	}

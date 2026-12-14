@@ -1,0 +1,92 @@
+// Package libreoffice knows what the agents need beside LibreOffice (part
+// P; Frank, 15 Dec 2026: "Projekt-Schalter + Kurszeile", named
+// "libreoffice"). LibreOffice itself runs in a container of its own
+// (apps.OfficeUp; Frank, 15 Dec 2026: "A: eigener Container"): it cannot
+// start in the sandbox. What stays on the laptop are a few packages: under
+// Linux from Ubuntu, on a Mac from Homebrew.
+//
+// A colleague found it on 14 Dec 2026: in kp claude under Linux, Claude
+// Code's pptx skill could neither start LibreOffice nor build its helper,
+// so the agent saw no slide.
+package libreoffice
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/browser"
+)
+
+// packages are what the agents need from Ubuntu, each with the command
+// that shows it without dpkg: poppler's pdftoppm for pictures of the
+// pages, and python3-venv, so that an agent can put the Python packages
+// of a skill into a .venv of the project: Ubuntu's python3 comes without
+// pip, and the sandbox cannot write ~/.local. A package without a command
+// counts only where dpkg can tell.
+var packages = []struct{ name, command string }{
+	{"poppler-utils", "pdftoppm"},
+	{"python3-venv", ""},
+}
+
+// brews are the same on a Mac, from Homebrew: poppler. macOS's python3
+// makes a .venv by itself.
+var brews = []struct{ name, command string }{
+	{"poppler", "pdftoppm"},
+}
+
+// Missing are the packages this laptop lacks: under Linux those dpkg does
+// not list as installed (without dpkg: whose command is not on the PATH),
+// on a Mac those whose command is not on the PATH. None on another system.
+func Missing(ctx context.Context, goos string) []string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	onPath := func(cmd string) bool { _, err := exec.LookPath(cmd); return err == nil }
+	var installed func(string) bool
+	if onPath("dpkg-query") {
+		installed = func(name string) bool {
+			out, err := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}", name).Output()
+			return err == nil && strings.HasPrefix(string(out), "ii")
+		}
+	}
+	return missing(goos, installed, onPath)
+}
+
+func missing(goos string, installed, onPath func(string) bool) []string {
+	var need []string
+	switch goos {
+	case "linux":
+		for _, p := range packages {
+			if installed != nil && !installed(p.name) || installed == nil && p.command != "" && !onPath(p.command) {
+				need = append(need, p.name)
+			}
+		}
+	case "darwin":
+		for _, b := range brews {
+			if !onPath(b.command) {
+				need = append(need, b.name)
+			}
+		}
+	}
+	return need
+}
+
+// Lacks says what the agents lack beside LibreOffice on this laptop, with
+// the line that installs it.
+func Lacks(goos string, pkgs []string) string {
+	if goos != "darwin" {
+		return "LibreOffice for the agents needs a few packages of your Linux beside it. Install them once: " + browser.InstallLine(pkgs)
+	}
+	msg := "LibreOffice for the agents needs a program that this Mac lacks. Install it once: brew install " + strings.Join(pkgs, " ")
+	if _, err := exec.LookPath("brew"); err != nil && !isFile("/opt/homebrew/bin/brew") && !isFile("/usr/local/bin/brew") {
+		msg += ". This needs Homebrew first: https://brew.sh"
+	}
+	return msg
+}
+
+func isFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.Mode().IsRegular()
+}

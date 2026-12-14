@@ -144,6 +144,41 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
 
+  # LibreOffice for the agents (part P, test/sandbox/libreoffice_test.go):
+  # kp starts LibreOffice's container (Gotenberg) in a real Podman, and
+  # Claude Code turns a deck into a PDF and a picture with kp's soffice in
+  # the sandbox. The runner's own LibreOffice only makes the deck, outside
+  # the sandbox. A Mac runner has no Podman: there a stand-in answers at
+  # the container's port, for the sandbox's part. The job installs what kp
+  # projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
+  # jobs do: on 26.04 (ubuntu-latest, Podman 5.7.0) kp down stopped the
+  # container, but podman stop failed with "rootless netns: kill network
+  # process: permission denied" (CI run 49342232095), likely AppArmor
+  # refusing podman's signal to pasta (Launchpad bug 2154379). Open for
+  # the apps as well; none of their jobs runs there.
+  sandbox-libreoffice:
+    name: sandbox-libreoffice (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: *systems
+        include:
+          - os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Podman, LibreOffice for the deck, pdftoppm and venv
+        if: runner.os == 'Linux'
+        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress poppler-utils python3-venv
+      - name: pdftoppm
+        if: runner.os == 'macOS'
+        run: brew install poppler
+      - run: go test -tags 'sandbox libreoffice' -run '^TestLibreOfficeInTheSandbox$' -v -timeout 30m ./test/sandbox
+
   # The Claude login with the real nono and the real Claude Code (part
   # M4, test/sandbox/login_flow_test.go): a login, two sessions at once,
   # a renewal, kp login logout and the move of kp 2.0.0-rc.25's login.
