@@ -395,10 +395,9 @@ errors it cannot explain to the student.
   newest. It holds only stand-ins. The real tokens stay with kingo-pod,
   outside the sandbox, as plain text in `claude-login.json` in its state
   folder, readable by you alone. The nono of every session asks kingo-pod
-  for them, outside the sandbox, so sessions in several projects share one
-  login. kingo-pod also renews
-  them itself at Anthropic, with Claude Code's client ID: nono 0.83 leaves
-  the renewal to the program that keeps the tokens. A login made with
+  for them, so sessions in several projects share one login. kingo-pod
+  renews them at Anthropic with Claude Code's client ID, because nono 0.83
+  leaves the renewal to the program that keeps the tokens. A login made with
   kingo-pod 2.0.0-rc.25 or before lay in nono's own file, also as plain
   text (`~/.local/state/nono/oauth-capture/providers.json`); the first
   start of `kpcl` moves it into kingo-pod's file. If the move fails, the

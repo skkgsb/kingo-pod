@@ -617,9 +617,9 @@ before each command.
   stay set up, side by side.
 - Your apps still use your course's key.
 - **To log out**, run `kp login logout`: kingo-pod then forgets your login
-  in all your projects, and `kpc` takes your keys again. A session that is
-  open loses the login within a minute. `kp login` shows whether this
-  laptop has your login.
+  in all your projects, and `kpc` takes your keys again. An open session
+  loses the login within a minute. `kp login` shows whether this laptop
+  has your login.
 - **Claude Code's own `/logout` does not log you out of kingo-pod.** At the
   next start, `kpcl` gives the project your login again, or Claude Code
   asks you to log in. A new login then counts for all your projects.
