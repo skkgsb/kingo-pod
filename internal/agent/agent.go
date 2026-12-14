@@ -490,6 +490,10 @@ func Build(r Request, e Env) (Plan, error) {
 		p.Profile.Way = sandbox.OpenRouter
 		p.Profile.KeyCommand = []string{e.Kingo, "keys", "get", r.KeyID}
 		p.Profile.KeyCache = e.KeyCache
+	} else {
+		// kp keeps the login for nono (part M). nono starts it with no
+		// environment but HOME, so the command names kp's state folder.
+		p.Profile.StoreCommand = []string{e.Kingo, "login", "store", "--state", e.Places.State}
 	}
 	if e.GOOS == "darwin" {
 		// /tmp is readable for every program on a Mac (nono's group

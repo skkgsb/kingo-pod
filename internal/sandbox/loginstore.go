@@ -55,7 +55,7 @@ type TokenField struct{ Path, Format string }
 var ClaudeFields = []TokenField{{AccessField, AccessHead + "{}"}, {RefreshField, ""}}
 
 // What the profile's entry in credential_capture gives kp's store of the
-// login, kp login store (part M2).
+// login, kp login store (part M).
 //
 // LoginCapture is the entry's name; the provider's "store" names it as
 // cmd://kingo_login.
@@ -82,7 +82,10 @@ const (
 // $XDG_STATE_HOME/nono/oauth-capture/providers.json, else under
 // ~/.local/state, on a Mac too (nono 0.83: state_paths.rs, proxy_runtime.rs).
 // nono itself has no command to forget them. kingo starts nono with the
-// student's XDG_STATE_HOME (agent.environment keeps it).
+// student's XDG_STATE_HOME (agent.environment keeps it). Since part M2 kp
+// keeps the Claude login itself (internal/login), and nono leaves this
+// file alone in kp's sandboxes; a login of kp 2.0.0-rc.25 and before
+// still lies there.
 func LoginStore(getenv func(string) string, home string) string {
 	base := getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(base) {
@@ -107,8 +110,9 @@ func HasLogin(path, provider, route string) (bool, error) {
 // and ForgetLogin changes nothing then.
 //
 // nono reads the file when a sandbox starts and writes all it holds when it
-// captures a token: a sandbox with this login that runs now would write the
-// tokens back. The caller makes sure none runs (the login lock).
+// captures a token. A sandbox of kp 2.0.0-rc.25 and before that runs now
+// would write the tokens back; kp's own since part M2 do not touch the
+// file.
 func ForgetLogin(path, provider, route string) (int, error) {
 	store, tokens, theirs, err := readStore(path, provider, route)
 	if err != nil || len(theirs) == 0 {

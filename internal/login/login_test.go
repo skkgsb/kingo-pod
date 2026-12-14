@@ -388,3 +388,40 @@ func TestReuseOnlyWhileTheTokenLasts(t *testing.T) {
 		t.Errorf("calls %d, answer %+v", ren.calls.Load(), got)
 	}
 }
+
+// Forget takes the login away for every session, also a broken file, and
+// waits for a renewal that runs (kp login logout, part M2).
+func TestHasAndForget(t *testing.T) {
+	path, a, _ := login(t, "real-access", "real-refresh")
+	if has, err := Has(path); !has || err != nil {
+		t.Fatalf("Has: %v %v", has, err)
+	}
+	unlock, err := fsx.Lock(path + ".lock") // a renewal
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(100*time.Millisecond, unlock)
+	start := time.Now()
+	if had, err := Forget(context.Background(), path); !had || err != nil {
+		t.Fatalf("Forget: %v %v", had, err)
+	}
+	if time.Since(start) < 100*time.Millisecond {
+		t.Error("Forget did not wait for the renewal")
+	}
+	if got := resolve(t, path, a); got != "" {
+		t.Errorf("after Forget the stand-in names %q", got)
+	}
+	if has, err := Has(path); has || err != nil {
+		t.Errorf("Has after Forget: %v %v", has, err)
+	}
+	if had, err := Forget(context.Background(), path); had || err != nil {
+		t.Errorf("Forget of nothing: %v %v", had, err)
+	}
+	os.WriteFile(path, []byte("not json"), 0o600)
+	if _, err := Has(path); err == nil {
+		t.Error("Has read a broken file")
+	}
+	if had, err := Forget(context.Background(), path); !had || err != nil {
+		t.Errorf("Forget of a broken file: %v %v", had, err)
+	}
+}

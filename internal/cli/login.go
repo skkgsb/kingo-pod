@@ -8,11 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
-	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
@@ -100,19 +100,23 @@ func (a *App) login(args []string) error {
 	return a.logout()
 }
 
-// logout forgets the Claude login: the real tokens in nono's file and the
-// stand-ins in kingo's folders. nono keeps the real ones as plain text for
-// 90 days and has no command to forget them (sandbox.LoginStore).
+// logout forgets the Claude login: the real tokens in kp's file
+// (internal/login) and in nono's, where kp 2.0.0-rc.25 and before had
+// them (nono has no command to forget them, sandbox.LoginStore), and the
+// stand-ins in kingo's folders. The sessions that run lose the login
+// within a minute (login.Forget).
 func (a *App) logout() error {
-	// a session with the login would write the tokens back into nono's file
-	unlock, err := a.loginLock("a session with your Claude login is open. Close it first, then log out")
-	if err != nil {
-		return err
-	}
-	defer unlock()
+	// nono's first: a file of another format changes nothing
 	gone, err := sandbox.ForgetLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute)
 	if err != nil {
 		return fmt.Errorf("%w. kingo-pod did not log you out. Send this line and the output of kp status --all to your teacher", err)
+	}
+	// a renewal holds kp's file at most as long as nono lets it run
+	ctx, cancel := context.WithTimeout(context.Background(), sandbox.LoginTimeoutSeconds*time.Second)
+	defer cancel()
+	kept, err := login.Forget(ctx, a.Places.ClaudeLogin())
+	if err != nil {
+		return fmt.Errorf("%w. kingo-pod did not log you out", err)
 	}
 	removed := 0
 	for _, f := range a.claudeLoginFiles() {
@@ -125,17 +129,17 @@ func (a *App) logout() error {
 		}
 	}
 	// kpc takes a key again where it took the login (Frank, 13 Dec 2026)
-	kept := a.changeProjects(func(p *project.Project) bool { return p.Forget(project.Login) })
-	a.Log.Info("logout", "tokens", gone, "files", removed, "projects", kept)
+	projects := a.changeProjects(func(p *project.Project) bool { return p.Forget(project.Login) })
+	a.Log.Info("logout", "kp", kept, "nono", gone, "files", removed, "projects", projects)
 	const keysAgain = "kpc takes your keys again in the projects where it took your login."
-	switch {
-	case gone == 0 && removed == 0 && !kept:
+	switch none := !kept && gone == 0 && removed == 0; {
+	case none && !projects:
 		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. Nothing changed.")
-	case gone == 0 && removed == 0:
+	case none:
 		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. "+keysAgain)
 	default:
 		fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.")
-		if kept {
+		if projects {
 			fmt.Fprintln(a.Out, "  "+keysAgain)
 		}
 	}
@@ -159,12 +163,15 @@ func (a *App) claudeLoginFiles() []string {
 }
 
 // claudeLogin reports whether this laptop holds a Claude login: real
-// tokens in nono's file, which outlive Claude Code's own /logout (code
-// review of 6o), or one of those files with Claude Code's claudeAiOauth and
-// a token. A file without one, such as {}, is no login (code review of 6h).
-// A file kingo-pod cannot read counts, so that kp login offers to log out
-// of it, and logout says what is wrong with it.
+// tokens in kp's file or in nono's, which outlive Claude Code's own
+// /logout (code review of 6o), or one of those files with Claude Code's
+// claudeAiOauth and a token. A file without one, such as {}, is no login
+// (code review of 6h). A file kingo-pod cannot read counts, so that kp
+// login offers to log out of it, and logout says what is wrong with it.
 func (a *App) claudeLogin() bool {
+	if has, err := login.Has(a.Places.ClaudeLogin()); has || err != nil {
+		return true
+	}
 	if has, err := sandbox.HasLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute); has || err != nil {
 		return true
 	}
@@ -187,28 +194,4 @@ func (a *App) claudeLogin() bool {
 		}
 	}
 	return false
-}
-
-// loginFile is the lock of a session with the login: kingo-pod holds it
-// while it waits for the session, and the system lets go of it when
-// kingo-pod ends, also when it is killed. A process number in the file, as
-// before, outlived a killed kingo-pod and could later name another program
-// (code review of 6h). As with the number, a sandbox that outlives a
-// killed kingo-pod holds no lock.
-func (a *App) loginFile() string { return filepath.Join(a.Places.State, "claude-login.lock") }
-
-// loginLock allows one session with the login at a time: two break each
-// other's login (nono issues 2087 and 2299; kingo 1.4). nono 0.83 has no
-// fix yet: each sandbox writes all the tokens it holds over nono's file.
-// Logout takes it too. While a session holds it, the error is busy, the
-// caller's words.
-func (a *App) loginLock(busy string) (unlock func(), err error) {
-	unlock, err = fsx.TryLock(a.loginFile())
-	if errors.Is(err, fsx.ErrHeld) {
-		return nil, errors.New(busy)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("kingo-pod could not take the lock of the Claude login, %s: %w", a.short(a.loginFile()), err)
-	}
-	return unlock, nil
 }

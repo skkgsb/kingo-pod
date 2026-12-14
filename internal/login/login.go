@@ -134,6 +134,34 @@ func Resolve(path, standIn string) (string, error) {
 	return "", nil
 }
 
+// Has reports whether the file at path holds a login.
+func Has(path string) (bool, error) {
+	f, err := load(path)
+	if err != nil {
+		return false, err
+	}
+	return len(f.Tokens) > 0, nil
+}
+
+// Forget deletes the file of the login at path, also one kp cannot read,
+// and reports whether there was one. A renewal that runs ends first, so
+// it never writes the tokens back. The sessions that run lose the login
+// once their nono asks kp again (sandbox.LoginCacheSeconds).
+func Forget(ctx context.Context, path string) (bool, error) {
+	unlock, err := lock(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	switch err := os.Remove(path); {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("kingo-pod could not delete its file of the Claude login, %s: %w", path, err)
+	}
+	return true, nil
+}
+
 // Renewer asks Anthropic for new tokens with the real refresh token
 // (Renew; the tests have their own).
 type Renewer func(ctx context.Context, refresh string) (Answer, error)
@@ -222,8 +250,11 @@ func (f *File) renewed(expiresIn, refreshExpiresIn int64) Renewed {
 func lock(ctx context.Context, path string) (func(), error) {
 	for {
 		unlock, err := fsx.TryLock(path + ".lock")
-		if !errors.Is(err, fsx.ErrHeld) {
-			return unlock, err
+		switch {
+		case err == nil:
+			return unlock, nil
+		case !errors.Is(err, fsx.ErrHeld):
+			return nil, fmt.Errorf("kingo-pod could not take the lock of its file of the Claude login, %s: %w", path+".lock", err)
 		}
 		select {
 		case <-ctx.Done():

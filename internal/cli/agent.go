@@ -154,14 +154,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
 	// arbeiten"). chose says a new choice, once the list keeps it.
-	var chose, keptLogin string // keptLogin: the way to a key, when the login was kept
+	var chose string
 	switch {
 	case login && p.AgentKeys[name] != project.Login:
 		p.Take(name, project.Login)
 		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
 	case !login && opts.key == "" && takesLogin(p, name):
-		login, keptLogin = true, a.backToKey(l, p, name)
-		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), keptLogin)
+		login = true
+		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
 	}
 	if opts.cont && !agent.Started(a.Places, name, p.ID) {
 		// no session to go on with, and Claude Code would stop: "No
@@ -352,19 +352,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	plan, err := build()
 	if err != nil {
 		return err
-	}
-	// before Prepare, which writes the login's folder that a running
-	// session uses (code review of 6o)
-	if login && !a.DryRun() {
-		busy := "a session with your login is open already. Close it first, because two sessions with the same login break each other's login"
-		if keptLogin != "" {
-			busy += ". " + versions.Label(name) + " takes your login here, as you chose with --login. To start it with a key: " + keptLogin
-		}
-		unlock, err := a.loginLock(busy)
-		if err != nil {
-			return err
-		}
-		defer unlock()
 	}
 	if err := plan.Prepare(); err != nil {
 		return err

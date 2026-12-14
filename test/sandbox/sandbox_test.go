@@ -1016,22 +1016,33 @@ func (w *world) check(out string) (line func(string) string) {
 // validate runs nono's own check on a profile kingo wrote.
 func (w *world) validate(name string) {
 	w.t.Helper()
-	nono, _ := filepath.Glob(filepath.Join(w.places.Programs(), "nono", "*", "nono"))
-	if len(nono) != 1 {
-		w.t.Fatalf("no fixed nono: %v", nono)
-	}
-	profiles, _ := filepath.Glob(filepath.Join(w.places.State, "sandbox", "*", name+".json"))
-	if len(profiles) != 1 {
-		w.t.Fatalf("no profile %s: %v", name, profiles)
-	}
-	profile := profiles[0]
-	check := exec.Command(nono[0], "profile", "validate", profile)
+	check := exec.Command(w.nono(), "profile", "validate", w.profile(name))
 	check.Env = []string{"HOME=" + w.home, "PATH=/usr/bin:/bin"}
 	out, err := check.CombinedOutput()
 	w.t.Logf("nono profile validate %s:\n%s", name, out)
 	if err != nil {
 		w.t.Errorf("nono profile validate %s: %v", name, err)
 	}
+}
+
+// nono is the fixed nono, which kp downloaded.
+func (w *world) nono() string {
+	w.t.Helper()
+	nono, _ := filepath.Glob(filepath.Join(w.places.Programs(), "nono", "*", "nono"))
+	if len(nono) != 1 {
+		w.t.Fatalf("no fixed nono: %v", nono)
+	}
+	return nono[0]
+}
+
+// profile is the path of the profile name that kp wrote.
+func (w *world) profile(name string) string {
+	w.t.Helper()
+	profiles, _ := filepath.Glob(filepath.Join(w.places.State, "sandbox", "*", name+".json"))
+	if len(profiles) != 1 {
+		w.t.Fatalf("no profile %s: %v", name, profiles)
+	}
+	return profiles[0]
 }
 
 func TestOpenCodeInTheSandbox(t *testing.T) {

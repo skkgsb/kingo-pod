@@ -1,14 +1,16 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/login"
 )
 
 // nono's file of logins (nono 0.83): the Claude login's stand-ins and one
@@ -18,9 +20,10 @@ const nonoStore = `{"version": 1, "tokens": {
   "nono_bbb": {"real": "real-refresh", "admitted_consumers": ["oauth.claude_code"], "created_at_secs": 2},
   "nono_ccc": {"real": "codex", "admitted_consumers": ["oauth.openai", "proxy.codex_oauth"], "created_at_secs": 3}}}`
 
-// loggedIn gives the laptop a Claude login as kpcl leaves it: nono's file,
-// the shared stand-in and the link of a project that kpcl started in, and
-// a project where Claude Code wrote a file in the link's place.
+// loggedIn gives the laptop a Claude login as kpcl of kp 2.0.0-rc.25
+// leaves it: nono's file, the shared stand-in and the link of a project
+// that kpcl started in, and a project where Claude Code wrote a file in
+// the link's place.
 func loggedIn(t *testing.T, l *laptop) (store string) {
 	t.Helper()
 	dir := newProject(t, l, "practice")
@@ -85,11 +88,6 @@ func TestLogout(t *testing.T) {
 	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "Login        no Claude login") {
 		t.Errorf("status after:\n%s", r.out)
 	}
-	if unlock, err := fsx.TryLock(filepath.Join(l.places.State, "claude-login.lock")); err != nil {
-		t.Error("the lock stays:", err)
-	} else {
-		unlock()
-	}
 	// kpcl starts again, with a new link
 	dir := filepath.Join(l.places.Home, "projects", "practice")
 	l.env["KINGO_DRY_RUN"] = "1"
@@ -115,25 +113,35 @@ func TestLogoutXDGState(t *testing.T) {
 	}
 }
 
-// A session with the login runs: nono would write the tokens back, so
-// kingo changes nothing.
-func TestLogoutDuringASession(t *testing.T) {
+// kp keeps the login since part M2: kp login sees it, and kp login logout
+// forgets it after a renewal that runs, while the sessions run on (they
+// lose the login once their nono asks kp again).
+func TestLogoutOfKpsLogin(t *testing.T) {
 	l := newLaptop(t)
-	store := loggedIn(t, l)
-	unlock, err := fsx.Lock(filepath.Join(l.places.State, "claude-login.lock"))
+	path := filepath.Join(l.places.State, "claude-login.json")
+	if _, err := login.Put(context.Background(), path, []login.Field{{Path: "access_token", Value: "real-access"}, {Path: "refresh_token", Value: "real-refresh"}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "login"); !strings.Contains(r.out, "has your Claude login") {
+		t.Fatalf("login: %q", r.out)
+	}
+	unlock, err := fsx.Lock(path + ".lock") // a renewal
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unlock()
-	r := l.run("", "login", "logout")
-	if r.code != 1 || !strings.Contains(r.err, "a session with your Claude login is open. Close it first, then log out") {
-		t.Fatalf("logout: %d %q", r.code, r.err)
+	time.AfterFunc(200*time.Millisecond, unlock)
+	start := time.Now()
+	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "logged you out") {
+		t.Fatalf("logout: %d %q %q", r.code, r.out, r.err)
 	}
-	if data, _ := os.ReadFile(store); string(data) != nonoStore {
-		t.Errorf("nono's file changed:\n%s", data)
+	if time.Since(start) < 200*time.Millisecond {
+		t.Error("logout did not wait for the renewal")
 	}
-	if !strings.Contains(l.run("", "login").out, "has your Claude login") {
-		t.Error("the login is gone")
+	if _, err := os.Stat(path); err == nil {
+		t.Error("kp's file of the login is still there")
+	}
+	if r := l.run("", "login"); !strings.Contains(r.out, "has no Claude login") {
+		t.Errorf("login after: %q", r.out)
 	}
 }
 
@@ -148,19 +156,6 @@ func TestLogoutUnknownStore(t *testing.T) {
 	}
 	if !strings.Contains(l.run("", "login").out, "has your Claude login") {
 		t.Error("the login is gone")
-	}
-}
-
-// A session that was killed left its process number in the lock (rc.11),
-// and that number now belongs to another program: logout goes on (code
-// review of 6h).
-func TestLogoutAfterAKilledSession(t *testing.T) {
-	l := newLaptop(t)
-	loggedIn(t, l)
-	os.MkdirAll(l.places.State, 0o700)
-	os.WriteFile(filepath.Join(l.places.State, "claude-login.lock"), []byte(strconv.Itoa(os.Getppid())+"\n"), 0o600)
-	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "logged you out") {
-		t.Fatalf("logout: %d %q %q", r.code, r.out, r.err)
 	}
 }
 
@@ -209,14 +204,14 @@ func TestLoginInNonosFileOnly(t *testing.T) {
 	}
 }
 
-// A lock kingo-pod cannot take is no session: logout says what is wrong
-// (code review of 6o).
+// A lock kingo-pod cannot take is no renewal: logout says what is wrong
+// at once (code review of 6o).
 func TestLoginLockThatCannotBeTaken(t *testing.T) {
 	l := newLaptop(t)
 	loggedIn(t, l)
-	os.MkdirAll(filepath.Join(l.places.State, "claude-login.lock"), 0o700) // a folder in its place
+	os.MkdirAll(filepath.Join(l.places.State, "claude-login.json.lock"), 0o700) // a folder in its place
 	r := l.run("", "login", "logout")
-	if r.code == 0 || strings.Contains(r.err, "a session with your Claude login is open") || !strings.Contains(r.err, "could not take the lock of the Claude login") {
+	if r.code == 0 || !strings.Contains(r.err, "could not take the lock of its file of the Claude login") || !strings.Contains(r.err, "kingo-pod did not log you out") {
 		t.Fatalf("logout: %d %q", r.code, r.err)
 	}
 }

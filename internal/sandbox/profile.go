@@ -37,6 +37,9 @@ type Spec struct {
 	UpstreamCA string   // a test's CA for Upstream (nono's tls_ca), "" for the system's
 	KeyCommand []string // the command nono runs outside the sandbox to get the key; OpenRouter only
 	KeyCache   int      // how long nono keeps that key, in seconds; 0: 900
+	// StoreCommand is the command nono runs outside the sandbox to keep
+	// the login, kp login store (part M); Login only.
+	StoreCommand []string
 	// MachRegister: the beginnings of names of Mach services the agent's
 	// programs may register (macOS only; Chrome for look and clickthrough).
 	MachRegister []string
@@ -230,9 +233,20 @@ func Profile(s Spec) map[string]any {
 				// host. Which paths Claude Code needs there shows only a real
 				// login on a laptop, so this waits for one.
 				"api_hosts": []string{"https://api.anthropic.com", "https://platform.claude.com"},
+				// kp keeps the login, one for every session (part M): nono
+				// then neither reads nor writes its own file of logins
+				// (nono 0.83: oauth_capture/mod.rs, persist_path)
+				"store": "cmd://" + LoginCapture,
 			},
 		}
 		p["credential_routes"] = []any{map[string]string{"name": ClaudeRoute, "provider": ClaudeProvider}}
+		p["credential_capture"] = map[string]any{
+			LoginCapture: map[string]any{
+				"provider":       map[string]any{"command": s.StoreCommand},
+				"timeout_secs":   LoginTimeoutSeconds,
+				"cache_ttl_secs": LoginCacheSeconds,
+			},
+		}
 	}
 	// No route to this laptop, not for the apps either (a test's fake model
 	// aside): nono then takes the laptop out of NO_PROXY and refuses to
