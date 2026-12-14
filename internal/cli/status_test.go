@@ -586,8 +586,10 @@ func TestUpdateDropsFormerShortcuts(t *testing.T) {
 	if have, _ := shell.Have(rc); !slices.Equal(have, shell.Names) {
 		t.Errorf("names after update: %v", have)
 	}
-	if r := l.run("", "kpcyl"); r.code != 2 || !strings.Contains(r.err, `kingo-pod has no "kpcyl" any more. Start with kpcy --login once in your project: then kpcy takes your Claude login there`) {
-		t.Errorf("kpcyl: %d %q", r.code, r.err)
+	for _, args := range [][]string{{"kpcyl"}, {"help", "kpcyl"}} {
+		if r := l.run("", args...); r.code != 2 || !strings.Contains(r.err, `kingo-pod has no "kpcyl" any more. Start with kpcy --login once in your project: then kpcy takes your Claude login there`) {
+			t.Errorf("%v: %d %q", args, r.code, r.err)
+		}
 	}
 }
 

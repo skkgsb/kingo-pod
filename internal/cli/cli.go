@@ -339,6 +339,9 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 					a.writeCallHelp(c.OutOrStdout(), call)
 					return nil
 				}
+				if err := formerShortcut(args[0]); err != nil {
+					return err
+				}
 				return usageError{fmt.Sprintf("kingo-pod has no command %q. See: kp help", strings.Join(args, " "))}
 			}
 			return target.Help()
@@ -359,6 +362,16 @@ type usageError struct{ msg string }
 
 func (u usageError) Error() string { return u.msg }
 
+// formerShortcut says what to type in place of name, a shortcut with l of
+// kp 2.0.0-rc.25 and before (part N), and nil for any other name.
+func formerShortcut(name string) error {
+	now, ok := shortcut.Former(name)
+	if !ok {
+		return nil
+	}
+	return usageError{fmt.Sprintf("kingo-pod has no %q any more. Start with %s --login once in your project: then %s takes your Claude login there", name, now.Name, now.Name)}
+}
+
 // friendly turns cobra's messages into the student's words.
 func friendly(err error) error {
 	msg := err.Error()
@@ -367,9 +380,8 @@ func friendly(err error) error {
 		if i := strings.Index(rest, " for "); i >= 0 {
 			name = rest[:i]
 		}
-		// a shortcut with l of kp 2.0.0-rc.25 and before (part N)
-		if now, ok := shortcut.Former(strings.Trim(name, `"`)); ok {
-			return usageError{fmt.Sprintf("kingo-pod has no %s any more. Start with %s --login once in your project: then %s takes your Claude login there", name, now.Name, now.Name)}
+		if err := formerShortcut(strings.Trim(name, `"`)); err != nil {
+			return err
 		}
 		return usageError{fmt.Sprintf("%s is not a kingo-pod command. See: kp help", name)}
 	}

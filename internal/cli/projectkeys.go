@@ -100,13 +100,20 @@ func (a *App) keepAnswer(l *project.List) {
 	}
 }
 
+// orLogin is the other way for an agent that takes a login, after the
+// advice to add a key: the only way to the subscription since the
+// shortcuts with l went (part N). "" for another agent.
+func orLogin(agent string) string {
+	if !shortcut.TakesLogin(agent) {
+		return ""
+	}
+	return ". Or start with " + shortcut.Plain(agent) + " --login, for your Claude subscription"
+}
+
 // askCourseKey asks whether p may use k, the key of a course; without a
 // terminal, it may not. nil: yes.
 func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
-	own := "Add a key of your own: " + addKey(ownKeyName)
-	if agent == "claude" {
-		own += ". Or start with kpc --login, for your Claude subscription"
-	}
+	own := "Add a key of your own: " + addKey(ownKeyName) + orLogin(agent)
 	if !a.interactive() {
 		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
 	}

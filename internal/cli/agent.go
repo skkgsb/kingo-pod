@@ -455,7 +455,7 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
-	return errors.New("you " + a.noKeyYet(f))
+	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
 }
 
 // whyNot says why the agent cannot take k in p, when one of these is why:

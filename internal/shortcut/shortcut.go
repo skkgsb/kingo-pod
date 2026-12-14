@@ -36,7 +36,7 @@ var letters = []letter{{'y', "--yolo"}, {'r', "--continue"}}
 
 // withLogin are the letters with the l that --login had, in its old place
 // between y and r (Reserved, Former).
-var withLogin = []letter{letters[0], {'l', "--login"}, letters[1]}
+var withLogin = []letter{{'y', "--yolo"}, {'l', "--login"}, {'r', "--continue"}}
 
 // agentLetter is an agent with its letter, and whether it takes --login
 // now.
@@ -118,10 +118,17 @@ func For(agent string, yolo, cont bool) Shortcut {
 // kp 2.0.0-rc.25 and before (kpcyl: kpcy, which takes the login once the
 // project took it with --login), and false for any other name.
 func Former(name string) (Shortcut, bool) {
+	s, ok := former[name]
+	return s, ok
+}
+
+// former maps each shortcut with l that an agent had to its successor.
+var former = func() map[string]Shortcut {
+	out := map[string]Shortcut{}
 	for _, s := range every(withLogin) {
-		if s.Name == name && TakesLogin(s.Agent) && slices.Contains(s.Switches, "--login") {
-			return For(s.Agent, slices.Contains(s.Switches, "--yolo"), slices.Contains(s.Switches, "--continue")), true
+		if TakesLogin(s.Agent) && slices.Contains(s.Switches, "--login") {
+			out[s.Name] = For(s.Agent, slices.Contains(s.Switches, "--yolo"), slices.Contains(s.Switches, "--continue"))
 		}
 	}
-	return Shortcut{}, false
-}
+	return out
+}()

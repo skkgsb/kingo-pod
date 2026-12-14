@@ -267,9 +267,9 @@ takes your login there from then on.
 
 ![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
 y if the agent acts without asking and r for your last session, in this
-order. A table lists all twelve: kpc, kpcy, kpcr and kpcyr for Claude
-Code, the same with o for OpenCode and with x for Codex, all with your
-OpenRouter key. kpcyr is Claude Code, acting without asking, in your last
+order. A table lists all twelve, with your OpenRouter key: kpc, kpcy,
+kpcr and kpcyr for Claude Code, the same with o for OpenCode and with x
+for Codex. kpcyr is Claude Code, acting without asking, in your last
 session. kpc --login gives Claude Code your Claude login instead, in this
 project from then on.](img/student-commands.svg)
 

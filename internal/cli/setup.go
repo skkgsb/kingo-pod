@@ -18,6 +18,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -332,6 +333,11 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 // rightClick opens Terminal with the shortcut in each folder: a .command
 // file, which Terminal runs without the permission to be controlled.
 func (a *App) rightClick(name string, folders []string) error {
+	// an entry with l of kp 2.0.0-rc.25 and before, until kp update
+	// writes the entries again (part N)
+	if now, ok := shortcut.Former(name); ok {
+		name = now.Name
+	}
 	if rightclick.Title(name) == "" {
 		return usageError{fmt.Sprintf("kingo-pod has no right-click entry %q", name)}
 	}

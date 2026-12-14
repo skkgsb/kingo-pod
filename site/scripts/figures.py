@@ -661,7 +661,7 @@ def student_commands_narrow():
         body.append(text(20, ry + 14, label, "s ink", "start"))
         body += command_row(ry + 22, 36, cols, 74, names, "tm")
     end = tops[2] + 58
-    body += [text(20, end + 28, "All with your OpenRouter key", "s", "start"),
+    body += [text(20, end + 28, "With your OpenRouter key", "s", "start"),
              text(20, end + 52, "`kpcyr`: Claude Code, no asking, last session", "s", "start"),
              text(20, end + 76, "`kpc --login`: your Claude login instead,", "s", "start"),
              text(20, end + 98, "in this project from then on", "s", "start")]

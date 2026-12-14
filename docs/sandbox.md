@@ -9,7 +9,7 @@ browser), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
-closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpcy` with the login, `kpoy` and `kpxy` open,
+closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpoy` and `kpxy` open,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop").
 

@@ -105,7 +105,7 @@ svg:root .paper { fill: var(--bg); }
 <text x="222" y="438" class="tm" text-anchor="middle">kpxr</text>
 <rect class="row" x="265" y="414" width="74" height="36" rx="8"/>
 <text x="302" y="438" class="tm" text-anchor="middle">kpxyr</text>
-<text x="20" y="478" class="s" text-anchor="start">All with your OpenRouter key</text>
+<text x="20" y="478" class="s" text-anchor="start">With your OpenRouter key</text>
 <text x="20" y="502" class="s" text-anchor="start"><tspan class="m">kpcyr</tspan>: Claude Code, no asking, last session</text>
 <text x="20" y="526" class="s" text-anchor="start"><tspan class="m">kpc --login</tspan>: your Claude login instead,</text>
 <text x="20" y="548" class="s" text-anchor="start">in this project from then on</text>

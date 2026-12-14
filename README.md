@@ -69,7 +69,7 @@ Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts (`kpc`, `kpo`, `kpx`, and with y, l and r after them, from
+shortcuts (`kpc`, `kpo`, `kpx`, and with y and r after them, from
 `kpcy` to `kpxyr`), and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
@@ -555,7 +555,7 @@ type now, `kp update` takes them out of the shell's lines, and no course
 may take their names. The guide
 explains the names first, then the shortcuts. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
-`kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
+`kpcy`), `--login` (Claude Code only, no letter) and `--continue`, which goes on with
 the project's last session (Claude Code and OpenCode with their own
 `--continue`, Codex with `resume --last`; at the agent's first start in
 the project, which kp sees by its own folder for the agent and the

@@ -250,7 +250,8 @@ func TestRightClick(t *testing.T) {
 	l := newLaptop(t)
 	folder := filepath.Join(l.places.Home, "My Project")
 	os.MkdirAll(folder, 0o755)
-	r := l.run("", "right-click", "kpcy", folder)
+	// an entry of kp 2.0.0-rc.25 and before runs the one without l (part N)
+	r := l.run("", "right-click", "kpcyl", folder)
 	if r.code != 0 || len(l.commands) != 1 || !slices.Equal(l.commands[0][:2], []string{"open", "-a"}) || l.commands[0][2] != "Terminal" {
 		t.Fatalf("%d %q %q %v", r.code, r.out, r.err, l.commands)
 	}
