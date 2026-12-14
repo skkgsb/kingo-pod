@@ -152,6 +152,37 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	t.Logf("LO5, soffice alone: %s", line("LO5"))
 	t.Logf("LO6, soffice with the helper alone: %s", line("LO6"))
 	logRefusals(t, w.project)
+	if runtime.GOOS == "linux" {
+		outsideNono(t, w)
+	}
+}
+
+// outsideNono starts soffice with the skill's helper outside nono, once
+// with kp's lock of Unix sockets (LO7) and once without it (LO8): does the
+// helper carry LibreOffice past the lock at all, or does nono stop it?
+func outsideNono(t *testing.T, w *world) {
+	t.Helper()
+	shims, _ := filepath.Glob(filepath.Join(w.home, ".cache", "kingo-pod", "agents", "*", "*", "tmp", "lo_socket_shim.so"))
+	if len(shims) == 0 {
+		t.Logf("LO7: no helper of the skill to try outside nono")
+		return
+	}
+	for _, c := range []struct {
+		name string
+		lock bool
+	}{{"LO7, with kp's lock", true}, {"LO8, without it", false}} {
+		out := t.TempDir()
+		args := []string{"soffice", "-env:UserInstallation=file://" + t.TempDir(), "--headless", "--convert-to", "pdf", "--outdir", out, "deck.pptx"}
+		if c.lock {
+			args = append([]string{filepath.Join(w.bin, "kp"), "sandbox-exec", "--"}, args...)
+		}
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = w.project
+		cmd.Env = append(os.Environ(), "LD_PRELOAD="+shims[0], "SAL_USE_VCLPLUGIN=svp")
+		got, err := cmd.CombinedOutput()
+		made, _ := filepath.Glob(filepath.Join(out, "*"))
+		t.Logf("%s, outside nono: err=%v files=%v\n%s", c.name, err, made, got)
+	}
 }
 
 // logRefusals logs what the sandbox refused LibreOffice, for the search of
