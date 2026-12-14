@@ -813,7 +813,7 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if p.Browser {
 		parts = append(parts, "browser")
 	}
-	if p.LibreOffice {
+	if p.LibreOffice || a.courseGivesLibreOffice(&p) {
 		parts = append(parts, "libreoffice")
 	}
 	if p.ID == a.last() {
@@ -862,7 +862,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		browser.label = "Take the browser from its agents"
 	}
 	office := choice{"Give its agents LibreOffice", "libreoffice"}
-	if p.LibreOffice {
+	hasOffice := p.LibreOffice || a.courseGivesLibreOffice(p) // the course's: setLibreOffice says so
+	if hasOffice {
 		office.label = "Take LibreOffice from its agents"
 	}
 	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), []choice{
@@ -905,7 +906,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	case "browser":
 		return a.setBrowser(l, p, !p.Browser)
 	case "libreoffice":
-		return a.setLibreOffice(ctx, l, p, !p.LibreOffice)
+		return a.setLibreOffice(ctx, l, p, !hasOffice)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

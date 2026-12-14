@@ -204,4 +204,10 @@ func TestStopAllSaysWhatPodmanEnded(t *testing.T) {
 	if err := newManager(t, f).StopAll(context.Background()); err != nil || len(f.called("ps")) != 2 {
 		t.Errorf("nothing running: %v %v", err, f.calls)
 	}
+	// for another course's apps: LibreOffice's container runs on, so no
+	// look at it
+	f = &fake{ps: "[" + row("n8n", "exited", 137) + "]"}
+	if err := newManager(t, f).StopCourses(context.Background()); err != nil || len(f.called("ps")) != 1 {
+		t.Errorf("StopCourses: %v %v", err, f.calls)
+	}
 }

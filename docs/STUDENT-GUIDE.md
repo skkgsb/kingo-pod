@@ -386,7 +386,7 @@ kp projects libreoffice on ~/ai-mba-2027
 
 **kingo-pod starts LibreOffice at the next start of the agent**, in a
 container of its own, as it runs the apps of a course. The first time it
-downloads it, about 390 MB. It needs Podman; if Podman is missing,
+downloads it, about 390 MB, which take 0.9 GB on the disk. It needs Podman; if Podman is missing,
 kingo-pod tells you how to get it, and the agent starts without
 LibreOffice. kingo-pod also tells you what your laptop still needs beside
 it, here and at each start of the agent until it is there. A course can

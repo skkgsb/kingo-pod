@@ -213,8 +213,11 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		}
 	}
 	// the course's apps, LibreOffice and a new version of the course:
-	// beside the check of the key
-	started := a.startApps(ctx, p, p.LibreOffice || a.courseGivesLibreOffice(p))
+	// beside the check of the key. LibreOffice is the project's or its
+	// course's (part P), in the version on this laptop: one that comes now
+	// counts from the next start, as for its apps.
+	office := p.LibreOffice || a.courseGivesLibreOffice(p)
+	started := a.startApps(ctx, p, office)
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
@@ -233,10 +236,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err != nil {
 		return err
 	}
-	// LibreOffice, the project's or its course's (part P): what the laptop
-	// lacks beside it, asked before the agent starts, where a warning would
-	// scroll away
-	if req.LibreOffice = p.LibreOffice || spec != nil && spec.Agents.LibreOffice; req.LibreOffice {
+	// what the laptop lacks beside LibreOffice, asked before the agent
+	// starts, where a warning would scroll away
+	if req.LibreOffice = office; office {
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
 	}
 	// the courses on this laptop, read once: their apps' ports, and the

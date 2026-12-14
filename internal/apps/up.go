@@ -106,7 +106,16 @@ func others(list []container, c Course) []string {
 }
 
 // StopAll stops the apps of every course, and LibreOffice's container.
-func (m *Manager) StopAll(ctx context.Context) error {
+func (m *Manager) StopAll(ctx context.Context) error { return m.stopAll(ctx, true) }
+
+// StopCourses stops the apps of every course and leaves LibreOffice's
+// container running: for another course's apps, beside an agent that
+// may use it.
+func (m *Manager) StopCourses(ctx context.Context) error { return m.stopAll(ctx, false) }
+
+// stopAll stops the apps of every course, and with office LibreOffice's
+// container.
+func (m *Manager) stopAll(ctx context.Context, office bool) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -119,9 +128,11 @@ func (m *Manager) StopAll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	names, err := m.officeRunning(ctx)
-	if err != nil {
-		return err
+	var names []string
+	if office {
+		if names, err = m.officeRunning(ctx); err != nil {
+			return err
+		}
 	}
 	for _, k := range list {
 		if k.State == "running" {

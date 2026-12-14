@@ -685,8 +685,11 @@ func TestCourseGivesLibreOffice(t *testing.T) {
 	installed(t, l, "nono", "claude")
 	dir := filepath.Join(l.places.Home, "ai-mba-2027")
 	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") ||
-		!strings.Contains(r.err, "! LibreOffice for the agents runs in Podman") {
+		!strings.Contains(r.err, "! LibreOffice for the agents runs in Podman") || strings.Contains(r.err, "LibreOffice for the agents did not start") {
 		t.Fatalf("the course's project: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects"); !strings.Contains(r.out, "libreoffice") {
+		t.Errorf("the list does not say that the course gives it: %q", r.out)
 	}
 	if r := l.run("", "projects", "libreoffice", "off", dir); r.code != 0 || !strings.Contains(r.out, "The course ai-mba-2027 gives the agents of ai-mba-2027 LibreOffice. kingo-pod keeps it on there.") {
 		t.Errorf("off: %d %q %q", r.code, r.out, r.err)

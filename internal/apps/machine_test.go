@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -143,6 +144,18 @@ func TestReadyMakesTheMachine(t *testing.T) {
 		if len(*said) != 1 || !strings.HasPrefix((*said)[0], "kingo-pod is making Podman's machine, where the apps run. The machine gets ") {
 			t.Errorf("said %q", *said)
 		}
+	}
+}
+
+// LibreOffice's container starts before the course's apps, and the
+// machine that it makes is big enough for both (code review of part P).
+func TestOfficeMakesTheMachineForBoth(t *testing.T) {
+	f := &mac{}
+	m, _ := macManager(f, 16<<30)
+	m.HTTP = &http.Client{}
+	m.OfficeUp(context.Background(), MachineMemory(n8nAndLangflow())) // no Gotenberg answers here
+	if f.did("machine init --memory 5632 --now") != 1 {
+		t.Errorf("%v", f.calls)
 	}
 }
 

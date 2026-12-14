@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // LibreOffice for the agents (part P; Frank, 15 Dec 2026: "A: eigener
@@ -26,8 +27,11 @@ import (
 // the apps.
 
 // Office is LibreOffice's container as an app: Gotenberg's port inside,
-// its health address, what it adds to the memory of Podman's machine, and
-// what its image takes on the disk.
+// its health address, what kp adds to the memory of Podman's machine when
+// it makes the machine for it (OfficeUp; the course's apps alone want
+// MachineMemory, and kp apps offers that much more), and what its image
+// takes on the disk (906 MB, CI on arm64, 15 Dec 2026), with room for the
+// download beside it.
 var Office = App{Name: "libreoffice", Label: "LibreOffice", Port: 3000, Health: "/health", Memory: 1024, Disk: 1300}
 
 // OfficePort is its port on the laptop, only on 127.0.0.1: none of the
@@ -55,6 +59,10 @@ var officeImage = Image{Repo: "docker.io/gotenberg/gotenberg", Tag: "9.13.1-libr
 var officeCommand = []string{"gotenberg", "--api-disable-download-from", "--webhook-disable",
 	"--libreoffice-deny-private-ips", "--libreoffice-deny-public-ips", "--api-timeout=300s"}
 
+// officeWait is how long kp waits for Gotenberg to answer: it starts in
+// seconds, and the agent waits for it (at most m.Wait).
+const officeWait = time.Minute
+
 // OfficeURL is where the agents reach it: KINGO_LIBREOFFICE_URL.
 func OfficeURL() string { return fmt.Sprintf("http://127.0.0.1:%d", OfficePort) }
 
@@ -70,14 +78,16 @@ func officeRun() []string {
 
 // OfficeUp starts LibreOffice's container, making what is missing: the
 // network, the image and the container, anew when it was made another
-// way. It returns once Gotenberg answers, or after Wait.
-func (m *Manager) OfficeUp(ctx context.Context) error {
+// way. beside is the memory, in MiB, of the course's apps that start after
+// it (MachineMemory; 0: none), for a machine that kp makes now. It returns
+// once Gotenberg answers, or after officeWait.
+func (m *Manager) OfficeUp(ctx context.Context, beside int) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := m.ready(ctx, Office.Memory); err != nil {
+	if err := m.ready(ctx, beside+Office.Memory); err != nil {
 		return err
 	}
 	now, err := m.office(ctx)
@@ -123,8 +133,9 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 			}
 		}
 	}
-	if !poll(ctx, m.Wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
-		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", m.Wait, OfficeContainer)
+	wait := min(m.Wait, officeWait)
+	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
+		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", wait, OfficeContainer)
 	}
 	return nil
 }
@@ -186,6 +197,11 @@ func (m *Manager) officeRunning(ctx context.Context) ([]string, error) {
 // OfficeRemove deletes LibreOffice's container and network, at kp
 // uninstall; they hold no data. Its image stays, as the apps' do.
 func (m *Manager) OfficeRemove(ctx context.Context) error {
+	release, err := m.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if down, err := m.machineState(ctx); err != nil || down != "" {
 		return err // without the machine there is nothing to delete now
 	}

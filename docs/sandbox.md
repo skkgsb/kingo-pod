@@ -339,7 +339,7 @@ in a container of its own:
 
 - One container for the whole laptop, `kingo-pod-libreoffice`: Gotenberg
   9.13.1 (LibreOffice behind a small HTTP API, MIT license), by the digest
-  of its image, about 390 MB to download. kingo-pod starts it at the start
+  of its image, about 390 MB to download and 0.9 GB on the disk. kingo-pod starts it at the start
   of an agent in a project with LibreOffice, beside the course's apps, and
   `kp down` stops it with them. It needs Podman, as the apps do.
 - Its port on the laptop is 3300, on `127.0.0.1` only. The sandbox opens

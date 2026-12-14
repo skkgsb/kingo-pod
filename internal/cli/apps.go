@@ -384,10 +384,18 @@ func (a *App) courseManager(c apps.Course, offer bool) (*apps.Manager, error) {
 	if offer && errors.Is(err, apps.ErrNoPodman) && a.offerPodman(c.Name) {
 		m, err = a.manager(c.Name)
 	}
-	if !errors.Is(err, apps.ErrNoPodman) {
-		return m, err
+	if err != nil {
+		return nil, a.forCourse(c, err)
 	}
-	return nil, fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Name, a.podmanHow())
+	return m, nil
+}
+
+// forCourse is err of a.manager, said for c's apps when Podman is missing.
+func (a *App) forCourse(c apps.Course, err error) error {
+	if !errors.Is(err, apps.ErrNoPodman) {
+		return err
+	}
+	return fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Name, a.podmanHow())
 }
 
 // appsCourse is the course of the project want (see pick), with its apps.
@@ -572,7 +580,7 @@ func (a *App) upInstead(ctx context.Context, m *apps.Manager, c apps.Course, err
 	if !yes {
 		return errNotChanged
 	}
-	if err := m.StopAll(ctx); err != nil {
+	if err := m.StopCourses(ctx); err != nil { // LibreOffice's container runs on
 		return err
 	}
 	return a.upLocked(ctx, m, c)
@@ -620,15 +628,10 @@ func (a *App) startApps(ctx context.Context, p *project.Project, office bool) *s
 	if !course && !office {
 		return nil
 	}
-	var m *apps.Manager
-	if course {
-		m, err = a.courseManager(c, false)
-	} else {
-		m, err = a.manager("")
-	}
+	m, err := a.manager(c.Name) // "" without a course
 	if err != nil {
 		if course {
-			fmt.Fprintf(a.Err, "! %s. The agent starts without the apps.\n", upper(err.Error()))
+			fmt.Fprintf(a.Err, "! %s. The agent starts without the apps.\n", upper(a.forCourse(c, err).Error()))
 		}
 		if office {
 			a.sayOfficeDown(err)
@@ -647,10 +650,15 @@ func (a *App) startApps(ctx context.Context, p *project.Project, office bool) *s
 		defer s.mu.Unlock()
 		s.said = append(s.said, fmt.Sprintf(format, args...))
 	}
-	// one after the other: on a Mac both would start Podman's machine
+	// one after the other: on a Mac both would start Podman's machine, and
+	// LibreOffice's start makes it big enough for both
 	go func() {
 		if s.office != nil {
-			s.office <- m.OfficeUp(ctx)
+			beside := 0
+			if course {
+				beside = apps.MachineMemory(c)
+			}
+			s.office <- m.OfficeUp(ctx, beside)
 		}
 		if s.done != nil {
 			s.done <- a.upLocked(ctx, m, c)
