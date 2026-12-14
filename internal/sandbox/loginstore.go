@@ -94,11 +94,18 @@ func LoginStore(getenv func(string) string, home string) string {
 	return filepath.Join(base, "nono", "oauth-capture", "providers.json")
 }
 
+// LoginToken is a real token in nono's store, and when nono captured it,
+// in seconds since 1970.
+type LoginToken struct {
+	Real    string `json:"real"`
+	Created int64  `json:"created_at_secs"`
+}
+
 // LoginTokens gives the real tokens in nono's store at path that provider
 // or route may use, by their stand-ins. nono keeps them for 90 days, also
 // after Claude Code's own /logout emptied its stand-ins (code review of
 // 6o), so kp login looks here too.
-func LoginTokens(path, provider, route string) (map[string]string, error) {
+func LoginTokens(path, provider, route string) (map[string]LoginToken, error) {
 	_, _, theirs, err := readStore(path, provider, route)
 	return theirs, err
 }
@@ -137,10 +144,10 @@ func ForgetLogin(path, provider, route string) (int, error) {
 
 // readStore reads nono's store at path: the whole of it, its tokens, and
 // the real tokens that provider or route may use, by their stand-ins. No
-// file: all empty.
-func readStore(path, provider, route string) (store, tokens map[string]json.RawMessage, theirs map[string]string, err error) {
+// file, or an empty one, as nono reads it (persist.rs): all empty.
+func readStore(path, provider, route string) (store, tokens map[string]json.RawMessage, theirs map[string]LoginToken, err error) {
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || err == nil && len(data) == 0 {
 		return nil, nil, nil, nil
 	}
 	if err != nil {
@@ -163,7 +170,7 @@ func readStore(path, provider, route string) (store, tokens map[string]json.RawM
 	}
 	for stand, raw := range tokens {
 		var t struct {
-			Real      string   `json:"real"`
+			LoginToken
 			Consumers []string `json:"admitted_consumers"`
 		}
 		if err := json.Unmarshal(raw, &t); err != nil {
@@ -171,9 +178,9 @@ func readStore(path, provider, route string) (store, tokens map[string]json.RawM
 		}
 		if slices.ContainsFunc(t.Consumers, func(c string) bool { return usedBy(c, provider, route) }) {
 			if theirs == nil {
-				theirs = map[string]string{}
+				theirs = map[string]LoginToken{}
 			}
-			theirs[stand] = t.Real
+			theirs[stand] = t.LoginToken
 		}
 	}
 	return store, tokens, theirs, nil

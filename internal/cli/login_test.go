@@ -275,15 +275,16 @@ func TestIsLoginStore(t *testing.T) {
 // oldLogin gives the laptop a Claude login as kpcl of kp 2.0.0-rc.25
 // leaves it, with stand-ins of nono's shape and another login in nono's
 // file, and a project for kpcl; it gives the project, the access stand-in
-// and nono's file.
+// and nono's file. Claude Code 2.1.326 wrote the login into another
+// project's own file, in place of kp's link to the shared one.
 func oldLogin(t *testing.T, l *laptop) (dir, access, store string) {
 	t.Helper()
 	dir = newProject(t, l, "practice")
 	installed(t, l, "nono", "claude")
 	access, refresh := "sk-ant-oat01-"+strings.Repeat("a", 64), "nono_"+strings.Repeat("b", 64)
-	shared := filepath.Join(l.places.Share, "agents", "claude-login", "shared")
-	os.MkdirAll(shared, 0o700)
-	os.WriteFile(filepath.Join(shared, ".credentials.json"), fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":1}}`, access, refresh), 0o600)
+	other := filepath.Join(l.places.Share, "agents", "claude-login", "otherproject")
+	os.MkdirAll(other, 0o700)
+	os.WriteFile(filepath.Join(other, ".credentials.json"), fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":1}}`, access, refresh), 0o600)
 	store = filepath.Join(l.places.Home, ".local", "state", "nono", "oauth-capture", "providers.json")
 	os.MkdirAll(filepath.Dir(store), 0o700)
 	os.WriteFile(store, fmt.Appendf(nil, `{"version": 1, "tokens": {
@@ -360,5 +361,20 @@ func TestKpclOverAnUnknownStore(t *testing.T) {
 	}
 	if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
 		t.Error("kp keeps a login")
+	}
+}
+
+// nono's file without the tokens of Claude Code's stand-ins: kpcl says so,
+// starts, and leaves nono's file as it is.
+func TestKpclOverAStoreWithoutTheTokens(t *testing.T) {
+	l := newLaptop(t)
+	dir, _, store := oldLogin(t, l)
+	os.WriteFile(store, []byte(nonoStore), 0o600) // short stand-ins of other tokens
+	r := l.run("", "kpcl", dir)
+	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: the sandbox's file of logins does not hold the tokens that Claude Code knows. Claude Code may ask you to log in again.") {
+		t.Errorf("kpcl: %d %q", r.code, r.err)
+	}
+	if data, _ := os.ReadFile(store); string(data) != nonoStore {
+		t.Errorf("nono's file changed:\n%s", data)
 	}
 }

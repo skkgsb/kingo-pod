@@ -186,7 +186,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		defer unlock()
 		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
 		if login {
-			if err := a.moveOldLogin(); err != nil {
+			if err := a.moveOldLogin(ctx); err != nil {
 				return err
 			}
 		}

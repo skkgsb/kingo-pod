@@ -14,6 +14,7 @@
 package login
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -122,14 +123,17 @@ func Put(ctx context.Context, path string, fields []Field) ([]string, error) {
 }
 
 // Adopt keeps the login that kp 2.0.0-rc.25 and before left in nono's
-// file, so that no student logs in again for part M (part M3). standIns
-// are the stand-ins that Claude Code holds, by field, and reals the real
-// tokens of nono's file, by stand-in. Claude Code keeps its stand-ins, and
-// kp resolves them from now on. Adopt reports whether it kept the login:
-// not when kp keeps one already, or a file it cannot read, which may be a
-// newer kp's; nor when a token is missing, or a stand-in has a shape that
-// nono would not take back from kp.
-func Adopt(ctx context.Context, path string, standIns, reals map[string]string) (bool, error) {
+// file, so that no student logs in again for part M (part M3). held are
+// the stand-ins that Claude Code holds, by field, from each project's
+// file; reals the real tokens of nono's file, by stand-in. Each of these
+// stand-ins then names the newest real token of its field, and kp
+// resolves and renews them from now on: a project that logged in on its
+// own goes on too. Adopt takes only a stand-in that nono's file holds,
+// in nono's shape, else nono would not take it back from kp. It reports
+// whether it kept a login: not when kp keeps one already, or a file it
+// cannot read, which may be a newer kp's; nor when a field has no such
+// stand-in.
+func Adopt(ctx context.Context, path string, held map[string][]string, reals map[string]sandbox.LoginToken) (bool, error) {
 	unlock, err := lock(ctx, path)
 	if err != nil {
 		return false, err
@@ -141,12 +145,17 @@ func Adopt(ctx context.Context, path string, standIns, reals map[string]string) 
 	}
 	tokens := map[string]Token{}
 	for field, shape := range shapes {
-		stand := standIns[field]
-		token := reals[stand]
-		if !fits(shape, stand) || token == "" {
+		var stands []string
+		for _, s := range held[field] {
+			if fits(shape, s) && reals[s].Real != "" && !slices.Contains(stands, s) {
+				stands = append(stands, s)
+			}
+		}
+		if len(stands) == 0 {
 			return false, nil
 		}
-		tokens[field] = Token{Real: token, StandIns: []string{stand}}
+		slices.SortStableFunc(stands, func(a, b string) int { return cmp.Compare(reals[b].Created, reals[a].Created) })
+		tokens[field] = Token{Real: reals[stands[0]].Real, StandIns: stands[:min(len(stands), maxStandIns)]}
 	}
 	return true, save(path, &File{Version: fileVersion, Tokens: tokens})
 }

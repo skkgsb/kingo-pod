@@ -427,27 +427,34 @@ func TestHasAndForget(t *testing.T) {
 }
 
 // Adopt keeps the login that nono's file holds for Claude Code's
-// stand-ins, and kp then resolves and renews it as its own (part M3).
+// stand-ins, and kp then resolves and renews it as its own (part M3). Two
+// projects logged in on their own: both stand-ins name the newest tokens.
 func TestAdopt(t *testing.T) {
-	a := "sk-ant-oat01-" + strings.Repeat("a1", 32)
-	r := "nono_" + strings.Repeat("B2", 32) // nono takes either case of hex digits
-	standIns := map[string]string{accessField: a, refreshField: r}
-	reals := map[string]string{a: "real-access", r: "real-refresh", "nono_" + strings.Repeat("c", 64): "old-access"}
+	a1, r1 := "sk-ant-oat01-"+strings.Repeat("a1", 32), "nono_"+strings.Repeat("b1", 32)
+	a2, r2 := "sk-ant-oat01-"+strings.Repeat("a2", 32), "nono_"+strings.Repeat("B2", 32) // nono takes either case of hex digits
+	held := map[string][]string{accessField: {a1, a2, a1, ""}, refreshField: {r1, r2, r1, ""}}
+	reals := map[string]sandbox.LoginToken{
+		a1: {Real: "access-1", Created: 1}, r1: {Real: "refresh-1", Created: 1},
+		a2: {Real: "access-2", Created: 5}, r2: {Real: "refresh-2", Created: 5},
+		"nono_" + strings.Repeat("c", 64): {Real: "old-access", Created: 9},
+	}
 	path := filepath.Join(t.TempDir(), "state", "claude-login.json")
-	if moved, err := Adopt(context.Background(), path, standIns, reals); !moved || err != nil {
+	if moved, err := Adopt(context.Background(), path, held, reals); !moved || err != nil {
 		t.Fatalf("Adopt: %v %v", moved, err)
 	}
-	if got := resolve(t, path, a); got != "real-access" {
-		t.Errorf("the access stand-in gives %q", got)
+	for _, a := range []string{a1, a2} {
+		if got := resolve(t, path, a); got != "access-2" {
+			t.Errorf("%s gives %q", a[:16], got)
+		}
 	}
-	ren := &renewer{want: "real-refresh", answer: Answer{AccessToken: "access-2", ExpiresIn: 28800}}
-	got, err := Refresh(context.Background(), path, r, clock(now), ren.renew)
-	if err != nil || got.StandIns[accessField] != a || got.StandIns[refreshField] != r {
+	ren := &renewer{want: "refresh-2", answer: Answer{AccessToken: "access-3", ExpiresIn: 28800}}
+	got, err := Refresh(context.Background(), path, r1, clock(now), ren.renew)
+	if err != nil || got.StandIns[accessField] != a2 || got.StandIns[refreshField] != r2 {
 		t.Fatalf("refresh: %+v %v", got, err)
 	}
 	// kp keeps a login now: Adopt changes nothing
 	before, _ := os.ReadFile(path)
-	if moved, err := Adopt(context.Background(), path, standIns, map[string]string{a: "other", r: "other"}); moved || err != nil {
+	if moved, err := Adopt(context.Background(), path, held, map[string]sandbox.LoginToken{a1: {Real: "other"}, r1: {Real: "other"}}); moved || err != nil {
 		t.Errorf("Adopt over kp's login: %v %v", moved, err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
@@ -459,16 +466,16 @@ func TestAdopt(t *testing.T) {
 func TestAdoptRefuses(t *testing.T) {
 	a := "sk-ant-oat01-" + strings.Repeat("a", 64)
 	r := "nono_" + strings.Repeat("b", 64)
-	reals := map[string]string{a: "real-access", r: "real-refresh"}
-	for name, standIns := range map[string]map[string]string{
-		"no refresh token":     {accessField: a},
-		"no token in the file": {accessField: a, refreshField: "nono_" + strings.Repeat("c", 64)},
-		"short":                {accessField: "sk-ant-oat01-aaa", refreshField: r},
-		"not hex":              {accessField: "sk-ant-oat01-" + strings.Repeat("g", 64), refreshField: r},
-		"another shape":        {accessField: a, refreshField: "sk-ant-ort01-" + strings.Repeat("b", 64)},
+	reals := map[string]sandbox.LoginToken{a: {Real: "real-access"}, r: {Real: "real-refresh"}}
+	for name, held := range map[string]map[string][]string{
+		"no refresh token":     {accessField: {a}},
+		"no token in the file": {accessField: {a}, refreshField: {"nono_" + strings.Repeat("c", 64)}},
+		"short":                {accessField: {"sk-ant-oat01-aaa"}, refreshField: {r}},
+		"not hex":              {accessField: {"sk-ant-oat01-" + strings.Repeat("g", 64)}, refreshField: {r}},
+		"another shape":        {accessField: {a}, refreshField: {"sk-ant-ort01-" + strings.Repeat("b", 64)}},
 	} {
 		path := filepath.Join(t.TempDir(), "claude-login.json")
-		if moved, err := Adopt(context.Background(), path, standIns, reals); moved || err != nil {
+		if moved, err := Adopt(context.Background(), path, held, reals); moved || err != nil {
 			t.Errorf("%s: %v %v", name, moved, err)
 		}
 		if _, err := os.Stat(path); err == nil {
@@ -478,7 +485,7 @@ func TestAdoptRefuses(t *testing.T) {
 	// a file kp cannot read may be a newer kp's: it stays
 	path := filepath.Join(t.TempDir(), "claude-login.json")
 	os.WriteFile(path, []byte(`{"version": 2}`), 0o600)
-	if moved, err := Adopt(context.Background(), path, map[string]string{accessField: a, refreshField: r}, reals); moved || err == nil {
+	if moved, err := Adopt(context.Background(), path, map[string][]string{accessField: {a}, refreshField: {r}}, reals); moved || err == nil {
 		t.Errorf("over a file of version 2: %v %v", moved, err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != `{"version": 2}` {
