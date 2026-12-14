@@ -203,19 +203,24 @@ func Profile(s Spec) map[string]any {
 		}
 	case Login:
 		p["network"] = map[string]any{"block": false}
+		var fields []any
+		var nonces []string
+		for _, f := range ClaudeFields {
+			field := map[string]string{"path": f.Path, "kind": "opaque"}
+			if f.Format != "" {
+				field["format"] = f.Format
+			}
+			fields, nonces = append(fields, field), append(nonces, f.Path)
+		}
 		p["credential_providers"] = map[string]any{
 			ClaudeProvider: map[string]any{
 				"type": "oauth_capture",
 				"token_endpoints": []any{map[string]any{
-					"host": "https://platform.claude.com",
-					"path": "/v1/oauth/token",
-					"response_fields": []any{
-						// the stand-in keeps the beginning Claude Code expects of a login token
-						map[string]string{"path": "access_token", "kind": "opaque", "format": AccessHead + "{}"},
-						map[string]string{"path": "refresh_token", "kind": "opaque"},
-					},
+					"host":                 ClaudeTokenHost,
+					"path":                 ClaudeTokenPath,
+					"response_fields":      fields,
 					"request_body":         "auto",
-					"request_nonce_fields": []string{"access_token", "refresh_token"},
+					"request_nonce_fields": nonces,
 				}},
 				// platform.claude.com too: without it every other address on
 				// that host gets 502 from nono (found on 14 Nov 2026; Claude

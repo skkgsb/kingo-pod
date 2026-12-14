@@ -24,12 +24,58 @@ const (
 	ClaudeRoute    = "claude_code_oauth"
 )
 
+// The token endpoint of the Claude login, which the profile names to nono
+// and where kp's store of the login renews it (internal/login).
+const (
+	ClaudeTokenHost = "https://platform.claude.com"
+	ClaudeTokenPath = "/v1/oauth/token"
+)
+
+// AccessField and RefreshField are the fields of the token endpoint's
+// answer that hold Claude's tokens.
+const (
+	AccessField  = "access_token"
+	RefreshField = "refresh_token"
+)
+
 // AccessHead is how the stand-in for Claude's access token begins, as
-// Claude Code expects of a login token: the profile's "format" for it is
-// AccessHead+"{}". nono checks that every stand-in kp's store of the login
-// gives it has this beginning and 64 hex digits (nono 0.83:
-// command_store.rs, valid_visible_phantom).
+// Claude Code expects of a login token.
 const AccessHead = "sk-ant-oat01-"
+
+// TokenField is a field of the token endpoint's answer that holds a token,
+// with the "format" of its stand-in: "" for nono's own, nono_ and 64 hex
+// digits.
+type TokenField struct{ Path, Format string }
+
+// ClaudeFields are the profile's response_fields of the Claude login, and
+// the stand-ins kp's store of the login makes must fit them: nono takes
+// only one of the shape it would make itself, 64 hex digits after the
+// beginning of the format (nono 0.83: command_store.rs,
+// valid_visible_phantom).
+var ClaudeFields = []TokenField{{AccessField, AccessHead + "{}"}, {RefreshField, ""}}
+
+// What the profile's entry in credential_capture gives kp's store of the
+// login, kp login store (part M2).
+//
+// LoginCapture is the entry's name; the provider's "store" names it as
+// cmd://kingo_login.
+//
+// LoginTimeoutSeconds: nono kills the command after timeout_secs, 5 if the
+// profile says nothing (nono 0.83: oauth_store.rs). A renewal waits for
+// Anthropic, and maybe for another session first. Killed after Anthropic
+// answered but before kp wrote the answer down, kp would keep a refresh
+// token that Anthropic took back, so kp ends 5 seconds earlier
+// (login.Deadline).
+//
+// LoginCacheSeconds: nono keeps a real token for cache_ttl_secs, 900 if the
+// profile says nothing, and forgets it only in the nono that renewed. The
+// other sessions' nono would send the old access token for up to 15
+// minutes after a renewal; with 60 seconds they ask kp again soon.
+const (
+	LoginCapture        = "kingo_login"
+	LoginTimeoutSeconds = 20
+	LoginCacheSeconds   = 60
+)
 
 // LoginStore is the file where nono keeps the real tokens of every login it
 // captured, as plain text, readable by the owner only, for 90 days:

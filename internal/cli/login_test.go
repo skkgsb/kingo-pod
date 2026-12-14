@@ -222,7 +222,8 @@ func TestLoginLockThatCannotBeTaken(t *testing.T) {
 }
 
 // TestLoginStore: nono asks kp login store, one request each time, with
-// kp's state folder in --state (part M).
+// kp's state folder in --state (part M). What it answers is
+// internal/login's.
 func TestLoginStore(t *testing.T) {
 	l := newLaptop(t)
 	state := filepath.Join(t.TempDir(), "elsewhere")
@@ -231,32 +232,25 @@ func TestLoginStore(t *testing.T) {
 		full := `{"protocol":"nono.credential-provider.v1","credential_name":"kingo_login","provider":"claude_code",` + req + `}`
 		return l.run(full, append([]string{"login", "store"}, args...)...)
 	}
-	r := ask(`"operation":"put","payload":{"fields":[{"path":"access_token","value":"real-a"},{"path":"refresh_token","value":"real-r"}]}`, "--state", state)
+	r := ask(`"operation":"put","payload":{"fields":[{"path":"access_token","value":"real-a"}]}`, "--state", state)
 	var put struct {
 		Payload struct {
 			Phantoms []string `json:"phantoms"`
 		} `json:"payload"`
 	}
-	if r.code != 0 || json.Unmarshal([]byte(r.out), &put) != nil || len(put.Payload.Phantoms) != 2 {
+	if r.code != 0 || json.Unmarshal([]byte(r.out), &put) != nil || len(put.Payload.Phantoms) != 1 {
 		t.Fatalf("put: %d %q %q", r.code, r.out, r.err)
 	}
-	if _, err := os.Stat(filepath.Join(state, "claude-login.json")); err != nil {
-		t.Errorf("the login is not in --state: %v", err)
-	}
-	r = ask(`"operation":"resolve","payload":{"phantom":"`+put.Payload.Phantoms[0]+`"}`, "--state", state)
-	if r.code != 0 || r.out != `{"operation":"resolve","payload":{"value":"real-a"}}`+"\n" {
+	resolve := `"operation":"resolve","payload":{"phantom":"` + put.Payload.Phantoms[0] + `"}`
+	if r := ask(resolve, "--state", state); r.code != 0 || r.out != `{"operation":"resolve","payload":{"value":"real-a"}}`+"\n" {
 		t.Errorf("resolve: %d %q %q", r.code, r.out, r.err)
 	}
 	// without --state: kp's own state folder, which has no login
-	r = ask(`"operation":"resolve","payload":{"phantom":"` + put.Payload.Phantoms[0] + `"}`)
-	if r.code != 0 || r.out != `{"operation":"resolve","payload":{"value":null}}`+"\n" {
+	if r := ask(resolve); r.code != 0 || r.out != `{"operation":"resolve","payload":{"value":null}}`+"\n" {
 		t.Errorf("resolve in kp's state folder: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := ask(`"operation":"resolve","payload":{"phantom":"x"}`, "--state", "rel/dir"); r.code != 2 || !strings.Contains(r.err, "takes a full path") {
+	if r := ask(resolve, "--state", "rel/dir"); r.code != 2 || !strings.Contains(r.err, "takes a full path") {
 		t.Errorf("relative --state: %d %q", r.code, r.err)
-	}
-	if r := l.run(`{"protocol":"nono.credential-provider.v1","credential_name":"kingo_key","provider":"claude_code","operation":"resolve","payload":{"phantom":"x"}}`, "login", "store", "--state", state); r.code != 1 || r.out != "" {
-		t.Errorf("a request for another store: %d %q %q", r.code, r.out, r.err)
 	}
 }
 

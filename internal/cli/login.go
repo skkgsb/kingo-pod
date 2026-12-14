@@ -56,22 +56,17 @@ func (a *App) loginCmd() *cobra.Command {
 // loginStore answers one request of nono to kp's store of the login (part
 // M, login.Serve). nono gives it no environment but HOME, so the profile
 // names kp's state folder (--state): a student's XDG_STATE_HOME would put
-// it elsewhere. It ends within login.Deadline, before nono kills it.
+// it elsewhere.
 func (a *App) loginStore(state string) error {
-	dir := a.Places.State
+	p := a.Places
 	if state != "" {
 		if !filepath.IsAbs(state) {
 			return usageError{fmt.Sprintf("kp login store --state takes a full path, not %q", state)}
 		}
-		dir = state
+		p.State = state
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), login.Deadline)
-	defer cancel()
-	return login.Serve(ctx, a.In, a.Out, claudeLoginFile(dir), a.Now, login.Renew(a.HTTP, a.ClaudeTokenURL))
+	return login.Serve(context.Background(), a.In, a.Out, p.ClaudeLogin(), a.Now, login.Renew(a.HTTP, a.ClaudeTokenURL))
 }
-
-// claudeLoginFile is kp's file of the Claude login in the state folder dir.
-func claudeLoginFile(dir string) string { return filepath.Join(dir, "claude-login.json") }
 
 func (a *App) login(args []string) error {
 	what := ""

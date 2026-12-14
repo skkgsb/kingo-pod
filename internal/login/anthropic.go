@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -18,7 +19,7 @@ import (
 // refresh to Anthropic itself: it asks the store (rewrite.rs,
 // command_refresh). So kp sends the request that Claude Code would.
 const (
-	TokenURL = "https://platform.claude.com/v1/oauth/token"
+	TokenURL = sandbox.ClaudeTokenHost + sandbox.ClaudeTokenPath
 	ClientID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 )
 
@@ -49,10 +50,7 @@ const maxAnswer = 64 << 10
 // goes only into the body of this one request, never into an error.
 func Renew(client *http.Client, url string) Renewer {
 	return func(ctx context.Context, refresh string) (Answer, error) {
-		body, err := json.Marshal(map[string]string{"grant_type": "refresh_token", "refresh_token": refresh, "client_id": ClientID})
-		if err != nil {
-			return Answer{}, err
-		}
+		body, _ := json.Marshal(map[string]string{"grant_type": "refresh_token", "refresh_token": refresh, "client_id": ClientID}) // strings only: never fails
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
 			return Answer{}, err

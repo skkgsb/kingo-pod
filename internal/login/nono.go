@@ -11,31 +11,10 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
-// Capture is the name of kp's store of the login in the profile: its
-// entry in credential_capture, which the provider's "store" names as
-// cmd://kingo_login.
-const Capture = "kingo_login"
-
-// What the profile's entry must give the store command (part M2).
-//
-// TimeoutSeconds: nono kills the command after timeout_secs, 5 if the
-// profile says nothing (oauth_store.rs). A renewal waits for Anthropic,
-// and maybe for another session first; killed after Anthropic answered
-// but before kp wrote the answer down, kp would keep a refresh token that
-// Anthropic took back. So kp gives itself 5 seconds less (Deadline).
-//
-// CacheSeconds: nono keeps a real token for cache_ttl_secs, 900 if the
-// profile says nothing, and forgets it only in the nono that renewed. The
-// other sessions' nono would send the old access token for up to 15
-// minutes after a renewal; with 60 seconds they ask kp again soon.
-const (
-	TimeoutSeconds = 20
-	CacheSeconds   = 60
-)
-
-// Deadline is how long one start of the store command may take, waiting
-// for the file and for Anthropic together.
-const Deadline = (TimeoutSeconds - 5) * time.Second
+// Deadline is how long one start of kp login store may take, waiting for
+// the file and for Anthropic together: 5 seconds less than nono gives it
+// (sandbox.LoginTimeoutSeconds).
+const Deadline = (sandbox.LoginTimeoutSeconds - 5) * time.Second
 
 // protocol is the one of nono's requests that kp knows (nono 0.83:
 // capture.rs, provider_request).
@@ -63,8 +42,10 @@ type request struct {
 // login store for each request, with nothing in its environment but HOME
 // and without a terminal, and takes a failure (an exit code other than 0)
 // without kp's words (nono 0.83: proxy_runtime/oauth_store.rs). path is
-// the file of the login, now the clock.
+// the file of the login, now the clock. Serve ends within Deadline.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now func() time.Time, renew Renewer) error {
+	ctx, cancel := context.WithTimeout(ctx, Deadline)
+	defer cancel()
 	data, err := io.ReadAll(io.LimitReader(in, maxRequest+1))
 	if err != nil {
 		return err
@@ -76,7 +57,7 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now fu
 	if err := json.Unmarshal(data, &req); err != nil {
 		return fmt.Errorf("kingo-pod cannot read the request of the sandbox: %w", err)
 	}
-	if req.Protocol != protocol || req.CredentialName != Capture || req.Provider != sandbox.ClaudeProvider {
+	if req.Protocol != protocol || req.CredentialName != sandbox.LoginCapture || req.Provider != sandbox.ClaudeProvider {
 		return fmt.Errorf("kingo-pod keeps only the Claude login of its own sandbox, not %q of %q (%s)", req.CredentialName, req.Provider, req.Protocol)
 	}
 	var payload any

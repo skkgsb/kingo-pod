@@ -23,24 +23,27 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
-// AccessToken and RefreshToken are the fields of the token endpoint's
-// answer that hold Claude's tokens (the profile's response_fields).
-const (
-	AccessToken  = "access_token"
-	RefreshToken = "refresh_token"
-)
-
-// heads gives how the stand-in of each field begins. nono takes from kp
-// only stand-ins of the shape it would make itself: 64 hex digits after
-// the beginning of the field's "format", or after nono_ for a field
-// without one (nono 0.83: command_store.rs, valid_visible_phantom).
-var heads = map[string]string{AccessToken: sandbox.AccessHead, RefreshToken: "nono_"}
+// shapes gives, by field, what comes before and after the 64 hex digits
+// of its stand-in: the field's format around its {}, or nono_ before them
+// (sandbox.ClaudeFields).
+var shapes = func() map[string][2]string {
+	m := map[string][2]string{}
+	for _, f := range sandbox.ClaudeFields {
+		head, tail, found := strings.Cut(f.Format, "{}")
+		if !found {
+			head, tail = "nono_", ""
+		}
+		m[f.Path] = [2]string{head, tail}
+	}
+	return m
+}()
 
 // File is what kp keeps of the login: one file that only the student can
 // read, in kp's state folder, where the sandbox cannot reach. That is the
@@ -101,27 +104,21 @@ func Put(ctx context.Context, path string, fields []Field) ([]string, error) {
 		return nil, err
 	}
 	defer unlock()
-	f, err := load(path)
-	if err != nil {
-		f = &File{Version: fileVersion}
+	var old map[string]Token
+	if f, err := load(path); err == nil {
+		old = f.Tokens
 	}
 	tokens := map[string]Token{}
 	out := make([]string, len(fields))
 	for i, field := range fields {
-		head, known := heads[field.Path]
+		shape, known := shapes[field.Path]
 		if _, twice := tokens[field.Path]; !known || twice || field.Value == "" {
 			return nil, fmt.Errorf("the sandbox gave kingo-pod a login it does not know (the field %q)", field.Path)
 		}
-		s, err := standIn(head)
-		if err != nil {
-			return nil, err
-		}
-		tokens[field.Path] = Token{Real: field.Value, StandIns: newest(s, f.Tokens[field.Path].StandIns)}
-		out[i] = s
+		out[i] = standIn(shape)
+		tokens[field.Path] = Token{Real: field.Value, StandIns: newest(out[i], old[field.Path].StandIns)}
 	}
-	f.Tokens = tokens
-	f.Renewed, f.Expires, f.Scope = time.Time{}, time.Time{}, ""
-	return out, save(path, f)
+	return out, save(path, &File{Version: fileVersion, Tokens: tokens})
 }
 
 // Resolve gives the real access token that standIn names, or "" when it
@@ -131,7 +128,7 @@ func Resolve(path, standIn string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if t := f.Tokens[AccessToken]; slices.Contains(t.StandIns, standIn) {
+	if t := f.Tokens[sandbox.AccessField]; slices.Contains(t.StandIns, standIn) {
 		return t.Real, nil
 	}
 	return "", nil
@@ -170,17 +167,17 @@ func Refresh(ctx context.Context, path, stand string, now func() time.Time, rene
 	if err != nil {
 		return Renewed{}, err
 	}
-	r := f.Tokens[RefreshToken]
+	r := f.Tokens[sandbox.RefreshField]
 	if !slices.Contains(r.StandIns, stand) {
 		return Renewed{}, ErrNoLogin
 	}
 	t := now()
-	if !f.Renewed.IsZero() && t.Sub(f.Renewed) < reuse && f.Expires.Sub(t) > reuse {
+	if t.Sub(f.Renewed) < reuse && f.Expires.Sub(t) > reuse { // both zero after a login
 		return f.renewed(int64(f.Expires.Sub(t)/time.Second), 0), nil
 	}
 	a, err := renew(ctx, r.Real)
 	if errors.Is(err, ErrLoggedOut) {
-		delete(f.Tokens, RefreshToken)
+		delete(f.Tokens, sandbox.RefreshField)
 		if err := save(path, f); err != nil {
 			return Renewed{}, err
 		}
@@ -188,19 +185,12 @@ func Refresh(ctx context.Context, path, stand string, now func() time.Time, rene
 	if err != nil {
 		return Renewed{}, err
 	}
-	access := f.Tokens[AccessToken]
+	access := f.Tokens[sandbox.AccessField]
 	access.Real = a.AccessToken
-	if len(access.StandIns) == 0 { // a login without an access token
-		s, err := standIn(heads[AccessToken])
-		if err != nil {
-			return Renewed{}, err
-		}
-		access.StandIns = []string{s}
-	}
 	if a.RefreshToken != "" { // else the old one stays good (Claude Code: refresh_token:V=e)
 		r.Real = a.RefreshToken
 	}
-	f.Tokens[AccessToken], f.Tokens[RefreshToken] = access, r
+	f.Tokens[sandbox.AccessField], f.Tokens[sandbox.RefreshField] = access, r
 	f.Renewed, f.Expires = t, time.Time{}
 	if a.ExpiresIn > 0 {
 		f.Expires = t.Add(time.Duration(a.ExpiresIn) * time.Second)
@@ -227,9 +217,9 @@ func (f *File) renewed(expiresIn, refreshExpiresIn int64) Renewed {
 
 // lock takes the file at path for this kp alone, and waits while another
 // kp has it, until ctx ends: nono kills a store command that takes longer
-// than it allows (TimeoutSeconds), and the system then lets go of its
+// than it allows (sandbox.LoginTimeoutSeconds), and the system then lets go of its
 // lock.
-func lock(ctx context.Context, path string) (unlock func(), err error) {
+func lock(ctx context.Context, path string) (func(), error) {
 	for {
 		unlock, err := fsx.TryLock(path + ".lock")
 		if !errors.Is(err, fsx.ErrHeld) {
@@ -243,13 +233,12 @@ func lock(ctx context.Context, path string) (unlock func(), err error) {
 	}
 }
 
-// standIn is a new stand-in with head: 64 hex digits from 32 random bytes.
-func standIn(head string) (string, error) {
+// standIn is a new stand-in of shape: 64 hex digits from 32 random bytes,
+// between its head and its tail.
+func standIn(shape [2]string) string {
 	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return head + hex.EncodeToString(b), nil
+	rand.Read(b) // never fails (crypto/rand)
+	return shape[0] + hex.EncodeToString(b) + shape[1]
 }
 
 // newest puts s before old, and keeps maxStandIns of them.

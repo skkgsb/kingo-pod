@@ -213,7 +213,7 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 	a := &App{
 		In: strings.NewReader(stdin), Out: out, Err: errb,
 		Getenv: func(k string) string { return l.env[k] }, Places: l.places, Log: log,
-		HTTP: localOnly(l.client()), OpenRouterURL: l.srv.URL, AnthropicURL: l.srv.URL + "/v1/models",
+		HTTP: localOnly(l.client()), OpenRouterURL: l.srv.URL, AnthropicURL: l.srv.URL + "/v1/models", ClaudeTokenURL: l.srv.URL + "/v1/oauth/token",
 		ModelsURL: cmp.Or(l.models, l.srv.URL+"/api/v1/models"),
 		ZDRURL:    cmp.Or(l.zdr, l.srv.URL+"/api/v1/endpoints/zdr"),
 		Now:       func() time.Time { return time.Date(2027, 3, 2, 11, 40, 0, 0, time.Local) },

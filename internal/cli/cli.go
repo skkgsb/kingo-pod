@@ -130,8 +130,9 @@ func Main() int {
 	}
 	// No log for kp login store: nono starts it for each request it has
 	// no answer to, each minute or so of each session, and without the
-	// environment. The log would grow all day, and with the student's
-	// XDG_STATE_HOME gone, in a folder kp does not use.
+	// environment. Its lines would push what matters out of the log
+	// (logx keeps 1 MiB), and with the student's XDG_STATE_HOME gone,
+	// they would go to a folder kp does not use.
 	log, closeLog := slog.New(slog.DiscardHandler), func() error { return nil }
 	if !isLoginStore(os.Args[1:]) {
 		log, closeLog = logx.Open(p.LogFile())

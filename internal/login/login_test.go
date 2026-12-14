@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,7 +19,10 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
+
+const accessField, refreshField = sandbox.AccessField, sandbox.RefreshField
 
 var (
 	accessShape  = regexp.MustCompile(`^sk-ant-oat01-[0-9a-f]{64}$`)
@@ -31,7 +35,7 @@ var (
 func login(t *testing.T, access, refresh string) (path, a, r string) {
 	t.Helper()
 	path = filepath.Join(t.TempDir(), "state", "claude-login.json")
-	got, err := Put(context.Background(), path, []Field{{AccessToken, access}, {RefreshToken, refresh}})
+	got, err := Put(context.Background(), path, []Field{{accessField, access}, {refreshField, refresh}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +93,7 @@ func TestPutAndResolve(t *testing.T) {
 
 func TestNewLoginKeepsOldStandIns(t *testing.T) {
 	path, a, _ := login(t, "old-access", "old-refresh")
-	got, err := Put(context.Background(), path, []Field{{AccessToken, "new-access"}, {RefreshToken, "new-refresh"}})
+	got, err := Put(context.Background(), path, []Field{{accessField, "new-access"}, {refreshField, "new-refresh"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +107,7 @@ func TestNewLoginKeepsOldStandIns(t *testing.T) {
 		}
 	}
 	for range maxStandIns + 3 {
-		if _, err := Put(context.Background(), path, []Field{{AccessToken, "x"}}); err != nil {
+		if _, err := Put(context.Background(), path, []Field{{accessField, "x"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -116,8 +120,8 @@ func TestPutRefusesWhatItDoesNotKnow(t *testing.T) {
 	path, a, _ := login(t, "access", "refresh")
 	for _, fields := range [][]Field{
 		{{"id_token", "eyJ…"}},
-		{{AccessToken, "a"}, {AccessToken, "b"}},
-		{{AccessToken, ""}},
+		{{accessField, "a"}, {accessField, "b"}},
+		{{accessField, ""}},
 	} {
 		if _, err := Put(context.Background(), path, fields); err == nil {
 			t.Errorf("Put took %v", fields)
@@ -135,7 +139,7 @@ func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.StandIns[AccessToken] != a || got.StandIns[RefreshToken] != r || got.ExpiresIn != 28800 || got.Scope != "user:inference" {
+	if got.StandIns[accessField] != a || got.StandIns[refreshField] != r || got.ExpiresIn != 28800 || got.Scope != "user:inference" {
 		t.Errorf("refresh answered %+v; want the same stand-ins", got)
 	}
 	if v := resolve(t, path, a); v != "access-2" {
@@ -146,7 +150,7 @@ func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ren.calls.Load() != 1 || again.ExpiresIn != 28770 || again.StandIns[AccessToken] != a {
+	if ren.calls.Load() != 1 || again.ExpiresIn != 28770 || again.StandIns[accessField] != a {
 		t.Errorf("calls %d, answer %+v", ren.calls.Load(), again)
 	}
 	// later, kp renews again, now with the new refresh token
@@ -228,7 +232,7 @@ func TestRenewSendsWhatClaudeCodeSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"grant_type": "refresh_token", "refresh_token": "secret-refresh", "client_id": ClientID}
-	if len(got) != len(want) || got["grant_type"] != want["grant_type"] || got["refresh_token"] != want["refresh_token"] || got["client_id"] != want["client_id"] {
+	if !maps.Equal(got, want) {
 		t.Errorf("sent %v, want %v", got, want)
 	}
 	if kind != "application/json" || !strings.HasPrefix(agent, "kingo-pod/") {
@@ -263,7 +267,7 @@ func TestRenewSendsWhatClaudeCodeSends(t *testing.T) {
 // ask sends nono's request to Serve and gives its answer.
 func ask(t *testing.T, path string, req map[string]any, renew Renewer) (map[string]json.RawMessage, error) {
 	t.Helper()
-	full := map[string]any{"protocol": protocol, "credential_name": Capture, "provider": "claude_code",
+	full := map[string]any{"protocol": protocol, "credential_name": sandbox.LoginCapture, "provider": "claude_code",
 		"route_id": "claude_code_oauth", "request_host": "", "request_path": "", "request_method": "",
 		"session_id": "s1", "cache_scope": "scope", "config": nil, "interaction": map[string]any{}}
 	for k, v := range req {
@@ -283,7 +287,7 @@ func ask(t *testing.T, path string, req map[string]any, renew Renewer) (map[stri
 
 func TestServeSpeaksNonosProtocol(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "claude-login.json")
-	reply, err := ask(t, path, map[string]any{"operation": "put", "payload": map[string]any{"fields": []Field{{AccessToken, "real-a"}, {RefreshToken, "real-r"}}}}, nil)
+	reply, err := ask(t, path, map[string]any{"operation": "put", "payload": map[string]any{"fields": []Field{{accessField, "real-a"}, {refreshField, "real-r"}}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +346,7 @@ func TestPutOverABrokenFile(t *testing.T) {
 			t.Errorf("%s: Resolve read it", broken)
 		}
 		// logging in again is the way out of a broken login
-		got, err := Put(context.Background(), path, []Field{{AccessToken, "a"}})
+		got, err := Put(context.Background(), path, []Field{{accessField, "a"}})
 		if err != nil {
 			t.Fatalf("%s: %v", broken, err)
 		}
