@@ -75,8 +75,7 @@ func TestClaudeCodeClientID(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := bytes.Index(data, []byte(`CLIENT_ID:"`+login.ClientID+`"`))
-	near := data[max(id-2048, 0):min(max(id, 0)+2048, len(data))]
-	if id < 0 || !bytes.Contains(near, []byte(`TOKEN_URL:"`+login.TokenURL+`"`)) {
+	if id < 0 || !bytes.Contains(data[max(id-2048, 0):min(id+2048, len(data))], []byte(`TOKEN_URL:"`+login.TokenURL+`"`)) {
 		t.Errorf("Claude Code %s does not name kp's token endpoint and client ID together (the ID at %d): kp would renew the login with another ID than Claude Code's", it.Version, id)
 	}
 }

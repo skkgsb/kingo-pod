@@ -79,6 +79,24 @@ func TestLook(t *testing.T) {
 	}
 }
 
+// With Accept, the Messages API refuses another token with 401, as
+// Anthropic does, and notes the request in the same list.
+func TestAccept(t *testing.T) {
+	s := &Server{Probe: "echo hi", Look: []string{"MARK"}, Accept: func(auth string) bool { return auth == "Bearer good" }}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	got := post(t, srv.URL+"/v1/messages", `{"system":"MARK","tools":[{"name":"Bash"}],"messages":[{"role":"user","content":"go"}]}`)
+	notes := s.Notes()
+	if !strings.Contains(got, "authentication_error") || len(notes) != 1 || notes[0].Kind != "refused" || notes[0].Auth != "Bearer real-key" || len(notes[0].Saw) != 1 {
+		t.Errorf("answer %s, notes %+v", got, notes)
+	}
+	takes := httptest.NewServer(&Server{Probe: "echo hi", Accept: func(auth string) bool { return auth == "Bearer real-key" }})
+	defer takes.Close()
+	if got := post(t, takes.URL+"/v1/messages", `{"tools":[{"name":"Bash"}],"messages":[{"role":"user","content":"go"}]}`); !strings.Contains(got, "echo hi") {
+		t.Errorf("accepted answer: %s", got)
+	}
+}
+
 // With Browse, the browser's tool opens the page first, then the probe runs,
 // then the last words; Claude Code's ToolSearch first when the tool is
 // deferred; without the tool offered at all, the probe comes first.

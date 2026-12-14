@@ -41,7 +41,7 @@ const Done = "KINGO-PROBE-DONE"
 type Note struct {
 	Path    string
 	Model   string
-	Kind    string // "key check", "tool call", "last words", "short text", "count", "unknown"
+	Kind    string // "key check", "tool call", "last words", "short text", "count", "unknown", "refused"
 	Auth    string // the Authorization header as it arrived
 	Results []string
 	Saw     []string // the words of Look in the request
@@ -72,6 +72,11 @@ type Server struct {
 	// Models are the IDs its list of models names, as a model server on
 	// this laptop lists its own (part L3); none for Anthropic's key check
 	Models []string
+	// Accept, if set, says which Authorization headers the Messages API
+	// takes. It answers any other as Anthropic answers a token that ran
+	// out (401), and notes the request with the kind "refused": in the
+	// same list as the rest, so a test sees the order (part M4).
+	Accept func(auth string) bool
 	mu     sync.Mutex
 	notes  []Note
 }
@@ -245,6 +250,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := s.read(r)
 	json.Unmarshal(body, &req)
 	res := results(req)
+	if s.Accept != nil && !s.Accept(auth) {
+		s.note(Note{Path: path, Model: req.Model, Kind: "refused", Auth: auth, Results: res, Saw: s.saw(body), body: body})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired. Please obtain a new token or refresh your existing token."}}`)
+		return
+	}
 	kind, blocks, stop := "short text", []map[string]any{{"type": "text", "text": "ok"}}, "end_turn"
 	hasBash := false
 	var names []string

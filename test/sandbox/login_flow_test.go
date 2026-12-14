@@ -11,7 +11,6 @@
 package sandbox
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/hex"
@@ -53,47 +52,21 @@ var scopes = []string{"user:profile", "user:inference", "user:sessions:claude_co
 // anthropic is the stand-in for Anthropic: the token endpoint
 // (sandbox.ClaudeTokenPath), and every other address is the model's
 // (fakemodel), which notes the Authorization header of each request. The
-// model takes only the access token given last: a renewal makes the one
-// before worthless, the harder case for a session that still holds it.
+// model takes only the access token given last (fakemodel's Accept): a
+// renewal makes the one before worthless, the harder case for a session
+// that still holds it.
 type anthropic struct {
 	model   *fakemodel.Server
 	mu      sync.Mutex
 	n       int        // the tokens it gave last
 	current string     // the access token the model takes
 	asked   []tokenAsk // what came to the token endpoint
-	refused []refusal  // the model's requests with another token
 }
 
 type tokenAsk struct{ Grant, Refresh, ClientID, Agent string }
 
-// refusal is a request the model refused: its token, and the project of
-// the Claude Code that sent it (the working folder in its request).
-type refusal struct{ Token, Project string }
-
 func (a *anthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != sandbox.ClaudeTokenPath {
-		if strings.HasSuffix(r.URL.Path, "/v1/messages") {
-			body, _ := io.ReadAll(io.LimitReader(r.Body, 32<<20))
-			a.mu.Lock()
-			ok := r.Header.Get("Authorization") == "Bearer "+a.current
-			if !ok {
-				f := refusal{Token: tokenName(r.Header.Get("Authorization"))}
-				for _, dir := range a.model.Look {
-					if bytes.Contains(body, []byte(dir)) {
-						f.Project = filepath.Base(dir)
-					}
-				}
-				a.refused = append(a.refused, f)
-			}
-			a.mu.Unlock()
-			if !ok {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusUnauthorized)
-				fmt.Fprint(w, `{"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired. Please obtain a new token or refresh your existing token."}}`)
-				return
-			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
-		}
 		a.model.ServeHTTP(w, r)
 		return
 	}
@@ -129,13 +102,7 @@ func (a *anthropic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *anthropic) asks() []tokenAsk {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]tokenAsk(nil), a.asked...)
-}
-
-func (a *anthropic) refusals() []refusal {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]refusal(nil), a.refused...)
+	return slices.Clone(a.asked)
 }
 
 // take makes token the access token the model takes.
@@ -143,6 +110,13 @@ func (a *anthropic) take(token string) {
 	a.mu.Lock()
 	a.current = token
 	a.mu.Unlock()
+}
+
+// takes is the model's Accept.
+func (a *anthropic) takes(auth string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return auth == "Bearer "+a.current
 }
 
 // tokenName is what the log shows of an Authorization header: the name of
@@ -163,8 +137,9 @@ func tokenName(auth string) string {
 // speaks it with a token endpoint's host (nono 0.83: oauth_capture/mod.rs).
 // Its model tells the projects apart by the working folder that Claude
 // Code names in each request (Look), and runs a probe that waits until
-// the test puts the file go-on into the project (goOn), at most 90
-// seconds: so a session can be held in the middle.
+// the test puts the file go-on into the project (goOn): so a session can
+// be held in the middle. It waits 90 seconds at most, below the 2 minutes
+// after which Claude Code ends a command, and then says so (gave-up).
 func (w *world) anthropic(projects ...string) *anthropic {
 	w.t.Helper()
 	dir := os.Getenv("KINGO_TEST_LOGIN_TLS")
@@ -179,8 +154,9 @@ func (w *world) anthropic(projects ...string) *anthropic {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	probe := `for i in $(seq 90); do [ -e go-on ] && break; sleep 1; done; echo inside`
-	a := &anthropic{model: &fakemodel.Server{Probe: probe, Look: projects}}
+	probe := `for i in $(seq 90); do [ -e go-on ] && break; sleep 1; done; [ -e go-on ] && echo released || echo gave-up`
+	a := &anthropic{}
+	a.model = &fakemodel.Server{Probe: probe, Look: projects, Accept: a.takes}
 	srv := httptest.NewUnstartedServer(a)
 	srv.Listener.Close()
 	srv.Listener = l
@@ -204,9 +180,6 @@ func TestClaudeLoginInNono(t *testing.T) {
 	defer func() {
 		for _, n := range a.model.Notes() {
 			t.Logf("Anthropic saw: %s %s %s %v", n.Kind, n.Path, tokenName(n.Auth), n.Saw)
-		}
-		for _, f := range a.refusals() {
-			t.Logf("Anthropic refused: %+v", f)
 		}
 		for _, ask := range a.asks() {
 			t.Logf("Anthropic's token endpoint saw: %+v", ask)
@@ -240,56 +213,47 @@ func TestClaudeLoginInNono(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.take(oldAccess)
-	from := len(a.model.Notes())
-	w.kpcl(w.project)
-	w.modelSaw(a, from, oldAccess, w.project)
+	w.turn(a, w.project, oldAccess)
 	if data, _ := os.ReadFile(nono); strings.Contains(string(data), "kingotest") {
 		t.Errorf("the login is still in nono's file:\n%s", data)
 	}
-	from = len(a.model.Notes())
-	w.kpcl(second)
-	w.modelSaw(a, from, oldAccess, second)
+	w.turn(a, second, oldAccess)
 	if fi, err := os.Lstat(w.loginFile(second)); err != nil || !fi.Mode().IsRegular() || w.readLogin(second).AccessToken != oldA {
 		t.Errorf("second has no copy of the login in place of rc.25's link: %v", err)
 	}
 
-	// 2. kp login logout: the stand-ins lead to no real token any more
+	// 2. kp login logout: the stand-ins lead to no real token any more.
+	// nono 0.83 sends a stand-in that kp no longer knows on as it is, and
+	// Anthropic refuses it.
 	if out, err := w.kingo("", time.Minute, "login", "logout"); err != nil {
 		t.Fatalf("login logout: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(w.loginFile(w.project)); err == nil {
 		t.Error("the project's login is still there after kp login logout")
 	}
-	a.take("") // the model refuses every request now, and the test sees its token
-	refused := len(a.refusals())
-	out, err := w.nonoRun(profile, "sh", "-c", `curl -sS -o /dev/null -w 'HTTP %{http_code}\n' -H "Authorization: Bearer `+oldA+`" -H 'Content-Type: application/json' -d '{}' https://api.anthropic.com/v1/messages`)
+	from := len(a.model.Notes())
+	out, err := w.nonoRun(profile, "curl", "-sS", "-o", "/dev/null", "-w", "HTTP %{http_code}\n", "-H", "Authorization: Bearer "+oldA, "-H", "Content-Type: application/json", "-d", "{}", "https://api.anthropic.com/v1/messages")
 	t.Logf("a request with the old stand-in (%v):\n%s", err, out)
-	after := a.refusals()[refused:]
-	if len(after) == 0 {
-		t.Error("the request with the old stand-in never reached Anthropic, so this proves nothing")
-	}
-	for _, f := range after {
-		if !strings.HasPrefix(f.Token, "stand-in") {
-			t.Errorf("after kp login logout, nono still put a real token into a request: %+v", f)
-		}
+	after := a.model.Notes()[from:]
+	if len(after) != 1 || after[0].Auth != "Bearer "+oldA {
+		t.Error("after kp login logout, nono should send the old stand-in as it is, once")
 	}
 
 	// 3. A login, as Claude Code makes it: nono gives kp the tokens (put)
 	// and Claude Code stand-ins.
 	ask := `{"grant_type":"authorization_code","code":"kingotest-code","redirect_uri":"https://platform.claude.com/oauth/code/callback","client_id":"` + login.ClientID + `","code_verifier":"kingotest-verifier","state":"kingotest-state"}`
-	out, err = w.nonoRun(profile, "sh", "-c", `set -e; t=$(curl -sS --fail-with-body -H 'Content-Type: application/json' -d '`+ask+`' https://platform.claude.com/v1/oauth/token); printf 'TOKENS=%s\n' "$t"`)
+	tokens := filepath.Join(w.project, "tokens.json")
+	out, err = w.nonoRun(profile, "curl", "-sS", "--fail-with-body", "-o", tokens, "-H", "Content-Type: application/json", "-d", ask, "https://platform.claude.com/v1/oauth/token")
+	data, _ = os.ReadFile(tokens)
+	os.Remove(tokens)
 	if err != nil {
-		t.Fatalf("the login in nono: %v", err)
+		t.Fatalf("the login in nono: %v\n%s\n%s", err, out, data)
 	}
 	var got struct {
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
 	}
-	for _, l := range strings.Split(out, "\n") {
-		if v, ok := strings.CutPrefix(l, "TOKENS="); ok {
-			json.Unmarshal([]byte(v), &got)
-		}
-	}
+	json.Unmarshal(data, &got)
 	if !isStandIn(got.Access, sandbox.AccessHead) || !isStandIn(got.Refresh, "nono_") {
 		t.Fatalf("Claude Code would hold no stand-ins after the login: %+v", got)
 	}
@@ -311,17 +275,15 @@ func TestClaudeLoginInNono(t *testing.T) {
 	if o := w.readLogin(second); o.AccessToken != got.Access {
 		t.Errorf("the second project did not get the login: %+v", o)
 	}
-	w.kpcl(w.project)
-	w.modelSaw(a, from, realAccess(1), w.project)
+	w.turn(a, w.project, realAccess(1))
 
 	// 5. practice renews, while second still runs: nono asks kp
 	// (refresh), and kp asks Anthropic with Claude Code's client ID.
 	// Claude Code keeps its stand-ins, which kp now resolves to the
 	// renewed token.
 	w.expireLogin(w.project)
-	asked, from := len(a.asks()), len(a.model.Notes())
-	w.kpcl(w.project)
-	w.modelSaw(a, from, realAccess(2), w.project)
+	asked := len(a.asks())
+	w.turn(a, w.project, realAccess(2))
 	if o := w.readLogin(w.project); o.ExpiresAt < time.Now().UnixMilli() || !isStandIn(o.AccessToken, sandbox.AccessHead) {
 		t.Errorf("Claude Code did not keep the renewal: %+v", o)
 	}
@@ -331,15 +293,20 @@ func TestClaudeLoginInNono(t *testing.T) {
 	// Claude Code then renews too, and kp gives it the renewed tokens
 	// without asking Anthropic again (login.Refresh). So Anthropic sees
 	// one renewal in all.
-	refused, from = len(a.refusals()), len(a.model.Notes())
+	held := from
+	from = len(a.model.Notes())
 	w.goOn(second)
 	select {
 	case <-ended:
 	case <-time.After(5 * time.Minute):
 		t.Fatal("second did not end")
 	}
+	for _, n := range a.model.Notes()[held:] {
+		if slices.Contains(n.Saw, second) && slices.ContainsFunc(n.Results, func(r string) bool { return strings.Contains(r, "gave-up") }) {
+			t.Error("second's probe stopped waiting before practice renewed: the runner was slow, so steps 5 and 6 prove nothing")
+		}
+	}
 	w.modelSaw(a, from, realAccess(2), second)
-	t.Logf("refused while second went on: %+v", a.refusals()[refused:])
 	if asks := a.asks()[asked:]; len(asks) != 1 || asks[0] != (tokenAsk{"refresh_token", realRefresh(1), login.ClientID, asks[0].Agent}) || !strings.HasPrefix(asks[0].Agent, "kingo-pod/") {
 		t.Errorf("the renewal at Anthropic: %+v", asks)
 	}
@@ -383,23 +350,31 @@ func (w *world) waitForProbe(a *anthropic, from int, dir string, ended <-chan st
 	w.t.Fatalf("Claude Code in %s did not call its probe", filepath.Base(dir))
 }
 
-// modelSaw checks that the model got requests from the Claude Code in dir
-// since its note from, each with the real token want.
+// turn runs kpcl in dir and checks that the model took its requests with
+// the real token want.
+func (w *world) turn(a *anthropic, dir, want string) {
+	w.t.Helper()
+	from := len(a.model.Notes())
+	w.kpcl(dir)
+	w.modelSaw(a, from, want, dir)
+}
+
+// modelSaw checks that the model took a request from the Claude Code in
+// dir since its note from, with the real token want. It takes no other
+// (Accept), so one is enough.
 func (w *world) modelSaw(a *anthropic, from int, want, dir string) {
 	w.t.Helper()
-	asked := false
+	var refused []string
 	for _, n := range a.model.Notes()[from:] {
 		if !strings.HasSuffix(n.Path, "/v1/messages") || !slices.Contains(n.Saw, dir) {
 			continue
 		}
-		asked = true
-		if n.Auth != "Bearer "+want {
-			w.t.Errorf("the model got %s from %s, not the real token %s", tokenName(n.Auth), filepath.Base(dir), tokenName(want))
+		if n.Kind != "refused" && n.Auth == "Bearer "+want {
+			return
 		}
+		refused = append(refused, tokenName(n.Auth))
 	}
-	if !asked {
-		w.t.Errorf("the model got no request from %s; wanted one with %s", filepath.Base(dir), tokenName(want))
-	}
+	w.t.Errorf("the model took no request from %s with the real token %s; it refused %v", filepath.Base(dir), tokenName(want), refused)
 }
 
 // standIn is a stand-in as nono makes it: head and 64 hex digits.
@@ -432,13 +407,11 @@ func (w *world) loginFile(dir string) string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	for _, p := range list.Projects {
-		if p.Dir == dir {
-			return agent.LoginFile(w.places, p.ID)
-		}
+	p, _ := list.Find(dir, w.home) // as kpcl finds it
+	if p == nil {
+		w.t.Fatalf("no project %s", dir)
 	}
-	w.t.Fatalf("no project %s", dir)
-	return ""
+	return agent.LoginFile(w.places, p.ID)
 }
 
 // writeLogin writes the login that Claude Code writes after a login.
@@ -455,13 +428,7 @@ func (w *world) writeLogin(dir, access, refresh string, expires time.Time) {
 func (w *world) readLogin(dir string) claudeOauth {
 	w.t.Helper()
 	var f struct{ ClaudeAiOauth claudeOauth }
-	data, err := os.ReadFile(w.loginFile(dir))
-	if err == nil {
-		err = json.Unmarshal(data, &f)
-	}
-	if err != nil {
-		w.t.Errorf("Claude Code's login in %s: %v", filepath.Base(dir), err)
-	}
+	w.loginJSON(dir, &f)
 	return f.ClaudeAiOauth
 }
 
@@ -469,18 +436,26 @@ func (w *world) readLogin(dir string) claudeOauth {
 // Claude Code renews before its next request. Its other fields stay.
 func (w *world) expireLogin(dir string) {
 	w.t.Helper()
-	path := w.loginFile(dir)
 	var f map[string]map[string]any
-	data, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(data, &f)
-	}
-	if err != nil || f["claudeAiOauth"] == nil {
-		w.t.Fatalf("Claude Code's login in %s: %v\n%s", filepath.Base(dir), err, data)
+	if !w.loginJSON(dir, &f) || f["claudeAiOauth"] == nil {
+		w.t.FailNow()
 	}
 	f["claudeAiOauth"]["expiresAt"] = time.Now().Add(-time.Minute).UnixMilli()
-	data, _ = json.Marshal(f)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	data, _ := json.Marshal(f)
+	if err := os.WriteFile(w.loginFile(dir), data, 0o600); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// loginJSON reads Claude Code's login in dir into v.
+func (w *world) loginJSON(dir string, v any) bool {
+	w.t.Helper()
+	data, err := os.ReadFile(w.loginFile(dir))
+	if err == nil {
+		err = json.Unmarshal(data, v)
+	}
+	if err != nil {
+		w.t.Errorf("Claude Code's login in %s: %v\n%s", filepath.Base(dir), err, data)
+	}
+	return err == nil
 }
