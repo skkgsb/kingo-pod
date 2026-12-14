@@ -193,12 +193,13 @@ func (a *App) refresh(ctx context.Context) {
 	}
 }
 
-// refreshBlock writes kingo's block again, with the names in it now, and a
-// shortcut this kingo brings that is not there yet (kpx and kpxy came on 8
-// Dec 2026), when it means nothing in the student's terminal: one that
-// does waits for kp setup, which asks. A file without the block, or with
-// one kingo cannot read, stays as it is: kingo setup and kingo status say
-// what to do.
+// refreshBlock writes kingo's block again, with the names in it now that
+// this kingo still has, and a shortcut this kingo brings that is not there
+// yet (kpx came on 8 Dec 2026), when it means nothing in the student's
+// terminal: one that does waits for kp setup, which asks. A shortcut with
+// letters of kp 2.0.0-rc.25 and before (kpcy, kpcl) stays for now
+// (writeBlock). A file without the block, or with one kingo cannot read,
+// stays as it is: kingo setup and kingo status say what to do.
 func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	sh := a.Getenv("SHELL")
 	rc, kind, err := shell.RC(sh, a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -209,21 +210,21 @@ func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	if err != nil || !found {
 		return
 	}
+	var added []string
 	if missing := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool { return slices.Contains(names, n) }); len(missing) > 0 {
 		p := shell.Probe{Shell: sh, Kind: kind, Home: a.Places.Home, Env: a.Environ(), GOOS: a.GOOS, RC: rc, Own: a.Places.Program()}
 		taken, _ := p.Taken(ctx, missing)
-		var added []string
 		for _, n := range missing {
 			if _, isTaken := taken[n]; !isTaken {
 				added = append(added, n)
 			}
 		}
-		// in shell.Names' order
-		names = slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
-			return !slices.Contains(names, n) && !slices.Contains(added, n)
-		})
 	}
-	res, err := a.writeBlock(rc, kind, names, s)
+	// in shell.Names' order (writeBlock keeps the former shortcuts)
+	keep := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
+		return !slices.Contains(names, n) && !slices.Contains(added, n)
+	})
+	res, err := a.writeBlock(rc, kind, keep, s)
 	switch {
 	case err != nil:
 		fmt.Fprintf(a.Err, "! kingo-pod could not write %s: %v\n", a.short(rc), err)

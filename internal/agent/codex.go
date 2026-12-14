@@ -1,7 +1,7 @@
 package agent
 
-// Codex (github.com/openai/codex), the third agent: kpx, and kpxy without
-// questions (Frank, 8 Dec 2026: "ja, bitte bauen", after the probe on the
+// Codex (github.com/openai/codex), the third agent: kpx, and with --yolo
+// without questions (Frank, 8 Dec 2026: "ja, bitte bauen", after the probe on the
 // branch probe/codex). The key's model through OpenRouter, as for OpenCode:
 // Codex 0.174 speaks only OpenAI's Responses API (wire_api "responses"),
 // which OpenRouter answers at /api/v1/responses, and a provider a course
@@ -110,8 +110,8 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 	// approval_policy, and refuses approval_policy "untrusted" in its
 	// config (core/src/config/mod.rs; core/src/safety.rs: UnlessTrusted).
 	// Untrusted, Codex also reads no config of the project's own
-	// (.codex/), where the agent could ease its next session. kpxy asks
-	// nothing ("never").
+	// (.codex/), where the agent could ease its next session. With
+	// --yolo it asks nothing ("never").
 	untrusted := map[string]any{"trust_level": "untrusted"}
 	conf := map[string]any{
 		"model":          r.model(),
@@ -155,7 +155,7 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 			server := map[string]any{"url": m.URL, "bearer_token_env_var": m.TokenVar,
 				"startup_timeout_sec": 30, "tool_timeout_sec": 600}
 			if r.Yolo {
-				// kpxy asks nothing, and "never" turns a question into a no
+				// --yolo asks nothing, and "never" turns a question into a no
 				server["default_tools_approval_mode"] = "approve"
 			}
 			servers[name] = server
@@ -166,7 +166,7 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		// gives a server of its own only a few variables (rmcp-client:
 		// DEFAULT_ENV_VARS); browser-mcp needs kingo's and nono's proxy.
 		// Its tools go without asking, as with the other agents; the one
-		// that runs code asks, as a command does, but with kpxy, which asks
+		// that runs code asks, as a command does, but with --yolo, which asks
 		// nothing ("never" turns a question into a no).
 		browser := map[string]any{"command": e.BrowserMCP, "args": []string{}, "startup_timeout_sec": 30,
 			"env_vars":                    []string{"KINGO_DEV_PORT", "KINGO_APP_PORTS", "KINGO_MODEL_PORTS", "KINGO_OPEN_LAPTOP", "KINGO_BROWSER_MODE", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"},

@@ -44,6 +44,14 @@ const skip = "KINGO2_PROBE"
 // old alias or function named kingo does not hide it), and the shortcuts.
 var Names = append([]string{"kp"}, shortcut.Names()...)
 
+// Former picks from have the names that were shortcuts of kp 2.0.0-rc.25
+// and before (kpcy, kpcl, …). The block keeps them after Names while it
+// has them, and kp says what to type in their place (parts N and O). Take
+// this out after v2.0.0.
+func Former(have []string) []string {
+	return slices.DeleteFunc(slices.Clone(have), func(n string) bool { return shortcut.Now(n) == n })
+}
+
 // UnknownShellError: kingo writes its lines for zsh and bash only.
 type UnknownShellError struct{ Shell string }
 

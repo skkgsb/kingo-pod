@@ -18,6 +18,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -255,6 +256,10 @@ func (a *App) writeShortcuts(ctx context.Context, s settings.Settings, ask bool)
 // writeBlock writes kingo's block with these names, as this kingo writes
 // it, and notes the file for kingo uninstall.
 func (a *App) writeBlock(rc, kind string, names []string, s settings.Settings) (shell.Result, error) {
+	// the shortcuts of kp 2.0.0-rc.25 stay while the block has them
+	if have, _, err := shell.Block(rc); err == nil {
+		names = append(slices.Clip(names), shell.Former(have)...)
+	}
 	res, err := shell.Write(rc, shell.Body(kind, a.Places.Program(), names, s.TabCompletion), a.Now())
 	if err == nil {
 		a.rememberRC(rc)
@@ -332,6 +337,9 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 // rightClick opens Terminal with the shortcut in each folder: a .command
 // file, which Terminal runs without the permission to be controlled.
 func (a *App) rightClick(name string, folders []string) error {
+	// an entry with letters of kp 2.0.0-rc.25 and before, until kp update
+	// writes the entries again: the agent's, as last time (parts N and O)
+	name = shortcut.Now(name)
 	if rightclick.Title(name) == "" {
 		return usageError{fmt.Sprintf("kingo-pod has no right-click entry %q", name)}
 	}

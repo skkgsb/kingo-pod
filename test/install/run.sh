@@ -160,11 +160,11 @@ sleep 1 # http.server says when a file changed to the second
 sed -i.bak 's/^version = .*/version = "1.1.0"/; s/^changes = .*/changes = "Workbook 2 is new."/' "$courses/ci-course/kingo-pod-course.toml"
 echo "# Workbook 2" >"$courses/ci-course/course-material/workbook-2.md"
 "$kingo" course build "$courses/ci-course" </dev/null >/dev/null
-# kpcl needs no key; the dry run starts no agent
-KINGO_DRY_RUN=1 "$kingo" kpcl "$HOME/ci-course" >"$work/kc" 2>&1 || fail "kpcl: $(cat "$work/kc")"
+# kp claude --login needs no key; the dry run starts no agent
+KINGO_DRY_RUN=1 "$kingo" claude --login "$HOME/ci-course" >"$work/kc" 2>&1 || fail "kp claude --login: $(cat "$work/kc")"
 cat "$work/kc"
-grep -q "^kingo-pod is downloading version 1.1.0 of the course ci-course …$" "$work/kc" || fail "kpcl did not get 1.1.0"
-grep -q "^  What is new: Workbook 2 is new.$" "$work/kc" && grep -q "^✓ kingo-pod installed version 1.1.0 of the course ci-course. You had version 1.0.0.$" "$work/kc" || fail "kpcl: the message"
+grep -q "^kingo-pod is downloading version 1.1.0 of the course ci-course …$" "$work/kc" || fail "kp claude --login did not get 1.1.0"
+grep -q "^  What is new: Workbook 2 is new.$" "$work/kc" && grep -q "^✓ kingo-pod installed version 1.1.0 of the course ci-course. You had version 1.0.0.$" "$work/kc" || fail "kp claude --login: the message"
 [ -f "$HOME/ci-course/course-material/workbook-2.md" ] || fail "no workbook 2"
 
 echo "== a changed file"
@@ -174,9 +174,9 @@ sed -i.bak 's/^version = .*/version = "1.2.0"/' "$courses/ci-course/kingo-pod-co
 # one bit in the middle, in the signed content (a byte after the end of
 # the tar changes nothing that kingo reads)
 python3 -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[len(b) // 2] ^= 1; open(p, "wb").write(b)' "$courses/ci-course/ci-course.kp"
-KINGO_DRY_RUN=1 "$kingo" kpcl "$HOME/ci-course" >"$work/kc" 2>&1 || fail "kpcl: $(cat "$work/kc")"
+KINGO_DRY_RUN=1 "$kingo" claude --login "$HOME/ci-course" >"$work/kc" 2>&1 || fail "kp claude --login: $(cat "$work/kc")"
 cat "$work/kc"
-grep -q "^! kingo-pod did not take the new package of the course ci-course: " "$work/kc" || fail "kpcl took a changed file"
+grep -q "^! kingo-pod did not take the new package of the course ci-course: " "$work/kc" || fail "kp claude --login took a changed file"
 grep -q "^version = .1\.1\.0.$" "$HOME/.config/kingo-pod/courses.toml" || fail "courses.toml after the changed file: $(cat "$HOME/.config/kingo-pod/courses.toml")"
 kill $server 2>/dev/null || true
 trap - EXIT

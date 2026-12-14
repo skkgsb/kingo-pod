@@ -100,13 +100,20 @@ func (a *App) keepAnswer(l *project.List) {
 	}
 }
 
+// orLogin is the other way for an agent that takes a login, after the
+// advice to add a key: kp claude --login, for the subscription (parts N
+// and O). "" for another agent.
+func orLogin(agent string) string {
+	if !shortcut.TakesLogin(agent) {
+		return ""
+	}
+	return ". Or start with kp " + agent + " --login, for your Claude subscription"
+}
+
 // askCourseKey asks whether p may use k, the key of a course; without a
 // terminal, it may not. nil: yes.
 func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
-	own := "Add a key of your own: " + addKey(ownKeyName)
-	if agent == "claude" {
-		own += ". Or start with kpcl, for your Claude subscription"
-	}
+	own := "Add a key of your own: " + addKey(ownKeyName) + orLogin(agent)
 	if !a.interactive() {
 		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
 	}
@@ -124,7 +131,7 @@ func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
 // takesLogin reports whether the agent takes the student's login in p,
 // as kept by --login, for an agent that takes a login at all.
 func takesLogin(p *project.Project, agent string) bool {
-	return p != nil && p.AgentKeys[agent] == project.Login && shortcut.Takes(agent, "--login")
+	return p != nil && p.AgentKeys[agent] == project.Login && shortcut.TakesLogin(agent)
 }
 
 // keptKey is the key kept for the agent in p by --key, while f still has
@@ -141,12 +148,12 @@ func keptKey(f *keys.File, p *project.Project, agent string) *keys.Key {
 }
 
 // keyLine is the start that gives the agent def, the key the project gives
-// it (agentKey): "kpc --key 'course key'"; "" for none.
+// it (agentKey): "kp claude --key 'course key'"; "" for none.
 func keyLine(agent string, def *keys.Key) string {
 	if def == nil {
 		return ""
 	}
-	return shortcut.Plain(agent) + " --key " + quoteArg(def.Name)
+	return "kp " + agent + " --key " + quoteArg(def.Name)
 }
 
 // chooseKeysIn is the way to the menu that gives p its keys, for all its
@@ -484,17 +491,20 @@ func projectKeysLine(p project.Project, f *keys.File, ms *models) string {
 }
 
 // choicesLine says what single agents take in p because the student chose
-// it with --key or --login: " · kpc: ollama · kpo: claude", or "".
+// it with --key or --login, and the switches their shortcuts take again
+// (part O): " · kpc: ollama --yolo · kpo: claude · kpx: --continue", or
+// "".
 func choicesLine(p project.Project, f *keys.File) string {
 	var s string
 	for _, sc := range shortcut.All {
-		if len(sc.Switches) > 0 {
-			continue
-		}
+		var took []string
 		if takesLogin(&p, sc.Agent) {
-			s += " · " + sc.Name + ": login"
+			took = append(took, "login")
 		} else if k := keptKey(f, &p, sc.Agent); k != nil {
-			s += " · " + sc.Name + ": " + k.Name
+			took = append(took, k.Name)
+		}
+		if took = append(took, p.AgentSwitches[sc.Agent]...); len(took) > 0 {
+			s += " · " + sc.Name + ": " + strings.Join(took, " ")
 		}
 	}
 	return s

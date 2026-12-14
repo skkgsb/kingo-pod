@@ -46,6 +46,11 @@ type Project struct {
 	// kpc auch mit login arbeiten"). Such a choice goes before Keys and
 	// Agents for its agent only: the apps keep Keys.
 	AgentKeys map[string]string `toml:"agent-keys,omitempty"`
+	// AgentSwitches are kp's switches of each agent's last start in this
+	// project ("claude" → ["--yolo", "--continue"]), which its shortcut
+	// takes again (part O; Frank, 14 Dec 2026: "set kpc to what was picked
+	// last"). An agent whose last start had none has no entry.
+	AgentSwitches map[string][]string `toml:"agent-switches,omitempty"`
 	// AgentsMD is the SHA-256 of the AGENTS.md kingo wrote last: a file
 	// that differs was changed by someone else (Ensure).
 	AgentsMD string `toml:"agents-md,omitempty"`
@@ -81,6 +86,19 @@ func (p *Project) Take(agent, choice string) {
 		p.AgentKeys = map[string]string{}
 	}
 	p.AgentKeys[agent] = choice
+}
+
+// KeepSwitches keeps the switches of the agent's start in p, for its
+// shortcut's next start.
+func (p *Project) KeepSwitches(agent string, switches []string) {
+	if len(switches) == 0 {
+		delete(p.AgentSwitches, agent)
+		return
+	}
+	if p.AgentSwitches == nil {
+		p.AgentSwitches = map[string][]string{}
+	}
+	p.AgentSwitches[agent] = switches
 }
 
 // Forget takes choice, a key's id or Login, from every agent in p that

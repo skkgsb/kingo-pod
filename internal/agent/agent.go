@@ -49,12 +49,12 @@ const (
 // ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
-// Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
-// kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
+// Request is what the student asked for: kpc, kpo, kpx or kp claude, kp
+// opencode, kp codex, with kp's switches.
 type Request struct {
 	Agent    string   // "claude", "opencode" or "codex"
-	Yolo     bool     // y: no questions before commands
-	Login    bool     // l: the student's own subscription (Claude Code only)
+	Yolo     bool     // --yolo: no questions before commands
+	Login    bool     // --login: the student's own subscription (Claude Code only)
 	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
 	Dir      string   // the project folder, already checked
 	Args     []string // passed on to the agent
@@ -258,7 +258,7 @@ func claudeCacheName(dir string) string {
 // and --dangerously-skip-permissions hidden (packages/cli/src/commands/
 // commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
 // shared_options.rs), and -a never or -c approval_policy=never, which
-// kpxy sets (askless). For Claude Code also its auto mode, where a model
+// --yolo sets for Codex (askless). For Claude Code also its auto mode, where a model
 // decides instead of the student (kp's settings start the mode that asks:
 // claudePermissions); not --allow-dangerously-skip-permissions, with which
 // it still starts in the mode that asks.
@@ -295,17 +295,20 @@ func askless(agent string, args []string) string {
 	return ""
 }
 
-// AsklessNote is kp's line before a start without y in which the agent's
-// own switch lets it act without asking: kp passes it on, and the laptop
-// stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the CI's
-// sandbox tests use). "" for none.
+// AsklessNote is kp's line before a start without --yolo in which the
+// agent's own switch lets it act without asking: kp passes it on, and the
+// laptop stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the
+// CI's sandbox tests use). "" for none.
 func AsklessNote(r Request) string {
 	sw := askless(r.Agent, r.Args)
 	if sw == "" || r.Yolo {
 		return ""
 	}
-	open := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
-	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
+	open := "kp " + r.Agent + " --yolo" // the project keeps --login
+	if r.Continue {
+		open += " --continue"
+	}
+	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: %s.", sw, open)
 }
 
 // notTheirs are kp's switches that the agent itself does not know:
@@ -314,7 +317,7 @@ func AsklessNote(r Request) string {
 var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "opencode": {"--key"}, "codex": {"--continue", "--key"}}
 
 // CheckLine checks what needs no key and no project, so that kp says it
-// before anything else (and Build once more): l for Claude Code only,
+// before anything else (and Build once more): --login for Claude Code only,
 // --continue where the agent keeps sessions, and none of kp's own switches
 // after the agent's options, where the agent does not know them.
 func CheckLine(r Request) error {
@@ -322,7 +325,7 @@ func CheckLine(r Request) error {
 	switch {
 	case shortcut.Plain(r.Agent) == "":
 		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && !shortcut.Takes(r.Agent, "--login"):
+	case r.Login && !shortcut.TakesLogin(r.Agent):
 		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
 	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
 		// opencode(): the root and run have sessions
@@ -490,6 +493,11 @@ func Build(r Request, e Env) (Plan, error) {
 		p.Profile.Way = sandbox.OpenRouter
 		p.Profile.KeyCommand = []string{e.Kingo, "keys", "get", r.KeyID}
 		p.Profile.KeyCache = e.KeyCache
+	} else {
+		// kp keeps the login for nono (part M). nono starts it with no
+		// environment but HOME, so the command names kp's state folder.
+		p.Profile.Way = sandbox.Login
+		p.Profile.StoreCommand = []string{e.Kingo, "login", "store", "--state", e.Places.State}
 	}
 	if e.GOOS == "darwin" {
 		// /tmp is readable for every program on a Mac (nono's group
@@ -570,19 +578,35 @@ func Started(p places.Places, agent, id string) bool {
 	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
 }
 
-// LoginDir holds the login of kpcl, one for all projects.
-func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared") }
+// LoginFile is where Claude Code keeps the Claude login in the project
+// with this ID: the stand-ins, whose real tokens kp keeps
+// (internal/login). Claude Code 2.1.326 writes it anew, a new file and
+// then a rename, so a link to a file of all projects turned into a
+// project's own file at its first login. kp gives a project without a
+// login that works a copy of another's when Claude Code starts with the
+// login instead (part M3b).
+func LoginFile(p places.Places, id string) string {
+	return filepath.Join(configDir(p, loginKind, id), ".credentials.json")
+}
+
+// LoginFiles are the files of the Claude login in every folder of it:
+// each project's LoginFile, and the one of all projects that kp
+// 2.0.0-rc.25 and before linked them to, in the folder "shared".
+func LoginFiles(p places.Places) []string {
+	entries, _ := os.ReadDir(configDir(p, loginKind, ""))
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, LoginFile(p, e.Name()))
+		}
+	}
+	return out
+}
 
 func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
 	name := "kingo-claude-" + r.KeyID
-	var shared []string
 	if r.Login {
-		// Only the login is shared by the projects (nono's stand-in; the
-		// real tokens stay with nono).
 		name = "kingo-claude-login"
-		login := LoginDir(e.Places)
-		p.Links[filepath.Join(f.cfg, ".credentials.json")] = filepath.Join(login, ".credentials.json")
-		shared = append(shared, login)
 	}
 	set["CLAUDE_CONFIG_DIR"] = f.cfg
 	set["CLAUDE_CODE_TMPDIR"] = f.tmp
@@ -665,7 +689,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	p.Files[settingsFile] = append(data, '\n')
 
 	// Locks and the updater's staging: no conversations in them.
-	writable := append(append(shared, f.cache),
+	writable := append([]string{f.cache},
 		filepath.Join(e.Places.Home, ".local", "state", "claude", "locks"),
 		filepath.Join(e.Places.Home, ".cache", "claude"),
 	)
@@ -689,7 +713,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	// same for a provider a course names, at the address of its Messages
 	// API.
 	p.Profile = sandbox.Spec{
-		Name: name, Agent: "claude", Way: sandbox.Login, Writable: writable,
+		Name: name, Agent: "claude", Writable: writable,
 		Upstream: upstream(e, r.keyProvider().Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
 	}
 
@@ -995,7 +1019,9 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		argv, rest = append(argv, rest[0]), rest[1:]
 	}
-	if r.Yolo && (len(argv) == 2 || argv[2] == "run") {
+	if r.Yolo && (len(argv) == 2 || argv[2] == "run") && askless("opencode", rest) == "" {
+		// once: OpenCode refuses a second --auto, which the student's line
+		// may have, as kpo with a kept --yolo does then (part O)
 		argv = append(argv, "--auto")
 	}
 	if r.Continue {
@@ -1154,8 +1180,8 @@ func (p Plan) Prepare() error {
 }
 
 // makeLink makes the link name in root point to target. A link to elsewhere
-// (a project that moved) is replaced; a file in its place stays: an agent
-// may have written its login there itself.
+// (a project that moved) is replaced; a file in its place stays: the agent
+// made it.
 func makeLink(root *os.Root, name, target string) error {
 	if _, err := fsx.RealDir(root, filepath.Dir(name), 0o700); err != nil {
 		return err

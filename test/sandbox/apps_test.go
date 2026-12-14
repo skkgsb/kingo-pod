@@ -135,7 +135,7 @@ func TestAgentsReachTheApps(t *testing.T) {
 		name string
 		args []string
 	}{
-		// this laptop closed, as with kpc, kpo and kpx (kpcy, kpoy and kpxy open it)
+		// this laptop closed, as with kpc, kpo and kpx (--yolo opens it)
 		{"Claude Code", append([]string{"kpc", dir}, strict...)},
 		{"OpenCode", append([]string{"kpo", dir}, strictOC...)},
 		{"Codex", append([]string{"kpx", dir}, strictCX...)},

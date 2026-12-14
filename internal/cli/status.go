@@ -379,10 +379,13 @@ func (a *App) terminalFinding(lk *looked) finding {
 		return finding{warn, fmt.Sprintf("kingo-pod cannot read its lines in %s: %v. Take them out by hand, from %q to %q, then run: kp setup", a.short(lk.rc), lk.blockErr, shell.Start, shell.End)}
 	case !lk.hasBlock:
 		return finding{warn, "kpc is not in your terminal yet. Add it: kp setup"}
-	case len(lk.names) == 0:
+	}
+	// not those of kp 2.0.0-rc.25, which the block keeps for a while
+	now := slices.DeleteFunc(slices.Clone(lk.names), func(n string) bool { return !slices.Contains(shell.Names, n) })
+	if len(now) == 0 {
 		return finding{good, fmt.Sprintf("kingo-pod's lines are in %s. They have no shortcuts, because you kept your own", a.short(lk.rc))}
 	}
-	return finding{good, fmt.Sprintf("kingo-pod's lines in %s give you these shortcuts: %s", a.short(lk.rc), strings.Join(lk.names, " "))}
+	return finding{good, fmt.Sprintf("kingo-pod's lines in %s give you these shortcuts: %s", a.short(lk.rc), strings.Join(now, " "))}
 }
 
 func (a *App) rightClickFinding(lk *looked) finding {
@@ -477,7 +480,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
 		if lk.login {
-			row("", "with kpcl: your own Claude account")
+			row("", "with kp claude --login: your own Claude account")
 		}
 		if k := lk.key; k != nil {
 			text := "not checked yet; check it: kp keys check"
@@ -662,7 +665,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 		keyLines = append(keyLines, text)
 	}
 	rows("Keys", keyLines)
-	row("Login", map[bool]string{true: "a Claude login for kpcl · log out: kp login logout", false: "no Claude login"}[lk.login])
+	row("Login", map[bool]string{true: "a Claude login for Claude Code · log out: kp login logout", false: "no Claude login"}[lk.login])
 	row("Places", strings.Join([]string{a.short(a.Places.Config), a.short(a.Places.Share), a.short(a.Places.State), a.short(a.Places.Cache)}, " · "))
 	if t, cmd, msg := lastError(a.Places.LogFile()); cmd != "" {
 		row("Last error", when(t, now)+" · "+cmd+" · "+msg)

@@ -122,7 +122,7 @@ func TestStatusReady(t *testing.T) {
 		"  Your key   course key: $7.40 of $10 left this week (checked today 11:40)\n",
 		"  Also       kp-playground, hw3 · all: kp projects\n",
 		"kingo-pod 2.0.0-rc.1, the newest\n")
-	if strings.Contains(r.out, "kpcl") {
+	if strings.Contains(r.out, "--login") {
 		t.Errorf("a login line without a login:\n%s", r.out)
 	}
 
@@ -133,7 +133,7 @@ func TestStatusReady(t *testing.T) {
 	r = l.run("", "status")
 	contains(t, "status elsewhere", r.out,
 		"  kpc opens  hw3, because it is the project without a course that you used last\n",
-		"             with kpcl: your own Claude account\n",
+		"             with kp claude --login: your own Claude account\n",
 		"  Also       practice, kp-playground · all: kp projects\n")
 }
 
@@ -203,7 +203,7 @@ func TestStatusAll(t *testing.T) {
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
 		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
-		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcyl kpoy\n",
+		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpo kpx\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
 		"kpc opens    practice, because it is the project without a course that you used last\n",
@@ -567,6 +567,40 @@ func TestUpdateAddsNewShortcuts(t *testing.T) {
 	}
 }
 
+// kp update keeps the shortcuts with letters of kp 2.0.0-rc.25 in the
+// block, after the three that are left (parts N and O), kp says what to
+// type instead of one, and kp status leaves them out.
+func TestUpdateKeepsFormerShortcuts(t *testing.T) {
+	l := setupLaptop(t)
+	practice(t, l)
+	if r := l.run("", "setup"); r.code != 0 {
+		t.Fatalf("setup: %q %q", r.out, r.err)
+	}
+	rc := filepath.Join(l.places.Home, ".bash_profile")
+	rc25 := []string{"kp", "kpc", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr", "kpo", "kpoy", "kpor", "kpoyr", "kpx", "kpxy", "kpxr", "kpxyr"}
+	data, _ := os.ReadFile(rc)
+	body, _, _ := strings.Cut(string(data), shell.Start)
+	os.WriteFile(rc, []byte(body+shell.Start+"\n"+shell.Body("bash", l.places.Program(), rc25, true)+shell.End+"\n"), 0o644)
+	r := l.run("", "update", "--programs")
+	contains(t, "update", r.out, "✓ kingo-pod updated its lines in ~/.bash_profile.")
+	want := []string{"kp", "kpc", "kpo", "kpx", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr", "kpoy", "kpor", "kpoyr", "kpxy", "kpxr", "kpxyr"}
+	if have, _ := shell.Have(rc); !slices.Equal(have, want) {
+		t.Errorf("names after update: %v", have)
+	}
+	if r := l.run("", "update", "--programs"); strings.Contains(r.out, "updated its lines") {
+		t.Errorf("update again:\n%s", r.out)
+	}
+	for _, args := range [][]string{{"kpcyl"}, {"help", "kpcyl"}} {
+		if r := l.run("", args...); r.code != 2 || !strings.Contains(r.err, "kingo-pod has no kpcyl any more. Type kp claude --yolo --login once in your project: then kpc starts Claude Code that way there") {
+			t.Errorf("%v: %d %q", args, r.code, r.err)
+		}
+	}
+	a, _ := l.app()
+	if f := a.terminalFinding(&looked{rc: rc, hasBlock: true, names: want}); f.text != "kingo-pod's lines in ~/.bash_profile give you these shortcuts: kp kpc kpo kpx" {
+		t.Errorf("status: %+v", f)
+	}
+}
+
 // A missing entry counts, also when an old one makes up the number.
 func TestStatusRightClickByName(t *testing.T) {
 	l := setupLaptop(t)
@@ -575,7 +609,7 @@ func TestStatusRightClickByName(t *testing.T) {
 		t.Fatalf("setup: %q %q", r.out, r.err)
 	}
 	dir := filepath.Join(l.places.Home, "Library", "Services")
-	os.Rename(filepath.Join(dir, "kingo-pod - Claude Code, with login, no questions.workflow"), filepath.Join(dir, "kingo-pod - an old name.workflow"))
+	os.Rename(filepath.Join(dir, "kingo-pod - OpenCode.workflow"), filepath.Join(dir, "kingo-pod - an old name.workflow"))
 	r := l.run("", "status")
 	contains(t, "status", r.out, "! Some right-click entries are missing. Make them again: kp setup")
 }

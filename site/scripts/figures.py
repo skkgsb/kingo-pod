@@ -94,7 +94,6 @@ svg:root .paper { fill: var(--bg); }
 .fig .gaugefill { fill: var(--green); }
 .fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 .fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
-.fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
 .fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
@@ -567,107 +566,52 @@ def student_start(narrow):
                            text(344, 26, "in a course's project"), body])
 
 
-# The sixteen commands: kp, the agent, y, l, r ------------------------------------------
-# (internal/shortcut: the letters in this order, l only with c)
+# kpc as last time: the long command chooses, kpc starts so again ------------------------
+# (part O; internal/shortcut: kpc, kpo, kpx)
 
-# a part of a command: as the wide figure writes it, as the narrow one does,
-# what the wide one says under it, what the narrow one's list says, and
-# whether it may be left out
-PARTS = [("kp", "kp", "kingo-pod", "kingo-pod", False),
-         ("c · o · x", "c·o·x", "the agent", "Claude Code, OpenCode, Codex", False),
-         ("y", "y", "acts without asking", "acts without asking", True),
-         ("l", "l", "Claude login, only c", "your Claude login, only with c", True),
-         ("r", "r", "your last session", "goes on with your last session", True)]
-# a row: the agent; its commands for a new session (asks first, acts
-# without asking) and for the last session (the same with r); whether it
-# takes the Claude login
-ROWS = [("Claude Code", ("kpc", "kpcy", "kpcr", "kpcyr"), False),
-        ("OpenCode", ("kpo", "kpoy", "kpor", "kpoyr"), False),
-        ("Codex", ("kpx", "kpxy", "kpxr", "kpxyr"), False),
-        ("Claude Code", ("kpcl", "kpcyl", "kpclr", "kpcylr"), True)]
-# the columns' heads: the session above, then whether the agent asks
-SESSIONS = ["a new session", "your last session: r"]
+# a row: what the student types, what Claude Code does then, and what
+# kingo-pod keeps for the next kpc in the project
+AGAIN = [("kp claude --yolo", "acts without asking", "`--yolo`"),
+         ("kpc", "acts without asking again", "`--yolo`"),
+         ("kp claude", "asks first", "nothing"),
+         ("kpc", "asks first again", "nothing")]
+SAME = ["`kpo` and `kpx` do the same", "for OpenCode and Codex."]
 
 
-def part_chip(x, y, w, h, s, opt):
-    return (f'<rect class="box{" opt" if opt else ""}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="10"/>'
-            + text(x + w / 2, y + h / 2 + 7, s, "code"))
-
-
-def parts(x, y, h, widths, gap, wide):
-    """The parts of a command in a row, a + between each two."""
-    body = []
-    for i, (part, w) in enumerate(zip(PARTS, widths)):
-        body.append(part_chip(x, y, w, h, part[0 if wide else 1], part[4]))
-        if wide:
-            body.append(text(x + w / 2, y + h + 24, part[2]))
-        if i < len(PARTS) - 1:
-            body.append(text(x + w + gap / 2, y + h / 2 + 5, "+", "t"))
-        x += w + gap
-    return body
-
-
-def row_tops(top, step, apart):
-    """Where each row starts: the login row a little apart."""
-    return [top + step * i + (apart if login else 0) for i, (*_, login) in enumerate(ROWS)]
-
-
-def command_row(ry, h, cols, w, names, cls="code"):
-    """The commands of a row, each in its box, the text on the box's middle
-    (by the size of its class)."""
+def command_box(cx, ry, w, h, name, cls="code"):
+    """A command in its box, the text on the box's middle (by the size of
+    its class)."""
     down = {"code": 8, "tm": 6}[cls]
-    out = []
-    for cx, name in zip(cols, names):
-        out += [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
-                text(cx, ry + h / 2 + down, name, cls)]
-    return out
-
-
-def heads(cols, top, asks_lines, half):
-    """Over each two columns its session, with a brace half a column wide
-    to each side; over each column whether the agent asks."""
-    body = []
-    for i, session in enumerate(SESSIONS):
-        left, right = cols[2 * i] - half, cols[2 * i + 1] + half
-        body += [text((left + right) / 2, top, session, "s ink"),
-                 f'<path class="brace" d="M{left:g} {top + 14} V{top + 8} H{right:g} V{top + 14}"/>']
-    for cx, lines in zip(cols, asks_lines * 2):
-        body += [text(cx, top + 36 + 18 * j, line) for j, line in enumerate(lines)]
-    return body
+    return [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
+            text(cx, ry + h / 2 + down, name, cls)]
 
 
 def student_commands(narrow):
     if narrow:
         return student_commands_narrow()
-    body = parts(27, 14, 44, [90, 150, 170, 160, 140], 24, True)
-    cols = (200, 310, 450, 560)
-    body += heads(cols, 116, [["asks first"], ["without asking"]], 46)
-    tops = row_tops(166, 52, 12)
-    for (label, names, _), ry in zip(ROWS, tops):
-        body += [text(20, ry + 28, label, "t", "start")] + command_row(ry, 44, cols, 100, names)
-    key_end = tops[2] + 44
-    body += [f'<path class="brace" d="M624 {tops[0]} h8 V{key_end} h-8"/>',
-             text(645, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
-             f'<path class="brace" d="M624 {tops[3]} h8 V{tops[3] + 44} h-8"/>',
-             text(645, tops[3] + 27, "with your Claude login", "s ink", "start"),
-             text(20, tops[3] + 82, "`kpclr`: Claude Code (c) with your Claude login (l), in your last session (r)", "s ink", "start")]
-    return tops[3] + 100, "\n".join(body)
+    body = [text(20, 26, "You type, in one project", "s ink", "start"),
+            text(344, 26, "Claude Code", "s ink", "start"),
+            text(660, 26, "kingo-pod keeps for kpc", "s ink", "start")]
+    for i, (typed, does, keeps) in enumerate(AGAIN):
+        ry = 42 + 56 * i
+        body += command_box(145, ry, 250, 44, typed)
+        body += [arrow(282, ry + 22, 330, ry + 22),
+                 text(344, ry + 28, does, "t", "start"),
+                 text(660, ry + 28, keeps, "s ink", "start")]
+    end = 42 + 56 * len(AGAIN)
+    body.append(text(20, end + 26, " ".join(SAME), "s ink", "start"))
+    return end + 44, "\n".join(body)
 
 
 def student_commands_narrow():
-    body = parts(21, 10, 40, [44, 84, 34, 34, 34], 22, False)
-    for i, (s, _, _, legend, _) in enumerate(PARTS):
-        body += [text(20, 78 + 22 * i, f"`{s.replace(' · ', ' ')}`", "s ink", "start"), text(70, 78 + 22 * i, legend, "s ink", "start")]
-    cols = (58, 138, 222, 302)
-    body += heads(cols, 210, [["asks", "first"], ["without", "asking"]], 34)
-    tops = row_tops(282, 66, 12)
-    for (label, names, login), ry in zip(ROWS, tops):
-        body.append(text(20, ry + 14, label + (", with login" if login else ""), "s ink", "start"))
-        body += command_row(ry + 22, 36, cols, 74, names, "tm")
-    end = tops[3] + 58
-    body += [text(20, end + 28, "Without `l`: your OpenRouter key", "s", "start"),
-             text(20, end + 52, "`kpclr`: Claude Code, login, last session", "s", "start")]
-    return end + 66, "\n".join(body)
+    body = [text(20, 24, "You type, in one project:", "s ink", "start")]
+    for i, (typed, does, keeps) in enumerate(AGAIN):
+        ry = 40 + 78 * i
+        body += command_box(180, ry, 320, 36, typed, "tm")
+        body.append(text(20, ry + 60, f"{does} · keeps {keeps}", "s", "start"))
+    end = 40 + 78 * len(AGAIN)
+    body += [text(20, end + 14 + 22 * i, line, "s ink", "start") for i, line in enumerate(SAME)]
+    return end + 50, "\n".join(body)
 
 
 # Your project folder: whose each folder is ----------------------------------------------

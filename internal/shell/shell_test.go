@@ -132,8 +132,8 @@ func TestWrite(t *testing.T) {
 	if have, _ := Have(rc); len(have) != 0 {
 		t.Errorf("have %v", have)
 	}
-	Write(rc, Body("zsh", "/k", []string{"kpc", "kpoy"}, true), now)
-	if have, _ := Have(rc); !slices.Equal(have, []string{"kpc", "kpoy"}) {
+	Write(rc, Body("zsh", "/k", []string{"kpc", "kpx"}, true), now)
+	if have, _ := Have(rc); !slices.Equal(have, []string{"kpc", "kpx"}) {
 		t.Errorf("have %v", have)
 	}
 	if res, err := Write(rc, "", now); err != nil || !res.Changed {
@@ -197,7 +197,7 @@ func TestTaken(t *testing.T) {
 		rc, _, _ := RC(sh, h, "", runtime.GOOS)
 		other := filepath.Join(h, "tools")
 		os.MkdirAll(other, 0o755)
-		os.WriteFile(filepath.Join(other, "kpoy"), []byte("#!/bin/sh\n"), 0o755)
+		os.WriteFile(filepath.Join(other, "kpx"), []byte("#!/bin/sh\n"), 0o755)
 		text := "alias kpc='claude'\nfunction kpo { :; }\nexport PATH=\"$HOME/tools:$HOME/.local/bin:$PATH\"\n" +
 			Start + "\n" + Body(kind, own, Names, false) + End + "\n" // kingo's own block does not count
 		os.WriteFile(rc, []byte(text), 0o644)
@@ -211,12 +211,20 @@ func TestTaken(t *testing.T) {
 			got = append(got, n)
 		}
 		slices.Sort(got)
-		if !slices.Equal(got, []string{"kpc", "kpo", "kpoy"}) {
+		if !slices.Equal(got, []string{"kpc", "kpo", "kpx"}) {
 			t.Errorf("%s: %v", kind, taken)
 		}
-		if !strings.Contains(taken["kpc"], "claude") || !strings.Contains(taken["kpoy"], filepath.Join(other, "kpoy")) {
+		if !strings.Contains(taken["kpc"], "claude") || !strings.Contains(taken["kpx"], filepath.Join(other, "kpx")) {
 			t.Errorf("%s: %v", kind, taken)
 		}
+	}
+}
+
+// The shortcuts with letters of kp 2.0.0-rc.25 and before stay in the
+// block for now; nothing else does.
+func TestFormer(t *testing.T) {
+	if got := Former([]string{"kp", "kpc", "kpcy", "kpcl", "kpxyr", "kpol", "ls"}); !slices.Equal(got, []string{"kpcy", "kpcl", "kpxyr"}) {
+		t.Errorf("Former: %v", got)
 	}
 }
 
@@ -269,7 +277,7 @@ func TestTakenEndsEarly(t *testing.T) {
 	os.WriteFile(rc, []byte("exit 0\nalias kpc='claude'\nkpo() { :; }\n"), 0o644)
 	p := Probe{Shell: sh, Kind: "bash", Home: h, Env: []string{"PATH=/usr/bin:/bin"}, GOOS: runtime.GOOS, RC: rc}
 	taken, late := p.Taken(context.Background(), Names)
-	if !late || taken["kpc"] == "" || taken["kpo"] == "" || taken["kpcy"] != "" {
+	if !late || taken["kpc"] == "" || taken["kpo"] == "" || taken["kpx"] != "" {
 		t.Errorf("%v %v", taken, late)
 	}
 }

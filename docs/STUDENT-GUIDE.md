@@ -200,7 +200,7 @@ kp keys add "my own OpenRouter key"
 ```
 
 **Then type `kpc`.** It opens your playground, `~/projects/kp-playground`.
-With a Claude subscription, type `kpcl` instead (see
+With a Claude subscription, type `kp claude --login` instead (see
 [Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
@@ -247,53 +247,43 @@ change how it starts:
 | Option | What it does |
 |---|---|
 | `--yolo` | the agent acts without asking ("yolo") |
+| `--continue` | the agent goes on with your last session in this project |
 | `--login` | Claude Code with your Claude login instead of your OpenRouter key, in this project from now on (see [Your Claude subscription](#your-claude-subscription)) |
 | `--key <name>` | the agent takes this key, in this project from now on (see [One agent, another key](#one-agent-another-key)) |
-| `--continue` | the agent goes on with your last session in this project |
 
 **Combine them**, and add a folder if you like:
 
 ```sh
-kp claude ~/ai-mba-2027 --login --continue
+kp claude ~/ai-mba-2027 --yolo --continue
 ```
 
-**For less typing, use the short commands.** `kpc` is `kp claude`, `kpo`
-is `kp opencode`, `kpx` is `kp codex`. A letter after it adds an option: y
-for `--yolo`, l for `--login`, r for `--continue` (r as in resume), in this
-order. So `kpclr` is `kp claude --login --continue`, and `kpcy` is
-`kp claude --yolo`. There are sixteen in all, one for each combination.
+**The next time, type `kpc`** in the project's folder, or with the
+folder, as in `kpc ~/ai-mba-2027`. It starts Claude Code the way you
+started it last time in this project, with `--yolo` and `--continue` or
+without them, and it says which it takes. `kpo` does the same for
+OpenCode, and `kpx` for Codex. To start without them again, type
+`kp claude` once in that project: `kpc` then starts without them too.
 
-![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
-y if the agent acts without asking, l for your Claude login (only with c)
-and r for your last session, in this order. A table lists all sixteen:
-kpc, kpcy, kpcr and kpcyr for Claude Code, the same with o for OpenCode
-and with x for Codex, all with your OpenRouter key, and kpcl, kpcyl, kpclr
-and kpcylr with your Claude login. kpclr is Claude Code with your Claude
-login, in your last session.](img/student-commands.svg)
-
-| Short | Long |
-|---|---|
-| `kpc` | `kp claude` |
-| `kpcy` | `kp claude --yolo` |
-| `kpcl` | `kp claude --login` |
-| `kpcyl` | `kp claude --yolo --login` |
-| `kpcr` | `kp claude --continue` |
-| `kpclr` | `kp claude --login --continue` |
-| `kpo`, `kpoy`, `kpor` | `kp opencode`, with `--yolo`, with `--continue` |
-| `kpx`, `kpxy`, `kpxr` | `kp codex`, with `--yolo`, with `--continue` |
+![You choose the options with the long command, such as kp claude --yolo.
+kingo-pod keeps them for this project, and the next kpc starts Claude Code
+with --yolo again. kp claude without options starts without them, and kpc
+then does too. kpo and kpx do the same for OpenCode and
+Codex.](img/student-commands.svg)
 
 The first time you start Codex, kingo-pod downloads it before it starts
 (about 115 MB), which takes a minute.
 
-**With y (`--yolo`), the agent acts without asking.** Without y, Claude Code and Codex
-ask you before each command and each change of a file (Codex runs commands
-that only read without asking), and OpenCode asks before each command.
-With y, they do the work and show you what they did. The sandbox holds
-either way, and kingo-pod saves your project before each session, so
-`kp undo` can bring it back.
+**With `--yolo`, the agent acts without asking.** Without it, Claude Code
+and Codex ask you before each command and each change of a file (Codex runs
+commands that only read without asking), and OpenCode asks before each
+command. With `--yolo`, they do the work and show you what they did. The
+sandbox holds either way, and kingo-pod saves your project before each
+session, so `kp undo` can bring it back. **`kpc` keeps `--yolo`:** after
+one start with it, the agent acts without asking at every `kpc` in that
+project, until you type `kp claude` without it.
 
-**On a Mac,** y also lets the agent reach every port on your Mac, so that it
-can test a web app the way a developer does.
+**On a Mac,** `--yolo` also lets the agent reach every port on your Mac, so
+that it can test a web app the way a developer does.
 
 ### What the agent can do, and what it cannot
 
@@ -359,8 +349,9 @@ keys, or to remove it from the list (its folder and your files stay).
 On a Mac, kingo-pod can add entries to the menu of a folder in the Finder.
 **Right-click a folder**, then **Quick Actions**, then for example
 **kingo-pod: Claude Code**. It starts Claude Code in that folder, as `kpc`
-does there; **kingo-pod: Claude Code, last session** goes on as `kpcr` does.
-If the folder is no project yet, kingo-pod asks first whether to make it
+does there: the way you started it last time in that project. **kingo-pod:
+OpenCode** and **kingo-pod: Codex** do the same for the other agents. If
+the folder is no project yet, kingo-pod asks first whether to make it
 one: press y. You choose the entries in `kp setup`.
 
 ### A browser for the agent
@@ -594,31 +585,34 @@ on your laptop, [A model on your laptop](#a-model-on-your-laptop).
 Anthropic's models, and your subscription pays.
 
 ```sh
-kpcl
+kp claude --login
 ```
 
 **The first time, log in** when Claude Code asks. Your browser opens: log
 in to Claude and allow the access. If no browser opens, copy the long address
 that Claude Code shows into your browser. If the page then shows a code,
 copy it, paste it into the window where Claude Code runs and press Enter.
-The next time, `kpcl` starts at once. `kpcyl` is the same, without asking
-before each command.
+**The next time, type `kpc`:** it takes your login in this project by
+itself, and so does `kp claude`.
 
 - The model is one of Anthropic's. Type `/model` in Claude Code to pick
   another one.
 - Your login stays outside the sandbox. Claude Code works with a
   placeholder that is of no use outside the sandbox.
-- Only one session can use the login at a time. Two at once would break the
-  login, so kingo-pod does not start a second one.
-- **kingo-pod keeps your choice for the project:** after `kpcl`, `kpc`
-  takes your login there too. Your other projects keep their keys.
+- **Your other projects keep their keys.** `kp claude --login` in another
+  project starts without a new login. Claude Code can use your login in
+  several projects at the same time.
 - **To go back** to the course's model, start with `--key` and your
-  course's key, such as `kpc --key "OpenRouter ai-mba-2027 key"`. Both ways
+  course's key, such as `kp claude --key "OpenRouter ai-mba-2027 key"`. Both ways
   stay set up, side by side.
 - Your apps still use your course's key.
-- **To log out**, run `kp login logout`: kingo-pod then forgets your login,
-  and `kpc` takes your keys again. `kp login` shows whether this laptop has
-  your login.
+- **To log out**, run `kp login logout`: kingo-pod then forgets your login
+  in all your projects, and `kpc` takes your keys again. An open session
+  loses the login within a minute. `kp login` shows whether this laptop
+  has your login.
+- **Claude Code's own `/logout` does not log you out of kingo-pod.** At the
+  next start, `kpc` gives the project your login again, or Claude Code
+  asks you to log in. A new login then counts for all your projects.
 
 ### An API key from Anthropic
 
@@ -786,18 +780,18 @@ It has not been tried with LM Studio or llama.cpp yet.
 and the key's name:
 
 ```sh
-kpc --key ollama
+kp claude --key ollama
 ```
 
 kingo-pod keeps this for Claude Code in this project, so the next `kpc`
 takes the key too. OpenCode, Codex and your apps keep the project's key.
-`--key` works after each short command without l, such as
-`kpxy --key ollama`. If the agent cannot work with the key, it does not
+`--key` works for each agent, such as `kp codex --key ollama`. If the
+agent cannot work with the key, it does not
 start, and kingo-pod names the agents that can. `kp projects` shows your
 choice, such as `kpc: ollama`.
 
 **To go back**, start with `--key` and the project's key, such as
-`kpc --key "OpenRouter ai-mba-2027 key"`. Or run `kp projects`, pick the
+`kp claude --key "OpenRouter ai-mba-2027 key"`. Or run `kp projects`, pick the
 project and choose **Choose its keys**, which sets the keys for all the
 agents at once.
 

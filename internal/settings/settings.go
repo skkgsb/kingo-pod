@@ -31,7 +31,7 @@ func Defaults() Settings {
 		TabCompletion: true,
 		Commits:       true,
 		NonoList:      false,
-		RightClick:    []string{"kpc", "kpcyl", "kpoy"},
+		RightClick:    shortcut.Names(), // kpc, kpo, kpx (part O)
 	}
 }
 
@@ -62,12 +62,25 @@ func Load(path string) (Settings, error) {
 			return Defaults(), fmt.Errorf("%s: %w", path, err)
 		}
 	}
+	if slices.Equal(s.RightClick, []string{"kpc", "kpcyl", "kpoy"}) {
+		// the defaults of kp 2.0.0-rc.21 to rc.25, kept by kp setup: today's
+		s.RightClick = Defaults().RightClick
+	}
 	entries := shortcut.Names() // every shortcut has one (Frank, 12 Dec 2026)
+	menu := s.RightClick[:0:0]  // an empty list stays one: no entries
 	for _, e := range s.RightClick {
+		// an entry with letters of kp 2.0.0-rc.25 and before (kpcyl, the
+		// default then) is its agent's now, which starts as last time
+		// (parts N and O)
+		e = shortcut.Now(e)
 		if !slices.Contains(entries, e) {
 			return Defaults(), fmt.Errorf("%s names the right-click entry %q, which kingo-pod does not have. It has these entries: %s", path, e, strings.Join(entries, " "))
 		}
+		if !slices.Contains(menu, e) {
+			menu = append(menu, e)
+		}
 	}
+	s.RightClick = menu
 	return s, nil
 }
 

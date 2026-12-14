@@ -30,21 +30,14 @@ import (
 type Entry struct{ Name, Title string }
 
 // Entries are the entries of step 2, one per shortcut in the order of the
-// menu (Skizze, Runde 29; all of them since 12 Dec 2026). The title names
-// the agent and what its letters do, l before y before r ("kingo-pod:
-// Claude Code, with login, no questions, last session"): the files on the
-// laptops carry the titles (Bundle), so they stay as they are.
+// menu (Skizze, Runde 29; all of them since 12 Dec 2026). Each starts its
+// agent as last time in the folder's project (part O). The title names the
+// agent ("kingo-pod: Claude Code"): the files on the laptops carry the
+// titles (Bundle), so they stay as they are.
 var Entries = func() []Entry {
-	says := []struct{ flag, words string }{{"--login", "with login"}, {"--yolo", "no questions"}, {"--continue", "last session"}}
 	var out []Entry
 	for _, s := range shortcut.All {
-		title := "kingo-pod: " + versions.Label(s.Agent)
-		for _, w := range says {
-			if slices.Contains(s.Switches, w.flag) {
-				title += ", " + w.words
-			}
-		}
-		out = append(out, Entry{s.Name, title})
+		out = append(out, Entry{s.Name, "kingo-pod: " + versions.Label(s.Agent)})
 	}
 	return out
 }()

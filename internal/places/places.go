@@ -97,6 +97,10 @@ func (p Places) Preview(name string) string { return filepath.Join(p.Home, "king
 // Program is the path of the kingo program itself.
 func (p Places) Program() string { return filepath.Join(p.Bin, "kp") }
 
+// ClaudeLogin is kp's file of the Claude login, which kp login store keeps
+// for nono (part M, internal/login).
+func (p Places) ClaudeLogin() string { return filepath.Join(p.State, "claude-login.json") }
+
 // Programs holds the fixed copies of nono, Claude Code, OpenCode and Codex,
 // one folder per version. Not straight in Share: kingo 1.x keeps its own nono in
 // ~/.local/share/kingo/nono/ and deletes every other version it finds there.

@@ -810,7 +810,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	}
 	switch what {
 	case "claude", "opencode", "codex":
-		return a.startAgent(ctx, what, []string{p.Dir})
+		return a.startAgent(ctx, what, []string{p.Dir}, true) // as kpc there
 	case "show":
 		fmt.Fprintln(a.Out, p.Dir)
 		if err := a.Open(p.Dir); err != nil {

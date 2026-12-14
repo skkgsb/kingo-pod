@@ -25,10 +25,13 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // App is one run of kingo. Tests build one with their own streams, places
@@ -54,6 +57,10 @@ type App struct {
 	// DiskEncrypted says whether the disk is encrypted: FileVault on a Mac,
 	// BitLocker under WSL (diskCheck); ask it through disk, once per run.
 	DiskEncrypted func(context.Context) diskState
+
+	// ClaudeTokenURL is where kp's store of the Claude login renews it
+	// (login.TokenURL); tests: their own.
+	ClaudeTokenURL string
 
 	GOOS    string                 // runtime.GOOS; tests set another
 	WSL     bool                   // Linux inside Windows
@@ -123,7 +130,15 @@ func Main() int {
 		fmt.Fprintln(os.Stderr, "kp:", err)
 		return 1
 	}
-	log, closeLog := logx.Open(p.LogFile())
+	// No log for kp login store: nono starts it for each request it has
+	// no answer to, each minute or so of each session, and without the
+	// environment. Its lines would push what matters out of the log
+	// (logx keeps 1 MiB), and with the student's XDG_STATE_HOME gone,
+	// they would go to a folder kp does not use.
+	log, closeLog := slog.New(slog.DiscardHandler), func() error { return nil }
+	if !isLoginStore(os.Args[1:]) {
+		log, closeLog = logx.Open(p.LogFile())
+	}
 	defer closeLog()
 	a := &App{
 		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Getenv: os.Getenv, Places: p, Log: log,
@@ -144,6 +159,9 @@ func Main() int {
 		Root:          func() bool { return os.Geteuid() == 0 },
 		Restart:       func(path string, argv []string) error { return syscall.Exec(path, argv, os.Environ()) },
 		AppsSettle:    3 * time.Second,
+
+		// nono starts kp login store without the environment: no test URL
+		ClaudeTokenURL: login.TokenURL,
 	}
 	a.Open = a.openFolder
 	a.DiskEncrypted = a.diskCheck()
@@ -248,6 +266,12 @@ func (a *App) commands() []*cobra.Command {
 		[]*cobra.Command{a.loginCmd(), a.mailCmd(), a.courseCmd(), a.backupCmd()})
 }
 
+// isLoginStore reports whether args are kp login store, the command that
+// nono starts for kp's store of the Claude login (part M).
+func isLoginStore(args []string) bool {
+	return len(args) >= 2 && args[0] == "login" && args[1] == "store"
+}
+
 // isWSL reports whether this Linux runs inside Windows (WSL sets
 // WSL_DISTRO_NAME; the kernel names Microsoft).
 func isWSL() bool {
@@ -316,6 +340,9 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 					a.writeCallHelp(c.OutOrStdout(), call)
 					return nil
 				}
+				if err := formerShortcut(args[0]); err != nil {
+					return err
+				}
 				return usageError{fmt.Sprintf("kingo-pod has no command %q. See: kp help", strings.Join(args, " "))}
 			}
 			return target.Help()
@@ -336,6 +363,17 @@ type usageError struct{ msg string }
 
 func (u usageError) Error() string { return u.msg }
 
+// formerShortcut says what to type in place of name, a shortcut with
+// letters of kp 2.0.0-rc.25 and before (parts N and O), and nil for any
+// other name.
+func formerShortcut(name string) error {
+	long, now, ok := shortcut.Former(name)
+	if !ok {
+		return nil
+	}
+	return usageError{fmt.Sprintf("kingo-pod has no %s any more. Type %s once in your project: then %s starts %s that way there", name, long, now.Name, versions.Label(now.Agent))}
+}
+
 // friendly turns cobra's messages into the student's words.
 func friendly(err error) error {
 	msg := err.Error()
@@ -343,6 +381,9 @@ func friendly(err error) error {
 		name := rest
 		if i := strings.Index(rest, " for "); i >= 0 {
 			name = rest[:i]
+		}
+		if err := formerShortcut(strings.Trim(name, `"`)); err != nil {
+			return err
 		}
 		return usageError{fmt.Sprintf("%s is not a kingo-pod command. See: kp help", name)}
 	}

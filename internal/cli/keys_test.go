@@ -213,7 +213,7 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 	a := &App{
 		In: strings.NewReader(stdin), Out: out, Err: errb,
 		Getenv: func(k string) string { return l.env[k] }, Places: l.places, Log: log,
-		HTTP: localOnly(l.client()), OpenRouterURL: l.srv.URL, AnthropicURL: l.srv.URL + "/v1/models",
+		HTTP: localOnly(l.client()), OpenRouterURL: l.srv.URL, AnthropicURL: l.srv.URL + "/v1/models", ClaudeTokenURL: l.srv.URL + "/v1/oauth/token",
 		ModelsURL: cmp.Or(l.models, l.srv.URL+"/api/v1/models"),
 		ZDRURL:    cmp.Or(l.zdr, l.srv.URL+"/api/v1/endpoints/zdr"),
 		Now:       func() time.Time { return time.Date(2027, 3, 2, 11, 40, 0, 0, time.Local) },
@@ -492,7 +492,7 @@ func TestKeysOfAnyKind(t *testing.T) {
 	}{
 		{"sk-ant-api03-0000000000000000000000000000000000\n", []string{"bad"}, "Anthropic does not accept this key. Nothing changed. Copy all of the key and try again"},
 		{goodKey + "\n", []string{"x", "--kind", "anthropic"}, "this looks like a key for OpenRouter, not for Anthropic. Nothing changed"},
-		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpcl"},
+		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kp claude --login"},
 		{"sk-or-v1-0123 4567\n", []string{"x"}, "a key is one word of letters, digits and signs"},
 		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own: kp keys add "my own OpenRouter key"`},
 		{goodKey + "\n", []string{"x", "--kind", "Open AI"}, `"Open AI" cannot name a kind of key`},

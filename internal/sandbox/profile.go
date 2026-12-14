@@ -37,6 +37,9 @@ type Spec struct {
 	UpstreamCA string   // a test's CA for Upstream (nono's tls_ca), "" for the system's
 	KeyCommand []string // the command nono runs outside the sandbox to get the key; OpenRouter only
 	KeyCache   int      // how long nono keeps that key, in seconds; 0: 900
+	// StoreCommand is the command nono runs outside the sandbox to keep
+	// the login, kp login store (part M); Login only.
+	StoreCommand []string
 	// MachRegister: the beginnings of names of Mach services the agent's
 	// programs may register (macOS only; Chrome for look and clickthrough).
 	MachRegister []string
@@ -203,19 +206,24 @@ func Profile(s Spec) map[string]any {
 		}
 	case Login:
 		p["network"] = map[string]any{"block": false}
+		var fields []any
+		var nonces []string
+		for _, f := range ClaudeFields {
+			field := map[string]string{"path": f.Path, "kind": "opaque"}
+			if f.Format != "" {
+				field["format"] = f.Format
+			}
+			fields, nonces = append(fields, field), append(nonces, f.Path)
+		}
 		p["credential_providers"] = map[string]any{
 			ClaudeProvider: map[string]any{
 				"type": "oauth_capture",
 				"token_endpoints": []any{map[string]any{
-					"host": "https://platform.claude.com",
-					"path": "/v1/oauth/token",
-					"response_fields": []any{
-						// the stand-in keeps the beginning Claude Code expects of a login token
-						map[string]string{"path": "access_token", "kind": "opaque", "format": "sk-ant-oat01-{}"},
-						map[string]string{"path": "refresh_token", "kind": "opaque"},
-					},
+					"host":                 ClaudeTokenHost,
+					"path":                 ClaudeTokenPath,
+					"response_fields":      fields,
 					"request_body":         "auto",
-					"request_nonce_fields": []string{"access_token", "refresh_token"},
+					"request_nonce_fields": nonces,
 				}},
 				// platform.claude.com too: without it every other address on
 				// that host gets 502 from nono (found on 14 Nov 2026; Claude
@@ -225,9 +233,20 @@ func Profile(s Spec) map[string]any {
 				// host. Which paths Claude Code needs there shows only a real
 				// login on a laptop, so this waits for one.
 				"api_hosts": []string{"https://api.anthropic.com", "https://platform.claude.com"},
+				// kp keeps the login, one for every session (part M): nono
+				// then neither reads nor writes its own file of logins
+				// (nono 0.83: oauth_capture/mod.rs, persist_path)
+				"store": "cmd://" + LoginCapture,
 			},
 		}
 		p["credential_routes"] = []any{map[string]string{"name": ClaudeRoute, "provider": ClaudeProvider}}
+		p["credential_capture"] = map[string]any{
+			LoginCapture: map[string]any{
+				"provider":       map[string]any{"command": s.StoreCommand},
+				"timeout_secs":   LoginTimeoutSeconds,
+				"cache_ttl_secs": LoginCacheSeconds,
+			},
+		}
 	}
 	// No route to this laptop, not for the apps either (a test's fake model
 	// aside): nono then takes the laptop out of NO_PROXY and refuses to

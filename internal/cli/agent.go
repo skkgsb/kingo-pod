@@ -40,13 +40,10 @@ import (
 
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
-	start := func(name, agent string, switches []string) *cobra.Command {
-		own := " [--yolo]"
-		if !slices.Contains(switches, "--login") { // --key and --login do not go together
-			own = " [--key <name>]" + own
-		}
-		if shortcut.Takes(agent, "--login") {
-			own += " [--login]" // l: Claude Code only
+	start := func(name, agent string, again bool) *cobra.Command {
+		own := " [--key <name>] [--yolo]"
+		if shortcut.TakesLogin(agent) {
+			own += " [--login]" // Claude Code only; not with --key
 		}
 		return &cobra.Command{
 			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
@@ -54,18 +51,15 @@ func (a *App) agentCmds() []*cobra.Command {
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
 			RunE: func(c *cobra.Command, args []string) error {
-				return a.startAgent(c.Context(), agent, slices.Concat(switches, args))
+				return a.startAgent(c.Context(), agent, args, again)
 			},
 		}
 	}
 	for _, s := range shortcut.All {
-		out = append(out, start(s.Name, s.Agent, s.Switches))
-		if len(s.Switches) == 0 {
-			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
-			// opencode kpo, kp codex kpx; --yolo, --login and --continue
-			// make y, l and r
-			out = append(out, start(s.Agent, s.Agent, nil))
-		}
+		// kpc as the last start in the project (again), and the agent by
+		// name with only the switches its line names (Frank, 12 Dec 2026:
+		// kp claude; part O)
+		out = append(out, start(s.Name, s.Agent, true), start(s.Agent, s.Agent, false))
 	}
 	out = append(out, &cobra.Command{
 		Use:    "listen-check",
@@ -134,7 +128,10 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
-func (a *App) startAgent(ctx context.Context, name string, args []string) error {
+// startAgent starts the agent name with the start line args; again: as
+// the agent's last start in the project did, with its --yolo and
+// --continue (kpc), else with only those in args (kp claude).
+func (a *App) startAgent(ctx context.Context, name string, args []string, again bool) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
@@ -150,18 +147,19 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if err != nil || p == nil {
 		return err
 	}
+	yolo, opts.cont = a.switchesAgain(p, name, yolo, opts.cont, args, again)
 	// --login is kept like a key (namedKey): the next start without --key
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
 	// arbeiten"). chose says a new choice, once the list keeps it.
-	var chose, keptLogin string // keptLogin: the way to a key, when the login was kept
+	var chose string
 	switch {
 	case login && p.AgentKeys[name] != project.Login:
 		p.Take(name, project.Login)
 		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
 	case !login && opts.key == "" && takesLogin(p, name):
-		login, keptLogin = true, a.backToKey(l, p, name)
-		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), keptLogin)
+		login = true
+		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
 	}
 	if opts.cont && !agent.Started(a.Places, name, p.ID) {
 		// no session to go on with, and Claude Code would stop: "No
@@ -184,6 +182,12 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 			return err
 		}
 		defer unlock()
+		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
+		if login {
+			if err := a.moveOldLogin(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	// the key first, which asks nothing; then Touch ID, if it guards the
 	// keys, before the apps start: a cancel stops here, and the apps do
@@ -353,31 +357,23 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if err != nil {
 		return err
 	}
-	// before Prepare, which writes the login's folder that a running
-	// session uses (code review of 6o)
-	if login && !a.DryRun() {
-		busy := "a session with your login is open already. Close it first, because two sessions with the same login break each other's login"
-		if keptLogin != "" {
-			busy += ". " + versions.Label(name) + " takes your login here, as you chose with --login. To start it with a key: " + keptLogin
-		}
-		unlock, err := a.loginLock(busy)
-		if err != nil {
-			return err
-		}
-		defer unlock()
-	}
 	if err := plan.Prepare(); err != nil {
 		return err
 	}
 	if yolo {
-		fmt.Fprintln(a.Err, "  You started the agent with y. It asks no questions, and it can reach every port on this laptop.\n"+
-			"  Without y, the agent asks before it acts. Then it reaches only your dev server and the apps of the course.")
+		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.\n"+
+			"  Without --yolo, it asks before it acts. Then it reaches only your dev server and the apps of the course.")
 	} else if note := agent.AsklessNote(req); note != "" {
 		fmt.Fprintln(a.Err, "  "+note)
 	}
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())
 		return nil
+	}
+	if login {
+		// after the dry run, which changes no file of the login, and after
+		// moveOldLogin, whose stand-ins it may give (part M3b)
+		a.shareLogin(p.ID)
 	}
 	// kingo waits for the session, to commit after it (Skizze, "Projekt-Ordner")
 	if s.Commits {
@@ -411,6 +407,45 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		return exitCode(code)
 	}
 	return nil
+}
+
+// switchesAgain are --yolo and --continue for the agent's start in p: with
+// again (kpc), those of the line and of the agent's last start in p, else
+// those of the line (kp claude). p keeps them for the next kpc. A kept
+// --continue skips a start with no session to go on with, or whose line
+// gives the agent a word of its own first, a subcommand or a prompt (kpx
+// exec, kpo models), and stays kept.
+func (a *App) switchesAgain(p *project.Project, name string, yolo, cont bool, args []string, again bool) (bool, bool) {
+	var kept []string
+	if again {
+		kept = p.AgentSwitches[name]
+	}
+	var keep []string
+	for _, sw := range []struct {
+		flag string
+		on   bool
+	}{{"--yolo", yolo}, {"--continue", cont}} {
+		if sw.on || slices.Contains(kept, sw.flag) {
+			keep = append(keep, sw.flag)
+		}
+	}
+	p.KeepSwitches(name, keep)
+	var took []string // what the last start gives this one
+	if !yolo && slices.Contains(kept, "--yolo") {
+		yolo, took = true, append(took, "--yolo")
+	}
+	if !cont && slices.Contains(kept, "--continue") && (len(args) == 0 || strings.HasPrefix(args[0], "-")) && agent.Started(a.Places, name, p.ID) {
+		cont, took = true, append(took, "--continue")
+	}
+	if len(took) > 0 {
+		them := "it"
+		if len(took) > 1 {
+			them = "them"
+		}
+		fmt.Fprintf(a.Err, "%s starts %s as last time in this project, with %s. To start without %s: kp %s %s\n",
+			shortcut.Plain(name), versions.Label(name), strings.Join(took, " and "), them, name, quoteArg(a.short(p.Dir)))
+	}
+	return yolo, cont
 }
 
 // findKey is the project's key for the agent: the project's, the only
@@ -460,7 +495,7 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
-	return errors.New("you " + a.noKeyYet(f))
+	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
 }
 
 // whyNot says why the agent cannot take k in p, when one of these is why:
@@ -483,7 +518,7 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 }
 
 // backToKey is how the student goes from the agent's login back to a key:
-// kpc --key with the key that the project gives the agent, if kp can
+// kp claude --key with the key that the project gives the agent, if kp can
 // name it.
 func (a *App) backToKey(l *project.List, p *project.Project, agent string) string {
 	if f, err := keys.Load(a.Places.KeysFile()); err == nil {
@@ -492,7 +527,7 @@ func (a *App) backToKey(l *project.List, p *project.Project, agent string) strin
 			return keyLine(agent, def)
 		}
 	}
-	return shortcut.Plain(agent) + " --key <name>"
+	return "kp " + agent + " --key <name>"
 }
 
 // notOffered says that the provider of the key k (km: the one its course

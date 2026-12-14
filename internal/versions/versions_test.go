@@ -59,7 +59,11 @@ func TestAgePluginOnMacsOnly(t *testing.T) {
 // "proxy.<route>_<n>"). Read again for 0.83.0 on 5 Dec 2026: persist.rs,
 // the file's place and the names are as in 0.82.0. Before a new nono: read both
 // files of the new version, fix loginstore.go if they changed, then move
-// this line. The login lock waits for nono issue 2087 (cli/login.go).
+// this line. Since part M2 kp keeps the login itself (internal/login, the
+// store protocol of nono 0.83: proxy_runtime/oauth_store.rs and
+// oauth_capture/command_store.rs; read those too). kpc --login moves a login of
+// kp 2.0.0-rc.25 and before from nono's file into kp's (part M3), and kp
+// login logout reads nono's file for one that is still there.
 func TestNonoOfTheLoginStore(t *testing.T) {
 	if v := Version("nono"); v != "0.83.0" {
 		t.Errorf("nono %s: check internal/sandbox/loginstore.go against its persist.rs and proxy_runtime.rs first", v)

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -166,24 +167,25 @@ func TestKcGivesTheAgentsPsql(t *testing.T) {
 	}
 }
 
-func TestKcyAndLinux(t *testing.T) {
+func TestYoloAndLinux(t *testing.T) {
 	l := newLaptop(t)
 	practice(t, l)
 	l.env["KINGO_DRY_RUN"] = "1"
 	l.goos = "linux"
-	r := l.run("", "kpcy", "~/projects/practice")
+	r := l.run("", "claude", "--yolo", "~/projects/practice")
 	s := readJSON(t, filepath.Join(agentDir(t, l, "claude"), "kingo-settings.json"))
 	if !strings.Contains(r.out, "--dangerously-skip-permissions") || strings.Contains(r.out, "--permission-mode") || s["permissions"].(map[string]any)["defaultMode"] != nil {
-		t.Errorf("kpcy: %v\n%s", s["permissions"], r.out)
+		t.Errorf("--yolo: %v\n%s", s["permissions"], r.out)
 	}
 	if !strings.Contains(r.out, "--read-file ") || !strings.Contains(r.out, " sandbox-exec -- ") {
 		t.Errorf("no Unix socket lock on Linux:\n%s", r.out)
 	}
 }
 
-// y opens this laptop to the agent: every port, to connect and to listen,
-// and look and clickthrough without their locks (Frank, 2 Dec 2026: "1. a").
-// Without y it stays closed.
+// --yolo opens this laptop to the agent: every port, to connect and to
+// listen, and look and clickthrough without their locks (Frank, 2 Dec
+// 2026: "1. a"), and kpc opens it again (part O). Without it, the laptop
+// stays closed.
 func TestYoloOpensTheLaptop(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
@@ -200,15 +202,20 @@ func TestYoloOpensTheLaptop(t *testing.T) {
 		return mac == "map[network:map[open_port:[0]]]"
 	}
 	for _, c := range []struct {
-		cmd, profile string
-		open         bool
+		cmd     []string
+		profile string
+		open    bool
 	}{
-		{"kpc", "kingo-claude-course-key", false},
-		{"kpcy", "kingo-claude-course-key", true},
-		{"kpo", "kingo-opencode-course-key", false},
-		{"kpoy", "kingo-opencode-course-key", true},
+		{[]string{"kpc"}, "kingo-claude-course-key", false},
+		{[]string{"claude", "--yolo"}, "kingo-claude-course-key", true},
+		{[]string{"kpc"}, "kingo-claude-course-key", true},
+		{[]string{"claude"}, "kingo-claude-course-key", false},
+		{[]string{"kpc"}, "kingo-claude-course-key", false},
+		{[]string{"opencode"}, "kingo-opencode-course-key", false},
+		{[]string{"kpo", "--yolo"}, "kingo-opencode-course-key", true},
+		{[]string{"kpo"}, "kingo-opencode-course-key", true},
 	} {
-		r := l.run("", c.cmd)
+		r := l.run("", c.cmd...)
 		if r.code != 0 {
 			t.Fatalf("%s: %d %s", c.cmd, r.code, r.err)
 		}
@@ -219,7 +226,7 @@ func TestYoloOpensTheLaptop(t *testing.T) {
 			t.Errorf("%s:\n%s\n%s", c.cmd, r.out, r.err)
 		}
 		note := r.out
-		if strings.HasPrefix(c.cmd, "kpo") {
+		if c.cmd[0] == "kpo" || c.cmd[0] == "opencode" {
 			data, _ := os.ReadFile(filepath.Join(agentDir(t, l, "opencode"), "kingo-start.md"))
 			note = string(data)
 			os.Remove(filepath.Join(agentDir(t, l, "opencode"), "kingo-start.md"))
@@ -266,23 +273,24 @@ func TestKoAndKoy(t *testing.T) {
 		t.Errorf("OpenCode's session folder not made: %v", err)
 	}
 	for args, want := range map[string]string{
-		"":           " --auto\n",
-		"run hello":  " run --auto hello\n",
-		"--continue": " --auto --continue\n",
-		"models":     " models\n",
+		"":                 " --auto\n",
+		"run hello":        " run --auto hello\n",
+		"run --auto hello": " run --auto hello\n", // once
+		"--continue":       " --auto --continue\n",
+		"models":           " models\n",
 	} {
-		r := l.run("", append([]string{"kpoy", dir}, strings.Fields(args)...)...)
+		r := l.run("", append([]string{"opencode", "--yolo", dir}, strings.Fields(args)...)...)
 		if !regexp.MustCompile(`/opencode --server http://127\.0\.0\.1:\d+` + regexp.QuoteMeta(want)).MatchString(r.out) {
-			t.Errorf("kpoy %s: want %q in\n%s", args, want, r.out)
+			t.Errorf("--yolo %s: want %q in\n%s", args, want, r.out)
 		}
 	}
 	conf = readJSON(t, filepath.Join(agentDir(t, l, "opencode"), "opencode.json"))
 	if conf["permissions"] == nil {
-		t.Errorf("kpoy changed the config that kpo uses: %v", conf)
+		t.Errorf("--yolo changed the config that kpo uses: %v", conf)
 	}
 }
 
-// r at the agent's first start in a project: there is no session to go
+// --continue at the agent's first start in a project: there is no session to go
 // on with, so the agent starts without --continue, and kp says so; the
 // next start goes on. Claude Code with the login and with a key count as
 // one, as they share the sessions (Frank, 12 Dec 2026).
@@ -292,15 +300,15 @@ func TestContinueAtTheFirstStart(t *testing.T) {
 	l.env["KINGO_DRY_RUN"] = "1"
 	for _, c := range []struct {
 		args  []string
-		fresh string // the agent that starts a new session, or "" for r
+		fresh string // the agent that starts a new session, or "" for --continue
 	}{
-		{[]string{"kpcr", dir}, "Claude Code"},
-		{[]string{"kpcr", dir}, ""},
-		{[]string{"kpclr", dir}, ""},
+		{[]string{"claude", "--continue", dir}, "Claude Code"},
+		{[]string{"kpc", dir}, ""}, // --continue as last time
+		{[]string{"claude", "--continue", "--login", dir}, ""},
 		{[]string{"opencode", "--continue", dir}, "OpenCode"},
-		{[]string{"kpor", dir}, ""},
-		{[]string{"kpxyr", dir}, "Codex"},
-		{[]string{"kpxr", dir}, ""},
+		{[]string{"opencode", "--continue", dir}, ""},
+		{[]string{"codex", "--yolo", "--continue", dir}, "Codex"},
+		{[]string{"codex", "--continue", dir}, ""},
 	} {
 		r := l.run("", c.args...)
 		fresh := c.fresh != ""
@@ -314,9 +322,95 @@ func TestContinueAtTheFirstStart(t *testing.T) {
 		}
 	}
 	other := newProject(t, l, "thesis")
-	l.run("", "kpcl", other)
-	if r := l.run("", "kpcr", other); !strings.Contains(r.out, " --continue") {
-		t.Errorf("kpcr after kpcl: %q\n%s", r.err, r.out)
+	l.run("", "claude", "--login", other)
+	if r := l.run("", "claude", "--continue", other); !strings.Contains(r.out, " --continue") {
+		t.Errorf("--continue after kp claude --login: %q\n%s", r.err, r.out)
+	}
+}
+
+// kpc starts as the last start in the project did, with its --yolo and
+// --continue, per project and per agent; kp claude with only the switches
+// its line names (part O; Frank, 14 Dec 2026: "set kpc to what was picked
+// last").
+func TestKpcAsLastTime(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	thesis := newProject(t, l, "thesis")
+	l.env["KINGO_DRY_RUN"] = "1"
+	const yolo, cont = "--dangerously-skip-permissions", " --continue"
+	kept := func(dir, agent string) []string {
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		return p.AgentSwitches[agent]
+	}
+	for _, c := range []struct {
+		args       []string
+		want, lack []string // in the plan
+		said       string   // kp's line on what kpc takes again
+		keeps      []string // what kpc takes next time
+	}{
+		{[]string{"kpc", dir}, nil, []string{yolo, cont}, "", nil},
+		{[]string{"claude", "--yolo", "--continue", dir}, []string{yolo, cont}, nil, "", []string{"--yolo", "--continue"}},
+		{[]string{"kpc", dir, "-p", "hi"}, []string{yolo, cont + " -p hi"}, nil, "kpc starts Claude Code as last time in this project, with --yolo and --continue. To start without them: kp claude ~/projects/practice\n", []string{"--yolo", "--continue"}},
+		{[]string{"kpc", thesis}, nil, []string{yolo, cont}, "", nil}, // per project
+		{[]string{"claude", dir}, nil, []string{yolo, cont}, "", nil},
+		{[]string{"kpc", dir}, nil, []string{yolo, cont}, "", nil},
+		{[]string{"kpc", "--yolo", dir}, []string{yolo}, []string{cont}, "", []string{"--yolo"}},
+		{[]string{"kpc", dir, "--continue"}, []string{yolo, cont}, nil, "kpc starts Claude Code as last time in this project, with --yolo. To start without it: kp claude ~/projects/practice\n", []string{"--yolo", "--continue"}},
+	} {
+		r := l.run("", c.args...)
+		if r.code != 0 {
+			t.Errorf("%q: %d %q", c.args, r.code, r.err)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(r.out, w) {
+				t.Errorf("%q lacks %q:\n%s", c.args, w, r.out)
+			}
+		}
+		for _, w := range c.lack {
+			if strings.Contains(r.out, w) {
+				t.Errorf("%q has %q:\n%s", c.args, w, r.out)
+			}
+		}
+		if c.said == "" && strings.Contains(r.err, "as last time") || !strings.Contains(r.err, c.said) {
+			t.Errorf("%q said:\n%s", c.args, r.err)
+		}
+		in := dir
+		if slices.Contains(c.args, thesis) {
+			in = thesis
+		}
+		if got := kept(in, "claude"); !slices.Equal(got, c.keeps) {
+			t.Errorf("%q keeps %q", c.args, got)
+		}
+	}
+	// per agent; a kept --continue skips a start that cannot go on, and
+	// stays (CheckLine)
+	if r := l.run("", "kpo", dir); r.code != 0 || strings.Contains(r.out, "--auto") || strings.Contains(r.err, "as last time") {
+		t.Errorf("kpo: %d %q\n%s", r.code, r.err, r.out)
+	}
+	l.run("", "opencode", "--continue", dir)
+	if r := l.run("", "kpo", dir, "models"); r.code != 0 || !regexp.MustCompile(`/opencode --server http://127\.0\.0\.1:\d+ models\n`).MatchString(r.out) || strings.Contains(r.err, "as last time") {
+		t.Errorf("kpo models: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if r := l.run("", "kpo", dir); r.code != 0 || !strings.Contains(r.out, " --continue\n") {
+		t.Errorf("kpo after kpo models: %d %q\n%s", r.code, r.err, r.out)
+	}
+	l.run("", "codex", "--continue", dir)
+	if r := l.run("", "kpx", dir, "exec", "x"); r.code != 0 || strings.Contains(r.out, "resume --last") || strings.Contains(r.err, "as last time") {
+		t.Errorf("kpx exec: %d %q\n%s", r.code, r.err, r.out)
+	}
+	// no session yet: no --continue, and no line about it
+	list := projects(t, l)
+	p, _ := list.Find(thesis, l.places.Home)
+	p.KeepSwitches("codex", []string{"--continue"})
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "kpx", thesis); r.code != 0 || strings.Contains(r.out, "resume --last") || strings.Contains(r.err, "as last time") || strings.Contains(r.err, "new session") {
+		t.Errorf("kpx without a session: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if got := kept(thesis, "codex"); !slices.Equal(got, []string{"--continue"}) {
+		t.Errorf("thesis keeps %q", got)
 	}
 }
 
@@ -338,43 +432,42 @@ func TestAgentsByName(t *testing.T) {
 	}{
 		{[]string{"claude", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", " -p hi"}, []string{"--continue", "--dangerously"}, ""},
 		{[]string{"claude", "--yolo", dir, "--continue", "-p", "hi"}, []string{"--dangerously-skip-permissions", " --continue -p hi"}, nil, open},
-		{[]string{"kpc", dir, "--yolo"}, []string{"--dangerously-skip-permissions"}, nil, open},
+		{[]string{"claude", dir, "--yolo"}, []string{"--dangerously-skip-permissions"}, nil, open},
 		{[]string{"claude", dir, "--login"}, []string{"/kingo-claude-login.json"}, []string{"/kingo-claude-course-key.json"}, ""},
-		{[]string{"kpcl", dir, "--yolo"}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions"}, nil, open},
-		// kpc takes the login from now on (TestAgentKeys); --key with the
-		// project's key goes back to it
-		{[]string{"kpc", dir, "--key", "course key"}, []string{"/kingo-claude-course-key.json"}, []string{"/kingo-claude-login.json"}, ""},
+		{[]string{"claude", "--login", dir, "--yolo"}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions"}, nil, open},
+		// the login from now on (TestAgentKeys); --key with the project's
+		// key goes back to it
+		{[]string{"claude", dir, "--key", "course key"}, []string{"/kingo-claude-course-key.json"}, []string{"/kingo-claude-login.json"}, ""},
 		{[]string{"opencode", dir, "--continue"}, []string{"/kingo-opencode-course-key.json", " --continue\n"}, []string{"--auto"}, ""},
 		{[]string{"opencode", dir, "--yolo", "--continue", "run", "hi"}, []string{" run --auto --continue hi\n"}, nil, open},
-		// r is --continue (Frank, 12 Dec 2026: every combination)
-		{[]string{"kpcr", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", " --continue -p hi"}, []string{"--dangerously"}, ""},
-		{[]string{"kpcylr", dir}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions", " --continue"}, nil, open},
-		{[]string{"kpc", dir, "--key=course key"}, []string{"/kingo-claude-course-key.json"}, nil, ""},
-		{[]string{"kpor", dir, "run", "hi"}, []string{" run --continue hi\n"}, []string{"--auto"}, ""},
-		{[]string{"kpxyr", dir, "hi"}, []string{" resume --last hi\n"}, nil, open},
-		// the agents' own switches go on, with kp's line, and no y
-		{[]string{"kpc", dir, "-p", "--dangerously-skip-permissions", "x"}, []string{"-p --dangerously-skip-permissions x"}, nil,
-			"The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it. For the open laptop: kp claude --yolo (kpcy)."},
+		{[]string{"claude", "--continue", dir, "-p", "hi"}, []string{"/kingo-claude-course-key.json", " --continue -p hi"}, []string{"--dangerously"}, ""},
+		{[]string{"claude", "--yolo", "--continue", "--login", dir}, []string{"/kingo-claude-login.json", "--dangerously-skip-permissions", " --continue"}, nil, open},
+		{[]string{"claude", dir, "--key=course key"}, []string{"/kingo-claude-course-key.json"}, nil, ""},
+		{[]string{"opencode", "--continue", dir, "run", "hi"}, []string{" run --continue hi\n"}, []string{"--auto"}, ""},
+		{[]string{"codex", "--yolo", "--continue", dir, "hi"}, []string{" resume --last hi\n"}, nil, open},
+		// the agents' own switches go on, with kp's line, and no --yolo
+		{[]string{"claude", dir, "-p", "--dangerously-skip-permissions", "x"}, []string{"-p --dangerously-skip-permissions x"}, nil,
+			"The agent acts without asking (--dangerously-skip-permissions), and this laptop stays closed to it. For the open laptop: kp claude --yolo."},
 		{[]string{"claude", dir, "--permission-mode", "bypassPermissions"}, []string{"--permission-mode bypassPermissions"}, nil, "(--permission-mode bypassPermissions)"},
-		{[]string{"kpcl", dir, "--permission-mode=bypassPermissions"}, nil, nil, "kp claude --yolo --login (kpcyl)"},
-		{[]string{"kpc", dir, "--key", "course key"}, nil, nil, ""},
-		{[]string{"kpcr", dir, "--dangerously-skip-permissions"}, nil, nil, "kp claude --yolo --continue (kpcyr)"},
-		{[]string{"kpc", dir, "--permission-mode", "auto"}, []string{"--permission-mode auto"}, nil, "(--permission-mode auto)"},
-		{[]string{"kpor", dir, "--auto"}, nil, nil, "kp opencode --yolo --continue (kpoyr)"},
-		{[]string{"kpo", dir, "run", "--auto", "x"}, []string{" run --auto x\n"}, nil, "(--auto), and this laptop stays closed to it. For the open laptop: kp opencode --yolo (kpoy)."},
-		{[]string{"kpx", dir, "exec", "--dangerously-bypass-approvals-and-sandbox", "x"}, nil, nil, "kp codex --yolo (kpxy)"},
+		{[]string{"claude", "--login", dir, "--permission-mode=bypassPermissions"}, nil, nil, "For the open laptop: kp claude --yolo."},
+		{[]string{"claude", dir, "--key", "course key"}, nil, nil, ""},
+		{[]string{"claude", "--continue", dir, "--dangerously-skip-permissions"}, nil, nil, "For the open laptop: kp claude --yolo --continue."},
+		{[]string{"claude", dir, "--permission-mode", "auto"}, []string{"--permission-mode auto"}, nil, "(--permission-mode auto)"},
+		{[]string{"opencode", "--continue", dir, "--auto"}, nil, nil, "For the open laptop: kp opencode --yolo --continue."},
+		{[]string{"opencode", dir, "run", "--auto", "x"}, []string{" run --auto x\n"}, nil, "(--auto), and this laptop stays closed to it. For the open laptop: kp opencode --yolo."},
+		{[]string{"codex", dir, "exec", "--dangerously-bypass-approvals-and-sandbox", "x"}, nil, nil, "For the open laptop: kp codex --yolo."},
 		{[]string{"codex", dir, "-m", "x", "--yolo"}, nil, nil, "(--yolo)"},
-		{[]string{"kpx", dir, "-a", "never"}, nil, nil, "(-a never)"},
-		{[]string{"kpx", dir, "--ask-for-approval=never"}, nil, nil, "(--ask-for-approval never)"},
-		{[]string{"kpx", dir, "-c", `approval_policy = "never"`}, nil, nil, "(-c approval_policy=never)"},
+		{[]string{"codex", dir, "-a", "never"}, nil, nil, "(-a never)"},
+		{[]string{"codex", dir, "--ask-for-approval=never"}, nil, nil, "(--ask-for-approval never)"},
+		{[]string{"codex", dir, "-c", `approval_policy = "never"`}, nil, nil, "(-c approval_policy=never)"},
 		// another mode of the student's own goes on, without a line
 		{[]string{"claude", dir, "--permission-mode", "plan"}, []string{"--permission-mode plan"}, nil, ""},
-		{[]string{"kpc", dir, "--auto"}, nil, nil, ""},
+		{[]string{"claude", dir, "--auto"}, nil, nil, ""},
 		// after --, what the agent hands on: kp's switches are no mistake there
 		{[]string{"claude", dir, "mcp", "add", "s", "--", "t", "--login"}, []string{" mcp add s -- t --login"}, nil, ""},
-		{[]string{"kpx", dir, "mcp", "add", "s", "--", "t", "--yolo"}, nil, nil, ""},
+		{[]string{"codex", dir, "mcp", "add", "s", "--", "t", "--yolo"}, nil, nil, ""},
 		// with it, Claude Code still starts in the mode that asks
-		{[]string{"kpc", dir, "--allow-dangerously-skip-permissions"}, nil, nil, ""},
+		{[]string{"claude", dir, "--allow-dangerously-skip-permissions"}, nil, nil, ""},
 	} {
 		r := l.run("", c.args...)
 		if r.code != 0 {
@@ -401,10 +494,10 @@ func TestAgentsByName(t *testing.T) {
 		want string
 	}{
 		{[]string{"claude", dir, "--model", "opus", "--yolo"}, "kingo-pod takes --yolo only before the agent's own options: kp claude --yolo, then the agent's"},
-		{[]string{"kpc", dir, "--model", "opus", "--login"}, "kingo-pod takes --login only before the agent's own options: kp claude --login"},
+		{[]string{"claude", dir, "--model", "opus", "--login"}, "kingo-pod takes --login only before the agent's own options: kp claude --login"},
 		{[]string{"codex", dir, "-m", "x", "--continue"}, "kingo-pod takes --continue only before the agent's own options: kp codex --continue"},
 		{[]string{"opencode", dir, "--login"}, "OpenCode with your own login (--login) comes in a later version"},
-		{[]string{"kpxy", dir, "--login"}, "Codex with your own login (--login) comes in a later version"},
+		{[]string{"codex", "--yolo", dir, "--login"}, "Codex with your own login (--login) comes in a later version"},
 		{[]string{"opencode", dir, "--continue", "models"}, "--continue goes only with OpenCode itself or its run, not with opencode models. For run, name the folder first"},
 	} {
 		if r := l.run("", c.args...); r.code != 2 || !strings.Contains(r.err, c.want) {
@@ -417,23 +510,23 @@ func TestKclWithoutKey(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	l.env["KINGO_DRY_RUN"] = "1"
-	r := l.run("", "kpcl", dir)
+	r := l.run("", "kpc", "--login", dir)
 	if r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json --allow-cwd") {
-		t.Fatalf("kpcl: %d %q\n%s", r.code, r.err, r.out)
+		t.Fatalf("kpc --login: %d %q\n%s", r.code, r.err, r.out)
 	}
 	s := readJSON(t, filepath.Join(agentDir(t, l, "claude-login"), "kingo-settings.json"))
 	if s["env"].(map[string]any)["ANTHROPIC_MODEL"] != "" {
 		t.Errorf("login settings pick a model: %v", s["env"])
 	}
 	// kpc takes the login from now on (TestAgentKeys)
-	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json") || !strings.Contains(r.err, "as you chose with --login. For a key: kpc --key <name>") {
-		t.Errorf("kpc after kpcl: %d %q", r.code, r.err)
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json") || !strings.Contains(r.err, "as you chose with --login. For a key: kp claude --key <name>") {
+		t.Errorf("kpc after kpc --login: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "kpc", dir, "--key", "mine"); r.code != 1 || !strings.Contains(r.err, `no key "mine"`) {
 		t.Errorf("kpc --key without key: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "kpcl", "~"); r.code != 1 || !strings.Contains(r.err, "home folder") {
-		t.Errorf("kpcl ~: %d %q", r.code, r.err)
+	if r := l.run("", "kpc", "--login", "~"); r.code != 1 || !strings.Contains(r.err, "home folder") {
+		t.Errorf("kpc --login ~: %d %q", r.code, r.err)
 	}
 }
 
@@ -618,7 +711,7 @@ func TestKoXDGInsideOnly(t *testing.T) {
 	dir := practice(t, l)
 	installed(t, l, "nono", "opencode")
 	l.parent = []string{"PATH=/usr/bin", "HOME=" + l.places.Home, "SHLVL=2", "XDG_CONFIG_HOME=" + filepath.Join(l.places.Home, "mine")}
-	if r := l.run("", "kpoy", dir); r.code != 0 {
+	if r := l.run("", "opencode", "--yolo", dir); r.code != 0 {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 	argv := strings.Join(l.exec, " ")
@@ -708,16 +801,18 @@ func TestProjectsApartOnLinux(t *testing.T) {
 	}
 }
 
-func TestLoginShared(t *testing.T) {
+// The real tokens of the Claude login are kp's, for every session (part M).
+func TestLoginStoreCommand(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	l.env["KINGO_DRY_RUN"] = "1"
-	if r := l.run("", "kpcl", dir); r.code != 0 {
+	if r := l.run("", "kpc", "--login", dir); r.code != 0 {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
-	link := filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json")
-	if target, err := os.Readlink(link); err != nil || target != filepath.Join(l.places.Share, "agents", "claude-login", "shared", ".credentials.json") {
-		t.Errorf("the login is not shared: %q %v", target, err)
+	capture := readJSON(t, profileFile(t, l, "kingo-claude-login"))["credential_capture"].(map[string]any)[sandbox.LoginCapture].(map[string]any)
+	cmd := capture["provider"].(map[string]any)["command"].([]any)
+	if len(cmd) != 5 || !filepath.IsAbs(cmd[0].(string)) || fmt.Sprint(cmd[1:]) != fmt.Sprint([]any{"login", "store", "--state", l.places.State}) {
+		t.Errorf("the store of the login: %v", cmd)
 	}
 }
 

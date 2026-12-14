@@ -50,9 +50,18 @@ func TestProfileOpenRouterClaude(t *testing.T) {
 }
 
 func TestProfileLoginAndOpenCode(t *testing.T) {
-	login := Profile(Spec{Name: "kingo-claude-login", Agent: "claude", Way: Login, ConfigDir: "/c"})
+	login := Profile(Spec{Name: "kingo-claude-login", Agent: "claude", Way: Login, ConfigDir: "/c", StoreCommand: []string{"/h/.local/bin/kp", "login", "store", "--state", "/s"}})
 	if _, ok := login["credential_providers"]; !ok || login["network"].(map[string]any)["block"] != false {
 		t.Errorf("login profile %v", login)
+	}
+	data, _ := json.Marshal(login)
+	for _, want := range []string{
+		`"store":"cmd://kingo_login"`,
+		`"credential_capture":{"kingo_login":{"cache_ttl_secs":60,"provider":{"command":["/h/.local/bin/kp","login","store","--state","/s"]},"timeout_secs":20}}`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("the login profile lacks %s:\n%s", want, data)
+		}
 	}
 	oc := Profile(Spec{Name: "kingo-opencode-x", Agent: "opencode", Way: OpenRouter, ConfigDir: "/o", Upstream: "https://openrouter.ai/api/v1", KeyCommand: []string{"k"}})
 	creds := oc["network"].(map[string]any)["custom_credentials"].(map[string]any)
@@ -119,8 +128,8 @@ func TestProfileWithApps(t *testing.T) {
 			if len(routes) != 1 || routes["anthropic"] == nil || strings.Join(toStrings(net["credentials"].([]any)), " ") != "anthropic" {
 				t.Errorf("way %d: %v", way, net)
 			}
-		} else if len(net) != 1 || net["block"] != false || p["credential_capture"] != nil {
-			t.Errorf("way %d: %v", way, net)
+		} else if capture, _ := p["credential_capture"].(map[string]any); len(net) != 1 || net["block"] != false || len(capture) != 1 || capture["kingo_login"] == nil {
+			t.Errorf("way %d: %v, %v", way, net, capture) // no key, only kp's store of the login
 		}
 		if _, ok := net["no_proxy"]; ok {
 			t.Errorf("way %d: no_proxy", way)

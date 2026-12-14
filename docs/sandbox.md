@@ -9,7 +9,7 @@ browser), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
-closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpcyl`, `kpoy` and `kpxy` open,
+closed, as `kpc`, `kpo` and `kpx` do at first; O1 to O4 show what `--yolo` opens,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop").
 
@@ -32,7 +32,7 @@ see "The open laptop").
   (`~/Library/Fonts`; `~/.local/share/fonts`, `~/.fonts`), so that a page
   shows them
 - more folders the student gives the project (`kp projects`, then the
-  project, then Folders) or one start (`kpc --read <folder>`, `--write
+  project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
   project's folder, plus: not in the project, the project not in it, and
   no other kingo-pod project to write in. kingo-pod commits only the project, so
@@ -159,12 +159,12 @@ see "The open laptop").
 | writing in a folder it was given to read (it reads there: P14; it writes in one to read and write: P16) | P15 |
 | your key, OpenRouter's or Anthropic's: not in its environment, not through `kp keys get`, not in `keys.toml` | P3, P4, P7 |
 | with Touch ID for the keys: the socket of kp's session, which holds the key for nono, even with its path (the connect is refused; the session also answers only kp started by that nono); its variables never reach the agent | K1, K2 |
-| Unix sockets (Docker, Podman, systemd), in every mode, y too: on a Mac nono's `(deny network*)` (connect to a socket is network-outbound there; nono 0.83, sandbox/macos.rs), under Linux and WSL kingo-pod's own lock (seccomp), as Landlock does not cover sockets | P6, O6, O7 |
+| Unix sockets (Docker, Podman, systemd), in every mode, `--yolo` too: on a Mac nono's `(deny network*)` (connect to a socket is network-outbound there; nono 0.83, sandbox/macos.rs), under Linux and WSL kingo-pod's own lock (seccomp), as Landlock does not cover sockets | P6, O6, O7 |
 | another project's conversations (in that project) and config (in kingo-pod's folder) | P8 |
 | another project's temp files | P12 |
 | the temp files of Claude Code outside kingo-pod (`/tmp/claude-<uid>`) | P9 |
-| from a page of the internet in look or clickthrough: an http address on this laptop (a service there), in every mode; with y the agent's script and the pages of this laptop reach it | C1, O8 |
-| from a page in the browser of a project (browser-mcp) and from the agent through it: a service on this laptop by fetch, picture, form, WebSocket, service worker or `localhost`; the dev server only from its own page or the agent; with y the agent reaches this laptop's services | M2, O9 |
+| from a page of the internet in look or clickthrough: an http address on this laptop (a service there), in every mode; with `--yolo` the agent's script and the pages of this laptop reach it | C1, O8 |
+| from a page in the browser of a project (browser-mcp) and from the agent through it: a service on this laptop by fetch, picture, form, WebSocket, service worker or `localhost`; the dev server only from its own page or the agent; with `--yolo` the agent reaches this laptop's services | M2, O9 |
 | in that browser: the Unix socket Playwright's MCP server opens for its browser (`browser.bind()`) | M1 |
 | through that browser's tool that runs the agent's code (`browser_run_code_unsafe`): a file outside the project, a connection to a Unix socket of this laptop | M2 |
 | through that browser's other tools, which go without asking: a file by `file://` (also one the agent's rules protect, such as `.env`), and writing a file outside `look/browser/` | M2 |
@@ -172,8 +172,8 @@ see "The open laptop").
 | a hard link in the project to a file outside, such as kingo-pod's keys | H1 |
 | in n8n: making a credential, deleting a workflow (its key's scopes) | A3 |
 | kingo-pod's own n8n key and the apps' secrets in `~/.config/kingo-pod/apps/` (it holds its own n8n key and Langflow's) | A4, A11 |
-| another service on this laptop, but through nono's proxy on purpose (above); open with y | A14, O1 |
-| listening on a port of its own choosing (not the dev server's); open with y | O2 |
+| another service on this laptop, but through nono's proxy on purpose (above); open with `--yolo` | A14, O1 |
+| listening on a port of its own choosing (not the dev server's); open with `--yolo` | O2 |
 | in PostgreSQL: changing the course's data, building in `public`, the databases of n8n and Langflow | A8, A9 |
 | Podman, and so the apps' containers and data (Linux; on a Mac its machine's socket: probe 5 of step 4) | A10 |
 | through kingo-pod, which runs outside the sandbox: a link the agent put in the project, for kingo-pod to read or write through at its next start (see below) | S1 |
@@ -224,20 +224,21 @@ it, and kingo-pod writes it again at every start. kingo-pod gives nono its path,
 it needs no place in nono's own folder (`~/.config/nono/profiles/`), which
 stays for profiles you write yourself.
 
-## The open laptop: y (`--yolo`)
+## The open laptop: `--yolo`
 
-With y the agent asks nothing before a command (Claude Code's
+With `--yolo` the agent asks nothing before a command (Claude Code's
 `--dangerously-skip-permissions`, OpenCode's `--auto`, Codex's approval
 policy `never`), and kingo-pod opens this
-laptop to it (Frank, 2 Dec 2026): `kpcy`, `kpoy`, `kpxy` and every shortcut
-with y. Without y it asks first, and the laptop stays closed as above. The
+laptop to it (Frank, 2 Dec 2026): `kp claude --yolo`, and `kpc` after it
+in the same project, which starts as last time (part O). Without `--yolo`
+it asks first, and the laptop stays closed as above. The
 agent's own switch for acting without asking (such as
 `--dangerously-skip-permissions`) goes on, and kp says so, but the laptop
 stays closed then too. Why: a web app has a frontend and a backend on two
 ports, and the agent tests it as a developer would, with curl and its own
 Playwright scripts, past the one dev port.
 
-What y opens:
+What `--yolo` opens:
 
 - every port on this laptop, to connect and to listen. Mac: nono's
   `open_port` 0, which is `localhost:*`, and listening on any port.
@@ -248,7 +249,7 @@ What y opens:
   the dev server for every port (Frank, 2 Dec 2026: "1. B"): the
   agent's script (page.goto) and the pages of this laptop reach every port
   here, by http and WebSocket, without `--dev`; a page of the internet gets
-  https only, as without y, so it cannot trigger n8n's webhooks or Langflow,
+  https only, as without `--yolo`, so it cannot trigger n8n's webhooks or Langflow,
   which answer a page of any origin (O8). Still open: a WebSocket of a page
   of the internet (the lock cannot see WebSockets). Closed: a login that
   comes back to this laptop from the internet (OAuth); the script may go
@@ -257,8 +258,8 @@ What y opens:
   127.0.0.1, not on all network cards (0.0.0.0), where the whole Wi-Fi
   reaches it. The sandbox cannot limit listening to an address (Seatbelt
   filters it by neither port nor address, Landlock knows ports only), not
-  with y and not at the dev port without it. Probe D (a throwaway probe in
-  the CI, 2 Dec 2026, CI run 46822211756) tried six Seatbelt rules on kpcy's profile:
+  with `--yolo` and not at the dev port without it. Probe D (a throwaway probe in
+  the CI, 2 Dec 2026, CI run 46822211756) tried six Seatbelt rules on the profile of `--yolo`:
   each let 0.0.0.0 listen as well, or stopped 127.0.0.1 too. So kingo-pod checks each command
   first, in every mode: Claude Code's hook (PreToolUse, in kingo-pod's
   settings), Codex's hook (PreToolUse, in its `config.toml`, which kingo-pod
@@ -271,10 +272,10 @@ What y opens:
   It sees the command line only, not a script or a config file (`npm run
   dev` with `host` in vite.config), nor what Codex types into a shell that
   already runs (its tool `write_stdin`, which Codex hands no hook; only a
-  managed Codex can turn that tool off). The CI has each of kpc, kpcy, kpo, kpoy,
-  kpx and kpxy try `python3 -m http.server`.
+  managed Codex can turn that tool off). The CI has each agent, with and
+  without `--yolo`, try `python3 -m http.server`.
 - a note at the agent's start says so, and kingo-pod says so at each start
-  with y.
+  with `--yolo`.
 
 What stays: the files, the keys (the model's only as nono's stand-in),
 the apps' secrets, the Unix sockets (Podman, Docker; O6, O7): the rule for
@@ -348,7 +349,7 @@ What differs from clickthrough (the reasons in one place:
 - Its own lists of allowed and blocked pages are no lock (its README: they
   do "not serve as a security boundary"); the locks of `setup.js` are.
 - Its tools go without asking; `browser_run_code_unsafe` asks, as a command
-  does. With y nothing asks.
+  does. With `--yolo` nothing asks.
 - Each session gets a profile of its own in the agent's temporary folder,
   which the server's own process deletes when it ends.
 
@@ -389,12 +390,20 @@ errors it cannot explain to the student.
 
 - `~/.local/state/claude/locks` and `~/.cache/claude`: Claude Code's locks
   and the staging folder of its updater (updates are off).
-- The login of `kpcl`: one file for all projects
-  (`agents/claude-login/shared/.credentials.json`). It holds only nono's
-  stand-in; the real tokens stay with nono. nono keeps them as plain text in
-  `~/.local/state/nono/oauth-capture/providers.json`, outside the sandbox,
-  for 90 days, and has no command to forget them: `kp login logout`
-  deletes the login's tokens there and the stand-ins.
+- The Claude login (`kp claude --login`): each project has its own file
+  (`agents/claude-login/<project>/.credentials.json`), and at each start
+  kingo-pod gives a project without a login that works a copy of the
+  newest. It holds only stand-ins. The real tokens stay with kingo-pod,
+  outside the sandbox, as plain text in `claude-login.json` in its state
+  folder, readable by you alone. The nono of every session asks kingo-pod
+  for them, so sessions in several projects share one login. kingo-pod
+  renews them at Anthropic with Claude Code's client ID, because nono 0.83
+  leaves the renewal to the program that keeps the tokens. A login made with
+  kingo-pod 2.0.0-rc.25 or before lay in nono's own file, also as plain
+  text (`~/.local/state/nono/oauth-capture/providers.json`); the first
+  start with the login moves it into kingo-pod's file. If the move fails, the
+  tokens stay in nono's file. `kp login logout` deletes the tokens in both
+  places and the stand-ins.
 - On a Mac, Claude Code's cache folder (`~/Library/Caches/claude-cli-nodejs`)
   holds one folder per project with the logs of its MCP servers. The agent
   may write only its own project's.

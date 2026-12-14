@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,31 @@ func TestForgetLogin(t *testing.T) {
 	}
 	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
 		t.Error("written again without a change")
+	}
+}
+
+func TestLoginTokens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "providers.json")
+	if got, err := LoginTokens(path, ClaudeProvider, ClaudeRoute); len(got) != 0 || err != nil {
+		t.Errorf("no file: %v %v", got, err)
+	}
+	os.WriteFile(path, []byte(store), 0o600)
+	got, err := LoginTokens(path, ClaudeProvider, ClaudeRoute)
+	want := map[string]LoginToken{"sk-ant-oat01-aaa": {"real-access", 1}, "nono_bbb": {"real-refresh", 2}, "nono_ccc": {"old-access", 3}}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v %v, want %v", got, err, want)
+	}
+	// an empty file is an empty store, as nono reads it
+	os.WriteFile(path, nil, 0o600)
+	if got, err := LoginTokens(path, ClaudeProvider, ClaudeRoute); len(got) != 0 || err != nil {
+		t.Errorf("empty file: %v %v", got, err)
+	}
+	if n, err := ForgetLogin(path, ClaudeProvider, ClaudeRoute); n != 0 || err != nil {
+		t.Errorf("forget in an empty file: %d %v", n, err)
+	}
+	os.WriteFile(path, []byte(`{"version": 2, "tokens": {}}`), 0o600)
+	if _, err := LoginTokens(path, ClaudeProvider, ClaudeRoute); err == nil {
+		t.Error("read a file of version 2")
 	}
 }
 
