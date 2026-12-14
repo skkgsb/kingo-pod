@@ -49,9 +49,8 @@ const (
 // ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
-// Request is what the student asked for: kpc, kpcy, kpo, kpoy, kpx, kpxy
-// and the others (or kp claude, kp opencode, kp codex), with kp's
-// switches.
+// Request is what the student asked for: kpc, kpo, kpx or kp claude, kp
+// opencode, kp codex, with kp's switches.
 type Request struct {
 	Agent    string   // "claude", "opencode" or "codex"
 	Yolo     bool     // y: no questions before commands
@@ -92,7 +91,7 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcut.Plain(r.Agent) + " --read <folder> or --write <folder> does.")
+		b.WriteString(" The sandbox opens no other folder; a new start with kp " + r.Agent + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {
@@ -259,7 +258,7 @@ func claudeCacheName(dir string) string {
 // and --dangerously-skip-permissions hidden (packages/cli/src/commands/
 // commands.ts); Codex 0.174's, with --yolo for short (utils/cli/src/
 // shared_options.rs), and -a never or -c approval_policy=never, which
-// kpxy sets (askless). For Claude Code also its auto mode, where a model
+// --yolo sets for Codex (askless). For Claude Code also its auto mode, where a model
 // decides instead of the student (kp's settings start the mode that asks:
 // claudePermissions); not --allow-dangerously-skip-permissions, with which
 // it still starts in the mode that asks.
@@ -296,17 +295,20 @@ func askless(agent string, args []string) string {
 	return ""
 }
 
-// AsklessNote is kp's line before a start without y in which the agent's
-// own switch lets it act without asking: kp passes it on, and the laptop
-// stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the CI's
-// sandbox tests use). "" for none.
+// AsklessNote is kp's line before a start without --yolo in which the
+// agent's own switch lets it act without asking: kp passes it on, and the
+// laptop stays closed (Frank, 12 Dec 2026; his rule of 2 Dec, which the
+// CI's sandbox tests use). "" for none.
 func AsklessNote(r Request) string {
 	sw := askless(r.Agent, r.Args)
 	if sw == "" || r.Yolo {
 		return ""
 	}
-	open := shortcut.For(r.Agent, true, r.Continue) // CheckLine had the agent; the project keeps --login
-	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
+	open := "kp " + r.Agent + " --yolo" // the project keeps --login
+	if r.Continue {
+		open += " --continue"
+	}
+	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: %s.", sw, open)
 }
 
 // notTheirs are kp's switches that the agent itself does not know:

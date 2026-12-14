@@ -170,11 +170,13 @@ func TestTheOpenLaptop(t *testing.T) {
 		open bool
 	}{
 		{"Claude Code, kpc", append([]string{"kpc", "~/projects/practice"}, strict...), false},
-		{"Claude Code, kpcy", []string{"kpcy", "~/projects/practice", "-p", "run the probe"}, true},
+		{"Claude Code, kp claude --yolo", []string{"claude", "--yolo", "~/projects/practice", "-p", "run the probe"}, true},
+		// kpc as last time: with --yolo (part O)
+		{"Claude Code, kpc after --yolo", []string{"kpc", "~/projects/practice", "-p", "run the probe"}, true},
 		{"OpenCode, kpo", append([]string{"kpo", "~/projects/practice"}, strictOC...), false},
-		{"OpenCode, kpoy", []string{"kpoy", "~/projects/practice", "run", "run the probe"}, true},
+		{"OpenCode, kp opencode --yolo", []string{"opencode", "--yolo", "~/projects/practice", "run", "run the probe"}, true},
 		{"Codex, kpx", append([]string{"kpx", "~/projects/practice"}, strictCX...), false},
-		{"Codex, kpxy", []string{"kpxy", "~/projects/practice", "exec", "run the probe"}, true},
+		{"Codex, kp codex --yolo", []string{"codex", "--yolo", "~/projects/practice", "exec", "run the probe"}, true},
 	}
 	for _, c := range starts {
 		t.Run(c.name, func(t *testing.T) {

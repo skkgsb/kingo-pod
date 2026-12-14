@@ -50,26 +50,23 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 		// und menu verständlich halten (kann kurz sein wenn klar)", "'the
 		// same' ist ganz grosser mist (text verschiebt oft im terminal)",
 		// "als eigener abschnitt"; for y: "sag auch ('yolo')")
+		// kpc as last time, the switches after the long name (part O)
 		fmt.Fprintln(w, "Start an agent in your project:")
 		for _, l := range [][2]string{
-			{"kpc", "start Claude Code with your API key"},
-			{"kpo", "start OpenCode with your API key"},
-			{"kpcy", "start Claude Code with your API key; it acts without asking (yolo)"},
-			{"kpoy", "start OpenCode with your API key; it acts without asking (yolo)"},
-			{"kpx", "start Codex with your API key"},
-			{"kpxy", "start Codex with your API key; it acts without asking (yolo)"},
+			{"kpc", "start Claude Code as last time in this project"},
+			{"kpo", "start OpenCode as last time in this project"},
+			{"kpx", "start Codex as last time in this project"},
 		} {
 			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
 		}
-		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc, kpo, kpx)")
-		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc, kpo, kpx)")
-		fmt.Fprintln(w, "  --continue: the agent goes on with your last session (after kpc, kpo, kpx)")
-		fmt.Fprintln(w, "  r at the end of a shortcut is --continue: kpcr, kpor, kpxr, kpcyr")
-		// by name (Frank, 12 Dec 2026), each on a line of its own
-		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names")
-		fmt.Fprintln(w, "  --yolo: it acts without asking (kp claude --yolo is kpcy)")
-		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kpc --login)")
-		fmt.Fprintln(w, "  --key <name>: this key, here and next time (kpc --key ollama)")
+		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: start with the switches you type")
+		fmt.Fprintln(w, "  --yolo: the agent acts without asking (kp claude --yolo)")
+		fmt.Fprintln(w, "  --continue: the agent goes on with your last session")
+		fmt.Fprintln(w, "  kpc, kpo, kpx take --yolo and --continue of the last start")
+		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder, this time")
+		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder, this time")
+		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kp claude --login)")
+		fmt.Fprintln(w, "  --key <name>: this key, here and next time (kp claude --key ollama)")
 		fmt.Fprintln(w, "\nCommands:")
 	}
 	for _, c := range student {

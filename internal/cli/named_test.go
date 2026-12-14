@@ -155,7 +155,7 @@ func TestNamedKeyWithoutCourse(t *testing.T) {
 	l.env["KINGO_DRY_RUN"] = "1"
 	r := l.run("", "kpc", dir, "-p", "hello")
 	// and Claude Code names the subscription, its other way (part N)
-	if r.code == 0 || !strings.Contains(r.err, "have no key for the model yet") || !strings.Contains(r.err, "Or start with kpc --login, for your Claude subscription") {
+	if r.code == 0 || !strings.Contains(r.err, "have no key for the model yet") || !strings.Contains(r.err, "Or start with kp claude --login, for your Claude subscription") {
 		t.Errorf("kpc: %d %s %s", r.code, r.out, r.err)
 	}
 	if r := l.run("", "kpo", dir, "run", "hello"); strings.Contains(r.err, "--login") {

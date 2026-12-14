@@ -51,7 +51,7 @@ func loggedIn(t *testing.T, l *laptop) (store string) {
 
 func TestLoginNone(t *testing.T) {
 	l := newLaptop(t)
-	if r := l.run("", "login"); r.code != 0 || !strings.Contains(r.out, "This laptop has no Claude login. kpc --login asks you to log in when it starts.") {
+	if r := l.run("", "login"); r.code != 0 || !strings.Contains(r.out, "This laptop has no Claude login. kp claude --login asks you to log in when it starts.") {
 		t.Errorf("login: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "This laptop had no Claude login. Nothing changed.") {
@@ -77,7 +77,7 @@ func TestLogout(t *testing.T) {
 	}
 
 	r = l.run("", "login", "logout")
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod logged you out of Claude on this laptop. kpc --login asks you to log in again when it starts.") {
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod logged you out of Claude on this laptop. kp claude --login asks you to log in again when it starts.") {
 		t.Fatalf("logout: %d %q %q", r.code, r.out, r.err)
 	}
 	for _, f := range []string{filepath.Join(login, "shared", ".credentials.json"), filepath.Join(login, "secondproject", ".credentials.json"), link} {

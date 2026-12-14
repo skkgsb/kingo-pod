@@ -25,8 +25,8 @@ import (
 // real login needs Anthropic, which part M4 plays (login_flow_test.go).
 func TestLoginProfileInNono(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpc", "--login", "~/projects/practice"); err != nil {
-		t.Fatalf("kpc --login: %v\n%s", err, out)
+	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "claude", "--login", "~/projects/practice"); err != nil {
+		t.Fatalf("kp claude --login: %v\n%s", err, out)
 	}
 	w.validate("kingo-claude-login")
 	profile := w.profile("kingo-claude-login")

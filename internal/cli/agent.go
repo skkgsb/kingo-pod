@@ -40,7 +40,7 @@ import (
 
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
-	start := func(name, agent string, switches []string) *cobra.Command {
+	start := func(name, agent string, again bool) *cobra.Command {
 		own := " [--key <name>] [--yolo]"
 		if shortcut.TakesLogin(agent) {
 			own += " [--login]" // Claude Code only; not with --key
@@ -51,18 +51,15 @@ func (a *App) agentCmds() []*cobra.Command {
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
 			RunE: func(c *cobra.Command, args []string) error {
-				return a.startAgent(c.Context(), agent, slices.Concat(switches, args))
+				return a.startAgent(c.Context(), agent, args, again)
 			},
 		}
 	}
 	for _, s := range shortcut.All {
-		out = append(out, start(s.Name, s.Agent, s.Switches))
-		if len(s.Switches) == 0 {
-			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
-			// opencode kpo, kp codex kpx; --yolo and --continue make y
-			// and r
-			out = append(out, start(s.Agent, s.Agent, nil))
-		}
+		// kpc as the last start in the project (again), and the agent by
+		// name with only the switches its line names (Frank, 12 Dec 2026:
+		// kp claude; part O)
+		out = append(out, start(s.Name, s.Agent, true), start(s.Agent, s.Agent, false))
 	}
 	out = append(out, &cobra.Command{
 		Use:    "listen-check",
@@ -131,7 +128,10 @@ func (a *App) agentCmds() []*cobra.Command {
 	return out
 }
 
-func (a *App) startAgent(ctx context.Context, name string, args []string) error {
+// startAgent starts the agent name with the start line args; again: as
+// the agent's last start in the project did, with its --yolo and
+// --continue (kpc), else with only those in args (kp claude).
+func (a *App) startAgent(ctx context.Context, name string, args []string, again bool) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
@@ -147,6 +147,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if err != nil || p == nil {
 		return err
 	}
+	yolo, opts.cont = a.switchesAgain(p, name, yolo, opts.cont, login, args, again)
 	// --login is kept like a key (namedKey): the next start without --key
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
@@ -360,8 +361,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		return err
 	}
 	if yolo {
-		fmt.Fprintln(a.Err, "  You started the agent with y. It asks no questions, and it can reach every port on this laptop.\n"+
-			"  Without y, the agent asks before it acts. Then it reaches only your dev server and the apps of the course.")
+		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.\n"+
+			"  Without --yolo, it asks before it acts. Then it reaches only your dev server and the apps of the course.")
 	} else if note := agent.AsklessNote(req); note != "" {
 		fmt.Fprintln(a.Err, "  "+note)
 	}
@@ -406,6 +407,49 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		return exitCode(code)
 	}
 	return nil
+}
+
+// switchesAgain are --yolo and --continue for the agent's start in p: with
+// again (kpc), those of the line and of the agent's last start in p, else
+// those of the line (kp claude). p keeps them for the next kpc. A kept
+// --continue skips a start whose line the agent cannot go on with
+// (CheckLine: opencode auth); p keeps it still.
+func (a *App) switchesAgain(p *project.Project, name string, yolo, cont, login bool, args []string, again bool) (bool, bool) {
+	var took []string // what the last start gives this one
+	if again {
+		for _, sw := range p.AgentSwitches[name] {
+			switch {
+			case sw == "--yolo" && !yolo:
+				yolo = true
+			case sw == "--continue" && !cont:
+				cont = true
+			default:
+				continue
+			}
+			took = append(took, sw)
+		}
+	}
+	var keep []string
+	if yolo {
+		keep = append(keep, "--yolo")
+	}
+	if cont {
+		keep = append(keep, "--continue")
+	}
+	p.KeepSwitches(name, keep)
+	if slices.Contains(took, "--continue") && agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: true, Args: args}) != nil {
+		cont = false
+		took = slices.DeleteFunc(took, func(sw string) bool { return sw == "--continue" })
+	}
+	if len(took) > 0 {
+		them := "it"
+		if len(took) > 1 {
+			them = "them"
+		}
+		fmt.Fprintf(a.Err, "%s starts %s as last time in this project, with %s. To start without %s: kp %s\n",
+			shortcut.Plain(name), versions.Label(name), strings.Join(took, " and "), them, name)
+	}
+	return yolo, cont
 }
 
 // findKey is the project's key for the agent: the project's, the only
@@ -478,7 +522,7 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 }
 
 // backToKey is how the student goes from the agent's login back to a key:
-// kpc --key with the key that the project gives the agent, if kp can
+// kp claude --key with the key that the project gives the agent, if kp can
 // name it.
 func (a *App) backToKey(l *project.List, p *project.Project, agent string) string {
 	if f, err := keys.Load(a.Places.KeysFile()); err == nil {
@@ -487,7 +531,7 @@ func (a *App) backToKey(l *project.List, p *project.Project, agent string) strin
 			return keyLine(agent, def)
 		}
 	}
-	return shortcut.Plain(agent) + " --key <name>"
+	return "kp " + agent + " --key <name>"
 }
 
 // notOffered says that the provider of the key k (km: the one its course

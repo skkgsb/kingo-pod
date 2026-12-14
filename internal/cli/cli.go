@@ -31,6 +31,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // App is one run of kingo. Tests build one with their own streams, places
@@ -362,14 +363,15 @@ type usageError struct{ msg string }
 
 func (u usageError) Error() string { return u.msg }
 
-// formerShortcut says what to type in place of name, a shortcut with l of
-// kp 2.0.0-rc.25 and before (part N), and nil for any other name.
+// formerShortcut says what to type in place of name, a shortcut with
+// letters of kp 2.0.0-rc.25 and before (parts N and O), and nil for any
+// other name.
 func formerShortcut(name string) error {
-	now, ok := shortcut.Former(name)
+	was, ok := shortcut.Former(name)
 	if !ok {
 		return nil
 	}
-	return usageError{fmt.Sprintf("kingo-pod has no %q any more. Start with %s --login once in your project: then %s takes your Claude login there", name, now.Name, now.Name)}
+	return usageError{fmt.Sprintf("kingo-pod has no %s any more. Type %s once in your project: then %s starts %s that way there", name, was.Long(), shortcut.Plain(was.Agent), versions.Label(was.Agent))}
 }
 
 // friendly turns cobra's messages into the student's words.

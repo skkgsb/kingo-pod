@@ -229,7 +229,7 @@ func (a *App) writeShortcuts(ctx context.Context, s settings.Settings, ask bool)
 			fmt.Fprintf(a.Out, "kingo-pod keeps your own %s and does not add its %s.\n", n, n)
 		}
 	}
-	res, err := a.writeBlock(rc, kind, keep, s)
+	res, err := a.writeBlock(rc, kind, append(keep, shell.Former(have)...), s)
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not write %s: %v\n", a.short(rc), err)
 		return
@@ -333,10 +333,10 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 // rightClick opens Terminal with the shortcut in each folder: a .command
 // file, which Terminal runs without the permission to be controlled.
 func (a *App) rightClick(name string, folders []string) error {
-	// an entry with l of kp 2.0.0-rc.25 and before, until kp update
-	// writes the entries again (part N)
-	if now, ok := shortcut.Former(name); ok {
-		name = now.Name
+	// an entry with letters of kp 2.0.0-rc.25 and before, until kp update
+	// writes the entries again: the agent's, as last time (parts N and O)
+	if was, ok := shortcut.Former(name); ok {
+		name = shortcut.Plain(was.Agent)
 	}
 	if rightclick.Title(name) == "" {
 		return usageError{fmt.Sprintf("kingo-pod has no right-click entry %q", name)}

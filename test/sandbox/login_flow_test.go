@@ -173,8 +173,8 @@ func TestClaudeLoginInNono(t *testing.T) {
 	if out, err := w.kingo("", time.Minute, "projects", "new", "~/projects/second"); err != nil {
 		t.Fatalf("projects new: %v\n%s", err, out)
 	}
-	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpc", "--login", "~/projects/practice"); err != nil {
-		t.Fatalf("kpc --login: %v\n%s", err, out)
+	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "claude", "--login", "~/projects/practice"); err != nil {
+		t.Fatalf("kp claude --login: %v\n%s", err, out)
 	}
 	profile := w.profile("kingo-claude-login")
 	defer func() {
@@ -193,7 +193,7 @@ func TestClaudeLoginInNono(t *testing.T) {
 	// rc.25 linked each project to one shared file, but Claude Code puts a
 	// file of its own in place of the link when it writes the login. So
 	// second, which rc.25 started too, still has the link, to a file that
-	// no Claude Code wrote. kpc --login moves the login into kp's file (M3), and
+	// no Claude Code wrote. kp claude --login moves the login into kp's file (M3), and
 	// second gets a copy in place of the link (M3b).
 	oldA, oldR := standIn(sandbox.AccessHead), standIn("nono_")
 	w.writeLogin(w.project, oldA, oldR, time.Now().Add(8*time.Hour))
@@ -312,15 +312,15 @@ func TestClaudeLoginInNono(t *testing.T) {
 	}
 }
 
-// withLogin starts Claude Code with the login in dir (kpc --login) and
+// withLogin starts Claude Code with the login in dir (kp claude --login) and
 // lets it run the probe.
 // A turn takes seconds; 4 minutes for one keeps the whole test within go
 // test's -timeout, which ends it without the log of what Anthropic saw.
 func (w *world) withLogin(dir string) {
-	out, err := w.kingo("", 4*time.Minute, append([]string{"kpc", "--login", dir}, strict...)...)
-	w.t.Logf("kpc --login %s (%v):\n%s", filepath.Base(dir), err, out)
+	out, err := w.kingo("", 4*time.Minute, append([]string{"claude", "--login", dir}, strict...)...)
+	w.t.Logf("kp claude --login %s (%v):\n%s", filepath.Base(dir), err, out)
 	if err != nil || !strings.Contains(out, fakemodel.Done) {
-		w.t.Errorf("kpc --login in %s did not finish its turn: %v", filepath.Base(dir), err)
+		w.t.Errorf("kp claude --login in %s did not finish its turn: %v", filepath.Base(dir), err)
 	}
 }
 
@@ -344,14 +344,14 @@ func (w *world) waitForProbe(a *anthropic, from int, dir string, ended <-chan st
 		}
 		select {
 		case <-ended:
-			w.t.Fatalf("kpc --login in %s ended before its probe ran", filepath.Base(dir))
+			w.t.Fatalf("kp claude --login in %s ended before its probe ran", filepath.Base(dir))
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
 	w.t.Fatalf("Claude Code in %s did not call its probe", filepath.Base(dir))
 }
 
-// turn runs kpc --login in dir and checks that the model took its requests with
+// turn runs kp claude --login in dir and checks that the model took its requests with
 // the real token want.
 func (w *world) turn(a *anthropic, dir, want string) {
 	w.t.Helper()
@@ -408,7 +408,7 @@ func (w *world) loginFile(dir string) string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	p, _ := list.Find(dir, w.home) // as kpc --login finds it
+	p, _ := list.Find(dir, w.home) // as kp claude --login finds it
 	if p == nil {
 		w.t.Fatalf("no project %s", dir)
 	}

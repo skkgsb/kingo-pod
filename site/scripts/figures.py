@@ -567,46 +567,16 @@ def student_start(narrow):
                            text(344, 26, "in a course's project"), body])
 
 
-# The twelve commands: kp, the agent, y, r -----------------------------------------------
-# (internal/shortcut: the letters in this order; --login has none, part N)
+# kpc as last time: the long command chooses, kpc starts so again ------------------------
+# (part O; internal/shortcut: kpc, kpo, kpx)
 
-# a part of a command: as the wide figure writes it, as the narrow one does,
-# what the wide one says under it, what the narrow one's list says, and
-# whether it may be left out
-PARTS = [("kp", "kp", "kingo-pod", "kingo-pod", False),
-         ("c · o · x", "c·o·x", "the agent", "Claude Code, OpenCode, Codex", False),
-         ("y", "y", "acts without asking", "acts without asking", True),
-         ("r", "r", "your last session", "goes on with your last session", True)]
-# a row: the agent, and its commands for a new session (asks first, acts
-# without asking) and for the last session (the same with r)
-ROWS = [("Claude Code", ("kpc", "kpcy", "kpcr", "kpcyr")),
-        ("OpenCode", ("kpo", "kpoy", "kpor", "kpoyr")),
-        ("Codex", ("kpx", "kpxy", "kpxr", "kpxyr"))]
-# the columns' heads: the session above, then whether the agent asks
-SESSIONS = ["a new session", "your last session: r"]
-
-
-def part_chip(x, y, w, h, s, opt):
-    return (f'<rect class="box{" opt" if opt else ""}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="10"/>'
-            + text(x + w / 2, y + h / 2 + 7, s, "code"))
-
-
-def parts(x, y, h, widths, gap, wide):
-    """The parts of a command in a row, a + between each two."""
-    body = []
-    for i, (part, w) in enumerate(zip(PARTS, widths)):
-        body.append(part_chip(x, y, w, h, part[0 if wide else 1], part[4]))
-        if wide:
-            body.append(text(x + w / 2, y + h + 24, part[2]))
-        if i < len(PARTS) - 1:
-            body.append(text(x + w + gap / 2, y + h / 2 + 5, "+", "t"))
-        x += w + gap
-    return body
-
-
-def row_tops(top, step):
-    """Where each row starts."""
-    return [top + step * i for i in range(len(ROWS))]
+# a row: what the student types, what Claude Code does then, and what
+# kingo-pod keeps for the next kpc in the project
+AGAIN = [("kp claude --yolo", "acts without asking", "`--yolo`"),
+         ("kpc", "acts without asking again", "`--yolo`"),
+         ("kp claude", "asks first", "nothing"),
+         ("kpc", "asks first again", "nothing")]
+SAME = ["`kpo` and `kpx` do the same", "for OpenCode and Codex."]
 
 
 def command_row(ry, h, cols, w, names, cls="code"):
@@ -620,52 +590,32 @@ def command_row(ry, h, cols, w, names, cls="code"):
     return out
 
 
-def heads(cols, top, asks_lines, half):
-    """Over each two columns its session, with a brace half a column wide
-    to each side; over each column whether the agent asks."""
-    body = []
-    for i, session in enumerate(SESSIONS):
-        left, right = cols[2 * i] - half, cols[2 * i + 1] + half
-        body += [text((left + right) / 2, top, session, "s ink"),
-                 f'<path class="brace" d="M{left:g} {top + 14} V{top + 8} H{right:g} V{top + 14}"/>']
-    for cx, lines in zip(cols, asks_lines * 2):
-        body += [text(cx, top + 36 + 18 * j, line) for j, line in enumerate(lines)]
-    return body
-
-
 def student_commands(narrow):
     if narrow:
         return student_commands_narrow()
-    body = parts(119, 14, 44, [90, 150, 170, 140], 24, True)
-    cols = (200, 310, 450, 560)
-    body += heads(cols, 116, [["asks first"], ["without asking"]], 46)
-    tops = row_tops(166, 52)
-    for (label, names), ry in zip(ROWS, tops):
-        body += [text(20, ry + 28, label, "t", "start")] + command_row(ry, 44, cols, 100, names)
-    key_end = tops[2] + 44
-    body += [f'<path class="brace" d="M624 {tops[0]} h8 V{key_end} h-8"/>',
-             text(645, (tops[0] + key_end) / 2 + 5, "with your OpenRouter key", "s ink", "start"),
-             text(20, key_end + 38, "`kpcyr`: Claude Code (c), acts without asking (y), in your last session (r)", "s ink", "start"),
-             text(20, key_end + 64, "`kpc --login`: your Claude login instead, in this project from then on", "s ink", "start")]
-    return key_end + 82, "\n".join(body)
+    body = [text(20, 26, "You type, in one project", "s ink", "start"),
+            text(344, 26, "Claude Code", "s ink", "start"),
+            text(660, 26, "kingo-pod keeps for kpc", "s ink", "start")]
+    for i, (typed, does, keeps) in enumerate(AGAIN):
+        ry = 42 + 56 * i
+        body += command_row(ry, 44, [145], 250, [typed])
+        body += [arrow(282, ry + 22, 330, ry + 22),
+                 text(344, ry + 28, does, "t", "start"),
+                 text(660, ry + 28, keeps, "s ink", "start")]
+    end = 42 + 56 * len(AGAIN)
+    body.append(text(20, end + 26, " ".join(SAME), "s ink", "start"))
+    return end + 44, "\n".join(body)
 
 
 def student_commands_narrow():
-    body = parts(49, 10, 40, [44, 84, 34, 34], 22, False)
-    for i, (s, _, _, legend, _) in enumerate(PARTS):
-        body += [text(20, 78 + 22 * i, f"`{s.replace(' · ', ' ')}`", "s ink", "start"), text(70, 78 + 22 * i, legend, "s ink", "start")]
-    cols = (58, 138, 222, 302)
-    body += heads(cols, 188, [["asks", "first"], ["without", "asking"]], 34)
-    tops = row_tops(260, 66)
-    for (label, names), ry in zip(ROWS, tops):
-        body.append(text(20, ry + 14, label, "s ink", "start"))
-        body += command_row(ry + 22, 36, cols, 74, names, "tm")
-    end = tops[2] + 58
-    body += [text(20, end + 28, "With your OpenRouter key", "s", "start"),
-             text(20, end + 52, "`kpcyr`: Claude Code, no asking, last session", "s", "start"),
-             text(20, end + 76, "`kpc --login`: your Claude login instead,", "s", "start"),
-             text(20, end + 98, "in this project from then on", "s", "start")]
-    return end + 112, "\n".join(body)
+    body = [text(20, 24, "You type, in one project:", "s ink", "start")]
+    for i, (typed, does, keeps) in enumerate(AGAIN):
+        ry = 40 + 78 * i
+        body += command_row(ry, 36, [180], 320, [typed], "tm")
+        body.append(text(20, ry + 60, f"{does} · keeps {keeps}", "s", "start"))
+    end = 40 + 78 * len(AGAIN)
+    body += [text(20, end + 14 + 22 * i, line, "s ink", "start") for i, line in enumerate(SAME)]
+    return end + 50, "\n".join(body)
 
 
 # Your project folder: whose each folder is ----------------------------------------------

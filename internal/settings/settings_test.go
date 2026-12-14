@@ -51,14 +51,14 @@ func TestPartialFileKeepsDefaults(t *testing.T) {
 	}
 }
 
-// The right-click entries with l of kp 2.0.0-rc.25 and before (kpcyl was
-// a default) become the ones without l (part N), each once; an empty list
-// stays empty.
+// The right-click entries with letters of kp 2.0.0-rc.25 and before
+// (kpcyl was a default) become their agent's (parts N and O), each once;
+// an empty list stays empty.
 func TestFormerEntries(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.toml")
-	os.WriteFile(path, []byte("right-click = [\"kpc\", \"kpcyl\", \"kpcy\", \"kpclr\", \"kpoy\"]\n"), 0o644)
+	os.WriteFile(path, []byte("right-click = [\"kpcyl\", \"kpcy\", \"kpxr\", \"kpc\", \"kpoy\"]\n"), 0o644)
 	s, err := Load(path)
-	if err != nil || !reflect.DeepEqual(s.RightClick, []string{"kpc", "kpcy", "kpcr", "kpoy"}) {
+	if err != nil || !reflect.DeepEqual(s.RightClick, []string{"kpc", "kpx", "kpo"}) {
 		t.Errorf("%v %v", s.RightClick, err)
 	}
 	os.WriteFile(path, []byte("right-click = []\n"), 0o644)

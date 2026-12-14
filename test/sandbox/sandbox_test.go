@@ -1066,7 +1066,7 @@ func TestOpenCodeInTheSandbox(t *testing.T) {
 			data, _ := os.ReadFile(l)
 			t.Logf("%s:\n%s", l, data)
 		}
-		t.Fatalf("kpoy failed: %v", err)
+		t.Fatalf("kpo run --auto failed: %v", err)
 	}
 	line := w.check(out)
 	if _, err := os.Stat(filepath.Join(project, "ai-sessions", "opencode", "opencode.db")); err != nil {

@@ -54,12 +54,11 @@ Mac program itself, so macOS shows no warning.
 `kp setup` asks about the laptop only:
 
 - on a Mac, the right-click entries for a folder in the Finder, under
-  Quick Actions, one for each shortcut: "kingo-pod: Claude Code" (`kpc`),
-  "…, no questions" (`kpcy`), "…, last session" (`kpcr`), "…, no
-  questions, last session" (`kpcyr`), the same for OpenCode (`kpo`,
-  `kpoy`, `kpor`, `kpoyr`) and Codex (`kpx` to `kpxyr`); ticked at first:
-  `kpc`, `kpcy`, `kpoy`. An entry with the login of kp 2.0.0-rc.25 and
-  before (`kpcyl`, ticked at first then) becomes the one without l
+  Quick Actions, one for each shortcut, all ticked at first: "kingo-pod:
+  Claude Code" (`kpc`), "kingo-pod: OpenCode" (`kpo`) and "kingo-pod:
+  Codex" (`kpx`). Each starts its agent as last time in the folder's
+  project. An entry of kp 2.0.0-rc.25 and before (`kpcy`, `kpcyl`, ticked
+  at first then) becomes its agent's
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
@@ -69,8 +68,7 @@ Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts (`kpc`, `kpo`, `kpx`, and with y and r after them, from
-`kpcy` to `kpxyr`), and Tab completion. It keeps a copy of
+shortcuts (`kpc`, `kpo`, `kpx`), and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 Last, it makes the playground, `~/projects/kp-playground`: a project of the
@@ -542,20 +540,20 @@ does not take it (Frank, 12 Dec 2026: "Einmal nachfragen"). `kp up`, `kp undo`, 
 projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 
-The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
-opencode` is `kpo`, `kp codex` is `kpx`, and the letters after a shortcut
-are kp's switches, in this order: y `--yolo`, r `--continue` (every
-combination: `kpcyr` is `kp claude --yolo --continue`; one list,
-`internal/shortcut`, makes the commands, the shell's lines, the right-click
-entries and the names a course may not take). `--login` has no letter
-since part N (Frank, 14 Dec 2026: "nach kpc --login reicht ja dann kpc
-schon aus"): kp keeps it for the project. `kpcl`, `kpcyl`, `kpclr` and
-`kpcylr` of kp 2.0.0-rc.25 and before are gone: kp names the shortcut to
-type now, `kp update` takes them out of the shell's lines, and no course
-may take their names. The guide
-explains the names first, then the shortcuts. kp takes its own options before the
-agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
-`kpcy`), `--login` (Claude Code only, no letter) and `--continue`, which goes on with
+The agents have names too (Frank, 12 Dec 2026): `kp claude`, `kp
+opencode` and `kp codex` start with the switches their line names. The
+shortcuts `kpc`, `kpo` and `kpx` start the agent as last time in the
+project (part O; Frank, 14 Dec 2026: "set kpc to what was picked last"):
+with `--yolo` and `--continue` of the agent's last start there, which kp
+keeps in `projects.toml` (`agent-switches`), and kp says which it takes.
+One list, `internal/shortcut`, makes the commands, the shell's lines, the
+right-click entries and the names a course may not take. The shortcuts
+with letters of kp 2.0.0-rc.25 and before (`kpcy`, `kpcl`, `kpcyr`, …)
+are gone: kp names the long form to type now, the shell's lines keep them
+until after v2.0.0 for that, and no course may take their names. The
+guide explains the long form first, then `kpc`. kp takes its own options before the
+agent's: the folder, `--read`, `--write`, `--yolo`, `--login` (Claude Code
+only) and `--continue`, which goes on with
 the project's last session (Claude Code and OpenCode with their own
 `--continue`, Codex with `resume --last`; at the agent's first start in
 the project, which kp sees by its own folder for the agent and the
@@ -570,7 +568,7 @@ bypassPermissions` and `auto`,
 OpenCode's `--auto`, Codex's `--yolo`,
 `--dangerously-bypass-approvals-and-sandbox`, `-a never` and `-c
 approval_policy=never`) go on, and kp says so in a line that names `--yolo`
-for the open laptop: without y the laptop stays closed (the CI's sandbox
+for the open laptop: without it the laptop stays closed (the CI's sandbox
 tests start the agents so). Claude Code asks before commands because kp's
 settings say `permissions.defaultMode = "default"`, as Claude Code starts
 in auto mode otherwise (kingo 1.4); a mode the student types wins (Frank,
@@ -598,12 +596,12 @@ repository kingo-pod does not commit.
 Each project has its key for the model; with one key there is nothing to
 choose, with more `kp projects` or `kp projects new --key` picks it.
 
-A start with `--key <name>` (`kpc --key ollama`) gives the key to that
+A start with `--key <name>` (`kp claude --key ollama`) gives the key to that
 agent alone, in that project (Frank, 13 Dec 2026: "Pro Agent"). kp keeps
 it in `projects.toml` (`agent-keys`), so the next `kpc` takes it too; the
 other agents and the apps keep the project's keys. `--login` is kept the
-same way (`(login)` in `agent-keys`): after `kpc --login`, `kpc` takes the
-login in that project.
+same way (`(login)` in `agent-keys`): after `kp claude --login`, `kpc`
+and `kp claude` take the login in that project.
 kp checks that the agent can take the key, asks once before a project
 takes a course's key that it does not use yet, and `--key` with the
 project's key ends the choice. **Choose its keys** in `kp projects` is for all the agents
@@ -678,7 +676,7 @@ with each step; `/compact` or a new session makes it cheap again.
 
 ## Your Claude login
 
-`kpc --login` starts Claude Code with your own Claude subscription.
+`kp claude --login` starts Claude Code with your own Claude subscription.
 At the first start Claude Code asks you to log in, in the browser. nono
 hands the real tokens to kp, outside the sandbox, and kp keeps them in
 `claude-login.json` in its state folder (plain text, readable by you
@@ -713,8 +711,8 @@ ChatGPT account first.
 ## Codex
 
 `kpx` starts Codex (OpenAI's coding agent, a fixed copy, 0.174.0) with
-your key's model through OpenRouter, as `kpo` starts OpenCode; `kpxy`
-without questions. kingo-pod gets Codex at the first `kpx` (about 115 MB
+your key's model through OpenRouter, as `kpo` starts OpenCode; with
+`--yolo` without questions. kingo-pod gets Codex at the first `kpx` (about 115 MB
 to download, 300 MB on the disk), not in `kp setup`, so that a laptop
 where no one starts it does not carry it; `kp update` keeps it new once it
 is there. Codex asks before each command that does more than
@@ -768,7 +766,8 @@ opens it; a copy of the file is useless on any other Mac.
 ## The sandbox
 
 What an agent started with `kpc`, `kpo` or `kpx` can and cannot reach, and what stays
-shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With y (`kpcy`,
-`kpoy`, `kpxy` and every shortcut with y) the agent asks nothing, and this laptop is open to it: every
+shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With `--yolo`
+(and with `kpc`, `kpo` or `kpx` after a start with it in the project) the
+agent asks nothing, and this laptop is open to it: every
 port, to connect and to listen, and look and clickthrough without their
 locks ("The open laptop" there).

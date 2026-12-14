@@ -5,22 +5,15 @@ import (
 	"testing"
 )
 
-// The names, their order (the menu's and the shell block's) and what the
-// letters stand for, written out once.
+// The names, their order (the menu's and the shell block's), and the names
+// a course may not take, written out once.
 func TestAll(t *testing.T) {
-	want := []string{"kpc", "kpcy", "kpcr", "kpcyr", "kpo", "kpoy", "kpor", "kpoyr", "kpx", "kpxy", "kpxr", "kpxyr"}
-	if got := Names(); !slices.Equal(got, want) {
+	if got, want := Names(), []string{"kpc", "kpo", "kpx"}; !slices.Equal(got, want) {
 		t.Errorf("Names: %v, want %v", got, want)
 	}
-	for name, switches := range map[string][]string{
-		"kpc":   nil,
-		"kpcyr": {"--yolo", "--continue"},
-		"kpoyr": {"--yolo", "--continue"},
-		"kpxr":  {"--continue"},
-	} {
-		i := slices.IndexFunc(All, func(s Shortcut) bool { return s.Name == name })
-		if i < 0 || !slices.Equal(All[i].Switches, switches) {
-			t.Errorf("%s: %+v, want %v", name, All, switches)
+	for _, s := range All {
+		if len(s.Switches) > 0 {
+			t.Errorf("%s has switches: %v", s.Name, s.Switches)
 		}
 	}
 	reserved := Reserved()
@@ -34,41 +27,33 @@ func TestAll(t *testing.T) {
 }
 
 func TestPlainAndTakesLogin(t *testing.T) {
-	if Plain("codex") != "kpx" || Plain("gemini") != "" {
-		t.Errorf("Plain: %q %q", Plain("codex"), Plain("gemini"))
+	if Plain("claude") != "kpc" || Plain("codex") != "kpx" || Plain("gemini") != "" {
+		t.Errorf("Plain: %q %q %q", Plain("claude"), Plain("codex"), Plain("gemini"))
 	}
 	if !TakesLogin("claude") || TakesLogin("opencode") || TakesLogin("codex") || TakesLogin("gemini") {
 		t.Error("TakesLogin: Claude Code's only")
 	}
 }
 
-func TestFor(t *testing.T) {
-	for _, c := range []struct {
-		agent      string
-		yolo, cont bool
-		want       string
-	}{
-		{"claude", false, false, "kpc"},
-		{"claude", true, true, "kpcyr"},
-		{"opencode", true, true, "kpoyr"},
-		{"codex", true, false, "kpxy"},
-		{"gemini", false, false, ""},
-	} {
-		if s := For(c.agent, c.yolo, c.cont); s.Name != c.want {
-			t.Errorf("For(%s, %v, %v) = %q, want %q", c.agent, c.yolo, c.cont, s.Name, c.want)
-		}
-	}
-}
-
-// The shortcuts with l of kp 2.0.0-rc.25 and before name the one without
-// l; nothing else does.
+// The shortcuts with letters of kp 2.0.0-rc.25 and before, the sixteen
+// shortcuts less the three that stay, name their long form; nothing else
+// does.
 func TestFormer(t *testing.T) {
-	for old, now := range map[string]string{"kpcl": "kpc", "kpcyl": "kpcy", "kpclr": "kpcr", "kpcylr": "kpcyr"} {
-		if s, ok := Former(old); !ok || s.Name != now {
-			t.Errorf("Former(%s) = %q %v, want %s", old, s.Name, ok, now)
+	for old, long := range map[string]string{
+		"kpcy": "kp claude --yolo", "kpcl": "kp claude --login", "kpcr": "kp claude --continue",
+		"kpcyl": "kp claude --yolo --login", "kpcyr": "kp claude --yolo --continue",
+		"kpclr": "kp claude --login --continue", "kpcylr": "kp claude --yolo --login --continue",
+		"kpoy": "kp opencode --yolo", "kpor": "kp opencode --continue", "kpoyr": "kp opencode --yolo --continue",
+		"kpxy": "kp codex --yolo", "kpxr": "kp codex --continue", "kpxyr": "kp codex --yolo --continue",
+	} {
+		if s, ok := Former(old); !ok || s.Long() != long {
+			t.Errorf("Former(%s) = %q %v, want %s", old, s.Long(), ok, long)
 		}
 	}
-	for _, name := range []string{"kpc", "kpcy", "kpol", "kpxyl", "kpz", ""} {
+	if len(former) != 13 {
+		t.Errorf("former has %d names, want 13", len(former))
+	}
+	for _, name := range []string{"kpc", "kpo", "kpx", "kpol", "kpxyl", "kpz", ""} {
 		if s, ok := Former(name); ok {
 			t.Errorf("Former(%s) = %q, want none", name, s.Name)
 		}

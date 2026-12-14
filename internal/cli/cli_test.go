@@ -62,11 +62,16 @@ func TestBareKingoShowsHelp(t *testing.T) {
 	if strings.Contains(help.out, "completion") {
 		t.Errorf("help shows cobra's completion command:\n%s", help.out)
 	}
-	if !strings.Contains(help.out, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names\n  --yolo: it acts without asking (kp claude --yolo is kpcy)\n") {
+	if !strings.Contains(help.out, "  kp claude, kp opencode, kp codex: start with the switches you type\n  --yolo: the agent acts without asking (kp claude --yolo)\n") {
 		t.Errorf("the agents by name:\n%s", help.out)
 	}
-	if !strings.Contains(help.out, "Start an agent in your project:\n  kpc     start Claude Code with your API key\n") || strings.Contains(help.out, "kp kpcy") || strings.Contains(help.out, "sandbox-exec") {
+	if !strings.Contains(help.out, "Start an agent in your project:\n  kpc     start Claude Code as last time in this project\n") || strings.Contains(help.out, "kpcy") || strings.Contains(help.out, "sandbox-exec") {
 		t.Errorf("help shows the shortcuts wrongly:\n%s", help.out)
+	}
+	for _, line := range strings.Split(help.out, "\n") {
+		if len(line) > 80 {
+			t.Errorf("a line of more than 80 letters: %q", line)
+		}
 	}
 }
 
@@ -80,7 +85,7 @@ func TestHelpLevels(t *testing.T) {
 	if !strings.Contains(short, "kp panel") || strings.Contains(short, "kp journal") || strings.Contains(short, "kp doctor") || strings.Contains(short, "kp course") {
 		t.Errorf("kp help:\n%s", short)
 	}
-	if !strings.Contains(short, "  --login: your Claude login, here and next time (kpc --login)\n") || strings.Contains(short, "kpcl") {
+	if !strings.Contains(short, "  --login: your Claude login, here and next time (kp claude --login)\n") || strings.Contains(short, "kpcl") {
 		t.Errorf("kp help lacks --login, or names kpcl:\n%s", short)
 	}
 	all := run(t, []string{"help", "all"}, student, more, teacher, kc).out

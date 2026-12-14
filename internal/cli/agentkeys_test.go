@@ -53,15 +53,16 @@ func TestAgentKeys(t *testing.T) {
 	// for Claude Code in practice, from now on (rule 1); the rest keep
 	// theirs, the apps too (rule 2)
 	start(0, "kingo-claude-claude", `✓ Claude Code takes your key "claude" in practice now, and next time too. The other agents and the apps keep theirs.
-  To go back to the project's key: kpc --key 'course key'`, "kpc", dir, "--key", "claude")
-	start(0, "kingo-claude-claude", `Claude Code takes your key "claude", as you chose with --key. For the project's key: kpc --key 'course key'`, "kpcy", dir)
+  To go back to the project's key: kp claude --key 'course key'`, "kpc", dir, "--key", "claude")
+	start(0, "kingo-claude-claude", `Claude Code takes your key "claude", as you chose with --key. For the project's key: kp claude --key 'course key'`, "claude", "--yolo", dir)
 	start(0, "kingo-opencode-course-key", "", "kpo", dir)
 	start(0, "kingo-claude-course-key", "", "kpc", thesis)
 	if p := find(dir); p.Keys["anthropic"] != "" || p.AgentKeys["claude"] != "claude" {
 		t.Errorf("practice: %+v", p)
 	}
-	// kp projects and kp status say so (rule 7)
-	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: claude") {
+	// kp projects and kp status say so (rule 7), kp projects with what kpc
+	// takes again (part O)
+	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: claude --yolo\n") {
 		t.Errorf("kp projects:\n%s", r.out)
 	}
 	l.cwd = dir
@@ -72,20 +73,20 @@ func TestAgentKeys(t *testing.T) {
 
 	// the login is kept the same way (rule 9), and goes not with --key
 	// (rule 8)
-	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kpc --key 'course key'", "kpc", "--login", dir)
-	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose with --login. For a key: kpc --key 'course key'", "kpc", dir)
+	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kp claude --key 'course key'", "kpc", "--login", dir)
+	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose with --login. For a key: kp claude --key 'course key'", "kpc", dir)
 	start(2, "", "--key and --login do not go together", "kpc", "--login", dir, "--key", "claude")
 	if p := find(dir); p.AgentKeys["claude"] != project.Login || len(p.AgentKeys) != 1 {
 		t.Errorf("practice: %+v", p)
 	}
-	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: login") {
+	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: login --yolo · ") {
 		t.Errorf("kp projects:\n%s", r.out)
 	}
 	if r := l.run("", "status"); !strings.Contains(r.out, "  AI         Claude's models with your own Claude account: kpc takes your login here\n") {
 		t.Errorf("kp status:\n%s", r.out)
 	}
 	// kp login logout: kpc takes a key again (rule 10)
-	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "kpc takes your keys again in the projects where it took your login.") {
+	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "Claude Code takes your keys again in the projects where it took your login.") {
 		t.Errorf("logout: %d %q %q", r.code, r.out, r.err)
 	}
 	start(0, "kingo-claude-course-key", "", "kpc", dir)
@@ -130,8 +131,8 @@ func TestAgentKeys(t *testing.T) {
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
-	start(1, "", `OpenCode cannot take your key "claude". That key works with kpc. You chose that key with --key for this project. For the project's key: kpo --key 'course key'`, "kpo", dir)
-	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpo: claude") {
+	start(1, "", `OpenCode cannot take your key "claude". That key works with kpc. You chose that key with --key for this project. For the project's key: kp opencode --key 'course key'`, "kpo", dir)
+	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: --yolo · kpo: claude") {
 		t.Errorf("kp projects:\n%s", r.out)
 	}
 	l.run("", "kpo", dir, "--key", "course key")

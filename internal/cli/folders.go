@@ -22,13 +22,12 @@ const noCopy = "kingo-pod keeps no copy of this folder, because its commits and 
 
 // startLine is what kpc takes from the start of its arguments: the
 // project's folder, --read and --write with theirs, --key with the name of
-// a key, and --yolo, --login and --continue (Frank, 12 Dec 2026: kp claude
-// --yolo is kpcy). The rest goes to the agent.
+// a key, and --yolo, --login and --continue. The rest goes to the agent.
 type startLine struct {
 	want              string   // the project's folder
 	read, write       []string // --read, --write
 	key               string   // --key: the agent takes this key here from now on
-	yolo, login, cont bool     // --yolo (y), --login (l), --continue
+	yolo, login, cont bool     // --yolo, --login, --continue
 	rest              []string // the agent's
 }
 
@@ -63,13 +62,13 @@ func splitStart(args []string) (startLine, error) {
 		}
 		switch {
 		case name == "--key" && strings.TrimSpace(value) == "":
-			return startLine{}, usageError{"--key needs the name of one of your keys, for example: kpc --key ollama. To see them: kp keys"}
+			return startLine{}, usageError{"--key needs the name of one of your keys, for example: kp claude --key ollama. To see them: kp keys"}
 		case name == "--key" && s.key != "":
 			return startLine{}, usageError{"--key goes only once in a start"}
 		case name == "--key":
 			s.key = value
 		case value == "":
-			return startLine{}, usageError{fmt.Sprintf("%s needs a folder, for example: kpc %s ~/projects/notes", name, name)}
+			return startLine{}, usageError{fmt.Sprintf("%s needs a folder, for example: kp claude %s ~/projects/notes", name, name)}
 		case name == "--read":
 			s.read = append(s.read, value)
 		default:

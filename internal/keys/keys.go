@@ -62,7 +62,7 @@ func KindOf(value string) (string, error) {
 		return p.Kind, nil
 	}
 	if strings.HasPrefix(value, "sk-ant-") {
-		return "", errors.New("this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpc --login. Then Claude Code keeps the login itself")
+		return "", errors.New("this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kp claude --login. Then Claude Code keeps the login itself")
 	}
 	return "", nil
 }

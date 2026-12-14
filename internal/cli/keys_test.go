@@ -492,7 +492,7 @@ func TestKeysOfAnyKind(t *testing.T) {
 	}{
 		{"sk-ant-api03-0000000000000000000000000000000000\n", []string{"bad"}, "Anthropic does not accept this key. Nothing changed. Copy all of the key and try again"},
 		{goodKey + "\n", []string{"x", "--kind", "anthropic"}, "this looks like a key for OpenRouter, not for Anthropic. Nothing changed"},
-		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kpc --login"},
+		{"sk-ant-oat01-0123456789abcdef\n", []string{"x"}, "this is the token of a Claude login, not an API key. To use your Claude subscription, start Claude Code with kp claude --login"},
 		{"sk-or-v1-0123 4567\n", []string{"x"}, "a key is one word of letters, digits and signs"},
 		{goodKey + "\n", []string{"claude", "--replace"}, `your key "claude" is for Anthropic, and this one is for OpenRouter. Nothing changed. Give the new key a name of its own: kp keys add "my own OpenRouter key"`},
 		{goodKey + "\n", []string{"x", "--kind", "Open AI"}, `"Open AI" cannot name a kind of key`},

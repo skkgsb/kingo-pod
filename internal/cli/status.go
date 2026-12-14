@@ -24,6 +24,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
 	"github.com/skkgsb/kingo-pod/v2/internal/update"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -382,7 +383,8 @@ func (a *App) terminalFinding(lk *looked) finding {
 	case len(lk.names) == 0:
 		return finding{good, fmt.Sprintf("kingo-pod's lines are in %s. They have no shortcuts, because you kept your own", a.short(lk.rc))}
 	}
-	return finding{good, fmt.Sprintf("kingo-pod's lines in %s give you these shortcuts: %s", a.short(lk.rc), strings.Join(lk.names, " "))}
+	now := slices.DeleteFunc(slices.Clone(lk.names), func(n string) bool { _, gone := shortcut.Former(n); return gone })
+	return finding{good, fmt.Sprintf("kingo-pod's lines in %s give you these shortcuts: %s", a.short(lk.rc), strings.Join(now, " "))}
 }
 
 func (a *App) rightClickFinding(lk *looked) finding {
@@ -477,7 +479,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
 		if lk.login {
-			row("", "with kpc --login: your own Claude account")
+			row("", "with kp claude --login: your own Claude account")
 		}
 		if k := lk.key; k != nil {
 			text := "not checked yet; check it: kp keys check"

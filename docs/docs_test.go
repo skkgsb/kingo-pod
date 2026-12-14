@@ -22,9 +22,9 @@ func TestStudentGuideWithoutFigures(t *testing.T) {
 	}
 }
 
-// The figure of the commands shows every shortcut, and none with l (part
-// N): figures.py writes its table by hand, as Python cannot read the Go
-// list.
+// The figure of the commands shows every shortcut, and none with letters
+// of kp 2.0.0-rc.25 and before (parts N and O): figures.py writes them by
+// hand, as Python cannot read the Go list.
 func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 	for _, f := range []string{"img/student-commands.svg", "img/student-commands-narrow.svg"} {
 		b, err := os.ReadFile(f)
@@ -34,12 +34,12 @@ func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 		svg := string(b)
 		for _, name := range shortcut.Names() {
 			if !strings.Contains(svg, ">"+name+"<") {
-				t.Errorf("%s lacks %s (site/scripts/figures.py, ROWS)", f, name)
+				t.Errorf("%s lacks %s (site/scripts/figures.py, AGAIN and SAME)", f, name)
 			}
 		}
 		for _, name := range shortcut.Reserved() {
 			if _, gone := shortcut.Former(name); gone && strings.Contains(svg, ">"+name+"<") {
-				t.Errorf("%s still shows %s, which went in part N", f, name)
+				t.Errorf("%s still shows %s, which kp 2.0.0-rc.25 had", f, name)
 			}
 		}
 	}

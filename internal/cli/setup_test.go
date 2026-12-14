@@ -38,8 +38,8 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	for _, want := range []string{
-		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcr kpcyr kpo kpoy kpor kpoyr kpx kpxy kpxr kpxyr\n",
-		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: Claude Code, no questions; kingo-pod: OpenCode, no questions\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
+		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpo kpx\n",
+		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: OpenCode; kingo-pod: Codex\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
 			"  There, install your course with the line from your teacher: kp install <address>\n" +
@@ -107,7 +107,7 @@ func TestSetupKeepsWhatIsTaken(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.err, "! kpc already means something in your terminal (kpc is aliased to `echo mine'), so kingo-pod left it out.") {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
-	if have, _ := shell.Have(rc); slices.Contains(have, "kpc") || !slices.Contains(have, "kpcy") {
+	if have, _ := shell.Have(rc); slices.Contains(have, "kpc") || !slices.Contains(have, "kpo") {
 		t.Errorf("block: %v", have)
 	}
 	if !strings.Contains(r.out, "kingo-pod kept a copy of the file as it was before: ~/.bash_profile.kingo-pod-backup-") {
@@ -250,14 +250,15 @@ func TestRightClick(t *testing.T) {
 	l := newLaptop(t)
 	folder := filepath.Join(l.places.Home, "My Project")
 	os.MkdirAll(folder, 0o755)
-	// an entry of kp 2.0.0-rc.25 and before runs the one without l (part N)
+	// an entry of kp 2.0.0-rc.25 and before runs its agent's, as last time
+	// (parts N and O)
 	r := l.run("", "right-click", "kpcyl", folder)
 	if r.code != 0 || len(l.commands) != 1 || !slices.Equal(l.commands[0][:2], []string{"open", "-a"}) || l.commands[0][2] != "Terminal" {
 		t.Fatalf("%d %q %q %v", r.code, r.out, r.err, l.commands)
 	}
 	file := l.commands[0][3]
 	data, _ := os.ReadFile(file)
-	if string(data) != rightclick.Command("kpcy", folder, l.places.Program()) {
+	if string(data) != rightclick.Command("kpc", folder, l.places.Program()) {
 		t.Errorf("%s:\n%s", file, data)
 	}
 	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o700 || filepath.Dir(file) != filepath.Join(l.places.Cache, "right-click") {
@@ -392,7 +393,8 @@ func TestCodexComesWithTheFirstKpx(t *testing.T) {
 	l := setupLaptop(t)
 	os.RemoveAll(filepath.Join(l.places.Programs(), "codex"))
 	practice(t, l)
-	if r := l.run("", "setup"); r.code != 0 || strings.Contains(r.out+r.err, "Codex") {
+	// the right-click entry names Codex: it gets Codex at its first start
+	if r := l.run("", "setup"); r.code != 0 || strings.Contains(strings.ReplaceAll(r.out, "; kingo-pod: Codex\n", "\n")+r.err, "Codex") {
 		t.Fatalf("setup: %d %q %q", r.code, r.out, r.err)
 	}
 	if _, err := os.Stat(filepath.Join(l.places.Programs(), "codex")); err == nil {

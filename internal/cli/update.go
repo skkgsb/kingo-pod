@@ -194,12 +194,12 @@ func (a *App) refresh(ctx context.Context) {
 }
 
 // refreshBlock writes kingo's block again, with the names in it now that
-// this kingo still has (kpcl and the other shortcuts with l went in part
-// N), and a shortcut this kingo brings that is not there yet (kpx and kpxy
-// came on 8 Dec 2026), when it means nothing in the student's terminal:
-// one that does waits for kp setup, which asks. A file without the block,
-// or with one kingo cannot read, stays as it is: kingo setup and kingo
-// status say what to do.
+// this kingo still has, and a shortcut this kingo brings that is not there
+// yet (kpx came on 8 Dec 2026), when it means nothing in the student's
+// terminal: one that does waits for kp setup, which asks. A shortcut with
+// letters of kp 2.0.0-rc.25 and before (kpcy, kpcl) stays for now
+// (shell.Former). A file without the block, or with one kingo cannot read,
+// stays as it is: kingo setup and kingo status say what to do.
 func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	sh := a.Getenv("SHELL")
 	rc, kind, err := shell.RC(sh, a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -220,11 +220,11 @@ func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 			}
 		}
 	}
-	// in shell.Names' order, without a name this kingo no longer has
-	names = slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
+	// in shell.Names' order, then the former shortcuts
+	keep := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
 		return !slices.Contains(names, n) && !slices.Contains(added, n)
 	})
-	res, err := a.writeBlock(rc, kind, names, s)
+	res, err := a.writeBlock(rc, kind, append(keep, shell.Former(names)...), s)
 	switch {
 	case err != nil:
 		fmt.Fprintf(a.Err, "! kingo-pod could not write %s: %v\n", a.short(rc), err)

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="562" viewBox="0 0 360 562">
+<svg xmlns="http://www.w3.org/2000/svg" class="fig" width="360" height="402" viewBox="0 0 360 402">
 <!-- made by site/scripts/figures.py: change it there. Icons: Lucide (lucide.dev, ISC License) -->
 <style>
 svg:root { color-scheme: light dark;
@@ -49,64 +49,21 @@ svg:root .paper { fill: var(--bg); }
 .fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
 .fig .sess { fill: var(--accent-soft); stroke: var(--line); stroke-width: 1.5; }
 </style>
-<rect class="paper" width="360" height="562" rx="12"/>
+<rect class="paper" width="360" height="402" rx="12"/>
 <defs><marker id="ah-student-commands-narrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<rect class="box" x="49" y="10" width="44" height="40" rx="10"/><text x="71" y="37" class="code" text-anchor="middle">kp</text>
-<text x="104" y="35" class="t" text-anchor="middle">+</text>
-<rect class="box" x="115" y="10" width="84" height="40" rx="10"/><text x="157" y="37" class="code" text-anchor="middle">c·o·x</text>
-<text x="210" y="35" class="t" text-anchor="middle">+</text>
-<rect class="box opt" x="221" y="10" width="34" height="40" rx="10"/><text x="238" y="37" class="code" text-anchor="middle">y</text>
-<text x="266" y="35" class="t" text-anchor="middle">+</text>
-<rect class="box opt" x="277" y="10" width="34" height="40" rx="10"/><text x="294" y="37" class="code" text-anchor="middle">r</text>
-<text x="20" y="78" class="s ink" text-anchor="start"><tspan class="m">kp</tspan></text>
-<text x="70" y="78" class="s ink" text-anchor="start">kingo-pod</text>
-<text x="20" y="100" class="s ink" text-anchor="start"><tspan class="m">c o x</tspan></text>
-<text x="70" y="100" class="s ink" text-anchor="start">Claude Code, OpenCode, Codex</text>
-<text x="20" y="122" class="s ink" text-anchor="start"><tspan class="m">y</tspan></text>
-<text x="70" y="122" class="s ink" text-anchor="start">acts without asking</text>
-<text x="20" y="144" class="s ink" text-anchor="start"><tspan class="m">r</tspan></text>
-<text x="70" y="144" class="s ink" text-anchor="start">goes on with your last session</text>
-<text x="98" y="188" class="s ink" text-anchor="middle">a new session</text>
-<path class="brace" d="M24 202 V196 H172 V202"/>
-<text x="262" y="188" class="s ink" text-anchor="middle">your last session: r</text>
-<path class="brace" d="M188 202 V196 H336 V202"/>
-<text x="58" y="224" class="s" text-anchor="middle">asks</text>
-<text x="58" y="242" class="s" text-anchor="middle">first</text>
-<text x="138" y="224" class="s" text-anchor="middle">without</text>
-<text x="138" y="242" class="s" text-anchor="middle">asking</text>
-<text x="222" y="224" class="s" text-anchor="middle">asks</text>
-<text x="222" y="242" class="s" text-anchor="middle">first</text>
-<text x="302" y="224" class="s" text-anchor="middle">without</text>
-<text x="302" y="242" class="s" text-anchor="middle">asking</text>
-<text x="20" y="274" class="s ink" text-anchor="start">Claude Code</text>
-<rect class="row" x="21" y="282" width="74" height="36" rx="8"/>
-<text x="58" y="306" class="tm" text-anchor="middle">kpc</text>
-<rect class="row" x="101" y="282" width="74" height="36" rx="8"/>
-<text x="138" y="306" class="tm" text-anchor="middle">kpcy</text>
-<rect class="row" x="185" y="282" width="74" height="36" rx="8"/>
-<text x="222" y="306" class="tm" text-anchor="middle">kpcr</text>
-<rect class="row" x="265" y="282" width="74" height="36" rx="8"/>
-<text x="302" y="306" class="tm" text-anchor="middle">kpcyr</text>
-<text x="20" y="340" class="s ink" text-anchor="start">OpenCode</text>
-<rect class="row" x="21" y="348" width="74" height="36" rx="8"/>
-<text x="58" y="372" class="tm" text-anchor="middle">kpo</text>
-<rect class="row" x="101" y="348" width="74" height="36" rx="8"/>
-<text x="138" y="372" class="tm" text-anchor="middle">kpoy</text>
-<rect class="row" x="185" y="348" width="74" height="36" rx="8"/>
-<text x="222" y="372" class="tm" text-anchor="middle">kpor</text>
-<rect class="row" x="265" y="348" width="74" height="36" rx="8"/>
-<text x="302" y="372" class="tm" text-anchor="middle">kpoyr</text>
-<text x="20" y="406" class="s ink" text-anchor="start">Codex</text>
-<rect class="row" x="21" y="414" width="74" height="36" rx="8"/>
-<text x="58" y="438" class="tm" text-anchor="middle">kpx</text>
-<rect class="row" x="101" y="414" width="74" height="36" rx="8"/>
-<text x="138" y="438" class="tm" text-anchor="middle">kpxy</text>
-<rect class="row" x="185" y="414" width="74" height="36" rx="8"/>
-<text x="222" y="438" class="tm" text-anchor="middle">kpxr</text>
-<rect class="row" x="265" y="414" width="74" height="36" rx="8"/>
-<text x="302" y="438" class="tm" text-anchor="middle">kpxyr</text>
-<text x="20" y="478" class="s" text-anchor="start">With your OpenRouter key</text>
-<text x="20" y="502" class="s" text-anchor="start"><tspan class="m">kpcyr</tspan>: Claude Code, no asking, last session</text>
-<text x="20" y="526" class="s" text-anchor="start"><tspan class="m">kpc --login</tspan>: your Claude login instead,</text>
-<text x="20" y="548" class="s" text-anchor="start">in this project from then on</text>
+<text x="20" y="24" class="s ink" text-anchor="start">You type, in one project:</text>
+<rect class="row" x="20" y="40" width="320" height="36" rx="8"/>
+<text x="180" y="64" class="tm" text-anchor="middle">kp claude --yolo</text>
+<text x="20" y="100" class="s" text-anchor="start">acts without asking · keeps <tspan class="m">--yolo</tspan></text>
+<rect class="row" x="20" y="118" width="320" height="36" rx="8"/>
+<text x="180" y="142" class="tm" text-anchor="middle">kpc</text>
+<text x="20" y="178" class="s" text-anchor="start">acts without asking again · keeps <tspan class="m">--yolo</tspan></text>
+<rect class="row" x="20" y="196" width="320" height="36" rx="8"/>
+<text x="180" y="220" class="tm" text-anchor="middle">kp claude</text>
+<text x="20" y="256" class="s" text-anchor="start">asks first · keeps nothing</text>
+<rect class="row" x="20" y="274" width="320" height="36" rx="8"/>
+<text x="180" y="298" class="tm" text-anchor="middle">kpc</text>
+<text x="20" y="334" class="s" text-anchor="start">asks first again · keeps nothing</text>
+<text x="20" y="366" class="s ink" text-anchor="start"><tspan class="m">kpo</tspan> and <tspan class="m">kpx</tspan> do the same</text>
+<text x="20" y="388" class="s ink" text-anchor="start">for OpenCode and Codex.</text>
 </svg>
