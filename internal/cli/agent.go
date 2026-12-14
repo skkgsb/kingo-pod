@@ -184,6 +184,12 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 			return err
 		}
 		defer unlock()
+		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
+		if login {
+			if err := a.moveOldLogin(); err != nil {
+				return err
+			}
+		}
 	}
 	// the key first, which asks nothing; then Touch ID, if it guards the
 	// keys, before the apps start: a cancel stops here, and the apps do

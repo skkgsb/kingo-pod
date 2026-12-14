@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
@@ -266,5 +269,96 @@ func TestIsLoginStore(t *testing.T) {
 		if got := isLoginStore(strings.Fields(args)); got != want {
 			t.Errorf("%q: %v", args, got)
 		}
+	}
+}
+
+// oldLogin gives the laptop a Claude login as kpcl of kp 2.0.0-rc.25
+// leaves it, with stand-ins of nono's shape and another login in nono's
+// file, and a project for kpcl; it gives the project, the access stand-in
+// and nono's file.
+func oldLogin(t *testing.T, l *laptop) (dir, access, store string) {
+	t.Helper()
+	dir = newProject(t, l, "practice")
+	installed(t, l, "nono", "claude")
+	access, refresh := "sk-ant-oat01-"+strings.Repeat("a", 64), "nono_"+strings.Repeat("b", 64)
+	shared := filepath.Join(l.places.Share, "agents", "claude-login", "shared")
+	os.MkdirAll(shared, 0o700)
+	os.WriteFile(filepath.Join(shared, ".credentials.json"), fmt.Appendf(nil, `{"claudeAiOauth":{"accessToken":%q,"refreshToken":%q,"expiresAt":1}}`, access, refresh), 0o600)
+	store = filepath.Join(l.places.Home, ".local", "state", "nono", "oauth-capture", "providers.json")
+	os.MkdirAll(filepath.Dir(store), 0o700)
+	os.WriteFile(store, fmt.Appendf(nil, `{"version": 1, "tokens": {
+  %q: {"real": "real-access", "admitted_consumers": ["proxy.claude_code_oauth_0", "proxy.claude_code_oauth_1"], "created_at_secs": 1},
+  %q: {"real": "real-refresh", "admitted_consumers": ["oauth.claude_code"], "created_at_secs": 2},
+  "nono_ccc": {"real": "codex", "admitted_consumers": ["oauth.openai", "proxy.codex_oauth"], "created_at_secs": 3}}}`, access, refresh), 0o600)
+	return dir, access, store
+}
+
+// kpcl moves the login of kp 2.0.0-rc.25 from nono's file into kp's:
+// Claude Code keeps its stand-ins, and no student logs in again (part M3).
+func TestKpclMovesTheOldLogin(t *testing.T) {
+	l := newLaptop(t)
+	dir, access, store := oldLogin(t, l)
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	}
+	if got, err := login.Resolve(l.places.ClaudeLogin(), access); got != "real-access" || err != nil {
+		t.Errorf("kp resolves the stand-in to %q, %v", got, err)
+	}
+	data, _ := os.ReadFile(store)
+	if strings.Contains(string(data), "real-") || !strings.Contains(string(data), "codex") {
+		t.Errorf("nono's file:\n%s", data)
+	}
+	if r := l.run("", "login"); !strings.Contains(r.out, "has your Claude login") {
+		t.Errorf("kp login: %q", r.out)
+	}
+}
+
+// While a kpcl of kp 2.0.0-rc.25 runs, kpcl does not start: that
+// session's nono would renew the login behind kp's back.
+func TestKpclDuringAnOldSession(t *testing.T) {
+	l := newLaptop(t)
+	dir, _, store := oldLogin(t, l)
+	before, _ := os.ReadFile(store)
+	unlock, err := fsx.Lock(filepath.Join(l.places.State, oldLoginLock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := l.run("", "kpcl", dir)
+	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then start kpcl again") || len(l.exec) != 0 {
+		t.Fatalf("kpcl: %d %q %v", r.code, r.err, l.exec)
+	}
+	if after, _ := os.ReadFile(store); !bytes.Equal(before, after) {
+		t.Errorf("nono's file changed:\n%s", after)
+	}
+	if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
+		t.Error("kp keeps a login")
+	}
+	unlock()
+	// a kp of now holds the lock for a moment: kpcl waits for it
+	unlock, err = fsx.Lock(filepath.Join(l.places.State, oldLoginLock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, unlock)
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl after the old session: %d %q", r.code, r.err)
+	}
+	if has, err := login.Has(l.places.ClaudeLogin()); !has || err != nil {
+		t.Errorf("kp has no login: %v %v", has, err)
+	}
+}
+
+// A file of nono that kp cannot read keeps the login where it is, and
+// kpcl starts all the same.
+func TestKpclOverAnUnknownStore(t *testing.T) {
+	l := newLaptop(t)
+	dir, _, store := oldLogin(t, l)
+	os.WriteFile(store, []byte(`{"version": 2, "tokens": {}}`), 0o600)
+	r := l.run("", "kpcl", dir)
+	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: the sandbox's file of logins") || !strings.Contains(r.err, "Claude Code may ask you to log in again.") {
+		t.Errorf("kpcl: %d %q", r.code, r.err)
+	}
+	if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
+		t.Error("kp keeps a login")
 	}
 }

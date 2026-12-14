@@ -85,7 +85,7 @@ const (
 // student's XDG_STATE_HOME (agent.environment keeps it). Since part M2 kp
 // keeps the Claude login itself (internal/login), and nono leaves this
 // file alone in kp's sandboxes; a login of kp 2.0.0-rc.25 and before
-// still lies there.
+// still lies there, until kpcl moves it into kp's file (part M3).
 func LoginStore(getenv func(string) string, home string) string {
 	base := getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(base) {
@@ -94,13 +94,13 @@ func LoginStore(getenv func(string) string, home string) string {
 	return filepath.Join(base, "nono", "oauth-capture", "providers.json")
 }
 
-// HasLogin reports whether nono's store at path holds a token that
-// provider or route may use. It holds the real tokens for 90 days, also
+// LoginTokens gives the real tokens in nono's store at path that provider
+// or route may use, by their stand-ins. nono keeps them for 90 days, also
 // after Claude Code's own /logout emptied its stand-ins (code review of
 // 6o), so kp login looks here too.
-func HasLogin(path, provider, route string) (bool, error) {
+func LoginTokens(path, provider, route string) (map[string]string, error) {
 	_, _, theirs, err := readStore(path, provider, route)
-	return len(theirs) > 0, err
+	return theirs, err
 }
 
 // ForgetLogin deletes from nono's store at path every token that provider or
@@ -118,7 +118,7 @@ func ForgetLogin(path, provider, route string) (int, error) {
 	if err != nil || len(theirs) == 0 {
 		return 0, err
 	}
-	for _, stand := range theirs {
+	for stand := range theirs {
 		delete(tokens, stand)
 	}
 	if store["tokens"], err = json.Marshal(tokens); err != nil {
@@ -136,9 +136,9 @@ func ForgetLogin(path, provider, route string) (int, error) {
 }
 
 // readStore reads nono's store at path: the whole of it, its tokens, and
-// the stand-ins of the tokens that provider or route may use. No file:
-// all empty.
-func readStore(path, provider, route string) (store, tokens map[string]json.RawMessage, theirs []string, err error) {
+// the real tokens that provider or route may use, by their stand-ins. No
+// file: all empty.
+func readStore(path, provider, route string) (store, tokens map[string]json.RawMessage, theirs map[string]string, err error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil, nil
@@ -163,13 +163,17 @@ func readStore(path, provider, route string) (store, tokens map[string]json.RawM
 	}
 	for stand, raw := range tokens {
 		var t struct {
+			Real      string   `json:"real"`
 			Consumers []string `json:"admitted_consumers"`
 		}
 		if err := json.Unmarshal(raw, &t); err != nil {
 			return nil, nil, nil, bad(err)
 		}
 		if slices.ContainsFunc(t.Consumers, func(c string) bool { return usedBy(c, provider, route) }) {
-			theirs = append(theirs, stand)
+			if theirs == nil {
+				theirs = map[string]string{}
+			}
+			theirs[stand] = t.Real
 		}
 	}
 	return store, tokens, theirs, nil

@@ -121,6 +121,36 @@ func Put(ctx context.Context, path string, fields []Field) ([]string, error) {
 	return out, save(path, &File{Version: fileVersion, Tokens: tokens})
 }
 
+// Adopt keeps the login that kp 2.0.0-rc.25 and before left in nono's
+// file, so that no student logs in again for part M (part M3). standIns
+// are the stand-ins that Claude Code holds, by field, and reals the real
+// tokens of nono's file, by stand-in. Claude Code keeps its stand-ins, and
+// kp resolves them from now on. Adopt reports whether it kept the login:
+// not when kp keeps one already, or a file it cannot read, which may be a
+// newer kp's; nor when a token is missing, or a stand-in has a shape that
+// nono would not take back from kp.
+func Adopt(ctx context.Context, path string, standIns, reals map[string]string) (bool, error) {
+	unlock, err := lock(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	f, err := load(path)
+	if err != nil || len(f.Tokens) > 0 {
+		return false, err
+	}
+	tokens := map[string]Token{}
+	for field, shape := range shapes {
+		stand := standIns[field]
+		token := reals[stand]
+		if !fits(shape, stand) || token == "" {
+			return false, nil
+		}
+		tokens[field] = Token{Real: token, StandIns: []string{stand}}
+	}
+	return true, save(path, &File{Version: fileVersion, Tokens: tokens})
+}
+
 // Resolve gives the real access token that standIn names, or "" when it
 // names none. The refresh token never leaves kp: only Refresh uses it.
 func Resolve(path, standIn string) (string, error) {
@@ -270,6 +300,16 @@ func standIn(shape [2]string) string {
 	b := make([]byte, 32)
 	rand.Read(b) // never fails (crypto/rand)
 	return shape[0] + hex.EncodeToString(b) + shape[1]
+}
+
+// fits reports whether s is a stand-in of shape: 64 hex digits between
+// its head and its tail, as nono checks one (command_store.rs,
+// valid_visible_phantom).
+func fits(shape [2]string, s string) bool {
+	body, head := strings.CutPrefix(s, shape[0])
+	body, tail := strings.CutSuffix(body, shape[1])
+	_, err := hex.DecodeString(body)
+	return head && tail && len(body) == 64 && err == nil
 }
 
 // newest puts s before old, and keeps maxStandIns of them.

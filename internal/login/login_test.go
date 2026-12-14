@@ -425,3 +425,63 @@ func TestHasAndForget(t *testing.T) {
 		t.Errorf("Forget of a broken file: %v %v", had, err)
 	}
 }
+
+// Adopt keeps the login that nono's file holds for Claude Code's
+// stand-ins, and kp then resolves and renews it as its own (part M3).
+func TestAdopt(t *testing.T) {
+	a := "sk-ant-oat01-" + strings.Repeat("a1", 32)
+	r := "nono_" + strings.Repeat("B2", 32) // nono takes either case of hex digits
+	standIns := map[string]string{accessField: a, refreshField: r}
+	reals := map[string]string{a: "real-access", r: "real-refresh", "nono_" + strings.Repeat("c", 64): "old-access"}
+	path := filepath.Join(t.TempDir(), "state", "claude-login.json")
+	if moved, err := Adopt(context.Background(), path, standIns, reals); !moved || err != nil {
+		t.Fatalf("Adopt: %v %v", moved, err)
+	}
+	if got := resolve(t, path, a); got != "real-access" {
+		t.Errorf("the access stand-in gives %q", got)
+	}
+	ren := &renewer{want: "real-refresh", answer: Answer{AccessToken: "access-2", ExpiresIn: 28800}}
+	got, err := Refresh(context.Background(), path, r, clock(now), ren.renew)
+	if err != nil || got.StandIns[accessField] != a || got.StandIns[refreshField] != r {
+		t.Fatalf("refresh: %+v %v", got, err)
+	}
+	// kp keeps a login now: Adopt changes nothing
+	before, _ := os.ReadFile(path)
+	if moved, err := Adopt(context.Background(), path, standIns, map[string]string{a: "other", r: "other"}); moved || err != nil {
+		t.Errorf("Adopt over kp's login: %v %v", moved, err)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Errorf("kp's login changed:\n%s", after)
+	}
+}
+
+// Adopt keeps nothing that kp could not use as its own login.
+func TestAdoptRefuses(t *testing.T) {
+	a := "sk-ant-oat01-" + strings.Repeat("a", 64)
+	r := "nono_" + strings.Repeat("b", 64)
+	reals := map[string]string{a: "real-access", r: "real-refresh"}
+	for name, standIns := range map[string]map[string]string{
+		"no refresh token":     {accessField: a},
+		"no token in the file": {accessField: a, refreshField: "nono_" + strings.Repeat("c", 64)},
+		"short":                {accessField: "sk-ant-oat01-aaa", refreshField: r},
+		"not hex":              {accessField: "sk-ant-oat01-" + strings.Repeat("g", 64), refreshField: r},
+		"another shape":        {accessField: a, refreshField: "sk-ant-ort01-" + strings.Repeat("b", 64)},
+	} {
+		path := filepath.Join(t.TempDir(), "claude-login.json")
+		if moved, err := Adopt(context.Background(), path, standIns, reals); moved || err != nil {
+			t.Errorf("%s: %v %v", name, moved, err)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s: kp wrote a file", name)
+		}
+	}
+	// a file kp cannot read may be a newer kp's: it stays
+	path := filepath.Join(t.TempDir(), "claude-login.json")
+	os.WriteFile(path, []byte(`{"version": 2}`), 0o600)
+	if moved, err := Adopt(context.Background(), path, map[string]string{accessField: a, refreshField: r}, reals); moved || err == nil {
+		t.Errorf("over a file of version 2: %v %v", moved, err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != `{"version": 2}` {
+		t.Errorf("the file changed: %s", got)
+	}
+}

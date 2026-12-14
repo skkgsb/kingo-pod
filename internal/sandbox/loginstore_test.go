@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,23 @@ func TestForgetLogin(t *testing.T) {
 	}
 	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
 		t.Error("written again without a change")
+	}
+}
+
+func TestLoginTokens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "providers.json")
+	if got, err := LoginTokens(path, ClaudeProvider, ClaudeRoute); len(got) != 0 || err != nil {
+		t.Errorf("no file: %v %v", got, err)
+	}
+	os.WriteFile(path, []byte(store), 0o600)
+	got, err := LoginTokens(path, ClaudeProvider, ClaudeRoute)
+	want := map[string]string{"sk-ant-oat01-aaa": "real-access", "nono_bbb": "real-refresh", "nono_ccc": "old-access"}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v %v, want %v", got, err, want)
+	}
+	os.WriteFile(path, []byte(`{"version": 2, "tokens": {}}`), 0o600)
+	if _, err := LoginTokens(path, ClaudeProvider, ClaudeRoute); err == nil {
+		t.Error("read a file of version 2")
 	}
 }
 
