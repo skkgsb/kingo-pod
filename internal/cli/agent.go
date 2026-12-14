@@ -184,11 +184,13 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 			return err
 		}
 		defer unlock()
-		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
+		// a login of kp 2.0.0-rc.25 and before, without a new login (part
+		// M3), and for a project without one (part M3b)
 		if login {
 			if err := a.moveOldLogin(ctx); err != nil {
 				return err
 			}
+			a.shareLogin(p.ID)
 		}
 	}
 	// the key first, which asks nothing; then Touch ID, if it guards the

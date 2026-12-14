@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
@@ -36,7 +37,9 @@ func loggedIn(t *testing.T, l *laptop) (store string) {
 	}
 	delete(l.env, "KINGO_DRY_RUN")
 	login := filepath.Join(l.places.Share, "agents", "claude-login")
+	os.MkdirAll(filepath.Join(login, "shared"), 0o700)
 	os.WriteFile(filepath.Join(login, "shared", ".credentials.json"), []byte(`{"claudeAiOauth":{"accessToken":"sk-ant-oat01-aaa"}}`), 0o600)
+	os.Symlink(filepath.Join(login, "shared", ".credentials.json"), filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json"))
 	os.MkdirAll(filepath.Join(login, "secondproject"), 0o700)
 	os.WriteFile(filepath.Join(login, "secondproject", ".credentials.json"), []byte(`{}`), 0o600)
 	store = filepath.Join(l.places.Home, ".local", "state", "nono", "oauth-capture", "providers.json")
@@ -312,6 +315,11 @@ func TestKpclMovesTheOldLogin(t *testing.T) {
 	if r := l.run("", "login"); !strings.Contains(r.out, "has your Claude login") {
 		t.Errorf("kp login: %q", r.out)
 	}
+	// the project of this start has the login too (part M3b)
+	own := agent.LoginFile(l.places, filepath.Base(agentDir(t, l, "claude-login")))
+	if _, o, err := readClaudeLogin(own); err != nil || o.AccessToken != access {
+		t.Errorf("the project's login: %+v %v", o, err)
+	}
 }
 
 // While a kpcl of kp 2.0.0-rc.25 runs, kpcl does not start: that
@@ -370,5 +378,64 @@ func TestKpclCannotMoveTheLogin(t *testing.T) {
 		if data, _ := os.ReadFile(path); string(data) != store {
 			t.Errorf("%s: nono's file changed:\n%s", why, data)
 		}
+	}
+}
+
+// kpcl gives a project without a login a copy of the newest one that kp
+// keeps the tokens of: log in once, and every project has it (part M3b).
+func TestKpclSharesTheLogin(t *testing.T) {
+	l := newLaptop(t)
+	dir := newProject(t, l, "practice")
+	installed(t, l, "nono", "claude")
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	}
+	own := agent.LoginFile(l.places, filepath.Base(agentDir(t, l, "claude-login")))
+	folder := filepath.Dir(agent.LoginDir(l.places))
+	oldLink := func() {
+		t.Helper()
+		if err := os.Symlink(filepath.Join(agent.LoginDir(l.places), ".credentials.json"), own); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// no login to give: kp's old link of rc.25 goes
+	oldLink()
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	}
+	if _, err := os.Lstat(own); err == nil {
+		t.Error("the old link is still there")
+	}
+	// a login in another project, and a newer file whose stand-ins kp does not know
+	stands, err := login.Put(context.Background(), l.places.ClaudeLogin(), []login.Field{{Path: sandbox.AccessField, Value: "real-access"}, {Path: sandbox.RefreshField, Value: "real-refresh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs := fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":1,"scopes":["user:inference"]}`, stands[0], stands[1])
+	for name, data := range map[string]string{
+		"otherproject": `{"claudeAiOauth":` + theirs + `,"mcpOAuth":{"server":{"accessToken":"theirs"}}}`,
+		"newerproject": `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-` + strings.Repeat("0", 64) + `"}}`,
+	} {
+		os.MkdirAll(filepath.Join(folder, name), 0o700)
+		os.WriteFile(filepath.Join(folder, name, ".credentials.json"), []byte(data), 0o600)
+	}
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(folder, "otherproject", ".credentials.json"), old, old)
+	oldLink()
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	}
+	fi, err := os.Lstat(own)
+	data, _ := os.ReadFile(own)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 || string(data) != `{"claudeAiOauth":`+theirs+"}\n" {
+		t.Errorf("the project's login: %v %v\n%s", fi, err, data)
+	}
+	// a file that Claude Code wrote in the project stays, also one without a login
+	os.WriteFile(own, []byte(`{}`), 0o600)
+	if r := l.run("", "kpcl", dir); r.code != 0 {
+		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	}
+	if data, _ := os.ReadFile(own); string(data) != `{}` {
+		t.Errorf("Claude Code's file changed: %s", data)
 	}
 }

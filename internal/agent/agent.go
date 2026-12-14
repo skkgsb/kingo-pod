@@ -575,19 +575,25 @@ func Started(p places.Places, agent, id string) bool {
 	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
 }
 
-// LoginDir holds the login of kpcl, one for all projects.
+// LoginDir held the login of kpcl of kp 2.0.0-rc.25 and before, one for
+// all projects, which each project's LoginFile was a link to. Its folder
+// holds the projects' folders of the login.
 func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared") }
+
+// LoginFile is where Claude Code keeps the login of kpcl in the project
+// with this ID: the stand-ins, whose real tokens kp keeps
+// (internal/login). Claude Code 2.1.326 writes it anew, a new file and
+// then a rename, so a link to a file of all projects turned into a
+// project's own file at its first login. kp gives a project without one
+// a copy of another's at kpcl's start instead (part M3b).
+func LoginFile(p places.Places, id string) string {
+	return filepath.Join(configDir(p, loginKind, id), ".credentials.json")
+}
 
 func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
 	name := "kingo-claude-" + r.KeyID
-	var shared []string
 	if r.Login {
-		// Only the login is shared by the projects (nono's stand-in; the
-		// real tokens stay with nono).
 		name = "kingo-claude-login"
-		login := LoginDir(e.Places)
-		p.Links[filepath.Join(f.cfg, ".credentials.json")] = filepath.Join(login, ".credentials.json")
-		shared = append(shared, login)
 	}
 	set["CLAUDE_CONFIG_DIR"] = f.cfg
 	set["CLAUDE_CODE_TMPDIR"] = f.tmp
@@ -670,7 +676,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	p.Files[settingsFile] = append(data, '\n')
 
 	// Locks and the updater's staging: no conversations in them.
-	writable := append(append(shared, f.cache),
+	writable := append([]string{f.cache},
 		filepath.Join(e.Places.Home, ".local", "state", "claude", "locks"),
 		filepath.Join(e.Places.Home, ".cache", "claude"),
 	)

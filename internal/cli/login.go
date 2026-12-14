@@ -180,7 +180,7 @@ func (a *App) claudeLogin() bool {
 		if fi, err := os.Stat(f); err != nil || !fi.Mode().IsRegular() {
 			continue
 		}
-		if o, err := readClaudeOauth(f); err != nil || o != (claudeOauth{}) {
+		if _, o, err := readClaudeLogin(f); err != nil || o != (claudeOauth{}) {
 			return true
 		}
 	}
@@ -191,17 +191,22 @@ func (a *App) claudeLogin() bool {
 // which are stand-ins with kp's profile.
 type claudeOauth struct{ AccessToken, RefreshToken string }
 
-// readClaudeOauth reads Claude Code's login from its file at path; the
-// zero claudeOauth when the file holds none.
-func readClaudeOauth(path string) (claudeOauth, error) {
+// readClaudeLogin reads Claude Code's login from its file at path: as
+// Claude Code wrote it, and its tokens; the zero claudeOauth when the
+// file holds none.
+func readClaudeLogin(path string) (json.RawMessage, claudeOauth, error) {
 	var v struct {
-		ClaudeAiOauth claudeOauth `json:"claudeAiOauth"`
+		ClaudeAiOauth json.RawMessage `json:"claudeAiOauth"`
 	}
+	var o claudeOauth
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(data, &v)
 	}
-	return v.ClaudeAiOauth, err
+	if err == nil && v.ClaudeAiOauth != nil {
+		err = json.Unmarshal(v.ClaudeAiOauth, &o)
+	}
+	return v.ClaudeAiOauth, o, err
 }
 
 // notLoggedOut ends the words of a logout that changed nothing.
@@ -275,7 +280,7 @@ func (a *App) moveOldLogin(ctx context.Context) error {
 	}
 	var held []string
 	for _, f := range a.claudeLoginFiles() {
-		if o, err := readClaudeOauth(f); err == nil && o != (claudeOauth{}) {
+		if _, o, err := readClaudeLogin(f); err == nil && o != (claudeOauth{}) {
 			held = append(held, o.AccessToken, o.RefreshToken)
 		}
 	}
@@ -305,4 +310,44 @@ func (a *App) moveOldLogin(ctx context.Context) error {
 	_, err = sandbox.ForgetLogin(nono, sandbox.ClaudeProvider, sandbox.ClaudeRoute)
 	a.Log.Info("login moved", "nono's file", err)
 	return nil
+}
+
+// shareLogin gives the project with this ID the Claude login of another
+// project (Frank, 14 Dec 2026: "A: kp kopiert"): log in once, and every
+// project has it. Claude Code writes its file anew in each project
+// (agent.LoginFile), so a link to a file of all projects does not hold
+// it. The copy is the newest file whose stand-ins kp keeps; every one of
+// them names kp's tokens, so any project's will do. Only the login goes
+// across, no other field of Claude Code's file. A file that Claude Code
+// wrote in the project stays as it is, also one without a login after
+// its /logout. Without a login to give, kp's old link goes, and Claude
+// Code asks for a login.
+func (a *App) shareLogin(id string) {
+	own := agent.LoginFile(a.Places, id)
+	if fi, err := os.Lstat(own); err == nil && fi.Mode().IsRegular() {
+		return
+	}
+	var best json.RawMessage
+	var newest time.Time
+	for _, f := range a.claudeLoginFiles() {
+		fi, err := os.Lstat(f)
+		if err != nil || !fi.Mode().IsRegular() || !fi.ModTime().After(newest) {
+			continue
+		}
+		raw, o, err := readClaudeLogin(f)
+		if err != nil || o.AccessToken == "" {
+			continue
+		}
+		if token, err := login.Resolve(a.Places.ClaudeLogin(), o.AccessToken); err != nil || token == "" {
+			continue
+		}
+		best, newest = raw, fi.ModTime()
+	}
+	var err error
+	if best != nil {
+		err = fsx.WriteFile(own, append(append([]byte(`{"claudeAiOauth":`), best...), "}\n"...), 0o600, 0o700)
+	} else if err = os.Remove(own); errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	a.Log.Info("login shared", "copy", best != nil, "error", err)
 }
