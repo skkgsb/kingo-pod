@@ -183,7 +183,7 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	if line("LO2") != "%PDF-" {
 		t.Errorf("LO2: no PDF of the deck in the sandbox (LO1=%s)", line("LO1"))
 		if !stand {
-			logs, _ := exec.Command("podman", "logs", "--tail", "40", apps.OfficeContainer).CombinedOutput()
+			logs, _ := podmanOf(w)("logs", "--tail", "40", apps.OfficeContainer)
 			t.Logf("podman logs %s:\n%s", apps.OfficeContainer, logs)
 		}
 	}
@@ -202,15 +202,23 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	}
 }
 
+// podmanOf is podman as kp sees it in w: rootless Podman keeps its
+// containers in the home folder.
+func podmanOf(w *world) func(args ...string) (string, error) {
+	return func(args ...string) (string, error) {
+		cmd := exec.Command("podman", args...)
+		cmd.Env = append(os.Environ(), "HOME="+w.home)
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+}
+
 // lookAtTheContainer checks LibreOffice's container from outside: no way
 // out of its network, to the internet or to this laptop; its port only on
 // 127.0.0.1; no folder of the laptop; and kp down stops it.
 func lookAtTheContainer(t *testing.T, w *world, env []string) {
 	t.Helper()
-	podman := func(args ...string) (string, error) {
-		out, err := exec.Command("podman", args...).CombinedOutput()
-		return strings.TrimSpace(string(out)), err
-	}
+	podman := podmanOf(w)
 	if out, err := podman("network", "inspect", "--format", "{{.Internal}}", apps.OfficeContainer); out != "true" {
 		t.Errorf("its network has a way out: %q %v", out, err)
 	}

@@ -641,6 +641,13 @@ func TestProjectsLibreOffice(t *testing.T) {
 	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "Install it once: brew install poppler") {
 		t.Errorf("on, Mac: %d %q", r.code, r.err)
 	}
+	// the Mac CI's stand-in: no Podman and no course, and the session's
+	// backup still runs (the stand-in has no manager)
+	l.env["KINGO_TEST_OFFICE"] = "stand-in"
+	if r := l.run("", "kpc", dir); r.code != 0 || !opens() || !note(up) || !url() {
+		t.Errorf("stand-in: %d %q", r.code, r.err)
+	}
+	delete(l.env, "KINGO_TEST_OFFICE")
 
 	l.goos, l.office = "linux", nil
 	r = l.run("", "projects", "libreoffice", "off", "~/projects/practice")
