@@ -4,8 +4,8 @@
 [nono](https://github.com/nolabs-ai/nono). This page says what the agent can
 reach there, what it cannot, and what stays shared. Every line under
 "cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
-and S1, L1 to D1 for look and clickthrough, and M1 to M7 for a project's
-browser), on Ubuntu (x86-64 and arm64) and on macOS, with
+and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
+browser, and LO1 to LO4 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
@@ -31,6 +31,10 @@ see "The open laptop").
   Node.js and playwright-core among them, and the fonts you installed
   (`~/Library/Fonts`; `~/.local/share/fonts`, `~/.fonts`), so that a page
   shows them
+- with LibreOffice on in the project (`kp projects libreoffice on`, or the
+  course's `[agents] libreoffice = true`), under Linux and WSL three
+  folders of the system, read only: `/etc/libreoffice`, `/usr/libexec` and
+  `/usr/include` (see "A project's LibreOffice")
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
@@ -315,6 +319,50 @@ What the profile adds for them:
 
 The pictures land in the project's `look/`, which kingo-pod's `.gitignore`
 block keeps out of git.
+
+## A project's LibreOffice
+
+`kp projects libreoffice on` (or `kp projects`, the project, "Give its
+agents LibreOffice"), or a course's `[agents] libreoffice = true`, lets a
+project's agents turn slides and documents into PDF and pictures, to check
+them by eye (part P; a colleague found on 14 Dec 2026 that Claude Code's
+pptx skill could not run LibreOffice in `kp claude` under Linux). Under
+Linux and WSL it needs three folders that nono's default profile does not
+open there; kingo-pod adds them to the profile, read only, and nono skips
+one that is not there:
+
+- `/etc/libreoffice`: LibreOffice's settings (`registry/main.xcd`). Ubuntu
+  keeps them there; the file in `/usr/lib/libreoffice` is a link to it.
+- `/usr/libexec`: gcc's own compiler (`cc1`) on Ubuntu 24.04.
+- `/usr/include`: the C headers.
+
+gcc is for the pptx skill's helper (`scripts/office/soffice.py`): it finds
+`socket(AF_UNIX)` refused, by kingo-pod's lock, and builds a small library
+that hands LibreOffice `socketpair(AF_UNIX, SOCK_STREAM)` instead, which
+the lock lets through. Docker's and Podman's sockets stay closed: LO4 tries
+a Unix socket with LibreOffice on. On a Mac, nono's default profile reads
+`/Applications`, `/usr/libexec` and `/etc` anyway, and the profile is the
+same with LibreOffice on or off. kingo-pod checks before each start what
+the laptop lacks (`libreoffice-impress`, `gcc` and `poppler-utils` with
+dpkg; `soffice` and `pdftoppm` on a Mac), asks under Linux to install it
+with `sudo apt-get` (as for the browser's packages), and names the line
+otherwise (`brew install --cask libreoffice && brew install poppler` on a
+Mac). The agent learns of it in its start note; without it, the briefing
+tells the agent to name `kp projects libreoffice on` instead of looking
+for a way around the sandbox.
+
+- What this leaves open. The agent can run every program in
+  `/usr/libexec`, as it can those in `/usr/bin` and `/usr/lib`. It cannot
+  change them, and a program there gets no more rights in the sandbox
+  (nono and kingo-pod's lock set no_new_privs, so a setuid bit gives nothing). It can
+  read the C headers and LibreOffice's settings, which hold no secrets.
+- The CI job `sandbox-libreoffice` shows it with the real nono, Claude Code
+  and LibreOffice, and the skill's `soffice.py` from anthropics/skills at
+  a fixed commit (`test/sandbox/libreoffice_test.go`): without the switch,
+  under Linux, no PDF comes (else the check would prove nothing); with
+  it, the PDF of a deck (LO1, LO2), a picture of its first page with
+  pdftoppm (LO3), and no Unix socket (LO4). LO5 logs what `soffice` does
+  without the skill's helper.
 
 ## A project's browser: Playwright's MCP server
 

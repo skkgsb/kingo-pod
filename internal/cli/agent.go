@@ -233,6 +233,12 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err != nil {
 		return err
 	}
+	// LibreOffice, the project's or its course's (part P): what the laptop
+	// lacks for it, asked before the agent starts, where a warning would
+	// scroll away
+	if req.LibreOffice = p.LibreOffice || spec != nil && spec.Agents.LibreOffice; req.LibreOffice {
+		a.offerLibreOffice(ctx, a.Err, a.interactive())
+	}
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so
 	// that a version that came just now counts (simplify of 7q)

@@ -25,6 +25,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
@@ -85,7 +86,10 @@ type App struct {
 	// BrowserNeeds are the packages of the system the browser at path
 	// lacks (Linux; browser.Missing).
 	BrowserNeeds func(ctx context.Context, path string) []string
-	Laptop       func(context.Context) machine.Info // what kingo status says about the laptop
+	// LibreOfficeNeeds are what LibreOffice for the agents lacks on this
+	// laptop (libreoffice.Missing; part P).
+	LibreOfficeNeeds func(ctx context.Context, goos string) []string
+	Laptop           func(context.Context) machine.Info // what kingo status says about the laptop
 	// FinderFree is the room the Finder shows on a Mac (machine.FinderFree);
 	// nil: none
 	FinderFree func(context.Context) (uint64, bool)
@@ -171,6 +175,7 @@ func Main() int {
 		return cmd.Run()
 	}
 	a.BrowserNeeds = browser.Missing
+	a.LibreOfficeNeeds = libreoffice.Missing
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}

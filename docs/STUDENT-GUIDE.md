@@ -371,6 +371,46 @@ kp projects browser on ~/ai-mba-2027
 The same menu entry, or `kp projects browser off` with the project's folder,
 takes it away again.
 
+### Slides and documents
+
+The agent can turn the slides and documents it makes into PDF files and
+pictures, so that it can check them by eye. For that it needs LibreOffice,
+which is off at first.
+
+**To turn it on**, run `kp projects`, pick the project, and choose
+**Give its agents LibreOffice**. Or name the project in one line:
+
+```sh
+kp projects libreoffice on ~/ai-mba-2027
+```
+
+kingo-pod then tells you what your laptop still needs for it, here and at
+each start of the agent until it is there. A course can turn it on for its
+project. `kp projects libreoffice off` takes it away again.
+
+#### LibreOffice on a Mac
+
+**Install LibreOffice and poppler once** with Homebrew
+([brew.sh](https://brew.sh)):
+
+```sh
+brew install --cask libreoffice && brew install poppler
+```
+
+#### LibreOffice on Windows
+
+**Say yes when kingo-pod asks** to install LibreOffice Impress, gcc and
+poppler-utils in Ubuntu, and type your Ubuntu password. Or install them
+yourself:
+
+```sh
+sudo apt-get install -y libreoffice-impress gcc poppler-utils
+```
+
+The agent can then also read three folders of Ubuntu: the settings of
+LibreOffice, the parts of gcc, and the headers of C. It can start the
+programs in `/usr/libexec`, but it cannot change them.
+
 ## The apps of your course
 
 `kpc` starts the apps of your course before the agent starts. They run on

@@ -81,6 +81,7 @@ type laptop struct {
 	wsl       bool                                                                   // Linux inside Windows
 	output    func(ctx context.Context, name string, args ...string) ([]byte, error) // App.Output; nil: none
 	needs     []string                                                               // packages the browser lacks (Linux)
+	office    []string                                                               // what LibreOffice for the agents lacks
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
 	enclave   keys.Enclave                                                           // Touch ID's stand-in (part 7d); nil: the real one
 	sockets   string                                                                 // the folder of the sessions' sockets; "": kp's
@@ -246,12 +247,13 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 			l.terminal = append(l.terminal, append([]string{name}, args...))
 			return nil
 		},
-		BrowserNeeds: func(context.Context, string) []string { return l.needs },
-		Podman:       l.podman,
-		FindPodman:   func() (string, error) { return "", apps.ErrNoPodman },
-		Enclave:      l.enclave,
-		KeyPeer:      func(int) error { return nil }, // the test asks from its own process
-		KeySockets:   l.sockets,
+		BrowserNeeds:     func(context.Context, string) []string { return l.needs },
+		LibreOfficeNeeds: func(context.Context, string) []string { return l.office },
+		Podman:           l.podman,
+		FindPodman:       func() (string, error) { return "", apps.ErrNoPodman },
+		Enclave:          l.enclave,
+		KeyPeer:          func(int) error { return nil }, // the test asks from its own process
+		KeySockets:       l.sockets,
 	}
 	a.DiskEncrypted = a.diskCheck()
 	return a

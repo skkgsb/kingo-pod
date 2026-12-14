@@ -556,6 +556,110 @@ func TestShortThroughALink(t *testing.T) {
 	}
 }
 
+// kp projects libreoffice on|off (part P): under Linux the sandbox of the
+// project's agents reads LibreOffice's settings and gcc's parts, and the
+// start note tells the agent; kp names what the laptop lacks for it (here
+// without a terminal, so it names the line instead of asking).
+func TestProjectsLibreOffice(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	reads := func() bool {
+		data, err := os.ReadFile(profileFile(t, l, "kingo-claude-course-key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(data), `"/usr/libexec"`) && strings.Contains(string(data), `"/etc/libreoffice"`)
+	}
+	note := func() bool { return strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") }
+
+	if r := l.run("", "kpc", dir); r.code != 0 || reads() || note() {
+		t.Fatalf("without it: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "libreoffice", "maybe", dir); r.code == 0 || !strings.Contains(r.err, "kp projects libreoffice takes on or off") {
+		t.Errorf("maybe: %d %q", r.code, r.err)
+	}
+	l.office = []string{"gcc"}
+	r := l.run("", "projects", "libreoffice", "on", "~/projects/practice")
+	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice have LibreOffice from their next start") ||
+		!strings.Contains(r.out, "Install them once: sudo apt-get install -y gcc") || !projects(t, l).Projects[0].LibreOffice {
+		t.Fatalf("on: %d %q %q", r.code, r.out, r.err)
+	}
+	if len(l.terminal) > 0 {
+		t.Errorf("ran sudo without asking: %v", l.terminal)
+	}
+	if r := l.run("", "projects", "libreoffice", "on", "~/projects/practice"); !strings.Contains(r.out, "have LibreOffice already") {
+		t.Errorf("on again: %q", r.out)
+	}
+	if r := l.run("", "projects"); !strings.Contains(r.out, "libreoffice") {
+		t.Errorf("the list does not say so: %q", r.out)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !reads() || !note() || !strings.Contains(r.err, "! LibreOffice for the agents needs a few packages of your Linux. Install them once: sudo apt-get install -y gcc") {
+		t.Errorf("on, Linux: %d %q", r.code, r.err)
+	}
+
+	// on a Mac, nono's own profile reads those folders; brew's line
+	l.goos, l.office = "darwin", []string{"libreoffice", "poppler"}
+	if r := l.run("", "kpc", dir); r.code != 0 || reads() || !note() || !strings.Contains(r.err, "Install them once: brew install --cask libreoffice && brew install poppler") {
+		t.Errorf("on, Mac: %d %q", r.code, r.err)
+	}
+
+	l.goos, l.office = "linux", nil
+	r = l.run("", "projects", "libreoffice", "off", "~/projects/practice")
+	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice have no LibreOffice from their next start") || projects(t, l).Projects[0].LibreOffice {
+		t.Fatalf("off: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || reads() || note() || strings.Contains(r.err, "LibreOffice") {
+		t.Errorf("off, and the agent still gets it: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "libreoffice", "off", "~/projects/practice"); !strings.Contains(r.out, "have no LibreOffice. Nothing changed") {
+		t.Errorf("off again: %q", r.out)
+	}
+}
+
+// A course gives its agents LibreOffice with [agents] libreoffice = true
+// (part P): its project has it without kp projects, and off there keeps it.
+func TestCourseGivesLibreOffice(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	srv := tlsServer(t, l)
+	l.run(goodKey+"\n", "keys", "add", "course key")
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	spec := filepath.Join(l.places.Home, "courses", "ai-mba-2027", course.SpecFile)
+	data, err := os.ReadFile(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(spec, append(data, "\n[agents]\nlibreoffice = true\n"...), 0o644)
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	if r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp"); r.code != 0 {
+		t.Fatalf("install: %s %s", r.out, r.err)
+	}
+	installed(t, l, "nono", "claude")
+	dir := filepath.Join(l.places.Home, "ai-mba-2027")
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") {
+		t.Fatalf("the course's project: %d %q", r.code, r.err)
+	}
+	profiles, _ := filepath.Glob(filepath.Join(l.places.State, "sandbox", "*", "*.json"))
+	found := false
+	for _, f := range profiles {
+		data, _ := os.ReadFile(f)
+		found = found || strings.Contains(string(data), `"/usr/libexec"`)
+	}
+	if !found {
+		t.Errorf("no profile of the course's project reads /usr/libexec: %v", profiles)
+	}
+	if r := l.run("", "projects", "libreoffice", "off", dir); r.code != 0 || !strings.Contains(r.out, "The course ai-mba-2027 gives the agents of ai-mba-2027 LibreOffice. kingo-pod keeps it on there.") {
+		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "projects", "libreoffice", "on", dir); !strings.Contains(r.out, "have LibreOffice already") {
+		t.Errorf("on: %q", r.out)
+	}
+}
+
 // kp projects browser on|off: the project's agents get Playwright's MCP
 // server from their next start, or no longer; only when its programs are
 // there, else the warning and nothing of it (part 7c).

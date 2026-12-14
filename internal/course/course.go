@@ -74,6 +74,15 @@ type Spec struct {
 	// Commands are the course's commands for the students' terminal, by
 	// name: kingo mail runs commands/mail.sh (part 4i).
 	Commands map[string]Command `toml:"commands"`
+	// Agents says what the agents of the course's project get.
+	Agents Agents `toml:"agents"`
+}
+
+// Agents are what a course gives the agents of its project. LibreOffice:
+// as kp projects libreoffice on does, for every student of the course
+// (part P; Frank, 15 Dec 2026: "Projekt-Schalter + Kurszeile").
+type Agents struct {
+	LibreOffice bool `toml:"libreoffice"`
 }
 
 // Reset names the parts the student may start anew (Skizze, Runde 9: "Die

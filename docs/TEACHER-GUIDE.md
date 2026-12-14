@@ -73,6 +73,22 @@ Your students never get that page.
 session; put the rest into `course-material/`. `kp course build` warns
 you when `ai-briefing/` grows large.
 
+**Give the agents LibreOffice** when your students have them make slides
+or documents. The agents then turn them into PDF files and pictures, to
+check them by eye. Add these two lines to `kingo-pod-course.toml`:
+
+```toml
+[agents]
+libreoffice = true
+```
+
+Each student's kingo-pod then names what the laptop still needs for it,
+such as LibreOffice itself. On Windows, in Ubuntu, the sandbox then also
+reads three folders of the system: LibreOffice's settings, the parts of gcc
+and the headers of C. [The notes on the sandbox](sandbox.md) say what that
+opens. Without the two lines, a student can turn it on with
+`kp projects libreoffice on`.
+
 **Everything else in the folder stays out** of the package, and so do
 hidden files. `kp course build` names what stays out. A course holds at most
 1024 MB, and its package at most 512 MB. Videos and zipped files hardly

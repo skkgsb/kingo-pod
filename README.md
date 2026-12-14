@@ -125,6 +125,14 @@ files, and keeps what it writes in `look/browser/`. Its tools take room in
 every request to the model, so it is off until a project turns it on (`kp
 projects browser off`).
 
+A project can give its agents LibreOffice, so that they turn slides and
+documents into PDF and pictures and check them by eye: `kp projects
+libreoffice on`, or `libreoffice = true` under `[agents]` in a course's
+`kingo-pod-course.toml`. kp names what the laptop lacks for it, and under
+Linux offers to install it with `sudo apt-get`. Under Linux the sandbox
+then reads three folders of the system as well (`docs/sandbox.md`, "A
+project's LibreOffice").
+
 ## Apps
 
 A course can bring apps, with PostgreSQL always beside them. kingo-pod runs

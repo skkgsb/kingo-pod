@@ -146,6 +146,8 @@ Start every server on 127.0.0.1, never on all network cards (0.0.0.0), where eve
 When look or clickthrough says the browser is missing or cannot start, do not try to install anything: tell the student the command it names.
 
 A browser you drive step by step (open a page, click, type, read it), with the same locks, comes when the student gives this project a browser: ` + "`kp projects`" + `, then the project, then "Give its agents a browser" (or ` + "`kp projects browser on`" + ` in the project's folder), and a new start. Then you have the tools of the server ` + "`browser`" + `; it opens https pages and the dev server, not files.
+
+To turn documents and slides into PDF or pictures (soffice, pdftoppm), this project needs LibreOffice. Your start note says when it has it. Without it, or when soffice cannot start in the sandbox, do not look for a way around it, such as another compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
 `
 
 // MCPServer is the name of browser-mcp among the agent's MCP servers: its

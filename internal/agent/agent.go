@@ -26,6 +26,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
@@ -75,7 +76,14 @@ type Request struct {
 	// the project's (kingo projects, then Folders) and those of kc --read
 	// and --write. nono opens them; the agent learns of them at its start.
 	Read, Write []string
+	// LibreOffice: the project's or its course's (part P). Under Linux the
+	// sandbox reads what LibreOffice and gcc need (libreoffice.Folders).
+	LibreOffice bool
 }
+
+// libreOfficeNote is what the agent learns at a start in a project with
+// LibreOffice (kp projects libreoffice on, or its course; part P).
+const libreOfficeNote = "This project gives you LibreOffice: soffice turns documents and slides into PDF (soffice --headless --convert-to pdf), and pdftoppm makes pictures of the pages, so that you can check them by eye. If soffice or pdftoppm is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
 
 // startNote tells the agent at its start what holds for this start only:
 // its more folders, not in AGENTS.md, which lies in git and would show paths
@@ -98,6 +106,12 @@ func (r Request) startNote(e Env) string {
 			b.WriteString("\n\n")
 		}
 		b.WriteString(openNote)
+	}
+	if r.LibreOffice {
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(libreOfficeNote)
 	}
 	if e.BrowserMCP != "" {
 		if b.Len() > 0 {
@@ -445,6 +459,9 @@ func Build(r Request, e Env) (Plan, error) {
 	// the more folders of this start (Request.Read, Write): nono opens them
 	p.Profile.Readable = append(p.Profile.Readable, r.Read...)
 	p.Profile.Writable = append(p.Profile.Writable, r.Write...)
+	if r.LibreOffice && e.GOOS == "linux" {
+		p.Profile.Readable = append(p.Profile.Readable, libreoffice.Folders...)
+	}
 	if e.Tools != "" {
 		// look and clickthrough on the PATH, before the student's own; no
 		// empty part at its end, which a shell takes for this folder

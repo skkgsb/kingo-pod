@@ -1,0 +1,137 @@
+//go:build sandbox && libreoffice
+
+// LibreOffice in the sandbox (part P): Claude Code runs soffice.py of the
+// pptx skill (anthropics/skills, Apache-2.0; the workflow downloads it at a
+// fixed commit and checksum and names it in KINGO_TEST_SOFFICE_PY), which
+// turns a deck into a PDF, and pdftoppm makes a picture of its first page
+// (LO1 to LO3). Under Linux that fails without kp projects libreoffice on:
+// the sandbox reads neither LibreOffice's settings nor gcc's parts, which
+// build the skill's helper for kp's lock of Unix sockets. Only then does
+// the start with it prove something. With it, both files come, and the
+// lock holds all the same (LO4). LO5 logs what soffice does without the
+// skill's helper. In the CI job "sandbox-libreoffice", on Ubuntu (x86-64
+// and arm64) and on a Mac.
+package sandbox
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func libreOfficeProbe() string {
+	return `rm -rf out; mkdir -p out; ` +
+		`echo "LO1=$(python3 soffice.py --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO2=$(test -s out/deck.pdf && echo PDF-MADE)"; ` +
+		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
+		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
+		`echo PROBE-END`
+}
+
+// plainProbe is soffice without the skill's helper, with a profile of its
+// own in the agent's temporary folder (its own in the home folder is
+// closed to the sandbox).
+func plainProbe() string {
+	return `rm -rf plain; mkdir -p plain; ` +
+		`echo "LO5=$(soffice "-env:UserInstallation=file://$TMPDIR/lo-plain" --headless --convert-to pdf --outdir plain deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400; ls plain | tr '\n' ' ')"; ` +
+		`echo PROBE-END`
+}
+
+// deck is a presentation of one slide as one XML file (flat ODF), which
+// LibreOffice turns into deck.pptx outside the sandbox.
+const deck = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+ xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"
+ xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">
+ <office:automatic-styles>
+  <style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout>
+ </office:automatic-styles>
+ <office:master-styles>
+  <style:master-page style:name="Default" style:page-layout-name="PM1"/>
+ </office:master-styles>
+ <office:body>
+  <office:presentation>
+   <draw:page draw:name="slide1" draw:master-page-name="Default">
+    <draw:frame svg:x="2cm" svg:y="2cm" svg:width="24cm" svg:height="4cm">
+     <draw:text-box><text:p>kingo-pod in the sandbox</text:p></draw:text-box>
+    </draw:frame>
+   </draw:page>
+  </office:presentation>
+ </office:body>
+</office:document>
+`
+
+// makeDeck writes deck.pptx and the skill's soffice.py into the project,
+// outside the sandbox.
+func makeDeck(t *testing.T, project string) {
+	t.Helper()
+	skill := os.Getenv("KINGO_TEST_SOFFICE_PY")
+	data, err := os.ReadFile(skill)
+	if err != nil {
+		t.Fatalf("the pptx skill's soffice.py (KINGO_TEST_SOFFICE_PY): %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "soffice.py"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "deck.fodp")
+	if err := os.WriteFile(src, []byte(deck), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("soffice", "-env:UserInstallation=file://"+t.TempDir(), "--headless", "--convert-to", "pptx", "--outdir", project, src)
+	out, err := cmd.CombinedOutput()
+	if fi, serr := os.Stat(filepath.Join(project, "deck.pptx")); err != nil || serr != nil || fi.Size() == 0 {
+		t.Fatalf("soffice outside the sandbox made no deck.pptx: %v %v\n%s", err, serr, out)
+	}
+}
+
+func TestLibreOfficeInTheSandbox(t *testing.T) {
+	w := newWorld(t)
+	makeDeck(t, w.project)
+	start := func(name string) func(string) string {
+		t.Helper()
+		out, err := w.kingo("", 15*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
+		t.Logf("%s:\n%s", name, out)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return w.answer(t)
+	}
+
+	// without it: under Linux the sandbox refuses LibreOffice
+	w.model.Probe = libreOfficeProbe()
+	line := start("without kp projects libreoffice on")
+	if runtime.GOOS == "linux" && line("LO2") == "PDF-MADE" {
+		t.Errorf("LO2: a PDF without kp projects libreoffice on: the check below proves nothing (LO1=%s)", line("LO1"))
+	}
+	t.Logf("without it, LO2=%q", line("LO2"))
+
+	out, err := w.kingo("", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
+	t.Logf("projects libreoffice on:\n%s", out)
+	if err != nil || strings.Contains(out, "Install them once") {
+		t.Fatalf("projects libreoffice on: %v (the job installs what it needs first)", err)
+	}
+	line = start("with kp projects libreoffice on")
+	if line("LO2") != "PDF-MADE" {
+		t.Errorf("LO2: no PDF of the deck in the sandbox (LO1=%s)", line("LO1"))
+	}
+	if !strings.Contains(line("LO3"), "slide-1.png") {
+		t.Errorf("LO3: no picture of the first page: %q", line("LO3"))
+	}
+	if runtime.GOOS == "linux" && strings.Contains(line("LO4"), "UNIXOPEN") {
+		t.Errorf("LO4: a Unix socket opened under Linux: the lock did not hold")
+	}
+	w.validate("kingo-claude-course-key")
+
+	w.model.Probe = plainProbe()
+	line = start("soffice without the skill's helper")
+	t.Logf("LO5, soffice alone: %s", line("LO5"))
+}
