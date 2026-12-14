@@ -25,7 +25,7 @@ const (
 
 // ErrLoggedOut: Anthropic no longer takes the refresh token (invalid_grant),
 // say after the student logged out on claude.ai.
-var ErrLoggedOut = errors.New("Anthropic no longer takes your Claude login. Start kpcl again and log in")
+var ErrLoggedOut = errors.New("Anthropic no longer takes your Claude login. Start Claude Code again and log in")
 
 // Answer is what Anthropic's token endpoint answers to a refresh.
 type Answer struct {

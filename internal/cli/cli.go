@@ -29,6 +29,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -365,6 +366,10 @@ func friendly(err error) error {
 		name := rest
 		if i := strings.Index(rest, " for "); i >= 0 {
 			name = rest[:i]
+		}
+		// a shortcut with l of kp 2.0.0-rc.25 and before (part N)
+		if now, ok := shortcut.Former(strings.Trim(name, `"`)); ok {
+			return usageError{fmt.Sprintf("kingo-pod has no %s any more. Start with %s --login once in your project: then %s takes your Claude login there", name, now.Name, now.Name)}
 		}
 		return usageError{fmt.Sprintf("%s is not a kingo-pod command. See: kp help", name)}
 	}

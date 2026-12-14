@@ -200,7 +200,7 @@ kp keys add "my own OpenRouter key"
 ```
 
 **Then type `kpc`.** It opens your playground, `~/projects/kp-playground`.
-With a Claude subscription, type `kpcl` instead (see
+With a Claude subscription, type `kpc --login` instead (see
 [Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
@@ -259,26 +259,26 @@ kp claude ~/ai-mba-2027 --login --continue
 
 **For less typing, use the short commands.** `kpc` is `kp claude`, `kpo`
 is `kp opencode`, `kpx` is `kp codex`. A letter after it adds an option: y
-for `--yolo`, l for `--login`, r for `--continue` (r as in resume), in this
-order. So `kpclr` is `kp claude --login --continue`, and `kpcy` is
-`kp claude --yolo`. There are sixteen in all, one for each combination.
+for `--yolo`, r for `--continue` (r as in resume), in this order. So
+`kpcyr` is `kp claude --yolo --continue`, and `kpcy` is
+`kp claude --yolo`. There are twelve in all, one for each combination.
+`--login` has no letter: type `kpc --login` once in a project, and `kpc`
+takes your login there from then on.
 
 ![A command is kp, then c, o or x for Claude Code, OpenCode or Codex, then
-y if the agent acts without asking, l for your Claude login (only with c)
-and r for your last session, in this order. A table lists all sixteen:
-kpc, kpcy, kpcr and kpcyr for Claude Code, the same with o for OpenCode
-and with x for Codex, all with your OpenRouter key, and kpcl, kpcyl, kpclr
-and kpcylr with your Claude login. kpclr is Claude Code with your Claude
-login, in your last session.](img/student-commands.svg)
+y if the agent acts without asking and r for your last session, in this
+order. A table lists all twelve: kpc, kpcy, kpcr and kpcyr for Claude
+Code, the same with o for OpenCode and with x for Codex, all with your
+OpenRouter key. kpcyr is Claude Code, acting without asking, in your last
+session. kpc --login gives Claude Code your Claude login instead, in this
+project from then on.](img/student-commands.svg)
 
 | Short | Long |
 |---|---|
 | `kpc` | `kp claude` |
 | `kpcy` | `kp claude --yolo` |
-| `kpcl` | `kp claude --login` |
-| `kpcyl` | `kp claude --yolo --login` |
 | `kpcr` | `kp claude --continue` |
-| `kpclr` | `kp claude --login --continue` |
+| `kpcyr` | `kp claude --yolo --continue` |
 | `kpo`, `kpoy`, `kpor` | `kp opencode`, with `--yolo`, with `--continue` |
 | `kpx`, `kpxy`, `kpxr` | `kp codex`, with `--yolo`, with `--continue` |
 
@@ -594,24 +594,23 @@ on your laptop, [A model on your laptop](#a-model-on-your-laptop).
 Anthropic's models, and your subscription pays.
 
 ```sh
-kpcl
+kpc --login
 ```
 
 **The first time, log in** when Claude Code asks. Your browser opens: log
 in to Claude and allow the access. If no browser opens, copy the long address
 that Claude Code shows into your browser. If the page then shows a code,
 copy it, paste it into the window where Claude Code runs and press Enter.
-The next time, `kpcl` starts at once. `kpcyl` is the same, without asking
-before each command.
+**The next time, type `kpc`:** it takes your login in this project by
+itself. `kpcy` does too, without asking before each command.
 
 - The model is one of Anthropic's. Type `/model` in Claude Code to pick
   another one.
 - Your login stays outside the sandbox. Claude Code works with a
   placeholder that is of no use outside the sandbox.
-- **kingo-pod keeps your choice for the project:** after `kpcl`, `kpc`
-  takes your login there too. Your other projects keep their keys.
-- **Log in once:** `kpcl` in another project starts without a new login.
-  You can run `kpcl` in several projects at the same time.
+- **Your other projects keep their keys.** `kpc --login` in another
+  project starts without a new login. Claude Code can use your login in
+  several projects at the same time.
 - **To go back** to the course's model, start with `--key` and your
   course's key, such as `kpc --key "OpenRouter ai-mba-2027 key"`. Both ways
   stay set up, side by side.
@@ -621,7 +620,7 @@ before each command.
   loses the login within a minute. `kp login` shows whether this laptop
   has your login.
 - **Claude Code's own `/logout` does not log you out of kingo-pod.** At the
-  next start, `kpcl` gives the project your login again, or Claude Code
+  next start, `kpc` gives the project your login again, or Claude Code
   asks you to log in. A new login then counts for all your projects.
 
 ### An API key from Anthropic

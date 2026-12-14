@@ -193,12 +193,13 @@ func (a *App) refresh(ctx context.Context) {
 	}
 }
 
-// refreshBlock writes kingo's block again, with the names in it now, and a
-// shortcut this kingo brings that is not there yet (kpx and kpxy came on 8
-// Dec 2026), when it means nothing in the student's terminal: one that
-// does waits for kp setup, which asks. A file without the block, or with
-// one kingo cannot read, stays as it is: kingo setup and kingo status say
-// what to do.
+// refreshBlock writes kingo's block again, with the names in it now that
+// this kingo still has (kpcl and the other shortcuts with l went in part
+// N), and a shortcut this kingo brings that is not there yet (kpx and kpxy
+// came on 8 Dec 2026), when it means nothing in the student's terminal:
+// one that does waits for kp setup, which asks. A file without the block,
+// or with one kingo cannot read, stays as it is: kingo setup and kingo
+// status say what to do.
 func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	sh := a.Getenv("SHELL")
 	rc, kind, err := shell.RC(sh, a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -209,20 +210,20 @@ func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	if err != nil || !found {
 		return
 	}
+	var added []string
 	if missing := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool { return slices.Contains(names, n) }); len(missing) > 0 {
 		p := shell.Probe{Shell: sh, Kind: kind, Home: a.Places.Home, Env: a.Environ(), GOOS: a.GOOS, RC: rc, Own: a.Places.Program()}
 		taken, _ := p.Taken(ctx, missing)
-		var added []string
 		for _, n := range missing {
 			if _, isTaken := taken[n]; !isTaken {
 				added = append(added, n)
 			}
 		}
-		// in shell.Names' order
-		names = slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
-			return !slices.Contains(names, n) && !slices.Contains(added, n)
-		})
 	}
+	// in shell.Names' order, without a name this kingo no longer has
+	names = slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
+		return !slices.Contains(names, n) && !slices.Contains(added, n)
+	})
 	res, err := a.writeBlock(rc, kind, names, s)
 	switch {
 	case err != nil:

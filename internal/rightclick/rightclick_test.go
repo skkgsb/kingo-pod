@@ -15,12 +15,8 @@ func TestEntries(t *testing.T) {
 	want := []Entry{
 		{"kpc", "kingo-pod: Claude Code"},
 		{"kpcy", "kingo-pod: Claude Code, no questions"},
-		{"kpcl", "kingo-pod: Claude Code, with login"},
-		{"kpcyl", "kingo-pod: Claude Code, with login, no questions"},
 		{"kpcr", "kingo-pod: Claude Code, last session"},
 		{"kpcyr", "kingo-pod: Claude Code, no questions, last session"},
-		{"kpclr", "kingo-pod: Claude Code, with login, last session"},
-		{"kpcylr", "kingo-pod: Claude Code, with login, no questions, last session"},
 		{"kpo", "kingo-pod: OpenCode"},
 		{"kpoy", "kingo-pod: OpenCode, no questions"},
 		{"kpor", "kingo-pod: OpenCode, last session"},
@@ -42,8 +38,8 @@ func TestWrite(t *testing.T) {
 	os.MkdirAll(foreign, 0o755)
 	os.WriteFile(filepath.Join(foreign, "Info.plist"), []byte("<string>com.example.mine</string>"), 0o644)
 
-	made, removed, err := Write(home, kingo, []string{"kpc", "kpcyl", "kpoy"})
-	if err != nil || len(removed) != 0 || !slices.Equal(made, []string{"kingo-pod: Claude Code", "kingo-pod: Claude Code, with login, no questions", "kingo-pod: OpenCode, no questions"}) {
+	made, removed, err := Write(home, kingo, []string{"kpc", "kpcy", "kpoy"})
+	if err != nil || len(removed) != 0 || !slices.Equal(made, []string{"kingo-pod: Claude Code", "kingo-pod: Claude Code, no questions", "kingo-pod: OpenCode, no questions"}) {
 		t.Fatalf("%v %v %v", made, removed, err)
 	}
 	kc := filepath.Join(Dir(home), "kingo-pod - Claude Code.workflow", "Contents")
@@ -65,7 +61,7 @@ func TestWrite(t *testing.T) {
 		}
 	}
 
-	if made, removed, err := Write(home, kingo, []string{"kpc", "kpcyl", "kpoy"}); err != nil || len(made)+len(removed) != 0 {
+	if made, removed, err := Write(home, kingo, []string{"kpc", "kpcy", "kpoy"}); err != nil || len(made)+len(removed) != 0 {
 		t.Errorf("again: %v %v %v", made, removed, err)
 	}
 	made, removed, err = Write(home, kingo, []string{"kpo"})
@@ -82,8 +78,8 @@ func TestWrite(t *testing.T) {
 }
 
 func TestCommand(t *testing.T) {
-	got := Command("kpcyl", "/Users/me/My Project's", "/Users/me/.local/bin/kp")
-	for _, want := range []string{"rm -f -- \"$0\"\n", "cd -- '/Users/me/My Project'\\''s' || exit 1\n", "exec '/Users/me/.local/bin/kp' kpcyl '/Users/me/My Project'\\''s'\n"} {
+	got := Command("kpcy", "/Users/me/My Project's", "/Users/me/.local/bin/kp")
+	for _, want := range []string{"rm -f -- \"$0\"\n", "cd -- '/Users/me/My Project'\\''s' || exit 1\n", "exec '/Users/me/.local/bin/kp' kpcy '/Users/me/My Project'\\''s'\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)
 		}
@@ -101,12 +97,12 @@ func TestAutomatorRunsIt(t *testing.T) {
 	got := filepath.Join(home, "got.txt")
 	kingo := filepath.Join(home, "kingo")
 	os.WriteFile(kingo, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > '"+got+"'\n"), 0o755)
-	if _, _, err := Write(home, kingo, []string{"kpcyl"}); err != nil {
+	if _, _, err := Write(home, kingo, []string{"kpcy"}); err != nil {
 		t.Fatal(err)
 	}
-	bundle := filepath.Join(Dir(home), "kingo-pod - Claude Code, with login, no questions.workflow")
+	bundle := filepath.Join(Dir(home), "kingo-pod - Claude Code, no questions.workflow")
 	if out, err := exec.Command("/System/Library/CoreServices/pbs", "-read_bundle", bundle).CombinedOutput(); err != nil ||
-		!strings.Contains(string(out), "kingo-pod: Claude Code, with login, no questions") || !strings.Contains(string(out), "public.folder") {
+		!strings.Contains(string(out), "kingo-pod: Claude Code, no questions") || !strings.Contains(string(out), "public.folder") {
 		t.Errorf("pbs: %v\n%s", err, out)
 	}
 	folder := filepath.Join(home, "My Project's")
@@ -114,7 +110,7 @@ func TestAutomatorRunsIt(t *testing.T) {
 	if out, err := exec.Command("/usr/bin/automator", "-i", folder, bundle).CombinedOutput(); err != nil {
 		t.Fatalf("automator: %v\n%s", err, out)
 	}
-	if data, _ := os.ReadFile(got); string(data) != "right-click\nkpcyl\n"+folder+"\n" {
+	if data, _ := os.ReadFile(got); string(data) != "right-click\nkpcy\n"+folder+"\n" {
 		t.Errorf("kingo-pod got %q", data)
 	}
 }

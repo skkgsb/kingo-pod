@@ -49,12 +49,13 @@ const (
 // ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
-// Request is what the student asked for: kpc, kpcy, kpcl, kpcyl, kpo,
-// kpoy, kpx, kpxy (or kp claude, kp opencode, kp codex).
+// Request is what the student asked for: kpc, kpcy, kpo, kpoy, kpx, kpxy
+// and the others (or kp claude, kp opencode, kp codex), with kp's
+// switches.
 type Request struct {
 	Agent    string   // "claude", "opencode" or "codex"
 	Yolo     bool     // y: no questions before commands
-	Login    bool     // l: the student's own subscription (Claude Code only)
+	Login    bool     // --login: the student's own subscription (Claude Code only)
 	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
 	Dir      string   // the project folder, already checked
 	Args     []string // passed on to the agent
@@ -304,7 +305,7 @@ func AsklessNote(r Request) string {
 	if sw == "" || r.Yolo {
 		return ""
 	}
-	open := shortcut.For(r.Agent, true, r.Login, r.Continue) // CheckLine had the agent and its l
+	open := shortcut.For(r.Agent, true, r.Continue) // CheckLine had the agent; the project keeps --login
 	return fmt.Sprintf("The agent acts without asking (%s), and this laptop stays closed to it. For the open laptop: kp %s %s (%s).", sw, r.Agent, strings.Join(open.Switches, " "), open.Name)
 }
 
@@ -314,7 +315,7 @@ func AsklessNote(r Request) string {
 var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "opencode": {"--key"}, "codex": {"--continue", "--key"}}
 
 // CheckLine checks what needs no key and no project, so that kp says it
-// before anything else (and Build once more): l for Claude Code only,
+// before anything else (and Build once more): --login for Claude Code only,
 // --continue where the agent keeps sessions, and none of kp's own switches
 // after the agent's options, where the agent does not know them.
 func CheckLine(r Request) error {
@@ -322,7 +323,7 @@ func CheckLine(r Request) error {
 	switch {
 	case shortcut.Plain(r.Agent) == "":
 		return fmt.Errorf("kingo-pod knows no agent %q", r.Agent)
-	case r.Login && !shortcut.Takes(r.Agent, "--login"):
+	case r.Login && !shortcut.TakesLogin(r.Agent):
 		return fmt.Errorf("%s with your own login (--login) comes in a later version of kingo-pod. Start %s without it for now", name, name)
 	case r.Continue && r.Agent == "opencode" && len(r.Args) > 0 && !strings.HasPrefix(r.Args[0], "-") && r.Args[0] != "run":
 		// opencode(): the root and run have sessions
@@ -575,17 +576,18 @@ func Started(p places.Places, agent, id string) bool {
 	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
 }
 
-// LoginFile is where Claude Code keeps the login of kpcl in the project
+// LoginFile is where Claude Code keeps the Claude login in the project
 // with this ID: the stand-ins, whose real tokens kp keeps
 // (internal/login). Claude Code 2.1.326 writes it anew, a new file and
 // then a rename, so a link to a file of all projects turned into a
 // project's own file at its first login. kp gives a project without a
-// login that works a copy of another's at kpcl's start instead (part M3b).
+// login that works a copy of another's when Claude Code starts with the
+// login instead (part M3b).
 func LoginFile(p places.Places, id string) string {
 	return filepath.Join(configDir(p, loginKind, id), ".credentials.json")
 }
 
-// LoginFiles are the files of kpcl's login in every folder of the login:
+// LoginFiles are the files of the Claude login in every folder of it:
 // each project's LoginFile, and the one of all projects that kp
 // 2.0.0-rc.25 and before linked them to, in the folder "shared".
 func LoginFiles(p places.Places) []string {

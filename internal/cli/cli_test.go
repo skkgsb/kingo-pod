@@ -80,8 +80,8 @@ func TestHelpLevels(t *testing.T) {
 	if !strings.Contains(short, "kp panel") || strings.Contains(short, "kp journal") || strings.Contains(short, "kp doctor") || strings.Contains(short, "kp course") {
 		t.Errorf("kp help:\n%s", short)
 	}
-	if !strings.Contains(short, "  kpcyl   start Claude Code with your login; it acts without asking (yolo)\n") {
-		t.Errorf("kp help lacks kpcyl:\n%s", short)
+	if !strings.Contains(short, "  --login: your Claude login, here and next time (kpc --login)\n") || strings.Contains(short, "kpcl") {
+		t.Errorf("kp help lacks --login, or names kpcl:\n%s", short)
 	}
 	all := run(t, []string{"help", "all"}, student, more, teacher, kc).out
 	for _, want := range []string{"kp panel", "kp status", "More:", "kp journal", "kp doctor", "For teachers:", "kp course", "kp --version"} {

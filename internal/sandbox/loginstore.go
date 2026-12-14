@@ -85,7 +85,8 @@ const (
 // student's XDG_STATE_HOME (agent.environment keeps it). Since part M2 kp
 // keeps the Claude login itself (internal/login), and nono leaves this
 // file alone in kp's sandboxes; a login of kp 2.0.0-rc.25 and before
-// still lies there, until kpcl moves it into kp's file (part M3).
+// still lies there, until Claude Code's next start with the login moves it
+// into kp's file (part M3).
 func LoginStore(getenv func(string) string, home string) string {
 	base := getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(base) {

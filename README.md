@@ -55,11 +55,11 @@ Mac program itself, so macOS shows no warning.
 
 - on a Mac, the right-click entries for a folder in the Finder, under
   Quick Actions, one for each shortcut: "kingo-pod: Claude Code" (`kpc`),
-  "…, no questions" (`kpcy`), "…, with login" (`kpcl`), "…, with login,
-  no questions" (`kpcyl`), "…, last session" (`kpcr`) and so on to
-  "…, with login, no questions, last session" (`kpcylr`), the same for
-  OpenCode (`kpo`, `kpoy`, `kpor`, `kpoyr`) and Codex (`kpx` to `kpxyr`);
-  ticked at first: `kpc`, `kpcyl`, `kpoy`
+  "…, no questions" (`kpcy`), "…, last session" (`kpcr`), "…, no
+  questions, last session" (`kpcyr`), the same for OpenCode (`kpo`,
+  `kpoy`, `kpor`, `kpoyr`) and Codex (`kpx` to `kpxyr`); ticked at first:
+  `kpc`, `kpcy`, `kpoy`. An entry with the login of kp 2.0.0-rc.25 and
+  before (`kpcyl`, ticked at first then) becomes the one without l
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
@@ -544,10 +544,15 @@ a course's too: "run `kp undo` in a second terminal" finds the course.
 
 The agents have names too (Frank, 12 Dec 2026): `kp claude` is `kpc`, `kp
 opencode` is `kpo`, `kp codex` is `kpx`, and the letters after a shortcut
-are kp's switches, in this order: y `--yolo`, l `--login`, r `--continue`
-(every combination: `kpclr` is `kp claude --login --continue`; one list,
+are kp's switches, in this order: y `--yolo`, r `--continue` (every
+combination: `kpcyr` is `kp claude --yolo --continue`; one list,
 `internal/shortcut`, makes the commands, the shell's lines, the right-click
-entries and the names a course may not take). The guide
+entries and the names a course may not take). `--login` has no letter
+since part N (Frank, 14 Dec 2026: "nach kpc --login reicht ja dann kpc
+schon aus"): kp keeps it for the project. `kpcl`, `kpcyl`, `kpclr` and
+`kpcylr` of kp 2.0.0-rc.25 and before are gone: kp names the shortcut to
+type now, `kp update` takes them out of the shell's lines, and no course
+may take their names. The guide
 explains the names first, then the shortcuts. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo` (y: `kp claude --yolo` is
 `kpcy`), `--login` (l, Claude Code only) and `--continue`, which goes on with
@@ -597,8 +602,8 @@ A start with `--key <name>` (`kpc --key ollama`) gives the key to that
 agent alone, in that project (Frank, 13 Dec 2026: "Pro Agent"). kp keeps
 it in `projects.toml` (`agent-keys`), so the next `kpc` takes it too; the
 other agents and the apps keep the project's keys. `--login` is kept the
-same way (`(login)` in `agent-keys`): after `kpcl`, `kpc` takes the login
-in that project.
+same way (`(login)` in `agent-keys`): after `kpc --login`, `kpc` takes the
+login in that project.
 kp checks that the agent can take the key, asks once before a project
 takes a course's key that it does not use yet, and `--key` with the
 project's key ends the choice. **Choose its keys** in `kp projects` is for all the agents
@@ -673,15 +678,16 @@ with each step; `/compact` or a new session makes it cheap again.
 
 ## Your Claude login
 
-`kpcl` and `kpcyl` start Claude Code with your own Claude subscription.
+`kpc --login` starts Claude Code with your own Claude subscription.
 At the first start Claude Code asks you to log in, in the browser. nono
 hands the real tokens to kp, outside the sandbox, and kp keeps them in
 `claude-login.json` in its state folder (plain text, readable by you
 only). Claude Code gets stand-ins only, in
 `agents/claude-login/<project ID>/`. The nono of each session asks kp for
 the real token, and kp renews the tokens at Anthropic with Claude Code's
-client ID. So `kpcl` runs in several projects at once, and a project
-without a login gets the login of another project at its start. kp keeps
+client ID. So Claude Code runs with the login in several projects at
+once, and a project without a login gets the login of another project at
+its start. kp keeps
 `--login` for the project (see [Projects](#projects)).
 
 `kp login` says whether this laptop has your login, and in a terminal asks
@@ -690,13 +696,13 @@ whether to log out. `kp login logout` logs out: kp deletes
 (other logins there stay). An open session loses the login within a
 minute, when its nono asks kp again. Claude Code's own `/logout` deletes
 its project's file and tries to revoke the login at Anthropic.
-`claude-login.json` stays: the next `kpcl` gives the project the login of
+`claude-login.json` stays: the next start gives the project the login of
 another project, if one has it. If Anthropic took the login back, Claude
 Code asks for a new one. Your Claude account stays as it is.
 
 A login made with kingo-pod 2.0.0-rc.25 or before lay in nono's own file
 (`~/.local/state/nono/oauth-capture/providers.json`); the first start of
-`kpcl` moves it into `claude-login.json`.
+Claude Code with the login moves it into `claude-login.json`.
 
 OpenCode with a ChatGPT login (`kpol`) comes after v2.0.0. At the login
 OpenCode checks the signature of OpenAI's ID token, and nono replaces that

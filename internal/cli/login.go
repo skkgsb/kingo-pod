@@ -20,7 +20,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
-// kp login: the Claude login of kpcl and the other shortcuts with l, to see and to end (plan of
+// kp login: the Claude login of Claude Code (kpc --login), to see and to end (plan of
 // step 6, part 6h; Frank, 5 Dec 2026: "Jetzt, nur für Claude"; kingo 1.x had
 // kingo claude --logout). OpenCode with a ChatGPT login (kpol) comes after
 // v2.0.0: at the login OpenCode checks the signature of OpenAI's ID token,
@@ -40,9 +40,10 @@ func (a *App) loginCmd() *cobra.Command {
 	store.Flags().StringVar(&state, "state", "", "kingo-pod's state folder, a full path")
 	cmd := &cobra.Command{
 		Use:   "login [logout]",
-		Short: "your Claude login for kpcl: see it, or log out",
-		Long: "Your Claude login for kpcl and the other shortcuts with l.\n" +
-			"Without one, kpcl asks you to log in.\n" +
+		Short: "your Claude login for Claude Code: see it, or log out",
+		Long: "Your Claude login for Claude Code, which kpc --login starts with.\n" +
+			"A project keeps it: there, kpc takes it again.\n" +
+			"Without one, kpc --login asks you to log in.\n" +
 			"In a terminal, kp login asks whether to log out. The direct forms:\n" +
 			"  kp login          whether this laptop has your Claude login\n" +
 			"  kp login logout   log out: kingo-pod forgets your login on this laptop",
@@ -83,15 +84,15 @@ func (a *App) login(args []string) error {
 		return usageError{fmt.Sprintf("kp login takes logout, or nothing, not %q", what)}
 	}
 	if !a.claudeLogin() {
-		fmt.Fprintln(a.Out, "This laptop has no Claude login for kpcl. kpcl asks you to log in when it starts.")
+		fmt.Fprintln(a.Out, "This laptop has no Claude login. kpc --login asks you to log in when it starts.")
 		return nil
 	}
-	fmt.Fprintln(a.Out, "This laptop has your Claude login for kpcl and the other shortcuts with l.")
+	fmt.Fprintln(a.Out, "This laptop has your Claude login for Claude Code.")
 	if !a.interactive() {
 		fmt.Fprintln(a.Out, "To log out, run: kp login logout")
 		return nil
 	}
-	yes, err := a.confirmWith("Log out of Claude?", "kingo-pod forgets your login on this laptop. Your Claude account stays as it is. kpcl then asks you to log in again.")
+	yes, err := a.confirmWith("Log out of Claude?", "kingo-pod forgets your login on this laptop. Your Claude account stays as it is. kpc --login then asks you to log in again.")
 	if err != nil {
 		return err
 	}
@@ -136,11 +137,11 @@ func (a *App) logout() error {
 	const keysAgain = "kpc takes your keys again in the projects where it took your login."
 	switch none := !had && gone == 0 && removed == 0; {
 	case none && !projects:
-		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. Nothing changed.")
+		fmt.Fprintln(a.Out, "This laptop had no Claude login. Nothing changed.")
 	case none:
-		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. "+keysAgain)
+		fmt.Fprintln(a.Out, "This laptop had no Claude login. "+keysAgain)
 	default:
-		fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.")
+		fmt.Fprintln(a.Out, "✓ kingo-pod logged you out of Claude on this laptop. kpc --login asks you to log in again when it starts.")
 		if projects {
 			fmt.Fprintln(a.Out, "  "+keysAgain)
 		}
@@ -266,12 +267,12 @@ func (a *App) forgetOldLogin() (int, error) {
 }
 
 // moveOldLogin moves the Claude login of kp 2.0.0-rc.25 and before from
-// nono's file into kp's (login.Adopt), at kpcl's start: since part M2,
-// nono no longer reads its own file in kp's sandboxes. The tokens then
-// leave nono's file. Claude Code's stand-ins come from every file of the
-// login (agent.LoginFiles). While a kpcl of such a kp runs, moveOldLogin
-// refuses (holdOldLock). Whatever else keeps the login
-// where it is, kpcl starts, and Claude Code asks for a new login.
+// nono's file into kp's (login.Adopt), when Claude Code starts with the
+// login: since part M2, nono no longer reads its own file in kp's
+// sandboxes. The tokens then leave nono's file. Claude Code's stand-ins
+// come from every file of the login (agent.LoginFiles). While a kpcl of
+// such a kp runs, moveOldLogin refuses (holdOldLock). Whatever else keeps
+// the login where it is, Claude Code starts and asks for a new login.
 func (a *App) moveOldLogin(ctx context.Context) error {
 	path := a.Places.ClaudeLogin()
 	if has, err := login.Has(path); has || err != nil { // Adopt touches no file it cannot read
@@ -288,7 +289,7 @@ func (a *App) moveOldLogin(ctx context.Context) error {
 	}
 	unlock, err := a.holdOldLock()
 	if err != nil {
-		return fmt.Errorf("%w, then start kpcl again", err)
+		return fmt.Errorf("%w, then start Claude Code again", err)
 	}
 	defer unlock()
 	nono := sandbox.LoginStore(a.Getenv, a.Places.Home)

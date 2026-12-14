@@ -31,11 +31,11 @@ type Entry struct{ Name, Title string }
 
 // Entries are the entries of step 2, one per shortcut in the order of the
 // menu (Skizze, Runde 29; all of them since 12 Dec 2026). The title names
-// the agent and what its letters do, l before y before r ("kingo-pod:
-// Claude Code, with login, no questions, last session"): the files on the
-// laptops carry the titles (Bundle), so they stay as they are.
+// the agent and what its letters do, y before r ("kingo-pod: Claude Code,
+// no questions, last session"): the files on the laptops carry the titles
+// (Bundle), so they stay as they are.
 var Entries = func() []Entry {
-	says := []struct{ flag, words string }{{"--login", "with login"}, {"--yolo", "no questions"}, {"--continue", "last session"}}
+	says := []struct{ flag, words string }{{"--yolo", "no questions"}, {"--continue", "last session"}}
 	var out []Entry
 	for _, s := range shortcut.All {
 		title := "kingo-pod: " + versions.Label(s.Agent)

@@ -38,8 +38,8 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	for _, want := range []string{
-		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcl kpcyl kpcr kpcyr kpclr kpcylr kpo kpoy kpor kpoyr kpx kpxy kpxr kpxyr\n",
-		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: Claude Code, with login, no questions; kingo-pod: OpenCode, no questions\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
+		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpcy kpcr kpcyr kpo kpoy kpor kpoyr kpx kpxy kpxr kpxyr\n",
+		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: Claude Code, no questions; kingo-pod: OpenCode, no questions\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
 			"  There, install your course with the line from your teacher: kp install <address>\n" +
@@ -250,13 +250,13 @@ func TestRightClick(t *testing.T) {
 	l := newLaptop(t)
 	folder := filepath.Join(l.places.Home, "My Project")
 	os.MkdirAll(folder, 0o755)
-	r := l.run("", "right-click", "kpcyl", folder)
+	r := l.run("", "right-click", "kpcy", folder)
 	if r.code != 0 || len(l.commands) != 1 || !slices.Equal(l.commands[0][:2], []string{"open", "-a"}) || l.commands[0][2] != "Terminal" {
 		t.Fatalf("%d %q %q %v", r.code, r.out, r.err, l.commands)
 	}
 	file := l.commands[0][3]
 	data, _ := os.ReadFile(file)
-	if string(data) != rightclick.Command("kpcyl", folder, l.places.Program()) {
+	if string(data) != rightclick.Command("kpcy", folder, l.places.Program()) {
 		t.Errorf("%s:\n%s", file, data)
 	}
 	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o700 || filepath.Dir(file) != filepath.Join(l.places.Cache, "right-click") {

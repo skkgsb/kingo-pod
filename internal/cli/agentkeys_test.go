@@ -8,7 +8,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
-// kpc --key keeps the key for Claude Code in the project, and kpcl the
+// kpc --key keeps the key for Claude Code in the project, and kpc --login the
 // login (Frank, 13 Dec 2026: "Pro Agent", "wenn ich zuletzt mit kp claude
 // --login eingeloggt war, dann sollte kpc auch mit login arbeiten", and
 // the plan's rules). The other agents, the other projects and the apps
@@ -72,9 +72,9 @@ func TestAgentKeys(t *testing.T) {
 
 	// the login is kept the same way (rule 9), and goes not with --key
 	// (rule 8)
-	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kpc --key 'course key'", "kpcl", dir)
+	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kpc --key 'course key'", "kpc", "--login", dir)
 	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose with --login. For a key: kpc --key 'course key'", "kpc", dir)
-	start(2, "", "--key and --login do not go together", "kpcl", dir, "--key", "claude")
+	start(2, "", "--key and --login do not go together", "kpc", "--login", dir, "--key", "claude")
 	if p := find(dir); p.AgentKeys["claude"] != project.Login || len(p.AgentKeys) != 1 {
 		t.Errorf("practice: %+v", p)
 	}
@@ -91,7 +91,7 @@ func TestAgentKeys(t *testing.T) {
 	start(0, "kingo-claude-course-key", "", "kpc", dir)
 
 	// --key ends the login, and --key with the project's key the choice
-	l.run("", "kpcl", dir)
+	l.run("", "kpc", "--login", dir)
 	start(0, "kingo-claude-my-own", `✓ Claude Code takes your key "my own" in practice now`, "kpc", dir, "--key", "my own")
 	start(0, "kingo-claude-course-key", `✓ Claude Code takes the key of practice again, "course key".`, "kpc", dir, "--key", "course key")
 	if p := find(dir); len(p.AgentKeys) != 0 {
@@ -109,7 +109,7 @@ func TestAgentKeys(t *testing.T) {
 
 	// Choose its keys is for all the agents: their choices go (rule 5)
 	l.run("", "kpc", dir, "--key", "claude")
-	l.run("", "kpcl", thesis)
+	l.run("", "kpc", "--login", thesis)
 	a, out := l.app()
 	a.In = &menuKeys{first: "\r", n: 2}
 	f, _ := keys.Load(l.places.KeysFile())

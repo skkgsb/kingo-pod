@@ -122,7 +122,7 @@ func TestStatusReady(t *testing.T) {
 		"  Your key   course key: $7.40 of $10 left this week (checked today 11:40)\n",
 		"  Also       kp-playground, hw3 · all: kp projects\n",
 		"kingo-pod 2.0.0-rc.1, the newest\n")
-	if strings.Contains(r.out, "kpcl") {
+	if strings.Contains(r.out, "kpc --login") {
 		t.Errorf("a login line without a login:\n%s", r.out)
 	}
 
@@ -133,7 +133,7 @@ func TestStatusReady(t *testing.T) {
 	r = l.run("", "status")
 	contains(t, "status elsewhere", r.out,
 		"  kpc opens  hw3, because it is the project without a course that you used last\n",
-		"             with kpcl: your own Claude account\n",
+		"             with kpc --login: your own Claude account\n",
 		"  Also       practice, kp-playground · all: kp projects\n")
 }
 
@@ -203,7 +203,7 @@ func TestStatusAll(t *testing.T) {
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
 		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
-		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcyl kpoy\n",
+		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpcy kpoy\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
 		"kpc opens    practice, because it is the project without a course that you used last\n",
@@ -567,6 +567,30 @@ func TestUpdateAddsNewShortcuts(t *testing.T) {
 	}
 }
 
+// kp update takes the shortcuts with l of kp 2.0.0-rc.25 and before out of
+// the block (part N), with all the others in it, and kp says what to type
+// instead of one.
+func TestUpdateDropsFormerShortcuts(t *testing.T) {
+	l := setupLaptop(t)
+	practice(t, l)
+	if r := l.run("", "setup"); r.code != 0 {
+		t.Fatalf("setup: %q %q", r.out, r.err)
+	}
+	rc := filepath.Join(l.places.Home, ".bash_profile")
+	before := slices.Concat(shell.Names, []string{"kpcl", "kpcyl", "kpclr", "kpcylr"})
+	data, _ := os.ReadFile(rc)
+	body, _, _ := strings.Cut(string(data), shell.Start)
+	os.WriteFile(rc, []byte(body+shell.Start+"\n"+shell.Body("bash", l.places.Program(), before, true)+shell.End+"\n"), 0o644)
+	r := l.run("", "update", "--programs")
+	contains(t, "update", r.out, "✓ kingo-pod updated its lines in ~/.bash_profile.")
+	if have, _ := shell.Have(rc); !slices.Equal(have, shell.Names) {
+		t.Errorf("names after update: %v", have)
+	}
+	if r := l.run("", "kpcyl"); r.code != 2 || !strings.Contains(r.err, `kingo-pod has no "kpcyl" any more. Start with kpcy --login once in your project: then kpcy takes your Claude login there`) {
+		t.Errorf("kpcyl: %d %q", r.code, r.err)
+	}
+}
+
 // A missing entry counts, also when an old one makes up the number.
 func TestStatusRightClickByName(t *testing.T) {
 	l := setupLaptop(t)
@@ -575,7 +599,7 @@ func TestStatusRightClickByName(t *testing.T) {
 		t.Fatalf("setup: %q %q", r.out, r.err)
 	}
 	dir := filepath.Join(l.places.Home, "Library", "Services")
-	os.Rename(filepath.Join(dir, "kingo-pod - Claude Code, with login, no questions.workflow"), filepath.Join(dir, "kingo-pod - an old name.workflow"))
+	os.Rename(filepath.Join(dir, "kingo-pod - Claude Code, no questions.workflow"), filepath.Join(dir, "kingo-pod - an old name.workflow"))
 	r := l.run("", "status")
 	contains(t, "status", r.out, "! Some right-click entries are missing. Make them again: kp setup")
 }

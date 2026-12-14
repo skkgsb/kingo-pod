@@ -33,8 +33,8 @@ func loggedIn(t *testing.T, l *laptop) (store string) {
 	t.Helper()
 	dir := newProject(t, l, "practice")
 	l.env["KINGO_DRY_RUN"] = "1"
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %s", r.code, r.err)
+	if r := l.run("", "kpc", "--login", dir); r.code != 0 {
+		t.Fatalf("kpc --login: %d %s", r.code, r.err)
 	}
 	delete(l.env, "KINGO_DRY_RUN")
 	login := filepath.Join(l.places.Share, "agents", "claude-login")
@@ -51,10 +51,10 @@ func loggedIn(t *testing.T, l *laptop) (store string) {
 
 func TestLoginNone(t *testing.T) {
 	l := newLaptop(t)
-	if r := l.run("", "login"); r.code != 0 || !strings.Contains(r.out, "This laptop has no Claude login for kpcl. kpcl asks you to log in when it starts.") {
+	if r := l.run("", "login"); r.code != 0 || !strings.Contains(r.out, "This laptop has no Claude login. kpc --login asks you to log in when it starts.") {
 		t.Errorf("login: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "This laptop had no Claude login for kpcl. Nothing changed.") {
+	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "This laptop had no Claude login. Nothing changed.") {
 		t.Errorf("logout: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "login", "out"); r.code != 2 || !strings.Contains(r.err, `kp login takes logout, or nothing, not "out"`) {
@@ -69,15 +69,15 @@ func TestLogout(t *testing.T) {
 	link := filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json")
 
 	r := l.run("", "login")
-	if r.code != 0 || !strings.Contains(r.out, "This laptop has your Claude login for kpcl and the other shortcuts with l.\nTo log out, run: kp login logout\n") {
+	if r.code != 0 || !strings.Contains(r.out, "This laptop has your Claude login for Claude Code.\nTo log out, run: kp login logout\n") {
 		t.Fatalf("login: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "a Claude login for kpcl · log out: kp login logout") {
+	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "a Claude login for Claude Code · log out: kp login logout") {
 		t.Errorf("status:\n%s", r.out)
 	}
 
 	r = l.run("", "login", "logout")
-	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod logged you out of Claude on this laptop. kpcl asks you to log in again when it starts.") {
+	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod logged you out of Claude on this laptop. kpc --login asks you to log in again when it starts.") {
 		t.Fatalf("logout: %d %q %q", r.code, r.out, r.err)
 	}
 	for _, f := range []string{filepath.Join(login, "shared", ".credentials.json"), filepath.Join(login, "secondproject", ".credentials.json"), link} {
@@ -95,11 +95,11 @@ func TestLogout(t *testing.T) {
 	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "Login        no Claude login") {
 		t.Errorf("status after:\n%s", r.out)
 	}
-	// kpcl starts again, with a new link
+	// kpc --login starts again, with a new link
 	dir := filepath.Join(l.places.Home, "projects", "practice")
 	l.env["KINGO_DRY_RUN"] = "1"
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Errorf("kpcl after logout: %d %s", r.code, r.err)
+	if r := l.run("", "kpc", "--login", dir); r.code != 0 {
+		t.Errorf("kpc --login after logout: %d %s", r.code, r.err)
 	}
 }
 
@@ -298,13 +298,13 @@ func oldLogin(t *testing.T, l *laptop) (dir, access, store string) {
 	return dir, access, store
 }
 
-// kpcl moves the login of kp 2.0.0-rc.25 from nono's file into kp's:
+// kpc --login moves the login of kp 2.0.0-rc.25 from nono's file into kp's:
 // Claude Code keeps its stand-ins, and no student logs in again (part M3).
-func TestKpclMovesTheOldLogin(t *testing.T) {
+func TestLoginMovesTheOldLogin(t *testing.T) {
 	l := newLaptop(t)
 	dir, access, store := oldLogin(t, l)
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	if r := l.run("", "kpc", "--login", dir); r.code != 0 {
+		t.Fatalf("kpc --login: %d %q", r.code, r.err)
 	}
 	if got, err := login.Resolve(l.places.ClaudeLogin(), access); got != "real-access" || err != nil {
 		t.Errorf("kp resolves the stand-in to %q, %v", got, err)
@@ -323,9 +323,9 @@ func TestKpclMovesTheOldLogin(t *testing.T) {
 	}
 }
 
-// While a kpcl of kp 2.0.0-rc.25 runs, kpcl does not start: that
+// While a kpcl of kp 2.0.0-rc.25 runs, kpc --login does not start: that
 // session's nono would renew the login behind kp's back.
-func TestKpclDuringAnOldSession(t *testing.T) {
+func TestLoginStartDuringAnOldSession(t *testing.T) {
 	l := newLaptop(t)
 	dir, _, store := oldLogin(t, l)
 	before, _ := os.ReadFile(store)
@@ -333,9 +333,9 @@ func TestKpclDuringAnOldSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := l.run("", "kpcl", dir)
-	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then start kpcl again") || len(l.exec) != 0 {
-		t.Fatalf("kpcl: %d %q %v", r.code, r.err, l.exec)
+	r := l.run("", "kpc", "--login", dir)
+	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then start Claude Code again") || len(l.exec) != 0 {
+		t.Fatalf("kpc --login: %d %q %v", r.code, r.err, l.exec)
 	}
 	if after, _ := os.ReadFile(store); !bytes.Equal(before, after) {
 		t.Errorf("nono's file changed:\n%s", after)
@@ -344,15 +344,15 @@ func TestKpclDuringAnOldSession(t *testing.T) {
 		t.Error("kp keeps a login")
 	}
 	unlock()
-	// another kp of now moves the login just now: kpcl waits for its turn
+	// another kp of now moves the login just now: kpc --login waits for its turn
 	unlock, err = fsx.Lock(filepath.Join(l.places.State, oldLoginTurn))
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.AfterFunc(200*time.Millisecond, unlock)
 	start := time.Now()
-	if r := l.run("", "kpcl", dir); r.code != 0 || time.Since(start) < 200*time.Millisecond {
-		t.Fatalf("kpcl after the old session: %d %q, after %s", r.code, r.err, time.Since(start))
+	if r := l.run("", "kpc", "--login", dir); r.code != 0 || time.Since(start) < 200*time.Millisecond {
+		t.Fatalf("kpc --login after the old session: %d %q, after %s", r.code, r.err, time.Since(start))
 	}
 	if has, err := login.Has(l.places.ClaudeLogin()); !has || err != nil {
 		t.Errorf("kp has no login: %v %v", has, err)
@@ -360,8 +360,8 @@ func TestKpclDuringAnOldSession(t *testing.T) {
 }
 
 // A file of nono that kp cannot read, or one without the tokens of Claude
-// Code's stand-ins, keeps the login where it is: kpcl says so and starts.
-func TestKpclCannotMoveTheLogin(t *testing.T) {
+// Code's stand-ins, keeps the login where it is: kpc --login says so and starts.
+func TestLoginCannotMoveTheLogin(t *testing.T) {
 	for store, why := range map[string]string{
 		`{"version": 2, "tokens": {}}`: "has a format kingo-pod does not know (version 2)",
 		nonoStore:                      "does not hold the tokens that Claude Code knows", // short stand-ins of other tokens
@@ -369,9 +369,9 @@ func TestKpclCannotMoveTheLogin(t *testing.T) {
 		l := newLaptop(t)
 		dir, _, path := oldLogin(t, l)
 		os.WriteFile(path, []byte(store), 0o600)
-		r := l.run("", "kpcl", dir)
+		r := l.run("", "kpc", "--login", dir)
 		if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: ") || !strings.Contains(r.err, why+". Claude Code may ask you to log in again.") {
-			t.Errorf("%s: kpcl: %d %q", why, r.code, r.err)
+			t.Errorf("%s: kpc --login: %d %q", why, r.code, r.err)
 		}
 		if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
 			t.Errorf("%s: kp keeps a login", why)
@@ -382,20 +382,20 @@ func TestKpclCannotMoveTheLogin(t *testing.T) {
 	}
 }
 
-// kpcl gives a project without a login that works a copy of the newest
+// kpc --login gives a project without a login that works a copy of the newest
 // one that kp keeps the tokens of: log in once, and every project has it
 // (part M3b).
-func TestKpclSharesTheLogin(t *testing.T) {
+func TestLoginSharesTheLogin(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	installed(t, l, "nono", "claude")
-	kpcl := func() {
+	withLogin := func() {
 		t.Helper()
-		if r := l.run("", "kpcl", dir); r.code != 0 {
-			t.Fatalf("kpcl: %d %q", r.code, r.err)
+		if r := l.run("", "kpc", "--login", dir); r.code != 0 {
+			t.Fatalf("kpc --login: %d %q", r.code, r.err)
 		}
 	}
-	kpcl()
+	withLogin()
 	own := filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json")
 	write := func(data string) {
 		t.Helper()
@@ -417,12 +417,12 @@ func TestKpclSharesTheLogin(t *testing.T) {
 	}
 	// no login to give: kp's old link of rc.25 goes, Claude Code's file stays
 	oldLink()
-	kpcl()
+	withLogin()
 	if _, err := os.Lstat(own); err == nil {
 		t.Error("the old link is still there")
 	}
 	write(`{"mcpOAuth":{}}`)
-	kpcl()
+	withLogin()
 	want(`{"mcpOAuth":{}}`)
 	// a login in another project, and a newer file whose stand-ins kp does not know
 	stands, err := login.Put(context.Background(), l.places.ClaudeLogin(), []login.Field{{Path: sandbox.AccessField, Value: "real-access"}, {Path: sandbox.RefreshField, Value: "real-refresh"}})
@@ -442,22 +442,22 @@ func TestKpclSharesTheLogin(t *testing.T) {
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(agent.LoginFile(l.places, "otherproject"), old, old)
 	// the project's file without a login gets it, and keeps its own fields
-	kpcl()
+	withLogin()
 	want(`{"claudeAiOauth":` + theirs + `,"mcpOAuth":{}}` + "\n")
 	if fi, err := os.Lstat(own); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the project's file: %v %v", fi, err)
 	}
 	// so do kp's old link and a login whose tokens kp no longer keeps
 	oldLink()
-	kpcl()
+	withLogin()
 	want(`{"claudeAiOauth":` + theirs + "}\n")
 	write(`{"claudeAiOauth":` + stale + `}`)
-	kpcl()
+	withLogin()
 	want(`{"claudeAiOauth":` + theirs + "}\n")
 	// a login that kp keeps the tokens of stays as Claude Code wrote it
 	mine := `{"claudeAiOauth":{"accessToken":"` + stands[0] + `","refreshToken":"` + stands[1] + `","expiresAt":2}}`
 	write(mine)
-	kpcl()
+	withLogin()
 	want(mine)
 }
 

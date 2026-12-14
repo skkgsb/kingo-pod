@@ -1,6 +1,6 @@
 //go:build sandbox
 
-// kpcl's profile names kp as the store of the Claude login (part M2).
+// The profile of the Claude login names kp as the store of the login (part M2).
 package sandbox
 
 import (
@@ -25,8 +25,8 @@ import (
 // real login needs Anthropic, which part M4 plays (login_flow_test.go).
 func TestLoginProfileInNono(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpcl", "~/projects/practice"); err != nil {
-		t.Fatalf("kpcl: %v\n%s", err, out)
+	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpc", "--login", "~/projects/practice"); err != nil {
+		t.Fatalf("kpc --login: %v\n%s", err, out)
 	}
 	w.validate("kingo-claude-login")
 	profile := w.profile("kingo-claude-login")

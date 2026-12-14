@@ -477,7 +477,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			row("AI", lk.models.inProject(lk.p).String()+", paid with your key")
 		}
 		if lk.login {
-			row("", "with kpcl: your own Claude account")
+			row("", "with kpc --login: your own Claude account")
 		}
 		if k := lk.key; k != nil {
 			text := "not checked yet; check it: kp keys check"
@@ -662,7 +662,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 		keyLines = append(keyLines, text)
 	}
 	rows("Keys", keyLines)
-	row("Login", map[bool]string{true: "a Claude login for kpcl · log out: kp login logout", false: "no Claude login"}[lk.login])
+	row("Login", map[bool]string{true: "a Claude login for Claude Code · log out: kp login logout", false: "no Claude login"}[lk.login])
 	row("Places", strings.Join([]string{a.short(a.Places.Config), a.short(a.Places.Share), a.short(a.Places.State), a.short(a.Places.Cache)}, " · "))
 	if t, cmd, msg := lastError(a.Places.LogFile()); cmd != "" {
 		row("Last error", when(t, now)+" · "+cmd+" · "+msg)

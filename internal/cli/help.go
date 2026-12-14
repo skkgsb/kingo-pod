@@ -58,19 +58,17 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 			{"kpoy", "start OpenCode with your API key; it acts without asking (yolo)"},
 			{"kpx", "start Codex with your API key"},
 			{"kpxy", "start Codex with your API key; it acts without asking (yolo)"},
-			{"kpcl", "start Claude Code with your Claude login"},
-			{"kpcyl", "start Claude Code with your login; it acts without asking (yolo)"},
 		} {
 			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
 		}
 		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder (after kpc, kpo, kpx)")
 		fmt.Fprintln(w, "  --continue: the agent goes on with your last session (after kpc, kpo, kpx)")
-		fmt.Fprintln(w, "  r at the end of a shortcut is --continue: kpor, kpxr, kpcyr, kpcylr")
+		fmt.Fprintln(w, "  r at the end of a shortcut is --continue: kpcr, kpor, kpxr, kpcyr")
 		// by name (Frank, 12 Dec 2026), each on a line of its own
 		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: kpc, kpo, kpx by their names")
 		fmt.Fprintln(w, "  --yolo: it acts without asking (kp claude --yolo is kpcy)")
-		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kp claude --login is kpcl)")
+		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kpc --login)")
 		fmt.Fprintln(w, "  --key <name>: this key, here and next time (kpc --key ollama)")
 		fmt.Fprintln(w, "\nCommands:")
 	}

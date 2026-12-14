@@ -41,12 +41,9 @@ import (
 func (a *App) agentCmds() []*cobra.Command {
 	var out []*cobra.Command
 	start := func(name, agent string, switches []string) *cobra.Command {
-		own := " [--yolo]"
-		if !slices.Contains(switches, "--login") { // --key and --login do not go together
-			own = " [--key <name>]" + own
-		}
-		if shortcut.Takes(agent, "--login") {
-			own += " [--login]" // l: Claude Code only
+		own := " [--key <name>] [--yolo]"
+		if shortcut.TakesLogin(agent) {
+			own += " [--login]" // Claude Code only; not with --key
 		}
 		return &cobra.Command{
 			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
@@ -62,8 +59,8 @@ func (a *App) agentCmds() []*cobra.Command {
 		out = append(out, start(s.Name, s.Agent, s.Switches))
 		if len(s.Switches) == 0 {
 			// the agent by name (Frank, 12 Dec 2026): kp claude is kpc, kp
-			// opencode kpo, kp codex kpx; --yolo, --login and --continue
-			// make y, l and r
+			// opencode kpo, kp codex kpx; --yolo and --continue make y
+			// and r
 			out = append(out, start(s.Agent, s.Agent, nil))
 		}
 	}

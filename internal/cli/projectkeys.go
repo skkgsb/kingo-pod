@@ -105,7 +105,7 @@ func (a *App) keepAnswer(l *project.List) {
 func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
 	own := "Add a key of your own: " + addKey(ownKeyName)
 	if agent == "claude" {
-		own += ". Or start with kpcl, for your Claude subscription"
+		own += ". Or start with kpc --login, for your Claude subscription"
 	}
 	if !a.interactive() {
 		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
@@ -124,7 +124,7 @@ func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
 // takesLogin reports whether the agent takes the student's login in p,
 // as kept by --login, for an agent that takes a login at all.
 func takesLogin(p *project.Project, agent string) bool {
-	return p != nil && p.AgentKeys[agent] == project.Login && shortcut.Takes(agent, "--login")
+	return p != nil && p.AgentKeys[agent] == project.Login && shortcut.TakesLogin(agent)
 }
 
 // keptKey is the key kept for the agent in p by --key, while f still has

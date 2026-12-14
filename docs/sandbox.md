@@ -9,7 +9,7 @@ browser), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
-closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpcyl`, `kpoy` and `kpxy` open,
+closed, as `kpc`, `kpo` and `kpx` do; O1 to O4 show what `kpcy`, `kpcy` with the login, `kpoy` and `kpxy` open,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop").
 
@@ -389,7 +389,7 @@ errors it cannot explain to the student.
 
 - `~/.local/state/claude/locks` and `~/.cache/claude`: Claude Code's locks
   and the staging folder of its updater (updates are off).
-- The login of `kpcl`: each project has its own file
+- The Claude login (`kpc --login`): each project has its own file
   (`agents/claude-login/<project>/.credentials.json`), and at each start
   kingo-pod gives a project without a login that works a copy of the
   newest. It holds only stand-ins. The real tokens stay with kingo-pod,
@@ -400,7 +400,7 @@ errors it cannot explain to the student.
   leaves the renewal to the program that keeps the tokens. A login made with
   kingo-pod 2.0.0-rc.25 or before lay in nono's own file, also as plain
   text (`~/.local/state/nono/oauth-capture/providers.json`); the first
-  start of `kpcl` moves it into kingo-pod's file. If the move fails, the
+  start with the login moves it into kingo-pod's file. If the move fails, the
   tokens stay in nono's file. `kp login logout` deletes the tokens in both
   places and the stand-ins.
 - On a Mac, Claude Code's cache folder (`~/Library/Caches/claude-cli-nodejs`)

@@ -1,4 +1,4 @@
-// Package login keeps the Claude login of kpcl for nono, one for all
+// Package login keeps the Claude login of Claude Code for nono, one for all
 // sessions (part M; Frank, 14 Dec 2026: "plane bitte die änderung an kp
 // die mehrere anthropic login sessions ermöglicht (idealerweise ohne neues
 // login)").
@@ -91,7 +91,7 @@ const reuse = time.Minute
 
 // ErrNoLogin: the stand-in names no token that kp keeps, or kp keeps no
 // login at all.
-var ErrNoLogin = errors.New("kingo-pod has no Claude login for this. Start kpcl again and log in")
+var ErrNoLogin = errors.New("kingo-pod has no Claude login for this. Start Claude Code again and log in")
 
 // Put keeps the tokens of a new login in place of the ones before, and
 // gives a new stand-in for each, in the order of fields. A field kp does
@@ -233,7 +233,7 @@ type Renewed struct {
 // gives those tokens again.
 //
 // When Anthropic no longer takes the refresh token (ErrLoggedOut), kp
-// forgets it, and kpcl asks for a new login at its next start. The access
+// forgets it, and Claude Code asks for a new login at its next start. The access
 // token stays: the sessions that run go on until it runs out.
 func Refresh(ctx context.Context, path, stand string, now func() time.Time, renew Renewer) (Renewed, error) {
 	unlock, err := lock(ctx, path)
