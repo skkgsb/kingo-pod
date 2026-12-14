@@ -575,11 +575,6 @@ func Started(p places.Places, agent, id string) bool {
 	return isDir(configDir(p, agent, id)) || agent == "claude" && isDir(configDir(p, loginKind, id))
 }
 
-// LoginDir held the login of kpcl of kp 2.0.0-rc.25 and before, one for
-// all projects, which each project's LoginFile was a link to. Its folder
-// holds the projects' folders of the login.
-func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared") }
-
 // LoginFile is where Claude Code keeps the login of kpcl in the project
 // with this ID: the stand-ins, whose real tokens kp keeps
 // (internal/login). Claude Code 2.1.326 writes it anew, a new file and
@@ -588,6 +583,20 @@ func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared")
 // login that works a copy of another's at kpcl's start instead (part M3b).
 func LoginFile(p places.Places, id string) string {
 	return filepath.Join(configDir(p, loginKind, id), ".credentials.json")
+}
+
+// LoginFiles are the files of kpcl's login in every folder of the login:
+// each project's LoginFile, and the one of all projects that kp
+// 2.0.0-rc.25 and before linked them to, in the folder "shared".
+func LoginFiles(p places.Places) []string {
+	entries, _ := os.ReadDir(configDir(p, loginKind, ""))
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, LoginFile(p, e.Name()))
+		}
+	}
+	return out
 }
 
 func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]string, error) {
@@ -1165,8 +1174,8 @@ func (p Plan) Prepare() error {
 }
 
 // makeLink makes the link name in root point to target. A link to elsewhere
-// (a project that moved) is replaced; a file in its place stays: an agent
-// may have written its login there itself.
+// (a project that moved) is replaced; a file in its place stays: the agent
+// made it.
 func makeLink(root *os.Root, name, target string) error {
 	if _, err := fsx.RealDir(root, filepath.Dir(name), 0o700); err != nil {
 		return err

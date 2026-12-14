@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -395,18 +396,24 @@ func TestKpclSharesTheLogin(t *testing.T) {
 		}
 	}
 	kpcl()
-	own := agent.LoginFile(l.places, filepath.Base(agentDir(t, l, "claude-login")))
-	folder := filepath.Dir(agent.LoginDir(l.places))
+	own := filepath.Join(agentDir(t, l, "claude-login"), ".credentials.json")
+	write := func(data string) {
+		t.Helper()
+		os.Remove(own)
+		os.WriteFile(own, []byte(data), 0o600)
+	}
 	oldLink := func() {
 		t.Helper()
 		os.Remove(own)
-		if err := os.Symlink(filepath.Join(agent.LoginDir(l.places), ".credentials.json"), own); err != nil {
+		if err := os.Symlink(agent.LoginFile(l.places, "shared"), own); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read := func() string {
-		data, _ := os.ReadFile(own)
-		return string(data)
+	want := func(data string) {
+		t.Helper()
+		if got, _ := os.ReadFile(own); string(got) != data {
+			t.Errorf("the project's file: %s, want %s", got, data)
+		}
 	}
 	// no login to give: kp's old link of rc.25 goes, Claude Code's file stays
 	oldLink()
@@ -414,11 +421,9 @@ func TestKpclSharesTheLogin(t *testing.T) {
 	if _, err := os.Lstat(own); err == nil {
 		t.Error("the old link is still there")
 	}
-	os.WriteFile(own, []byte(`{"mcpOAuth":{}}`), 0o600)
+	write(`{"mcpOAuth":{}}`)
 	kpcl()
-	if got := read(); got != `{"mcpOAuth":{}}` {
-		t.Errorf("Claude Code's file changed: %s", got)
-	}
+	want(`{"mcpOAuth":{}}`)
 	// a login in another project, and a newer file whose stand-ins kp does not know
 	stands, err := login.Put(context.Background(), l.places.ClaudeLogin(), []login.Field{{Path: sandbox.AccessField, Value: "real-access"}, {Path: sandbox.RefreshField, Value: "real-refresh"}})
 	if err != nil {
@@ -426,36 +431,62 @@ func TestKpclSharesTheLogin(t *testing.T) {
 	}
 	theirs := fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":1,"scopes":["user:inference"]}`, stands[0], stands[1])
 	stale := `{"accessToken":"sk-ant-oat01-` + strings.Repeat("0", 64) + `","refreshToken":"nono_` + strings.Repeat("0", 64) + `"}`
-	for name, data := range map[string]string{
+	for id, data := range map[string]string{
 		"otherproject": `{"claudeAiOauth":` + theirs + `,"mcpOAuth":{"server":{"accessToken":"theirs"}}}`,
 		"newerproject": `{"claudeAiOauth":` + stale + `}`,
 	} {
-		os.MkdirAll(filepath.Join(folder, name), 0o700)
-		os.WriteFile(filepath.Join(folder, name, ".credentials.json"), []byte(data), 0o600)
+		f := agent.LoginFile(l.places, id)
+		os.MkdirAll(filepath.Dir(f), 0o700)
+		os.WriteFile(f, []byte(data), 0o600)
 	}
 	old := time.Now().Add(-time.Hour)
-	os.Chtimes(filepath.Join(folder, "otherproject", ".credentials.json"), old, old)
+	os.Chtimes(agent.LoginFile(l.places, "otherproject"), old, old)
 	// the project's file without a login gets it, and keeps its own fields
 	kpcl()
-	if got := read(); got != `{"claudeAiOauth":`+theirs+`,"mcpOAuth":{}}`+"\n" {
-		t.Errorf("the project's login: %s", got)
-	}
+	want(`{"claudeAiOauth":` + theirs + `,"mcpOAuth":{}}` + "\n")
 	if fi, err := os.Lstat(own); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the project's file: %v %v", fi, err)
 	}
 	// so do kp's old link and a login whose tokens kp no longer keeps
-	for _, start := range []func(){oldLink, func() { os.WriteFile(own, []byte(`{"claudeAiOauth":`+stale+`}`), 0o600) }} {
-		start()
-		kpcl()
-		if got := read(); got != `{"claudeAiOauth":`+theirs+"}\n" {
-			t.Errorf("the project's login: %s", got)
-		}
-	}
+	oldLink()
+	kpcl()
+	want(`{"claudeAiOauth":` + theirs + "}\n")
+	write(`{"claudeAiOauth":` + stale + `}`)
+	kpcl()
+	want(`{"claudeAiOauth":` + theirs + "}\n")
 	// a login that kp keeps the tokens of stays as Claude Code wrote it
 	mine := `{"claudeAiOauth":{"accessToken":"` + stands[0] + `","refreshToken":"` + stands[1] + `","expiresAt":2}}`
-	os.WriteFile(own, []byte(mine), 0o600)
+	write(mine)
 	kpcl()
-	if got := read(); got != mine {
-		t.Errorf("Claude Code's login changed: %s", got)
+	want(mine)
+}
+
+// The sandbox can write Claude Code's file: kp reads no pipe there, no
+// link out of its folder and no file that is too large, and it does not
+// wait on any of them.
+func TestReadClaudeLoginRefuses(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secret.json")
+	os.WriteFile(outside, []byte(`{"claudeAiOauth":{"accessToken":"x"}}`), 0o600)
+	for name, create := range map[string]func(string) error{
+		"pipe":  func(p string) error { return syscall.Mkfifo(p, 0o600) },
+		"link":  func(p string) error { return os.Symlink(outside, p) },
+		"large": func(p string) error { return os.WriteFile(p, make([]byte, maxClaudeFile+1), 0o600) },
+	} {
+		path := filepath.Join(dir, name, ".credentials.json")
+		os.MkdirAll(filepath.Dir(path), 0o700)
+		if err := create(path); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { _, _, err := readClaudeLogin(path); done <- err }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: kp read it", name)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: kp waits on it", name)
+		}
 	}
 }

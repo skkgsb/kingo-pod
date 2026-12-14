@@ -373,7 +373,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 		return nil
 	}
 	if login {
-		a.shareLogin(p.ID) // once nothing can stop the start (part M3b)
+		// after the dry run, which changes no file of the login, and after
+		// moveOldLogin, whose stand-ins it may give (part M3b)
+		a.shareLogin(p.ID)
 	}
 	// kingo waits for the session, to commit after it (Skizze, "Projekt-Ordner")
 	if s.Commits {
