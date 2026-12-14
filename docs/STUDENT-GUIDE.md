@@ -384,32 +384,32 @@ which is off at first.
 kp projects libreoffice on ~/ai-mba-2027
 ```
 
-kingo-pod then tells you what your laptop still needs for it, here and at
-each start of the agent until it is there. A course can turn it on for its
-project. `kp projects libreoffice off` takes it away again.
+**kingo-pod starts LibreOffice at the next start of the agent**, in a
+container of its own, as it runs the apps of a course. The first time it
+downloads it, about 390 MB. It needs Podman; if Podman is missing,
+kingo-pod tells you how to get it, and the agent starts without
+LibreOffice. kingo-pod also tells you what your laptop still needs beside
+it, here and at each start of the agent until it is there. A course can
+turn it on for its project. `kp projects libreoffice off` takes it away
+again, and `kp down` stops it with the apps.
 
 #### LibreOffice on a Mac
 
-**Install LibreOffice and poppler once** with Homebrew
-([brew.sh](https://brew.sh)):
+**Install poppler once** with Homebrew ([brew.sh](https://brew.sh)). It
+makes the pictures of the pages:
 
 ```sh
-brew install --cask libreoffice && brew install poppler
+brew install poppler
 ```
 
 #### LibreOffice on Windows
 
-**Say yes when kingo-pod asks** to install LibreOffice Impress, gcc,
-poppler-utils and python3-venv in Ubuntu, and type your Ubuntu password. Or
-install them yourself:
+**Say yes when kingo-pod asks** to install poppler-utils and python3-venv
+in Ubuntu, and type your Ubuntu password. Or install them yourself:
 
 ```sh
-sudo apt-get install -y libreoffice-impress gcc poppler-utils python3-venv
+sudo apt-get install -y poppler-utils python3-venv
 ```
-
-The agent can then also read three folders of Ubuntu: the settings of
-LibreOffice, the parts of gcc, and the headers of C. It can start the
-programs in `/usr/libexec`, but it cannot change them.
 
 ## The apps of your course
 

@@ -34,8 +34,9 @@ var assets embed.FS
 // never opens them for a dev server, and clickthrough --dev refuses them
 // (KINGO_APP_PORTS), so that no page reaches those apps (kingo 1.4: the
 // ports of kingo-pod's service table, and 5679, where n8n's task runner
-// listens). A page could reach n8n's webhooks and Langflow otherwise.
-var AppPorts = []int{3000, 4040, 5432, 5678, 5679, 6333, 6334, 7860, 8000, 8888, 8978}
+// listens), and 3300, LibreOffice's container (apps.OfficePort; part P). A
+// page could reach n8n's webhooks and Langflow otherwise.
+var AppPorts = []int{3000, 3300, 4040, 5432, 5678, 5679, 6333, 6334, 7860, 8000, 8888, 8978}
 
 // Paths are the fixed copies look and clickthrough use; a copy that is not
 // there yet makes them say what to do.
@@ -73,12 +74,13 @@ var files = []struct {
 	{"bin/look", "assets/look.sh", 0o755},
 	{"bin/clickthrough", "assets/clickthrough.sh", 0o755},
 	{"bin/browser-mcp", "assets/browser-mcp.sh", 0o755},
+	{"bin/soffice", "assets/soffice.sh", 0o755},
 	{"launch.sh", "assets/launch.sh", 0o644},
 	{"setup.js", "assets/setup.js", 0o644},
 	{"look.cjs", "assets/look.cjs", 0o644},
 }
 
-// Write puts look, clickthrough, browser-mcp and psql into
+// Write puts look, clickthrough, browser-mcp, soffice and psql into
 // <programs>/tools/<name> and returns that folder; its bin/ goes on the
 // agent's PATH. Other folders there go, but the newest of them, for a
 // session that may still use it.
@@ -147,7 +149,7 @@ When look or clickthrough says the browser is missing or cannot start, do not tr
 
 A browser you drive step by step (open a page, click, type, read it), with the same locks, comes when the student gives this project a browser: ` + "`kp projects`" + `, then the project, then "Give its agents a browser" (or ` + "`kp projects browser on`" + ` in the project's folder), and a new start. Then you have the tools of the server ` + "`browser`" + `; it opens https pages and the dev server, not files.
 
-To turn documents and slides into PDF or pictures (soffice, pdftoppm), this project needs LibreOffice. Your start note says when it has it. Without it, or when soffice cannot start in the sandbox, do not look for a way around it, such as another compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
+To turn documents and slides into PDF (soffice) and pictures (pdftoppm), this project needs LibreOffice, which runs in a container of kingo-pod's, outside the sandbox. Your start note says when the project has it. Without it, do not look for a way around it, such as another LibreOffice or a compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
 `
 
 // MCPServer is the name of browser-mcp among the agent's MCP servers: its

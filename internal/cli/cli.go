@@ -86,7 +86,7 @@ type App struct {
 	// BrowserNeeds are the packages of the system the browser at path
 	// lacks (Linux; browser.Missing).
 	BrowserNeeds func(ctx context.Context, path string) []string
-	// LibreOfficeNeeds are what LibreOffice for the agents lacks on this
+	// LibreOfficeNeeds are what the agents lack beside LibreOffice on this
 	// laptop (libreoffice.Missing; part P).
 	LibreOfficeNeeds func(ctx context.Context, goos string) []string
 	Laptop           func(context.Context) machine.Info // what kingo status says about the laptop

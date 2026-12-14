@@ -212,9 +212,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 			}
 		}
 	}
-	// the course's apps and a new version of the course: beside the check
-	// of the key
-	started := a.startApps(ctx, p)
+	// the course's apps, LibreOffice and a new version of the course:
+	// beside the check of the key
+	started := a.startApps(ctx, p, p.LibreOffice || a.courseGivesLibreOffice(p))
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
@@ -234,7 +234,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		return err
 	}
 	// LibreOffice, the project's or its course's (part P): what the laptop
-	// lacks for it, asked before the agent starts, where a warning would
+	// lacks beside it, asked before the agent starts, where a warning would
 	// scroll away
 	if req.LibreOffice = p.LibreOffice || spec != nil && spec.Agents.LibreOffice; req.LibreOffice {
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
@@ -336,7 +336,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	env := agent.Env{
 		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
 		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p),
+		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p, started.officeRuns()),
 		KeyCache:   max(cache, 0),
 		BrowserMCP: browserMCP,
 	}

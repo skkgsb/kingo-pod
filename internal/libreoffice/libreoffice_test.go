@@ -17,13 +17,13 @@ func TestMissing(t *testing.T) {
 		onPath    func(string) bool
 		want      []string
 	}{
-		{"Linux, all there", "linux", has("libreoffice-impress", "gcc", "poppler-utils", "python3-venv"), has(), nil},
-		// dpkg counts, not the PATH: a soffice of LibreOffice Writer alone opens no .pptx
-		{"Linux, Writer alone", "linux", has("gcc", "poppler-utils", "python3-venv"), has("soffice", "gcc", "pdftoppm"), []string{"libreoffice-impress"}},
-		{"Linux, fresh", "linux", has(), has(), []string{"libreoffice-impress", "gcc", "poppler-utils", "python3-venv"}},
-		{"Linux without dpkg", "linux", nil, has("soffice"), []string{"gcc", "poppler-utils"}},
-		{"Mac, all there", "darwin", nil, has("soffice", "pdftoppm"), nil},
-		{"Mac, fresh", "darwin", nil, has(), []string{"libreoffice", "poppler"}},
+		{"Linux, all there", "linux", has("poppler-utils", "python3-venv"), has(), nil},
+		// dpkg counts, not the PATH: python3-venv has no command
+		{"Linux, no venv", "linux", has("poppler-utils"), has("pdftoppm"), []string{"python3-venv"}},
+		{"Linux, fresh", "linux", has(), has(), []string{"poppler-utils", "python3-venv"}},
+		{"Linux without dpkg", "linux", nil, has(), []string{"poppler-utils"}},
+		{"Mac, all there", "darwin", nil, has("pdftoppm"), nil},
+		{"Mac, fresh", "darwin", nil, has(), []string{"poppler"}},
 		{"another system", "windows", nil, has(), nil},
 	} {
 		if got := missing(c.goos, c.installed, c.onPath); !slices.Equal(got, c.want) {
@@ -33,13 +33,10 @@ func TestMissing(t *testing.T) {
 }
 
 func TestLacks(t *testing.T) {
-	if got := Lacks("linux", []string{"gcc", "poppler-utils"}); !strings.HasSuffix(got, "Install them once: sudo apt-get install -y gcc poppler-utils") {
+	if got := Lacks("linux", []string{"poppler-utils", "python3-venv"}); !strings.HasSuffix(got, "Install them once: sudo apt-get install -y poppler-utils python3-venv") {
 		t.Errorf("linux: %q", got)
 	}
-	if got := Lacks("darwin", []string{"libreoffice", "poppler"}); !strings.Contains(got, "Install them once: brew install --cask libreoffice && brew install poppler") {
-		t.Errorf("mac, both: %q", got)
-	}
-	if got := Lacks("darwin", []string{"poppler"}); !strings.Contains(got, "Install them once: brew install poppler") || strings.Contains(got, "--cask") {
-		t.Errorf("mac, poppler: %q", got)
+	if got := Lacks("darwin", []string{"poppler"}); !strings.Contains(got, "Install it once: brew install poppler") {
+		t.Errorf("mac: %q", got)
 	}
 }

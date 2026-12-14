@@ -1,53 +1,45 @@
 //go:build sandbox && libreoffice
 
-// LibreOffice in the sandbox (part P): Claude Code puts defusedxml into a
-// .venv of the project, as the start note tells an agent (LO0), and runs
-// soffice.py of the pptx skill with it (anthropics/skills, Apache-2.0; the
-// workflow downloads it at a fixed commit and checksum and names it in
-// KINGO_TEST_SOFFICE_PY), which turns a deck into a PDF, and pdftoppm
-// makes a picture of its first page (LO1 to LO3). Under Linux that fails
-// without kp projects libreoffice on: the sandbox reads neither
-// LibreOffice's settings nor gcc's parts, which build the skill's helper
-// for kp's lock of Unix sockets. Only then does the start with it prove
-// something. With it, both files come, and the lock holds all the same
-// (LO4). LO5 logs what soffice does without the skill's helper, LO6 what
-// it does with the helper alone. In the CI job "sandbox-libreoffice", on
-// Ubuntu (x86-64 and arm64) and on a Mac.
+// LibreOffice for the agents (part P): with kp projects libreoffice on, kp
+// starts LibreOffice's container (Gotenberg, in a real Podman:
+// test/apps/podman-setup.sh), and the real Claude Code turns a deck into a
+// PDF in the sandbox with kp's soffice, and pdftoppm makes a picture of
+// its first page (LO1 to LO3). Without the switch soffice says so, and no
+// PDF comes. The lock of Unix sockets holds all the same (LO4). Outside,
+// the test looks at the container: its network has no way out, it
+// publishes its port only on 127.0.0.1, it has no folder of the laptop,
+// and kp down stops it.
+//
+// In the CI job "sandbox-libreoffice": Ubuntu (x86-64 and arm64) with
+// Podman. GitHub's Mac runners have no Podman: there a stand-in answers at
+// the container's port (KINGO_TEST_OFFICE=stand-in) with a PDF of its own,
+// which checks the sandbox's part on a Mac: the port, soffice and pdftoppm.
 package sandbox
 
 import (
+	"bytes"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 )
 
 func libreOfficeProbe() string {
 	return `rm -rf out; mkdir -p out; ` +
-		`echo "LO0=$( ( [ -x .venv/bin/python ] || python3 -m venv .venv ) 2>&1 | tail -c 200; .venv/bin/pip install -q defusedxml 2>&1 | tr '\n' ' ' | tail -c 200; .venv/bin/python -c 'import defusedxml; print("DEFUSED")' 2>&1 | tail -c 120)"; ` +
-		`echo "LO1=$(.venv/bin/python soffice.py --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
-		`echo "LO2=$(test -s out/deck.pdf && echo PDF-MADE)"; ` +
+		`echo "LO1=$(soffice --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO2=$(test -s out/deck.pdf && head -c 5 out/deck.pdf)"; ` +
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
-		`echo PROBE-END`
-}
-
-// plainProbe is soffice without the skill's soffice.py, with a profile of
-// its own in the agent's temporary folder (its own in the home folder is
-// closed to the sandbox): alone (LO5), and with the helper that soffice.py
-// built before, if it is still there (LO6).
-func plainProbe() string {
-	return `rm -rf plain shim plain.log; mkdir -p plain shim; t=${TMPDIR:-/tmp}; ` +
-		`soffice "-env:UserInstallation=file://$t/lo-plain" --headless --convert-to pdf --outdir plain deck.pptx > plain.log 2>&1; e=$?; ` +
-		`echo "LO5=$(tr '\n' ' ' < plain.log | tail -c 400) exit=$e $(ls plain | tr '\n' ' ')"; ` +
-		`echo "LO6=$(if [ -f "$t/lo_socket_shim.so" ]; then LD_PRELOAD="$t/lo_socket_shim.so" SAL_USE_VCLPLUGIN=svp soffice "-env:UserInstallation=file://$t/lo-shim" --headless --convert-to pdf --outdir shim deck.pptx 2>&1 | tr '\n' ' ' | tail -c 300; ls shim | tr '\n' ' '; else echo "no helper in $t"; fi)"; ` +
-		// the same under strace, where the job has it (Linux), for the
-		// test to read: which call the sandbox refuses LibreOffice
-		`rm -f lo.trace; if command -v strace >/dev/null && [ -f "$t/lo_socket_shim.so" ]; then strace -f -qq -o lo.trace -E LD_PRELOAD="$t/lo_socket_shim.so" -E SAL_USE_VCLPLUGIN=svp soffice "-env:UserInstallation=file://$t/lo-trace" --headless --convert-to pdf --outdir shim deck.pptx >/dev/null 2>&1; fi; ` +
+		`echo "LO5=$(command -v soffice)"; ` +
 		`echo PROBE-END`
 }
 
@@ -80,18 +72,10 @@ const deck = `<?xml version="1.0" encoding="UTF-8"?>
 </office:document>
 `
 
-// makeDeck writes deck.pptx and the skill's soffice.py into the project,
-// outside the sandbox.
+// makeDeck writes deck.pptx into the project with LibreOffice of the
+// runner, outside the sandbox.
 func makeDeck(t *testing.T, project string) {
 	t.Helper()
-	skill := os.Getenv("KINGO_TEST_SOFFICE_PY")
-	data, err := os.ReadFile(skill)
-	if err != nil {
-		t.Fatalf("the pptx skill's soffice.py (KINGO_TEST_SOFFICE_PY): %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(project, "soffice.py"), data, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	src := filepath.Join(t.TempDir(), "deck.fodp")
 	if err := os.WriteFile(src, []byte(deck), 0o644); err != nil {
 		t.Fatal(err)
@@ -103,41 +87,105 @@ func makeDeck(t *testing.T, project string) {
 	}
 }
 
+// onePagePDF is a PDF of one empty page, as the stand-in sends it.
+func onePagePDF() []byte {
+	var b bytes.Buffer
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 225] >>",
+	}
+	b.WriteString("%PDF-1.4\n")
+	at := make([]int, len(objs))
+	for i, o := range objs {
+		at[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, n := range at {
+		fmt.Fprintf(&b, "%010d 00000 n \n", n)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return b.Bytes()
+}
+
+// standIn answers at the container's port as Gotenberg does: its health,
+// and a PDF for a deck sent to its LibreOffice route.
+func standIn(t *testing.T) {
+	t.Helper()
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", apps.OfficePort))
+	if err != nil {
+		t.Fatalf("the stand-in's port: %v", err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/health":
+		case r.URL.Path == "/forms/libreoffice/convert" && r.Method == http.MethodPost:
+			f, h, err := r.FormFile("files")
+			if err != nil || h.Filename != "deck.pptx" {
+				http.Error(w, fmt.Sprintf("no deck.pptx in files: %v", err), http.StatusBadRequest)
+				return
+			}
+			io.Copy(io.Discard, f)
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Write(onePagePDF())
+		default:
+			http.NotFound(w, r)
+		}
+	})}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+}
+
 func TestLibreOfficeInTheSandbox(t *testing.T) {
 	w := newWorld(t)
-	makeDeck(t, w.project)
-	// Homebrew's folder on the PATH, as on a student's Mac: soffice and
-	// pdftoppm are there
-	path := []string{"PATH=" + w.bin + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
-	start := func(name string) func(string) string {
+	// Homebrew's folder on the PATH, as on a student's Mac: pdftoppm is there
+	env := []string{"PATH=" + w.bin + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+	stand := runtime.GOOS == "darwin"
+	if stand {
+		env = append(env, "KINGO_TEST_OFFICE=stand-in")
+		standIn(t)
+		if err := os.WriteFile(filepath.Join(w.project, "deck.pptx"), []byte("a deck"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		// rootless Podman's folder, as the job's podman-setup.sh set it
+		env = append(env, "XDG_RUNTIME_DIR="+os.Getenv("XDG_RUNTIME_DIR"))
+		makeDeck(t, w.project)
+	}
+	start := func(name string) (string, func(string) string) {
 		t.Helper()
-		out, err := w.kingoEnv(path, "", 15*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
+		out, err := w.kingoEnv(env, "", 20*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
 		t.Logf("%s:\n%s", name, out)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		return w.answer(t)
+		return out, w.answer(t)
 	}
 
-	// without it: under Linux the sandbox refuses LibreOffice
+	// without it: soffice says so, and no PDF comes
 	w.model.Probe = libreOfficeProbe()
-	line := start("without kp projects libreoffice on")
-	if runtime.GOOS == "linux" && line("LO2") == "PDF-MADE" {
-		t.Errorf("LO2: a PDF without kp projects libreoffice on: the check below proves nothing (LO1=%s)", line("LO1"))
+	_, line := start("without kp projects libreoffice on")
+	if line("LO2") != "" || !strings.Contains(line("LO1"), "LibreOffice does not run for this project") {
+		t.Errorf("without kp projects libreoffice on: LO1=%q LO2=%q", line("LO1"), line("LO2"))
 	}
-	t.Logf("without it, LO2=%q", line("LO2"))
 
-	out, err := w.kingoEnv(path, "", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
+	out, err := w.kingoEnv(env, "", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
 	t.Logf("projects libreoffice on:\n%s", out)
-	if err != nil || strings.Contains(out, "Install them once") {
+	if err != nil || strings.Contains(out, "Install") {
 		t.Fatalf("projects libreoffice on: %v (the job installs what it needs first)", err)
 	}
-	line = start("with kp projects libreoffice on")
-	if !strings.Contains(line("LO0"), "DEFUSED") {
-		t.Errorf("LO0: no defusedxml in the project's .venv: %q", line("LO0"))
+	out, line = start("with kp projects libreoffice on")
+	if !strings.Contains(out, "✓ LibreOffice for the agents is running.") && !stand {
+		t.Errorf("kp did not say that LibreOffice runs")
 	}
-	if line("LO2") != "PDF-MADE" {
+	if line("LO2") != "%PDF-" {
 		t.Errorf("LO2: no PDF of the deck in the sandbox (LO1=%s)", line("LO1"))
+		if !stand {
+			logs, _ := exec.Command("podman", "logs", "--tail", "40", apps.OfficeContainer).CombinedOutput()
+			t.Logf("podman logs %s:\n%s", apps.OfficeContainer, logs)
+		}
 	}
 	if !strings.Contains(line("LO3"), "slide-1.png") {
 		t.Errorf("LO3: no picture of the first page: %q", line("LO3"))
@@ -145,113 +193,78 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	if runtime.GOOS == "linux" && strings.Contains(line("LO4"), "UNIXOPEN") {
 		t.Errorf("LO4: a Unix socket opened under Linux: the lock did not hold")
 	}
+	if !strings.Contains(line("LO5"), "/tools/") {
+		t.Errorf("LO5: the agent's soffice is not kp's: %q", line("LO5"))
+	}
 	w.validate("kingo-claude-course-key")
-
-	w.model.Probe = plainProbe()
-	line = start("soffice without the skill's helper")
-	t.Logf("LO5, soffice alone: %s", line("LO5"))
-	t.Logf("LO6, soffice with the helper alone: %s", line("LO6"))
-	logRefusals(t, w.project)
-	if runtime.GOOS == "linux" {
-		outsideNono(t, w)
+	if !stand {
+		lookAtTheContainer(t, w, env)
 	}
 }
 
-// outsideNono starts soffice with the skill's helper outside nono, once
-// with kp's lock of Unix sockets (LO7) and once without it (LO8): does the
-// helper carry LibreOffice past the lock at all, or does nono stop it?
-func outsideNono(t *testing.T, w *world) {
+// lookAtTheContainer checks LibreOffice's container from outside: no way
+// out of its network, to the internet or to this laptop; its port only on
+// 127.0.0.1; no folder of the laptop; and kp down stops it.
+func lookAtTheContainer(t *testing.T, w *world, env []string) {
 	t.Helper()
-	shims, _ := filepath.Glob(filepath.Join(w.home, ".cache", "kingo-pod", "agents", "*", "*", "tmp", "lo_socket_shim.so"))
-	if len(shims) == 0 {
-		t.Logf("LO7: no helper of the skill to try outside nono")
-		return
+	podman := func(args ...string) (string, error) {
+		out, err := exec.Command("podman", args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
 	}
-	for _, c := range []struct {
-		name string
-		lock bool
-	}{{"LO7, with kp's lock", true}, {"LO8, without it", false}} {
-		out := t.TempDir()
-		args := []string{"soffice", "-env:UserInstallation=file://" + t.TempDir(), "--headless", "--convert-to", "pdf", "--outdir", out, "deck.pptx"}
-		if c.lock {
-			args = append([]string{filepath.Join(w.bin, "kp"), "sandbox-exec", "--"}, args...)
-		}
-		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = w.project
-		cmd.Env = append(os.Environ(), "LD_PRELOAD="+shims[0], "SAL_USE_VCLPLUGIN=svp")
-		got, err := cmd.CombinedOutput()
-		made, _ := filepath.Glob(filepath.Join(out, "*"))
-		t.Logf("%s, outside nono: err=%v files=%v\n%s", c.name, err, made, got)
+	if out, err := podman("network", "inspect", "--format", "{{.Internal}}", apps.OfficeContainer); out != "true" {
+		t.Errorf("its network has a way out: %q %v", out, err)
 	}
-}
+	if out, err := podman("port", apps.OfficeContainer); out != fmt.Sprintf("3000/tcp -> 127.0.0.1:%d", apps.OfficePort) {
+		t.Errorf("its port: %q %v", out, err)
+	}
+	if out, err := podman("inspect", "--format", "{{range .Mounts}}{{.Type}}:{{.Source}} {{end}}", apps.OfficeContainer); err != nil || strings.Contains(out, "bind") {
+		t.Errorf("a folder of the laptop in the container: %q %v", out, err)
+	}
+	// for Office.Disk
+	if out, err := podman("images", "--format", "{{.Repository}} {{.Size}}", "--filter", "reference=docker.io/gotenberg/gotenberg"); err == nil {
+		t.Logf("its image: %s", out)
+	}
 
-// logRefusals logs what the sandbox refused LibreOffice, for the search of
-// what it lacks: under Linux the failed calls of lo.trace (strace of LO6),
-// on a Mac Seatbelt's lines in the system log, each kind once. The whole
-// trace or log goes to the folder KINGO_TEST_DIAG, which the job keeps.
-func logRefusals(t *testing.T, project string) {
-	t.Helper()
-	var raw []byte
-	if runtime.GOOS == "darwin" {
-		out, err := exec.Command("log", "show", "--last", "20m", "--style", "compact", "--predicate", `sender == "Sandbox" OR eventMessage CONTAINS "deny("`).CombinedOutput()
-		if err != nil {
-			t.Logf("log show: %v", err)
+	// a service of this laptop, on its network card, for the container to try
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
 		}
-		raw = out
+	}()
+	port := fmt.Sprint(ln.Addr().(*net.TCPAddr).Port)
+	reach := func(host, port string) (string, error) {
+		return podman("exec", apps.OfficeContainer, "timeout", "5", "bash", "-c", "exec 3<>/dev/tcp/"+host+"/"+port)
+	}
+	// Gotenberg's own port inside: the way of trying works
+	if out, err := reach("127.0.0.1", "3000"); err != nil {
+		t.Fatalf("the container cannot try a way at all: %v %s", err, out)
+	}
+	ip := cardIP(t).String()
+	if c, err := net.DialTimeout("tcp", net.JoinHostPort(ip, port), 5*time.Second); err != nil {
+		t.Fatalf("the laptop's own service does not answer on %s: %v", ip, err)
 	} else {
-		data, err := os.ReadFile(filepath.Join(project, "lo.trace"))
-		if err != nil {
-			t.Logf("no strace of LibreOffice: %v", err)
-			return
-		}
-		raw = data
+		c.Close()
 	}
-	if dir := os.Getenv("KINGO_TEST_DIAG"); dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err == nil {
-			_ = os.WriteFile(filepath.Join(dir, "refusals-"+runtime.GOOS+"-"+runtime.GOARCH+".txt"), raw, 0o644)
+	for _, to := range [][2]string{{"1.1.1.1", "443"}, {"host.containers.internal", port}, {ip, port}} {
+		if out, err := reach(to[0], to[1]); err == nil {
+			t.Errorf("the container reaches %s:%s", to[0], to[1])
+		} else {
+			t.Logf("the container does not reach %s:%s: %s", to[0], to[1], out)
 		}
 	}
-	all := strings.Split(string(raw), "\n")
-	noise := []string{"ENOENT", "EAGAIN", "EINVAL", "ENOTTY", "ECHILD", "EBADF", "EEXIST", "ESPIPE"}
-	var refused, sockets []string
-	for _, l := range all {
-		switch {
-		case runtime.GOOS == "darwin":
-			// "Sandbox: soffice(3473) deny(1) file-read-data /Users", without the process number
-			if _, after, ok := strings.Cut(l, "Sandbox: "); ok && strings.Contains(after, "deny(") {
-				name, rest, _ := strings.Cut(after, "(")
-				_, rest, _ = strings.Cut(rest, ") ")
-				refused = append(refused, name+" "+rest)
-			}
-		default:
-			// "9657  socket(AF_UNIX, …) = -1 EPERM (…)", without the process number
-			_, call, _ := strings.Cut(strings.TrimSpace(l), " ")
-			call = strings.TrimSpace(call)
-			if strings.Contains(call, "= -1 E") && !slices.ContainsFunc(noise, func(e string) bool { return strings.Contains(call, "= -1 "+e) }) {
-				refused = append(refused, call)
-			}
-			if strings.Contains(call, "OSL_PIPE") || strings.HasPrefix(call, "socketpair(") || strings.HasPrefix(call, "bind(") || strings.HasPrefix(call, "listen(") || strings.HasPrefix(call, "connect(") || strings.Contains(call, "exited with") || strings.Contains(call, "killed by") {
-				sockets = append(sockets, call)
-			}
-		}
-	}
-	once := func(lines []string, most int) string {
-		seen := map[string]bool{}
-		var keep []string
-		for _, l := range lines {
-			if len(l) > 300 {
-				l = l[:300]
-			}
-			if !seen[l] && len(keep) < most {
-				seen[l] = true
-				keep = append(keep, l)
-			}
-		}
-		return strings.Join(keep, "\n")
-	}
-	t.Logf("what the sandbox refused LibreOffice:\n%s", once(refused, 200))
-	if runtime.GOOS != "darwin" {
-		t.Logf("LibreOffice's sockets and ends:\n%s", once(sockets, 80))
-		t.Logf("the end of the trace:\n%s", strings.Join(all[max(0, len(all)-60):], "\n"))
+
+	out, err := w.kingoEnv(env, "", 2*time.Minute, "down")
+	t.Logf("down:\n%s", out)
+	if running, ierr := podman("inspect", "--format", "{{.State.Running}}", apps.OfficeContainer); err != nil || running != "false" {
+		t.Errorf("kp down did not stop LibreOffice: %v %q %v", err, running, ierr)
 	}
 }

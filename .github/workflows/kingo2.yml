@@ -144,10 +144,13 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
 
-  # LibreOffice in the sandbox (part P, test/sandbox/libreoffice_test.go):
-  # Claude Code turns a deck into a PDF and a picture with soffice.py of
-  # the pptx skill, from anthropics/skills (Apache-2.0) at a fixed commit
-  # and checksum. The job installs what kp projects libreoffice on names.
+  # LibreOffice for the agents (part P, test/sandbox/libreoffice_test.go):
+  # kp starts LibreOffice's container (Gotenberg) in a real Podman, and
+  # Claude Code turns a deck into a PDF and a picture with kp's soffice in
+  # the sandbox. The runner's own LibreOffice only makes the deck, outside
+  # the sandbox. A Mac runner has no Podman: there a stand-in answers at
+  # the container's port, for the sandbox's part. The job installs what kp
+  # projects libreoffice on names.
   sandbox-libreoffice:
     name: sandbox-libreoffice (${{ matrix.os }})
     strategy:
@@ -163,26 +166,13 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: LibreOffice, gcc, pdftoppm and venv
+      - name: Podman, LibreOffice for the deck, pdftoppm and venv
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libreoffice-impress gcc poppler-utils python3-venv strace
-      - name: LibreOffice and pdftoppm
+        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress poppler-utils python3-venv
+      - name: pdftoppm
         if: runner.os == 'macOS'
-        run: brew install --cask libreoffice && brew install poppler
-      - name: soffice.py of the pptx skill
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/soffice.py" https://raw.githubusercontent.com/anthropics/skills/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/pptx/scripts/office/soffice.py
-          echo "bcfa227707681ffbecc0f0af5c4e7155407b3baaf5cec5cdd41387c97cdd40c7  $RUNNER_TEMP/soffice.py" | shasum -a 256 -c -
-          echo "KINGO_TEST_SOFFICE_PY=$RUNNER_TEMP/soffice.py" >> "$GITHUB_ENV"
+        run: brew install poppler
       - run: go test -tags 'sandbox libreoffice' -run '^TestLibreOfficeInTheSandbox$' -v -timeout 30m ./test/sandbox
-        env:
-          KINGO_TEST_DIAG: ${{ runner.temp }}/lo-diag
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: lo-diag-${{ matrix.os }}
-          path: ${{ runner.temp }}/lo-diag
-          if-no-files-found: ignore
 
   # The Claude login with the real nono and the real Claude Code (part
   # M4, test/sandbox/login_flow_test.go): a login, two sessions at once,

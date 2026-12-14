@@ -82,12 +82,12 @@ check them by eye. Add these two lines to `kingo-pod-course.toml`:
 libreoffice = true
 ```
 
-Each student's kingo-pod then names what the laptop still needs for it,
-such as LibreOffice itself. On Windows, in Ubuntu, the sandbox then also
-reads three folders of the system: LibreOffice's settings, the parts of gcc
-and the headers of C. [The notes on the sandbox](sandbox.md) say what that
-opens. Without the two lines, a student can turn it on with
-`kp projects libreoffice on`.
+LibreOffice then runs on each student's laptop in a container of its own,
+beside the course's apps and outside the agents' sandbox. It needs Podman,
+as the apps do, and the first time a download of about 390 MB. Each
+student's kingo-pod names what else the laptop needs for it. [The notes on
+the sandbox](sandbox.md) say what the container can reach. Without the two
+lines, a student can turn it on with `kp projects libreoffice on`.
 
 **Everything else in the folder stays out** of the package, and so do
 hidden files. `kp course build` names what stays out. A course holds at most

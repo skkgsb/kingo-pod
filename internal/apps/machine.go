@@ -103,7 +103,11 @@ var answerWait = 30 * time.Second
 // with the memory c's apps want; starts it when it stopped; and restarts
 // it when it runs but does not answer, as after the Mac slept (kingo 1.x
 // saw that, and only named the commands).
-func (m *Manager) Ready(ctx context.Context, c Course) error {
+func (m *Manager) Ready(ctx context.Context, c Course) error { return m.ready(ctx, MachineMemory(c)) }
+
+// ready is Ready for containers that want mib of memory: a machine made
+// now gets that much.
+func (m *Manager) ready(ctx context.Context, mib int) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -118,7 +122,6 @@ func (m *Manager) Ready(ctx context.Context, c Course) error {
 	}
 	mc := TheMachine(list)
 	if mc == nil {
-		mib := MachineMemory(c)
 		if limit := MachineCap(m.memTotal()); limit > 0 {
 			mib = max(min(mib, limit), 2048)
 		}
@@ -199,7 +202,7 @@ func (m *Manager) Foreign(ctx context.Context) ([]string, error) {
 	}
 	var names []string
 	for _, k := range rows {
-		if _, ours := k.Labels[labelCourse]; !ours {
+		if _, ours := k.Labels[labelCourse]; !ours && k.Labels[labelOffice] == "" {
 			names = append(names, k.Names[0])
 		}
 	}

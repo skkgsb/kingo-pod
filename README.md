@@ -128,10 +128,12 @@ projects browser off`).
 A project can give its agents LibreOffice, so that they turn slides and
 documents into PDF and pictures and check them by eye: `kp projects
 libreoffice on`, or `libreoffice = true` under `[agents]` in a course's
-`kingo-pod-course.toml`. kp names what the laptop lacks for it, and under
-Linux offers to install it with `sudo apt-get`. Under Linux the sandbox
-then reads three folders of the system as well (`docs/sandbox.md`, "A
-project's LibreOffice").
+`kingo-pod-course.toml`. LibreOffice cannot start in the sandbox, so kp
+runs it in a container of its own (Gotenberg, in Podman, with no way out
+of its network), and the agents send it files through one port
+(`docs/sandbox.md`, "A project's LibreOffice"). kp names what the laptop
+lacks beside it (pdftoppm, and python3-venv under Linux), and under Linux
+offers to install it with `sudo apt-get`.
 
 ## Apps
 

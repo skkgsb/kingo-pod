@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -67,22 +68,28 @@ func (a *App) appsCmds() []*cobra.Command {
 }
 
 // agentApps is the way to the apps of p's course for the agent, once kingo
-// up has set them up; nil before, and for a project without apps.
-func (a *App) agentApps(p *project.Project) *agent.Apps {
-	c, err := a.projectApps(p)
-	if err != nil {
-		return nil
-	}
-	access, ok := a.appAccess(c)
-	if !ok {
-		return nil
-	}
-	out := &agent.Apps{Env: access.Env, Ports: access.Ports}
-	for name, m := range access.MCP {
-		if out.MCP == nil {
-			out.MCP = map[string]agent.MCP{}
+// up has set them up, and with office to LibreOffice's container (part P);
+// nil for neither.
+func (a *App) agentApps(p *project.Project, office bool) *agent.Apps {
+	out := &agent.Apps{Env: map[string]string{}}
+	if c, err := a.projectApps(p); err == nil {
+		if access, ok := a.appAccess(c); ok {
+			maps.Copy(out.Env, access.Env)
+			out.Ports = access.Ports
+			for name, m := range access.MCP {
+				if out.MCP == nil {
+					out.MCP = map[string]agent.MCP{}
+				}
+				out.MCP[name] = agent.MCP{URL: m.URL, TokenVar: m.TokenVar}
+			}
 		}
-		out.MCP[name] = agent.MCP{URL: m.URL, TokenVar: m.TokenVar}
+	}
+	if office {
+		out.Env[agent.OfficeVar] = apps.OfficeURL()
+		out.Ports = append(out.Ports, apps.OfficePort)
+	}
+	if len(out.Env) == 0 && len(out.Ports) == 0 && out.MCP == nil {
+		return nil
 	}
 	return out
 }
@@ -579,56 +586,125 @@ func upper(s string) string {
 }
 
 // startingApps are the apps of a project's course, which kc starts beside
-// its checks of key and course (plan of step 4, part 4d). What they say
-// waits until the checks are done, so that it does not cut into a question.
+// its checks of key and course (plan of step 4, part 4d), and LibreOffice
+// for its agents (part P). What they say waits until the checks are done,
+// so that it does not cut into a question.
 type startingApps struct {
 	c    apps.Course
 	m    *apps.Manager
-	done chan error
-	mu   sync.Mutex
-	said []string
+	done chan error // the course's apps; nil: none
+	// office: LibreOffice's container; nil: the project has none. officeUp:
+	// it answers, after wait.
+	office   chan error
+	officeUp bool
+	mu       sync.Mutex
+	said     []string
 }
 
-// startApps starts the apps of p's course, if it has any; nil when it has
-// none, in a dry run, and without Podman (it says so: the agent starts
-// without them).
-func (a *App) startApps(ctx context.Context, p *project.Project) *startingApps {
+// startApps starts the apps of p's course, if it has any, and with office
+// LibreOffice's container; nil when there is nothing to start, in a dry
+// run, and without Podman (it says so: the agent starts without them).
+func (a *App) startApps(ctx context.Context, p *project.Project, office bool) *startingApps {
 	if a.DryRun() {
 		return nil
 	}
-	c, err := a.projectApps(p)
-	if err != nil {
-		return nil // no course, or one without apps
+	// the CI's stand-in answers at LibreOffice's port on a Mac, whose
+	// runners have no Podman (test/sandbox/libreoffice_test.go)
+	if office && a.Getenv("KINGO_TEST_OFFICE") == "stand-in" {
+		s := cmp.Or(a.startApps(ctx, p, false), &startingApps{})
+		s.officeUp = true
+		return s
 	}
-	m, err := a.courseManager(c, false)
-	if err != nil {
-		fmt.Fprintf(a.Err, "! %s. The agent starts without the apps.\n", upper(err.Error()))
+	c, err := a.projectApps(p)
+	course := err == nil // else no course, or one without apps
+	if !course && !office {
 		return nil
 	}
-	s := &startingApps{c: c, m: m, done: make(chan error, 1)}
+	var m *apps.Manager
+	if course {
+		m, err = a.courseManager(c, false)
+	} else {
+		m, err = a.manager("")
+	}
+	if err != nil {
+		if course {
+			fmt.Fprintf(a.Err, "! %s. The agent starts without the apps.\n", upper(err.Error()))
+		}
+		if office {
+			a.sayOfficeDown(err)
+		}
+		return nil
+	}
+	s := &startingApps{c: c, m: m}
+	if course {
+		s.done = make(chan error, 1)
+	}
+	if office {
+		s.office = make(chan error, 1)
+	}
 	m.Say = func(format string, args ...any) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.said = append(s.said, fmt.Sprintf(format, args...))
 	}
-	go func() { s.done <- a.upLocked(ctx, m, c) }()
+	// one after the other: on a Mac both would start Podman's machine
+	go func() {
+		if s.office != nil {
+			s.office <- m.OfficeUp(ctx)
+		}
+		if s.done != nil {
+			s.done <- a.upLocked(ctx, m, c)
+		}
+	}()
 	return s
 }
 
-// wait waits for the apps and says how they are. The agent starts in any
-// case: an app that does not start costs a line, not the session (kingo 1.4
-// stopped there; plan of step 4, gap 6).
+// sayOfficeDown says why LibreOffice's container did not start (err).
+func (a *App) sayOfficeDown(err error) {
+	var port *apps.PortError
+	switch {
+	case errors.Is(err, apps.ErrNoPodman):
+		fmt.Fprintf(a.Err, "! LibreOffice for the agents runs in Podman, which is not on this laptop. Get it with %s. The agent starts without LibreOffice.\n", a.podmanHow())
+	case errors.As(err, &port):
+		fmt.Fprintf(a.Err, "! Port %d, which LibreOffice for the agents needs, is taken by another program on this laptop. The agent starts without LibreOffice. Stop that program, then start the agent again.\n", port.Port)
+	default:
+		fmt.Fprintf(a.Err, "! LibreOffice for the agents did not start: %v. The agent starts without it.\n", err)
+	}
+}
+
+// wait waits for the apps and LibreOffice and says how they are. The
+// agent starts in any case: an app that does not start costs a line, not
+// the session (kingo 1.4 stopped there; plan of step 4, gap 6).
 func (s *startingApps) wait(ctx context.Context, a *App) {
-	if s == nil {
+	if s == nil || s.m == nil { // nothing started (KINGO_TEST_OFFICE)
 		return
 	}
-	var err error
-	select {
-	case err = <-s.done:
-	case <-time.After(time.Second):
-		fmt.Fprintf(a.Err, "  kingo-pod is starting the apps of %s …\n", s.c.Name)
-		err = <-s.done
+	what := "LibreOffice"
+	if s.done != nil {
+		what = "the apps of " + s.c.Name
+		if s.office != nil {
+			what += " and LibreOffice"
+		}
 	}
+	// one line, when they take longer than a second
+	said := false
+	recv := func(ch chan error, what string) error {
+		if ch == nil {
+			return nil
+		}
+		select {
+		case err := <-ch:
+			return err
+		case <-time.After(time.Second):
+			if !said {
+				fmt.Fprintf(a.Err, "  kingo-pod is starting %s …\n", what)
+				said = true
+			}
+			return <-ch
+		}
+	}
+	officeErr := recv(s.office, what)
+	err := recv(s.done, "the apps of "+s.c.Name)
 	s.mu.Lock()
 	for _, l := range s.said {
 		fmt.Fprintln(a.Err, l)
@@ -636,6 +712,16 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 	s.said = nil
 	s.mu.Unlock()
 	s.m.Say = func(format string, args ...any) { fmt.Fprintf(a.Err, format+"\n", args...) }
+	if s.office != nil {
+		if s.officeUp = officeErr == nil; s.officeUp {
+			fmt.Fprintln(a.Err, "  ✓ LibreOffice for the agents is running.")
+		} else {
+			a.sayOfficeDown(officeErr)
+		}
+	}
+	if s.done == nil {
+		return
+	}
 	var short noRoom
 	switch err = a.upInstead(ctx, s.m, s.c, err); {
 	case errors.Is(err, errNotChanged):
@@ -648,6 +734,9 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 		fmt.Fprintf(a.Err, "  ✓ The apps of %s are running. kp apps shows their addresses.\n", s.c.Name)
 	}
 }
+
+// officeRuns reports whether LibreOffice's container answered at the start.
+func (s *startingApps) officeRuns() bool { return s != nil && s.officeUp }
 
 // appsDown stops the apps of every course; only one course's run at a time.
 func (a *App) appsDown(ctx context.Context) error {
@@ -753,14 +842,18 @@ func (a *App) removeApps(ctx context.Context, name string) error {
 	return nil
 }
 
-// uninstallApps stops the apps of every course, so that nothing of kingo
-// runs on; with all, it offers to delete each course's apps and data, which
+// uninstallApps stops the apps of every course and deletes LibreOffice's
+// container, so that nothing of kingo runs on; with all, it offers to delete each course's apps and data, which
 // goes only when the student types the course's name. Their data stays
 // otherwise, for a kingo that comes again.
 func (a *App) uninstallApps(ctx context.Context, all bool) {
 	m, err := a.manager("")
 	if err != nil {
 		return
+	}
+	// LibreOffice's container holds no data (part P)
+	if err := m.OfficeRemove(ctx); err != nil {
+		fmt.Fprintf(a.Err, "! LibreOffice's container for the agents stays in Podman: %v\n", err)
 	}
 	names, err := m.Courses(ctx)
 	if err != nil || len(names) == 0 {

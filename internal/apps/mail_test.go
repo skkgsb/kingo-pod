@@ -198,9 +198,10 @@ func TestStopAllSaysWhatPodmanEnded(t *testing.T) {
 	if err := m.StopAll(context.Background()); err != nil || !slices.Equal(said, []string{"! n8n of om-2027 did not stop within 10 s. Podman ended it.", "! Langflow of om-2027 did not stop within 30 s. Podman ended it."}) {
 		t.Errorf("%v %q", err, said)
 	}
-	// nothing ran: no second look
+	// nothing ran: no second look, after the look at the apps and at
+	// LibreOffice's container
 	f = &fake{ps: "[" + row("n8n", "exited", 137) + "]"}
-	if err := newManager(t, f).StopAll(context.Background()); err != nil || len(f.called("ps")) != 1 {
+	if err := newManager(t, f).StopAll(context.Background()); err != nil || len(f.called("ps")) != 2 {
 		t.Errorf("nothing running: %v %v", err, f.calls)
 	}
 }

@@ -177,8 +177,8 @@ func (a *App) courseGivesLibreOffice(p *project.Project) bool {
 	return err == nil && in != nil && in.Spec.Agents.LibreOffice
 }
 
-// offerLibreOffice asks to install what LibreOffice for the agents lacks
-// on this laptop: under Linux with sudo apt-get, as for the browser
+// offerLibreOffice asks to install what the agents lack beside
+// LibreOffice on this laptop (libreoffice.Missing): under Linux with sudo apt-get, as for the browser
 // (aptGet). On a Mac, when it may not ask (ask), and after a no, it names
 // the line in w.
 func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
@@ -187,7 +187,7 @@ func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
 	if len(pkgs) == 0 {
 		return
 	}
-	if ask && a.GOOS == "linux" && a.aptGet("LibreOffice for the agents needs a few packages of your Linux: "+strings.Join(pkgs, " ")+". Install them now?",
+	if ask && a.GOOS == "linux" && a.aptGet("LibreOffice for the agents needs a few packages of your Linux beside it: "+strings.Join(pkgs, " ")+". Install them now?",
 		pkgs, func() []string { pkgs = need(); return pkgs }) {
 		fmt.Fprintln(w, "✓ kingo-pod installed the packages. The agents can turn documents and slides into PDF and pictures now.")
 		return

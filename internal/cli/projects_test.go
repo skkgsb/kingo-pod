@@ -1,20 +1,25 @@
 package cli
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/agent"
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/backup"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -556,34 +561,33 @@ func TestShortThroughALink(t *testing.T) {
 	}
 }
 
-// kp projects libreoffice on|off (part P): under Linux the sandbox of the
-// project's agents reads LibreOffice's settings and gcc's parts, and the
-// start note tells the agent; kp names what the laptop lacks for it (here
-// without a terminal, so it names the line instead of asking).
+// kp projects libreoffice on|off (part P): the project's agents get
+// LibreOffice's container, the sandbox opens its port, and the start note
+// tells the agent; kp names what the laptop lacks beside it (here without
+// a terminal, so it names the line instead of asking). Without Podman the
+// agent starts without it, and its note says so.
 func TestProjectsLibreOffice(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
-	reads := func() bool {
-		data, err := os.ReadFile(profileFile(t, l, "kingo-claude-course-key"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.Contains(string(data), `"/usr/libexec"`) && strings.Contains(string(data), `"/etc/libreoffice"`)
+	opens := func() bool {
+		return strings.Contains(read(t, profileFile(t, l, "kingo-claude-course-key")), strconv.Itoa(apps.OfficePort))
 	}
-	note := func() bool { return strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") }
+	const up, down = "This project gives you LibreOffice. It runs in a container", "its container did not start this time"
+	note := func(n string) bool { return strings.Contains(strings.Join(l.exec, " "), n) }
+	url := func() bool { return slices.Contains(l.execEnv, agent.OfficeVar+"="+apps.OfficeURL()) }
 
-	if r := l.run("", "kpc", dir); r.code != 0 || reads() || note() {
+	if r := l.run("", "kpc", dir); r.code != 0 || opens() || note(up) || note(down) || url() {
 		t.Fatalf("without it: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "libreoffice", "maybe", dir); r.code == 0 || !strings.Contains(r.err, "kp projects libreoffice takes on or off") {
 		t.Errorf("maybe: %d %q", r.code, r.err)
 	}
-	l.office = []string{"gcc"}
+	l.office = []string{"python3-venv"}
 	r := l.run("", "projects", "libreoffice", "on", "~/projects/practice")
 	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice have LibreOffice from their next start") ||
-		!strings.Contains(r.out, "Install them once: sudo apt-get install -y gcc") || !projects(t, l).Projects[0].LibreOffice {
+		!strings.Contains(r.out, "Install them once: sudo apt-get install -y python3-venv") || !projects(t, l).Projects[0].LibreOffice {
 		t.Fatalf("on: %d %q %q", r.code, r.out, r.err)
 	}
 	if len(l.terminal) > 0 {
@@ -595,13 +599,46 @@ func TestProjectsLibreOffice(t *testing.T) {
 	if r := l.run("", "projects"); !strings.Contains(r.out, "libreoffice") {
 		t.Errorf("the list does not say so: %q", r.out)
 	}
-	if r := l.run("", "kpc", dir); r.code != 0 || !reads() || !note() || !strings.Contains(r.err, "! LibreOffice for the agents needs a few packages of your Linux. Install them once: sudo apt-get install -y gcc") {
-		t.Errorf("on, Linux: %d %q", r.code, r.err)
+
+	// without Podman: the agent starts without it, and knows
+	if r := l.run("", "kpc", dir); r.code != 0 || opens() || !note(down) || note(up) || url() ||
+		!strings.Contains(r.err, "! LibreOffice for the agents runs in Podman, which is not on this laptop. Get it with sudo apt-get install -y podman. The agent starts without LibreOffice.") ||
+		!strings.Contains(r.err, "Install them once: sudo apt-get install -y python3-venv") {
+		t.Errorf("without Podman: %d %q", r.code, r.err)
 	}
 
-	// on a Mac, nono's own profile reads those folders; brew's line
-	l.goos, l.office = "darwin", []string{"libreoffice", "poppler"}
-	if r := l.run("", "kpc", dir); r.code != 0 || reads() || !note() || !strings.Contains(r.err, "Install them once: brew install --cask libreoffice && brew install poppler") {
+	// with Podman: its container, in a network with no way out, its port
+	// only on 127.0.0.1, without capabilities; the second start finds it
+	// running
+	f := &fakePodman{live: true, onRun: func(args []string) {
+		if slices.Contains(args, apps.OfficeContainer) {
+			fakeapps.Serve(t, apps.OfficePort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/health" {
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+		}
+	}}
+	l.podman = f
+	if r := l.run("", "kpc", dir); r.code != 0 || !opens() || !note(up) || note(down) || !url() || !strings.Contains(r.err, "✓ LibreOffice for the agents is running.") {
+		t.Fatalf("with Podman: %d %q", r.code, r.err)
+	}
+	if f.called("network", "create", "--internal", "--label", "io.kp.office=1", apps.OfficeContainer) != 1 ||
+		f.called("run", "-d", "--name", apps.OfficeContainer, "--label", "io.kp.office=1", "--network", apps.OfficeContainer,
+			"-p", "127.0.0.1:3300:3000", "--memory", "2g", "--cap-drop", "all", "--security-opt", "no-new-privileges") != 1 {
+		t.Errorf("its network and container: %v", f.calls)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !note(up) || f.called("run", "-d", "--name", apps.OfficeContainer) != 1 {
+		t.Errorf("again: %d %q %v", r.code, r.err, f.calls)
+	}
+	// kp down stops it with the apps
+	if r := l.run("", "down"); r.code != 0 || f.called("stop", "-t", "10", apps.OfficeContainer) != 1 {
+		t.Errorf("down: %d %q %v", r.code, r.err, f.calls)
+	}
+
+	// on a Mac: brew's line
+	l.goos, l.office = "darwin", []string{"poppler"}
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "Install it once: brew install poppler") {
 		t.Errorf("on, Mac: %d %q", r.code, r.err)
 	}
 
@@ -610,7 +647,7 @@ func TestProjectsLibreOffice(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice have no LibreOffice from their next start") || projects(t, l).Projects[0].LibreOffice {
 		t.Fatalf("off: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := l.run("", "kpc", dir); r.code != 0 || reads() || note() || strings.Contains(r.err, "LibreOffice") {
+	if r := l.run("", "kpc", dir); r.code != 0 || opens() || note(up) || note(down) || url() || strings.Contains(r.err, "LibreOffice") {
 		t.Errorf("off, and the agent still gets it: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "libreoffice", "off", "~/projects/practice"); !strings.Contains(r.out, "have no LibreOffice. Nothing changed") {
@@ -640,17 +677,9 @@ func TestCourseGivesLibreOffice(t *testing.T) {
 	}
 	installed(t, l, "nono", "claude")
 	dir := filepath.Join(l.places.Home, "ai-mba-2027")
-	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") {
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "This project gives you LibreOffice") ||
+		!strings.Contains(r.err, "! LibreOffice for the agents runs in Podman") {
 		t.Fatalf("the course's project: %d %q", r.code, r.err)
-	}
-	profiles, _ := filepath.Glob(filepath.Join(l.places.State, "sandbox", "*", "*.json"))
-	found := false
-	for _, f := range profiles {
-		data, _ := os.ReadFile(f)
-		found = found || strings.Contains(string(data), `"/usr/libexec"`)
-	}
-	if !found {
-		t.Errorf("no profile of the course's project reads /usr/libexec: %v", profiles)
 	}
 	if r := l.run("", "projects", "libreoffice", "off", dir); r.code != 0 || !strings.Contains(r.out, "The course ai-mba-2027 gives the agents of ai-mba-2027 LibreOffice. kingo-pod keeps it on there.") {
 		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
