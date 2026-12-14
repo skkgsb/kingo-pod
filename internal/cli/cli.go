@@ -128,7 +128,14 @@ func Main() int {
 		fmt.Fprintln(os.Stderr, "kp:", err)
 		return 1
 	}
-	log, closeLog := logx.Open(p.LogFile())
+	// No log for kp login store: nono starts it for each request it has
+	// no answer to, each minute or so of each session, and without the
+	// environment. The log would grow all day, and with the student's
+	// XDG_STATE_HOME gone, in a folder kp does not use.
+	log, closeLog := slog.New(slog.DiscardHandler), func() error { return nil }
+	if !isLoginStore(os.Args[1:]) {
+		log, closeLog = logx.Open(p.LogFile())
+	}
 	defer closeLog()
 	a := &App{
 		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Getenv: os.Getenv, Places: p, Log: log,
@@ -254,6 +261,12 @@ func (a *App) commands() []*cobra.Command {
 		a.setupCmds(),
 		a.appsCmds(),
 		[]*cobra.Command{a.loginCmd(), a.mailCmd(), a.courseCmd(), a.backupCmd()})
+}
+
+// isLoginStore reports whether args are kp login store, the command that
+// nono starts for kp's store of the Claude login (part M).
+func isLoginStore(args []string) bool {
+	return len(args) >= 2 && args[0] == "login" && args[1] == "store"
 }
 
 // isWSL reports whether this Linux runs inside Windows (WSL sets

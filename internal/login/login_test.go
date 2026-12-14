@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
 var (
@@ -29,7 +31,7 @@ var (
 func login(t *testing.T, access, refresh string) (path, a, r string) {
 	t.Helper()
 	path = filepath.Join(t.TempDir(), "state", "claude-login.json")
-	got, err := Put(path, []Field{{AccessToken, access}, {RefreshToken, refresh}})
+	got, err := Put(context.Background(), path, []Field{{AccessToken, access}, {RefreshToken, refresh}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +57,9 @@ func (r *renewer) renew(_ context.Context, refresh string) (Answer, error) {
 	}
 	return r.answer, r.err
 }
+
+// clock is a clock that stands at t.
+func clock(t time.Time) func() time.Time { return func() time.Time { return t } }
 
 func resolve(t *testing.T, path, stand string) string {
 	t.Helper()
@@ -84,7 +89,7 @@ func TestPutAndResolve(t *testing.T) {
 
 func TestNewLoginKeepsOldStandIns(t *testing.T) {
 	path, a, _ := login(t, "old-access", "old-refresh")
-	got, err := Put(path, []Field{{AccessToken, "new-access"}, {RefreshToken, "new-refresh"}})
+	got, err := Put(context.Background(), path, []Field{{AccessToken, "new-access"}, {RefreshToken, "new-refresh"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +103,7 @@ func TestNewLoginKeepsOldStandIns(t *testing.T) {
 		}
 	}
 	for range maxStandIns + 3 {
-		if _, err := Put(path, []Field{{AccessToken, "x"}}); err != nil {
+		if _, err := Put(context.Background(), path, []Field{{AccessToken, "x"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,7 +119,7 @@ func TestPutRefusesWhatItDoesNotKnow(t *testing.T) {
 		{{AccessToken, "a"}, {AccessToken, "b"}},
 		{{AccessToken, ""}},
 	} {
-		if _, err := Put(path, fields); err == nil {
+		if _, err := Put(context.Background(), path, fields); err == nil {
 			t.Errorf("Put took %v", fields)
 		}
 	}
@@ -126,7 +131,7 @@ func TestPutRefusesWhatItDoesNotKnow(t *testing.T) {
 func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 	path, a, r := login(t, "access-1", "refresh-1")
 	ren := &renewer{want: "refresh-1", answer: Answer{AccessToken: "access-2", RefreshToken: "refresh-2", ExpiresIn: 28800, Scope: "user:inference"}}
-	got, err := Refresh(context.Background(), path, r, now, ren.renew)
+	got, err := Refresh(context.Background(), path, r, clock(now), ren.renew)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +142,7 @@ func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 		t.Errorf("after the refresh the stand-in gives %q", v)
 	}
 	// another session asks 30 seconds later: the same tokens, no second refresh
-	again, err := Refresh(context.Background(), path, r, now.Add(30*time.Second), ren.renew)
+	again, err := Refresh(context.Background(), path, r, clock(now.Add(30*time.Second)), ren.renew)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +151,7 @@ func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 	}
 	// later, kp renews again, now with the new refresh token
 	ren.want, ren.answer = "refresh-2", Answer{AccessToken: "access-3", ExpiresIn: 28800}
-	if _, err := Refresh(context.Background(), path, r, now.Add(2*time.Minute), ren.renew); err != nil {
+	if _, err := Refresh(context.Background(), path, r, clock(now.Add(2*time.Minute)), ren.renew); err != nil {
 		t.Fatal(err)
 	}
 	if v := resolve(t, path, a); v != "access-3" || ren.calls.Load() != 2 {
@@ -154,7 +159,7 @@ func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
 	}
 	// Anthropic sent no new refresh token: the one before stays
 	ren.want = "refresh-2"
-	if _, err := Refresh(context.Background(), path, r, now.Add(4*time.Minute), ren.renew); err != nil {
+	if _, err := Refresh(context.Background(), path, r, clock(now.Add(4*time.Minute)), ren.renew); err != nil {
 		t.Errorf("the kept refresh token was not sent: %v", err)
 	}
 }
@@ -165,7 +170,7 @@ func TestRefreshAtTheSameMoment(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if _, err := Refresh(context.Background(), path, r, now, ren.renew); err != nil {
+			if _, err := Refresh(context.Background(), path, r, clock(now), ren.renew); err != nil {
 				t.Error(err)
 			}
 		})
@@ -179,19 +184,24 @@ func TestRefreshAtTheSameMoment(t *testing.T) {
 func TestRefreshUnknownOrLoggedOut(t *testing.T) {
 	path, a, r := login(t, "access", "refresh")
 	ren := &renewer{want: "refresh", err: ErrLoggedOut}
-	if _, err := Refresh(context.Background(), path, a, now, ren.renew); !errors.Is(err, ErrNoLogin) || ren.calls.Load() != 0 {
+	if _, err := Refresh(context.Background(), path, a, clock(now), ren.renew); !errors.Is(err, ErrNoLogin) || ren.calls.Load() != 0 {
 		t.Errorf("an access stand-in as refresh: %v, %d calls", err, ren.calls.Load())
 	}
-	if _, err := Refresh(context.Background(), path, r, now, ren.renew); !errors.Is(err, ErrLoggedOut) {
+	if _, err := Refresh(context.Background(), path, r, clock(now), ren.renew); !errors.Is(err, ErrLoggedOut) {
 		t.Fatalf("got %v", err)
 	}
-	if v := resolve(t, path, a); v != "" {
-		t.Errorf("after Anthropic refused the login, kp still gives %q", v)
+	// the sessions that run go on until the access token runs out; the
+	// refresh token is gone
+	if v := resolve(t, path, a); v != "access" {
+		t.Errorf("after Anthropic refused the refresh token, the access stand-in gives %q", v)
+	}
+	if _, err := Refresh(context.Background(), path, r, clock(now), ren.renew); !errors.Is(err, ErrNoLogin) || ren.calls.Load() != 1 {
+		t.Errorf("a refresh after that: %v, %d calls", err, ren.calls.Load())
 	}
 	// a passing failure keeps the login
 	path, a, r = login(t, "access", "refresh")
 	ren = &renewer{want: "refresh", err: errors.New("offline")}
-	if _, err := Refresh(context.Background(), path, r, now, ren.renew); err == nil {
+	if _, err := Refresh(context.Background(), path, r, clock(now), ren.renew); err == nil {
 		t.Fatal("no error")
 	}
 	if v := resolve(t, path, a); v != "access" {
@@ -261,7 +271,7 @@ func ask(t *testing.T, path string, req map[string]any, renew Renewer) (map[stri
 	}
 	in, _ := json.Marshal(full)
 	var out bytes.Buffer
-	if err := Serve(context.Background(), bytes.NewReader(in), &out, path, now, renew); err != nil {
+	if err := Serve(context.Background(), bytes.NewReader(in), &out, path, clock(now), renew); err != nil {
 		return nil, err
 	}
 	var reply map[string]json.RawMessage
@@ -319,5 +329,58 @@ func TestServeSpeaksNonosProtocol(t *testing.T) {
 		if _, err := ask(t, path, bad, nil); err == nil {
 			t.Errorf("Serve answered %v", bad)
 		}
+	}
+}
+
+func TestPutOverABrokenFile(t *testing.T) {
+	for _, broken := range []string{"{not json", `{"version": 2, "tokens": {}}`} {
+		path := filepath.Join(t.TempDir(), "claude-login.json")
+		if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Resolve(path, "x"); err == nil {
+			t.Errorf("%s: Resolve read it", broken)
+		}
+		// logging in again is the way out of a broken login
+		got, err := Put(context.Background(), path, []Field{{AccessToken, "a"}})
+		if err != nil {
+			t.Fatalf("%s: %v", broken, err)
+		}
+		if v := resolve(t, path, got[0]); v != "a" {
+			t.Errorf("%s: after a new login the stand-in gives %q", broken, v)
+		}
+	}
+}
+
+func TestRefreshGivesUpAtTheDeadline(t *testing.T) {
+	path, _, r := login(t, "access", "refresh")
+	unlock, err := fsx.Lock(path + ".lock") // another kp, renewing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ren := &renewer{want: "refresh", answer: Answer{AccessToken: "new"}}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := Refresh(ctx, path, r, clock(now), ren.renew); err == nil || ren.calls.Load() != 0 {
+		t.Errorf("waited past the deadline: %v, %d calls", err, ren.calls.Load())
+	}
+}
+
+func TestReuseOnlyWhileTheTokenLasts(t *testing.T) {
+	path, _, r := login(t, "access-1", "refresh-1")
+	ren := &renewer{want: "refresh-1", answer: Answer{AccessToken: "access-2", ExpiresIn: 90, Scope: "user:inference"}}
+	if _, err := Refresh(context.Background(), path, r, clock(now), ren.renew); err != nil {
+		t.Fatal(err)
+	}
+	// 40 seconds later only 50 are left: kp renews again; Anthropic named
+	// no scope this time, so the last one stays
+	ren.answer = Answer{AccessToken: "access-3", ExpiresIn: 3600}
+	got, err := Refresh(context.Background(), path, r, clock(now.Add(40*time.Second)), ren.renew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ren.calls.Load() != 2 || got.ExpiresIn != 3600 || got.Scope != "user:inference" {
+		t.Errorf("calls %d, answer %+v", ren.calls.Load(), got)
 	}
 }

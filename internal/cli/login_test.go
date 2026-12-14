@@ -259,3 +259,11 @@ func TestLoginStore(t *testing.T) {
 		t.Errorf("a request for another store: %d %q %q", r.code, r.out, r.err)
 	}
 }
+
+func TestIsLoginStore(t *testing.T) {
+	for args, want := range map[string]bool{"login store": true, "login store --state /x": true, "login": false, "login logout": false, "store": false, "": false} {
+		if got := isLoginStore(strings.Fields(args)); got != want {
+			t.Errorf("%q: %v", args, got)
+		}
+	}
+}

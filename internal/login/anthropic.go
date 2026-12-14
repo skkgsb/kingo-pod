@@ -39,10 +39,14 @@ type Answer struct {
 const maxAnswer = 64 << 10
 
 // Renew renews at url, Anthropic's token endpoint (TokenURL; the tests
-// have their own), as Claude Code does: grant_type, refresh_token and
-// client_id, as JSON. It sends no scope, and Anthropic then grants the
-// scope of the login again (RFC 6749, 6). The token goes only into the
-// body of this one request, never into an error.
+// have their own), with what Claude Code sends: grant_type, refresh_token
+// and client_id, as JSON. Claude Code also names the scope it wants; kp
+// does not know which scopes the login got (nono passes the scope of the
+// login's answer on to Claude Code, not to kp), and a refresh without
+// one asks for the scope of the login again (RFC 6749, section 6).
+// Whether Anthropic's answer then still names it shows the first real
+// login with part M (Refresh keeps the last scope it heard). The token
+// goes only into the body of this one request, never into an error.
 func Renew(client *http.Client, url string) Renewer {
 	return func(ctx context.Context, refresh string) (Answer, error) {
 		body, err := json.Marshal(map[string]string{"grant_type": "refresh_token", "refresh_token": refresh, "client_id": ClientID})

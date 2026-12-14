@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -57,8 +56,7 @@ func (a *App) loginCmd() *cobra.Command {
 // loginStore answers one request of nono to kp's store of the login (part
 // M, login.Serve). nono gives it no environment but HOME, so the profile
 // names kp's state folder (--state): a student's XDG_STATE_HOME would put
-// it elsewhere. Anthropic gets 15 seconds to renew the tokens, within the
-// 20 the profile gives this command.
+// it elsewhere. It ends within login.Deadline, before nono kills it.
 func (a *App) loginStore(state string) error {
 	dir := a.Places.State
 	if state != "" {
@@ -67,9 +65,9 @@ func (a *App) loginStore(state string) error {
 		}
 		dir = state
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), login.Deadline)
 	defer cancel()
-	return login.Serve(ctx, a.In, a.Out, claudeLoginFile(dir), a.Now(), login.Renew(a.HTTP, a.ClaudeTokenURL))
+	return login.Serve(ctx, a.In, a.Out, claudeLoginFile(dir), a.Now, login.Renew(a.HTTP, a.ClaudeTokenURL))
 }
 
 // claudeLoginFile is kp's file of the Claude login in the state folder dir.

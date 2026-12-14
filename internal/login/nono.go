@@ -16,6 +16,27 @@ import (
 // cmd://kingo_login.
 const Capture = "kingo_login"
 
+// What the profile's entry must give the store command (part M2).
+//
+// TimeoutSeconds: nono kills the command after timeout_secs, 5 if the
+// profile says nothing (oauth_store.rs). A renewal waits for Anthropic,
+// and maybe for another session first; killed after Anthropic answered
+// but before kp wrote the answer down, kp would keep a refresh token that
+// Anthropic took back. So kp gives itself 5 seconds less (Deadline).
+//
+// CacheSeconds: nono keeps a real token for cache_ttl_secs, 900 if the
+// profile says nothing, and forgets it only in the nono that renewed. The
+// other sessions' nono would send the old access token for up to 15
+// minutes after a renewal; with 60 seconds they ask kp again soon.
+const (
+	TimeoutSeconds = 20
+	CacheSeconds   = 60
+)
+
+// Deadline is how long one start of the store command may take, waiting
+// for the file and for Anthropic together.
+const Deadline = (TimeoutSeconds - 5) * time.Second
+
 // protocol is the one of nono's requests that kp knows (nono 0.83:
 // capture.rs, provider_request).
 const protocol = "nono.credential-provider.v1"
@@ -28,28 +49,22 @@ const maxRequest = 1 << 20
 // (the route, the host, the session, its cache scope), all of it the same
 // for every session with kp's profile.
 type request struct {
-	Protocol       string          `json:"protocol"`
-	CredentialName string          `json:"credential_name"`
-	Provider       string          `json:"provider"`
-	Operation      string          `json:"operation"`
-	Payload        json.RawMessage `json:"payload"`
-}
-
-// refreshReply is the payload of the answer to a refresh, as nono reads it:
-// it refuses a name it does not know (OAuthRefresh, deny_unknown_fields).
-type refreshReply struct {
-	Phantoms         map[string]string `json:"phantoms"`
-	ExpiresIn        *int64            `json:"expires_in,omitempty"`
-	RefreshExpiresIn *int64            `json:"refresh_token_expires_in,omitempty"`
-	Scope            string            `json:"scope,omitempty"`
+	Protocol       string `json:"protocol"`
+	CredentialName string `json:"credential_name"`
+	Provider       string `json:"provider"`
+	Operation      string `json:"operation"`
+	Payload        struct {
+		Fields  []Field `json:"fields"`  // put
+		Phantom string  `json:"phantom"` // resolve, refresh
+	} `json:"payload"`
 }
 
 // Serve answers one request of nono, read from in, on out. nono starts kp
 // login store for each request, with nothing in its environment but HOME
 // and without a terminal, and takes a failure (an exit code other than 0)
 // without kp's words (nono 0.83: proxy_runtime/oauth_store.rs). path is
-// the file of the login.
-func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now time.Time, renew Renewer) error {
+// the file of the login, now the clock.
+func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now func() time.Time, renew Renewer) error {
 	data, err := io.ReadAll(io.LimitReader(in, maxRequest+1))
 	if err != nil {
 		return err
@@ -67,25 +82,13 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now ti
 	var payload any
 	switch req.Operation {
 	case "put":
-		var p struct {
-			Fields []Field `json:"fields"`
-		}
-		if err := json.Unmarshal(req.Payload, &p); err != nil {
-			return fmt.Errorf("kingo-pod cannot read the login the sandbox gave it: %w", err)
-		}
-		standIns, err := Put(path, p.Fields)
+		standIns, err := Put(ctx, path, req.Payload.Fields)
 		if err != nil {
 			return err
 		}
 		payload = map[string][]string{"phantoms": standIns}
 	case "resolve":
-		var p struct {
-			Phantom string `json:"phantom"`
-		}
-		if err := json.Unmarshal(req.Payload, &p); err != nil {
-			return err
-		}
-		token, err := Resolve(path, p.Phantom)
+		token, err := Resolve(path, req.Payload.Phantom)
 		if err != nil {
 			return err
 		}
@@ -95,27 +98,11 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, path string, now ti
 		}
 		payload = map[string]*string{"value": value}
 	case "refresh":
-		var p struct {
-			Phantom string `json:"phantom"`
-		}
-		if err := json.Unmarshal(req.Payload, &p); err != nil {
+		if payload, err = Refresh(ctx, path, req.Payload.Phantom, now, renew); err != nil {
 			return err
 		}
-		r, err := Refresh(ctx, path, p.Phantom, now, renew)
-		if err != nil {
-			return err
-		}
-		payload = refreshReply{Phantoms: r.StandIns, ExpiresIn: positive(r.ExpiresIn), RefreshExpiresIn: positive(r.RefreshExpiresIn), Scope: r.Scope}
 	default:
 		return fmt.Errorf("kingo-pod does not know the request %q of the sandbox", req.Operation)
 	}
 	return json.NewEncoder(out).Encode(map[string]any{"operation": req.Operation, "payload": payload})
-}
-
-// positive is n when it says something, else nil.
-func positive(n int64) *int64 {
-	if n <= 0 {
-		return nil
-	}
-	return &n
 }
