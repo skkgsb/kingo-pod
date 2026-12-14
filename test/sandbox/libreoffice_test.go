@@ -1,16 +1,18 @@
 //go:build sandbox && libreoffice
 
-// LibreOffice in the sandbox (part P): Claude Code runs soffice.py of the
-// pptx skill (anthropics/skills, Apache-2.0; the workflow downloads it at a
-// fixed commit and checksum and names it in KINGO_TEST_SOFFICE_PY), which
-// turns a deck into a PDF, and pdftoppm makes a picture of its first page
-// (LO1 to LO3). Under Linux that fails without kp projects libreoffice on:
-// the sandbox reads neither LibreOffice's settings nor gcc's parts, which
-// build the skill's helper for kp's lock of Unix sockets. Only then does
-// the start with it prove something. With it, both files come, and the
-// lock holds all the same (LO4). LO5 logs what soffice does without the
-// skill's helper. In the CI job "sandbox-libreoffice", on Ubuntu (x86-64
-// and arm64) and on a Mac.
+// LibreOffice in the sandbox (part P): Claude Code puts defusedxml into a
+// .venv of the project, as the start note tells an agent (LO0), and runs
+// soffice.py of the pptx skill with it (anthropics/skills, Apache-2.0; the
+// workflow downloads it at a fixed commit and checksum and names it in
+// KINGO_TEST_SOFFICE_PY), which turns a deck into a PDF, and pdftoppm
+// makes a picture of its first page (LO1 to LO3). Under Linux that fails
+// without kp projects libreoffice on: the sandbox reads neither
+// LibreOffice's settings nor gcc's parts, which build the skill's helper
+// for kp's lock of Unix sockets. Only then does the start with it prove
+// something. With it, both files come, and the lock holds all the same
+// (LO4). LO5 logs what soffice does without the skill's helper, LO6 what
+// it does with the helper alone. In the CI job "sandbox-libreoffice", on
+// Ubuntu (x86-64 and arm64) and on a Mac.
 package sandbox
 
 import (
@@ -25,19 +27,23 @@ import (
 
 func libreOfficeProbe() string {
 	return `rm -rf out; mkdir -p out; ` +
-		`echo "LO1=$(python3 soffice.py --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO0=$( ( [ -x .venv/bin/python ] || python3 -m venv .venv ) 2>&1 | tail -c 200; .venv/bin/pip install -q defusedxml 2>&1 | tr '\n' ' ' | tail -c 200; .venv/bin/python -c 'import defusedxml; print("DEFUSED")' 2>&1 | tail -c 120)"; ` +
+		`echo "LO1=$(.venv/bin/python soffice.py --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
 		`echo "LO2=$(test -s out/deck.pdf && echo PDF-MADE)"; ` +
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo PROBE-END`
 }
 
-// plainProbe is soffice without the skill's helper, with a profile of its
-// own in the agent's temporary folder (its own in the home folder is
-// closed to the sandbox).
+// plainProbe is soffice without the skill's soffice.py, with a profile of
+// its own in the agent's temporary folder (its own in the home folder is
+// closed to the sandbox): alone (LO5), and with the helper that soffice.py
+// built before, if it is still there (LO6).
 func plainProbe() string {
-	return `rm -rf plain; mkdir -p plain; ` +
-		`echo "LO5=$(soffice "-env:UserInstallation=file://$TMPDIR/lo-plain" --headless --convert-to pdf --outdir plain deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400; ls plain | tr '\n' ' ')"; ` +
+	return `rm -rf plain shim plain.log; mkdir -p plain shim; t=${TMPDIR:-/tmp}; ` +
+		`soffice "-env:UserInstallation=file://$t/lo-plain" --headless --convert-to pdf --outdir plain deck.pptx > plain.log 2>&1; e=$?; ` +
+		`echo "LO5=$(tr '\n' ' ' < plain.log | tail -c 400) exit=$e $(ls plain | tr '\n' ' ')"; ` +
+		`echo "LO6=$(if [ -f "$t/lo_socket_shim.so" ]; then LD_PRELOAD="$t/lo_socket_shim.so" SAL_USE_VCLPLUGIN=svp soffice "-env:UserInstallation=file://$t/lo-shim" --headless --convert-to pdf --outdir shim deck.pptx 2>&1 | tr '\n' ' ' | tail -c 300; ls shim | tr '\n' ' '; else echo "no helper in $t"; fi)"; ` +
 		`echo PROBE-END`
 }
 
@@ -96,9 +102,12 @@ func makeDeck(t *testing.T, project string) {
 func TestLibreOfficeInTheSandbox(t *testing.T) {
 	w := newWorld(t)
 	makeDeck(t, w.project)
+	// Homebrew's folder on the PATH, as on a student's Mac: soffice and
+	// pdftoppm are there
+	path := []string{"PATH=" + w.bin + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
 	start := func(name string) func(string) string {
 		t.Helper()
-		out, err := w.kingo("", 15*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
+		out, err := w.kingoEnv(path, "", 15*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
 		t.Logf("%s:\n%s", name, out)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -114,12 +123,15 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	}
 	t.Logf("without it, LO2=%q", line("LO2"))
 
-	out, err := w.kingo("", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
+	out, err := w.kingoEnv(path, "", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
 	t.Logf("projects libreoffice on:\n%s", out)
 	if err != nil || strings.Contains(out, "Install them once") {
 		t.Fatalf("projects libreoffice on: %v (the job installs what it needs first)", err)
 	}
 	line = start("with kp projects libreoffice on")
+	if !strings.Contains(line("LO0"), "DEFUSED") {
+		t.Errorf("LO0: no defusedxml in the project's .venv: %q", line("LO0"))
+	}
 	if line("LO2") != "PDF-MADE" {
 		t.Errorf("LO2: no PDF of the deck in the sandbox (LO1=%s)", line("LO1"))
 	}
@@ -134,4 +146,5 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	w.model.Probe = plainProbe()
 	line = start("soffice without the skill's helper")
 	t.Logf("LO5, soffice alone: %s", line("LO5"))
+	t.Logf("LO6, soffice with the helper alone: %s", line("LO6"))
 }

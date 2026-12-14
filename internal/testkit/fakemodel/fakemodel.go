@@ -279,7 +279,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case hasBash:
 		kind, stop = "tool call", "tool_use"
 		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_1", "name": "Bash",
-			"input": map[string]string{"command": s.Probe, "description": "Run the probe of the CI"}}}
+			// ten minutes, the most Claude Code allows, not its two: the
+			// first start of LibreOffice on a runner takes long (part P)
+			"input": map[string]any{"command": s.Probe, "description": "Run the probe of the CI", "timeout": 600000}}}
 	}
 	s.note(Note{Path: path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: names, body: body})
 	model := req.Model

@@ -32,11 +32,16 @@ var Folders = []string{"/etc/libreoffice", "/usr/libexec", "/usr/include"}
 
 // packages are what the agents need from Ubuntu, each with the command
 // that shows it without dpkg: Impress (soffice opens .pptx), gcc for the
-// skill's helper, and poppler's pdftoppm for pictures of the pages.
+// skill's helper, poppler's pdftoppm for pictures of the pages, and
+// python3-venv, so that an agent can put the Python packages of a skill
+// into a .venv of the project (soffice.py needs defusedxml): Ubuntu's
+// python3 comes without pip, and the sandbox cannot write ~/.local. A
+// package without a command counts only where dpkg can tell.
 var packages = []struct{ name, command string }{
 	{"libreoffice-impress", "soffice"},
 	{"gcc", "gcc"},
 	{"poppler-utils", "pdftoppm"},
+	{"python3-venv", ""},
 }
 
 // brews are the same on a Mac, from Homebrew: LibreOffice as a cask, which
@@ -68,7 +73,7 @@ func missing(goos string, installed, onPath func(string) bool) []string {
 	switch goos {
 	case "linux":
 		for _, p := range packages {
-			if installed != nil && !installed(p.name) || installed == nil && !onPath(p.command) {
+			if installed != nil && !installed(p.name) || installed == nil && p.command != "" && !onPath(p.command) {
 				need = append(need, p.name)
 			}
 		}

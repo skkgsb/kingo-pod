@@ -399,12 +399,12 @@ brew install --cask libreoffice && brew install poppler
 
 #### LibreOffice on Windows
 
-**Say yes when kingo-pod asks** to install LibreOffice Impress, gcc and
-poppler-utils in Ubuntu, and type your Ubuntu password. Or install them
-yourself:
+**Say yes when kingo-pod asks** to install LibreOffice Impress, gcc,
+poppler-utils and python3-venv in Ubuntu, and type your Ubuntu password. Or
+install them yourself:
 
 ```sh
-sudo apt-get install -y libreoffice-impress gcc poppler-utils
+sudo apt-get install -y libreoffice-impress gcc poppler-utils python3-venv
 ```
 
 The agent can then also read three folders of Ubuntu: the settings of

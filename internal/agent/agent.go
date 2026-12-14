@@ -83,7 +83,7 @@ type Request struct {
 
 // libreOfficeNote is what the agent learns at a start in a project with
 // LibreOffice (kp projects libreoffice on, or its course; part P).
-const libreOfficeNote = "This project gives you LibreOffice: soffice turns documents and slides into PDF (soffice --headless --convert-to pdf), and pdftoppm makes pictures of the pages, so that you can check them by eye. If soffice or pdftoppm is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
+const libreOfficeNote = "This project gives you LibreOffice: soffice turns documents and slides into PDF (soffice --headless --convert-to pdf), and pdftoppm makes pictures of the pages, so that you can check them by eye. Python packages that a skill needs, such as defusedxml for soffice.py of the pptx skill, go into a .venv in the project folder: python3 -m venv .venv, then .venv/bin/pip install the packages, and run the skill's scripts with .venv/bin/python. If soffice or pdftoppm is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
 
 // startNote tells the agent at its start what holds for this start only:
 // its more folders, not in AGENTS.md, which lies in git and would show paths

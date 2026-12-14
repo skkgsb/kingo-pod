@@ -17,10 +17,10 @@ func TestMissing(t *testing.T) {
 		onPath    func(string) bool
 		want      []string
 	}{
-		{"Linux, all there", "linux", has("libreoffice-impress", "gcc", "poppler-utils"), has(), nil},
+		{"Linux, all there", "linux", has("libreoffice-impress", "gcc", "poppler-utils", "python3-venv"), has(), nil},
 		// dpkg counts, not the PATH: a soffice of LibreOffice Writer alone opens no .pptx
-		{"Linux, Writer alone", "linux", has("gcc", "poppler-utils"), has("soffice", "gcc", "pdftoppm"), []string{"libreoffice-impress"}},
-		{"Linux, fresh", "linux", has(), has(), []string{"libreoffice-impress", "gcc", "poppler-utils"}},
+		{"Linux, Writer alone", "linux", has("gcc", "poppler-utils", "python3-venv"), has("soffice", "gcc", "pdftoppm"), []string{"libreoffice-impress"}},
+		{"Linux, fresh", "linux", has(), has(), []string{"libreoffice-impress", "gcc", "poppler-utils", "python3-venv"}},
 		{"Linux without dpkg", "linux", nil, has("soffice"), []string{"gcc", "poppler-utils"}},
 		{"Mac, all there", "darwin", nil, has("soffice", "pdftoppm"), nil},
 		{"Mac, fresh", "darwin", nil, has(), []string{"libreoffice", "poppler"}},

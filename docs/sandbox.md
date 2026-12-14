@@ -5,7 +5,7 @@
 reach there, what it cannot, and what stays shared. Every line under
 "cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
 and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
-browser, and LO1 to LO4 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
+browser, and LO0 to LO4 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
@@ -343,13 +343,20 @@ the lock lets through. Docker's and Podman's sockets stay closed: LO4 tries
 a Unix socket with LibreOffice on. On a Mac, nono's default profile reads
 `/Applications`, `/usr/libexec` and `/etc` anyway, and the profile is the
 same with LibreOffice on or off. kingo-pod checks before each start what
-the laptop lacks (`libreoffice-impress`, `gcc` and `poppler-utils` with
-dpkg; `soffice` and `pdftoppm` on a Mac), asks under Linux to install it
-with `sudo apt-get` (as for the browser's packages), and names the line
+the laptop lacks (`libreoffice-impress`, `gcc`, `poppler-utils` and
+`python3-venv` with dpkg; `soffice` and `pdftoppm` on a Mac), asks under
+Linux to install it with `sudo apt-get` (as for the browser's packages),
+and names the line
 otherwise (`brew install --cask libreoffice && brew install poppler` on a
 Mac). The agent learns of it in its start note; without it, the briefing
 tells the agent to name `kp projects libreoffice on` instead of looking
-for a way around the sandbox.
+for a way around the sandbox. The start note also tells the agent where
+a skill's Python packages go: into a `.venv` of the project, which
+kingo-pod's `.gitignore` block keeps out of git. `soffice.py` needs
+`defusedxml`; Ubuntu's `python3` comes without pip, hence `python3-venv`,
+and the sandbox cannot write `~/.local` (nor, on a Mac, `~/Library`) for
+`pip install --user`. pip reaches PyPI through nono's proxy, which lets
+every host through.
 
 - What this leaves open. The agent can run every program in
   `/usr/libexec`, as it can those in `/usr/bin` and `/usr/lib`. It cannot
@@ -358,11 +365,12 @@ for a way around the sandbox.
   read the C headers and LibreOffice's settings, which hold no secrets.
 - The CI job `sandbox-libreoffice` shows it with the real nono, Claude Code
   and LibreOffice, and the skill's `soffice.py` from anthropics/skills at
-  a fixed commit (`test/sandbox/libreoffice_test.go`): without the switch,
-  under Linux, no PDF comes (else the check would prove nothing); with
-  it, the PDF of a deck (LO1, LO2), a picture of its first page with
-  pdftoppm (LO3), and no Unix socket (LO4). LO5 logs what `soffice` does
-  without the skill's helper.
+  a fixed commit (`test/sandbox/libreoffice_test.go`): defusedxml in the
+  project's `.venv` (LO0); without the switch, under Linux, no PDF comes
+  (else the check would prove nothing); with it, the PDF of a deck (LO1,
+  LO2), a picture of its first page with pdftoppm (LO3), and no Unix
+  socket (LO4). LO5 logs what `soffice` does without `soffice.py`, LO6
+  what it does with the skill's helper alone.
 
 ## A project's browser: Playwright's MCP server
 
