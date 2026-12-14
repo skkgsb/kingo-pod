@@ -392,12 +392,16 @@ errors it cannot explain to the student.
 - The login of `kpcl`: each project has its own file
   (`agents/claude-login/<project>/.credentials.json`), and at each start
   kingo-pod gives a project without a login that works a copy of the
-  newest. It holds only stand-ins. The real tokens stay with kingo-pod, outside the sandbox, in
-  `claude-login.json` in its state folder, readable by you alone. A login
-  made with kingo-pod 2.0.0-rc.25 or before lay in nono's own file, as
-  plain text (`~/.local/state/nono/oauth-capture/providers.json`); the
-  first start of `kpcl` moves it into kingo-pod's file. `kp login logout` deletes the
-  tokens in both places and the stand-ins.
+  newest. It holds only stand-ins. The real tokens stay with kingo-pod,
+  outside the sandbox, as plain text in `claude-login.json` in its state
+  folder, readable by you alone. Every session asks kingo-pod for them,
+  so sessions in several projects share one login. kingo-pod also renews
+  them itself at Anthropic, with Claude Code's client ID: nono 0.83 leaves
+  the renewal to the program that keeps the tokens. A login made with
+  kingo-pod 2.0.0-rc.25 or before lay in nono's own file, also as plain
+  text (`~/.local/state/nono/oauth-capture/providers.json`); the first
+  start of `kpcl` moves it into kingo-pod's file. `kp login logout`
+  deletes the tokens in both places and the stand-ins.
 - On a Mac, Claude Code's cache folder (`~/Library/Caches/claude-cli-nodejs`)
   holds one folder per project with the logs of its MCP servers. The agent
   may write only its own project's.

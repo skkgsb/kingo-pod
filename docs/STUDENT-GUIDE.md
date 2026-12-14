@@ -608,17 +608,19 @@ before each command.
   another one.
 - Your login stays outside the sandbox. Claude Code works with a
   placeholder that is of no use outside the sandbox.
-- Only one session can use the login at a time. Two at once would break the
-  login, so kingo-pod does not start a second one.
 - **kingo-pod keeps your choice for the project:** after `kpcl`, `kpc`
   takes your login there too. Your other projects keep their keys.
+- **One login for all your projects:** `kpcl` in another project starts
+  without a new login. It runs in several projects at the same time.
 - **To go back** to the course's model, start with `--key` and your
   course's key, such as `kpc --key "OpenRouter ai-mba-2027 key"`. Both ways
   stay set up, side by side.
 - Your apps still use your course's key.
-- **To log out**, run `kp login logout`: kingo-pod then forgets your login,
-  and `kpc` takes your keys again. `kp login` shows whether this laptop has
-  your login.
+- **To log out**, run `kp login logout`: kingo-pod then forgets your login
+  in all your projects, and `kpc` takes your keys again. `kp login` shows
+  whether this laptop has your login. Claude Code's own `/logout` does not
+  log you out of kingo-pod: `kpcl` may give the project your login again
+  when it starts.
 
 ### An API key from Anthropic
 
