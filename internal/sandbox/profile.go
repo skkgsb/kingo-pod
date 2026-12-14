@@ -6,7 +6,6 @@ package sandbox
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -262,10 +261,6 @@ func Profile(s Spec) map[string]any {
 // Write puts the profile at path, where kingo points nono, in one step (a
 // half written profile was read in 19 of 400 tries in kingo 1.4).
 func Write(path string, s Spec) error {
-	if s.Way == Login && len(s.StoreCommand) == 0 {
-		// nono would refuse it only at its start (code review of M2)
-		return errors.New("kingo-pod cannot write the sandbox profile of the Claude login without kp login store")
-	}
 	data, err := json.MarshalIndent(Profile(s), "", "  ")
 	if err != nil {
 		return err

@@ -493,6 +493,7 @@ func Build(r Request, e Env) (Plan, error) {
 	} else {
 		// kp keeps the login for nono (part M). nono starts it with no
 		// environment but HOME, so the command names kp's state folder.
+		p.Profile.Way = sandbox.Login
 		p.Profile.StoreCommand = []string{e.Kingo, "login", "store", "--state", e.Places.State}
 	}
 	if e.GOOS == "darwin" {
@@ -693,7 +694,7 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	// same for a provider a course names, at the address of its Messages
 	// API.
 	p.Profile = sandbox.Spec{
-		Name: name, Agent: "claude", Way: sandbox.Login, Writable: writable,
+		Name: name, Agent: "claude", Writable: writable,
 		Upstream: upstream(e, r.keyProvider().Base(provider.Messages)), UpstreamCA: e.UpstreamCA,
 	}
 

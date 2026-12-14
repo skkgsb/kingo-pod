@@ -16,9 +16,9 @@ import (
 // nono checks the store of the login when it starts its proxy: kp must be
 // there, and the sandbox must not be able to write it (nono 0.83:
 // proxy_runtime/oauth_store.rs). nono starts with kp's profile and runs
-// true; with a copy of kp in the project, which the sandbox can write, it
-// must refuse, which shows that it looked at the store. A real login
-// needs Anthropic, which part M4 plays.
+// true; with a program in the project, which the sandbox can write, as
+// the store, it must refuse, which shows that it looked at the store. A
+// real login needs Anthropic, which part M4 plays.
 func TestLoginProfileInNono(t *testing.T) {
 	w := newWorld(t)
 	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpcl", "~/projects/practice"); err != nil {
@@ -38,9 +38,8 @@ func TestLoginProfileInNono(t *testing.T) {
 	if err := json.Unmarshal(data, &p); err != nil {
 		t.Fatal(err)
 	}
-	copied := filepath.Join(w.project, "kp")
-	kp, _ := os.ReadFile(filepath.Join(w.bin, "kp"))
-	if err := os.WriteFile(copied, kp, 0o755); err != nil {
+	copied := filepath.Join(w.project, "kp") // nono does not start it
+	if err := os.WriteFile(copied, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	store := p["credential_capture"].(map[string]any)["kingo_login"].(map[string]any)["provider"].(map[string]any)

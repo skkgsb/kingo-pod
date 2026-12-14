@@ -107,34 +107,17 @@ func (a *App) login(args []string) error {
 // stand-ins in kingo's folders. The sessions that run lose the login
 // once their nono asks kp again (login.Forget).
 func (a *App) logout() error {
-	// A kpcl of kp 2.0.0-rc.25 and before holds this lock while its
-	// session runs, and its nono would write the tokens back into nono's
-	// file. kp's own sessions no longer take it (code review of M2).
-	// Only a lock that is there: TryLock would make one.
-	if old := filepath.Join(a.Places.State, "claude-login.lock"); exists(old) {
-		unlock, err := fsx.TryLock(old)
-		if errors.Is(err, fsx.ErrHeld) {
-			return errors.New("a session of an older kingo-pod with your Claude login is open. Close it first, then log out")
-		}
-		if err == nil { // else no kp can take it either
-			defer unlock()
-		}
+	// nono's first: a file of another format changes nothing
+	gone, err := a.forgetOldLogin()
+	if err != nil {
+		return err
 	}
-	// A renewal holds kp's file at most as long as nono lets it run.
-	// nono's file is cleaned while kp holds its own: a file of another
-	// format changes neither.
+	// a renewal holds kp's file at most as long as nono lets it run
 	ctx, cancel := context.WithTimeout(context.Background(), sandbox.LoginTimeoutSeconds*time.Second)
 	defer cancel()
-	var gone int
-	kept, err := login.Forget(ctx, a.Places.ClaudeLogin(), func() (err error) {
-		gone, err = sandbox.ForgetLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute)
-		return err
-	})
-	switch {
-	case errors.Is(err, login.ErrBusy):
-		return fmt.Errorf("%w. kingo-pod did not log you out", err)
-	case err != nil:
-		return fmt.Errorf("%w. kingo-pod did not log you out. Send this line and the output of kp status --all to your teacher", err)
+	had, err := login.Forget(ctx, a.Places.ClaudeLogin())
+	if err != nil {
+		return fmt.Errorf("%w%s", err, notLoggedOut)
 	}
 	removed := 0
 	for _, f := range a.claudeLoginFiles() {
@@ -148,9 +131,9 @@ func (a *App) logout() error {
 	}
 	// kpc takes a key again where it took the login (Frank, 13 Dec 2026)
 	projects := a.changeProjects(func(p *project.Project) bool { return p.Forget(project.Login) })
-	a.Log.Info("logout", "kp", kept, "nono", gone, "files", removed, "projects", projects)
+	a.Log.Info("logout", "kp", had, "nono", gone, "files", removed, "projects", projects)
 	const keysAgain = "kpc takes your keys again in the projects where it took your login."
-	switch none := !kept && gone == 0 && removed == 0; {
+	switch none := !had && gone == 0 && removed == 0; {
 	case none && !projects:
 		fmt.Fprintln(a.Out, "This laptop had no Claude login for kpcl. Nothing changed.")
 	case none:
@@ -214,7 +197,32 @@ func (a *App) claudeLogin() bool {
 	return false
 }
 
-func exists(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
+// notLoggedOut ends the words of a logout that changed nothing.
+const notLoggedOut = ". kingo-pod did not log you out. Send this line and the output of kp status --all to your teacher"
+
+// oldLoginLock is the lock that a kpcl of kp 2.0.0-rc.25 and before holds
+// while its session runs, in kp's state folder. kp's own sessions no
+// longer take it.
+const oldLoginLock = "claude-login.lock"
+
+// forgetOldLogin deletes the Claude login from nono's file, where kp
+// 2.0.0-rc.25 and before kept it, and reports how many tokens it deleted
+// (sandbox.ForgetLogin). While a kpcl of such a kp runs, it refuses: that
+// session's nono would write the tokens back (code review of M2).
+func (a *App) forgetOldLogin() (int, error) {
+	old := filepath.Join(a.Places.State, oldLoginLock)
+	if _, err := os.Lstat(old); err == nil { // only a lock that is there: TryLock would make one
+		unlock, err := fsx.TryLock(old)
+		if errors.Is(err, fsx.ErrHeld) {
+			return 0, errors.New("a session of an older kingo-pod with your Claude login is open. Close it first, then log out")
+		}
+		if err == nil { // else no kp can take it either
+			defer unlock()
+		}
+	}
+	gone, err := sandbox.ForgetLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute)
+	if err != nil {
+		return 0, fmt.Errorf("%w%s", err, notLoggedOut)
+	}
+	return gone, nil
 }

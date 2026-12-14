@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -720,7 +721,7 @@ func TestLoginShared(t *testing.T) {
 		t.Errorf("the login is not shared: %q %v", target, err)
 	}
 	// and its real tokens are kp's, for every session (part M)
-	capture := readJSON(t, profileFile(t, l, "kingo-claude-login"))["credential_capture"].(map[string]any)["kingo_login"].(map[string]any)
+	capture := readJSON(t, profileFile(t, l, "kingo-claude-login"))["credential_capture"].(map[string]any)[sandbox.LoginCapture].(map[string]any)
 	cmd := capture["provider"].(map[string]any)["command"].([]any)
 	if len(cmd) != 5 || !filepath.IsAbs(cmd[0].(string)) || fmt.Sprint(cmd[1:]) != fmt.Sprint([]any{"login", "store", "--state", l.places.State}) {
 		t.Errorf("the store of the login: %v", cmd)

@@ -88,10 +88,6 @@ const maxStandIns = 16
 // stays the newest.
 const reuse = time.Minute
 
-// ErrBusy: another kp holds the file of the login longer than the caller
-// waits (lock).
-var ErrBusy = errors.New("another kingo-pod holds the file of your Claude login. Try again in a moment")
-
 // ErrNoLogin: the stand-in names no token that kp keeps, or kp keeps no
 // login at all.
 var ErrNoLogin = errors.New("kingo-pod has no Claude login for this. Start kpcl again and log in")
@@ -150,18 +146,13 @@ func Has(path string) (bool, error) {
 // Forget deletes the file of the login at path, also one kp cannot read,
 // and reports whether there was one. A renewal that runs ends first, so
 // it never writes the tokens back. The sessions that run lose the login
-// once their nono asks kp again (sandbox.LoginCacheSeconds). first runs
-// while kp holds the file, before it goes: when first fails, Forget
-// changes nothing (kp login logout cleans nono's file there).
-func Forget(ctx context.Context, path string, first func() error) (bool, error) {
+// once their nono asks kp again (sandbox.LoginCacheSeconds).
+func Forget(ctx context.Context, path string) (bool, error) {
 	unlock, err := lock(ctx, path)
 	if err != nil {
 		return false, err
 	}
 	defer unlock()
-	if err := first(); err != nil {
-		return false, err
-	}
 	switch err := os.Remove(path); {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
@@ -267,7 +258,7 @@ func lock(ctx context.Context, path string) (func(), error) {
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ErrBusy
+			return nil, errors.New("another kingo-pod holds the file of your Claude login. Try again in a moment")
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
