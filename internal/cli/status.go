@@ -24,7 +24,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
-	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
 	"github.com/skkgsb/kingo-pod/v2/internal/update"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -380,10 +379,12 @@ func (a *App) terminalFinding(lk *looked) finding {
 		return finding{warn, fmt.Sprintf("kingo-pod cannot read its lines in %s: %v. Take them out by hand, from %q to %q, then run: kp setup", a.short(lk.rc), lk.blockErr, shell.Start, shell.End)}
 	case !lk.hasBlock:
 		return finding{warn, "kpc is not in your terminal yet. Add it: kp setup"}
-	case len(lk.names) == 0:
+	}
+	// not those of kp 2.0.0-rc.25, which the block keeps for a while
+	now := slices.DeleteFunc(slices.Clone(lk.names), func(n string) bool { return !slices.Contains(shell.Names, n) })
+	if len(now) == 0 {
 		return finding{good, fmt.Sprintf("kingo-pod's lines are in %s. They have no shortcuts, because you kept your own", a.short(lk.rc))}
 	}
-	now := slices.DeleteFunc(slices.Clone(lk.names), func(n string) bool { _, gone := shortcut.Former(n); return gone })
 	return finding{good, fmt.Sprintf("kingo-pod's lines in %s give you these shortcuts: %s", a.short(lk.rc), strings.Join(now, " "))}
 }
 

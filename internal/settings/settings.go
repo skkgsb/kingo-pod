@@ -72,9 +72,7 @@ func Load(path string) (Settings, error) {
 		// an entry with letters of kp 2.0.0-rc.25 and before (kpcyl, the
 		// default then) is its agent's now, which starts as last time
 		// (parts N and O)
-		if was, ok := shortcut.Former(e); ok {
-			e = shortcut.Plain(was.Agent)
-		}
+		e = shortcut.Now(e)
 		if !slices.Contains(entries, e) {
 			return Defaults(), fmt.Errorf("%s names the right-click entry %q, which kingo-pod does not have. It has these entries: %s", path, e, strings.Join(entries, " "))
 		}

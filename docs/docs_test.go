@@ -2,6 +2,7 @@ package docs
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 			}
 		}
 		for _, name := range shortcut.Reserved() {
-			if _, gone := shortcut.Former(name); gone && strings.Contains(svg, ">"+name+"<") {
+			if !slices.Contains(shortcut.Names(), name) && strings.Contains(svg, ">"+name+"<") {
 				t.Errorf("%s still shows %s, which kp 2.0.0-rc.25 had", f, name)
 			}
 		}

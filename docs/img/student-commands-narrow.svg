@@ -43,7 +43,6 @@ svg:root .paper { fill: var(--bg); }
 .fig .gaugefill { fill: var(--green); }
 .fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 .fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
-.fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
 .fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }

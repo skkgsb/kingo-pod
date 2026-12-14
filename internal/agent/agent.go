@@ -53,7 +53,7 @@ const localToken = "kingo-pod"
 // opencode, kp codex, with kp's switches.
 type Request struct {
 	Agent    string   // "claude", "opencode" or "codex"
-	Yolo     bool     // y: no questions before commands
+	Yolo     bool     // --yolo: no questions before commands
 	Login    bool     // --login: the student's own subscription (Claude Code only)
 	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
 	Dir      string   // the project folder, already checked
@@ -1019,7 +1019,9 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		argv, rest = append(argv, rest[0]), rest[1:]
 	}
-	if r.Yolo && (len(argv) == 2 || argv[2] == "run") {
+	if r.Yolo && (len(argv) == 2 || argv[2] == "run") && askless("opencode", rest) == "" {
+		// once: OpenCode refuses a second --auto, which the student's line
+		// may have, as kpo with a kept --yolo does then (part O)
 		argv = append(argv, "--auto")
 	}
 	if r.Continue {

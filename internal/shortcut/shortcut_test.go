@@ -2,6 +2,7 @@ package shortcut
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -10,11 +11,6 @@ import (
 func TestAll(t *testing.T) {
 	if got, want := Names(), []string{"kpc", "kpo", "kpx"}; !slices.Equal(got, want) {
 		t.Errorf("Names: %v, want %v", got, want)
-	}
-	for _, s := range All {
-		if len(s.Switches) > 0 {
-			t.Errorf("%s has switches: %v", s.Name, s.Switches)
-		}
 	}
 	reserved := Reserved()
 	slices.Sort(reserved)
@@ -35,27 +31,27 @@ func TestPlainAndTakesLogin(t *testing.T) {
 	}
 }
 
-// The shortcuts with letters of kp 2.0.0-rc.25 and before, the sixteen
-// shortcuts less the three that stay, name their long form; nothing else
-// does.
+// The sixteen shortcuts of kp 2.0.0-rc.25 less the three that stay: each
+// names its long form, with the switches of its letters, and its agent's
+// shortcut; no other name does.
 func TestFormer(t *testing.T) {
-	for old, long := range map[string]string{
-		"kpcy": "kp claude --yolo", "kpcl": "kp claude --login", "kpcr": "kp claude --continue",
-		"kpcyl": "kp claude --yolo --login", "kpcyr": "kp claude --yolo --continue",
-		"kpclr": "kp claude --login --continue", "kpcylr": "kp claude --yolo --login --continue",
-		"kpoy": "kp opencode --yolo", "kpor": "kp opencode --continue", "kpoyr": "kp opencode --yolo --continue",
-		"kpxy": "kp codex --yolo", "kpxr": "kp codex --continue", "kpxyr": "kp codex --yolo --continue",
-	} {
-		if s, ok := Former(old); !ok || s.Long() != long {
-			t.Errorf("Former(%s) = %q %v, want %s", old, s.Long(), ok, long)
+	flags := map[rune]string{'y': "--yolo", 'l': "--login", 'r': "--continue"}
+	for name := range former {
+		long, now, ok := Former(name)
+		want := "kp " + now.Agent
+		for _, l := range name[3:] {
+			want += " " + flags[l]
+		}
+		if !ok || long != want || Plain(now.Agent) != now.Name || !strings.HasPrefix(name, now.Name) || !slices.Contains(Reserved(), name) || Now(name) != now.Name {
+			t.Errorf("Former(%s) = %q %+v %v, want %q", name, long, now, ok, want)
 		}
 	}
-	if len(former) != 13 {
-		t.Errorf("former has %d names, want 13", len(former))
+	if len(former) != 13 || former["kpcyl"] != "kp claude --yolo --login" {
+		t.Errorf("former: %v", former)
 	}
-	for _, name := range []string{"kpc", "kpo", "kpx", "kpol", "kpxyl", "kpz", ""} {
-		if s, ok := Former(name); ok {
-			t.Errorf("Former(%s) = %q, want none", name, s.Name)
+	for _, name := range []string{"kpc", "kpo", "kpx", "kpol", "kpxyl", "kpz", "", "kp"} {
+		if long, _, ok := Former(name); ok || Now(name) != name {
+			t.Errorf("Former(%s) = %q, want none", name, long)
 		}
 	}
 }

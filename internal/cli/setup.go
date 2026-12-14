@@ -229,7 +229,7 @@ func (a *App) writeShortcuts(ctx context.Context, s settings.Settings, ask bool)
 			fmt.Fprintf(a.Out, "kingo-pod keeps your own %s and does not add its %s.\n", n, n)
 		}
 	}
-	res, err := a.writeBlock(rc, kind, append(keep, shell.Former(have)...), s)
+	res, err := a.writeBlock(rc, kind, keep, s)
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not write %s: %v\n", a.short(rc), err)
 		return
@@ -256,6 +256,10 @@ func (a *App) writeShortcuts(ctx context.Context, s settings.Settings, ask bool)
 // writeBlock writes kingo's block with these names, as this kingo writes
 // it, and notes the file for kingo uninstall.
 func (a *App) writeBlock(rc, kind string, names []string, s settings.Settings) (shell.Result, error) {
+	// the shortcuts of kp 2.0.0-rc.25 stay while the block has them
+	if have, _, err := shell.Block(rc); err == nil {
+		names = append(slices.Clip(names), shell.Former(have)...)
+	}
 	res, err := shell.Write(rc, shell.Body(kind, a.Places.Program(), names, s.TabCompletion), a.Now())
 	if err == nil {
 		a.rememberRC(rc)
@@ -335,9 +339,7 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 func (a *App) rightClick(name string, folders []string) error {
 	// an entry with letters of kp 2.0.0-rc.25 and before, until kp update
 	// writes the entries again: the agent's, as last time (parts N and O)
-	if was, ok := shortcut.Former(name); ok {
-		name = shortcut.Plain(was.Agent)
-	}
+	name = shortcut.Now(name)
 	if rightclick.Title(name) == "" {
 		return usageError{fmt.Sprintf("kingo-pod has no right-click entry %q", name)}
 	}

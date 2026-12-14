@@ -94,7 +94,6 @@ svg:root .paper { fill: var(--bg); }
 .fig .gaugefill { fill: var(--green); }
 .fig .lockback { fill: var(--bg-soft); stroke: var(--line); stroke-width: 2; }
 .fig .code { font-family: var(--mono); font-size: 20px; font-weight: 700; fill: var(--accent); }
-.fig .box.opt { stroke-dasharray: 6 5; }
 .fig .tl { fill: none; stroke: var(--rule); stroke-width: 4; stroke-linecap: round; }
 .fig .saved { fill: var(--green); stroke: var(--bg-soft); stroke-width: 3; }
 .fig .ring { fill: var(--bg-soft); stroke: var(--line); stroke-width: 3; }
@@ -579,15 +578,12 @@ AGAIN = [("kp claude --yolo", "acts without asking", "`--yolo`"),
 SAME = ["`kpo` and `kpx` do the same", "for OpenCode and Codex."]
 
 
-def command_row(ry, h, cols, w, names, cls="code"):
-    """The commands of a row, each in its box, the text on the box's middle
-    (by the size of its class)."""
+def command_box(cx, ry, w, h, name, cls="code"):
+    """A command in its box, the text on the box's middle (by the size of
+    its class)."""
     down = {"code": 8, "tm": 6}[cls]
-    out = []
-    for cx, name in zip(cols, names):
-        out += [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
-                text(cx, ry + h / 2 + down, name, cls)]
-    return out
+    return [f'<rect class="row" x="{cx - w / 2:g}" y="{ry}" width="{w}" height="{h}" rx="8"/>',
+            text(cx, ry + h / 2 + down, name, cls)]
 
 
 def student_commands(narrow):
@@ -598,7 +594,7 @@ def student_commands(narrow):
             text(660, 26, "kingo-pod keeps for kpc", "s ink", "start")]
     for i, (typed, does, keeps) in enumerate(AGAIN):
         ry = 42 + 56 * i
-        body += command_row(ry, 44, [145], 250, [typed])
+        body += command_box(145, ry, 250, 44, typed)
         body += [arrow(282, ry + 22, 330, ry + 22),
                  text(344, ry + 28, does, "t", "start"),
                  text(660, ry + 28, keeps, "s ink", "start")]
@@ -611,7 +607,7 @@ def student_commands_narrow():
     body = [text(20, 24, "You type, in one project:", "s ink", "start")]
     for i, (typed, does, keeps) in enumerate(AGAIN):
         ry = 40 + 78 * i
-        body += command_row(ry, 36, [180], 320, [typed], "tm")
+        body += command_box(180, ry, 320, 36, typed, "tm")
         body.append(text(20, ry + 60, f"{does} · keeps {keeps}", "s", "start"))
     end = 40 + 78 * len(AGAIN)
     body += [text(20, end + 14 + 22 * i, line, "s ink", "start") for i, line in enumerate(SAME)]

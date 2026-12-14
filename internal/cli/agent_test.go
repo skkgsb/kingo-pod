@@ -273,10 +273,11 @@ func TestKoAndKoy(t *testing.T) {
 		t.Errorf("OpenCode's session folder not made: %v", err)
 	}
 	for args, want := range map[string]string{
-		"":           " --auto\n",
-		"run hello":  " run --auto hello\n",
-		"--continue": " --auto --continue\n",
-		"models":     " models\n",
+		"":                 " --auto\n",
+		"run hello":        " run --auto hello\n",
+		"run --auto hello": " run --auto hello\n", // once
+		"--continue":       " --auto --continue\n",
+		"models":           " models\n",
 	} {
 		r := l.run("", append([]string{"opencode", "--yolo", dir}, strings.Fields(args)...)...)
 		if !regexp.MustCompile(`/opencode --server http://127\.0\.0\.1:\d+` + regexp.QuoteMeta(want)).MatchString(r.out) {
@@ -338,12 +339,8 @@ func TestKpcAsLastTime(t *testing.T) {
 	l.env["KINGO_DRY_RUN"] = "1"
 	const yolo, cont = "--dangerously-skip-permissions", " --continue"
 	kept := func(dir, agent string) []string {
-		for _, p := range projects(t, l).Projects {
-			if p.Dir == dir {
-				return p.AgentSwitches[agent]
-			}
-		}
-		return nil
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		return p.AgentSwitches[agent]
 	}
 	for _, c := range []struct {
 		args       []string
@@ -404,11 +401,8 @@ func TestKpcAsLastTime(t *testing.T) {
 	}
 	// no session yet: no --continue, and no line about it
 	list := projects(t, l)
-	for i := range list.Projects {
-		if list.Projects[i].Dir == thesis {
-			list.Projects[i].KeepSwitches("codex", []string{"--continue"})
-		}
-	}
+	p, _ := list.Find(thesis, l.places.Home)
+	p.KeepSwitches("codex", []string{"--continue"})
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}

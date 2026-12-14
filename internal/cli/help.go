@@ -6,7 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // Where a command shows up in the help (Skizze, "Befehle"): students see
@@ -49,15 +51,11 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 		// "the same" is lost when a line wraps (Frank, 4 Dec 2026: "hilfe
 		// und menu verständlich halten (kann kurz sein wenn klar)", "'the
 		// same' ist ganz grosser mist (text verschiebt oft im terminal)",
-		// "als eigener abschnitt"; for y: "sag auch ('yolo')")
-		// kpc as last time, the switches after the long name (part O)
+		// "als eigener abschnitt"; for --yolo: "sag auch ('yolo')"); kpc as
+		// last time, the switches after the long name (part O)
 		fmt.Fprintln(w, "Start an agent in your project:")
-		for _, l := range [][2]string{
-			{"kpc", "start Claude Code as last time in this project"},
-			{"kpo", "start OpenCode as last time in this project"},
-			{"kpx", "start Codex as last time in this project"},
-		} {
-			fmt.Fprintf(w, "  %-7s %s\n", l[0], l[1])
+		for _, s := range shortcut.All {
+			fmt.Fprintf(w, "  %-7s start %s as last time in this project\n", s.Name, versions.Label(s.Agent))
 		}
 		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: start with the switches you type")
 		fmt.Fprintln(w, "  --yolo: the agent acts without asking (kp claude --yolo)")

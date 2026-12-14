@@ -198,7 +198,7 @@ func (a *App) refresh(ctx context.Context) {
 // yet (kpx came on 8 Dec 2026), when it means nothing in the student's
 // terminal: one that does waits for kp setup, which asks. A shortcut with
 // letters of kp 2.0.0-rc.25 and before (kpcy, kpcl) stays for now
-// (shell.Former). A file without the block, or with one kingo cannot read,
+// (writeBlock). A file without the block, or with one kingo cannot read,
 // stays as it is: kingo setup and kingo status say what to do.
 func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 	sh := a.Getenv("SHELL")
@@ -220,11 +220,11 @@ func (a *App) refreshBlock(ctx context.Context, s settings.Settings) {
 			}
 		}
 	}
-	// in shell.Names' order, then the former shortcuts
+	// in shell.Names' order (writeBlock keeps the former shortcuts)
 	keep := slices.DeleteFunc(slices.Clone(shell.Names), func(n string) bool {
 		return !slices.Contains(names, n) && !slices.Contains(added, n)
 	})
-	res, err := a.writeBlock(rc, kind, append(keep, shell.Former(names)...), s)
+	res, err := a.writeBlock(rc, kind, keep, s)
 	switch {
 	case err != nil:
 		fmt.Fprintf(a.Err, "! kingo-pod could not write %s: %v\n", a.short(rc), err)

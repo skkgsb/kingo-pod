@@ -367,11 +367,11 @@ func (u usageError) Error() string { return u.msg }
 // letters of kp 2.0.0-rc.25 and before (parts N and O), and nil for any
 // other name.
 func formerShortcut(name string) error {
-	was, ok := shortcut.Former(name)
+	long, now, ok := shortcut.Former(name)
 	if !ok {
 		return nil
 	}
-	return usageError{fmt.Sprintf("kingo-pod has no %s any more. Type %s once in your project: then %s starts %s that way there", name, was.Long(), shortcut.Plain(was.Agent), versions.Label(was.Agent))}
+	return usageError{fmt.Sprintf("kingo-pod has no %s any more. Type %s once in your project: then %s starts %s that way there", name, long, now.Name, versions.Label(now.Agent))}
 }
 
 // friendly turns cobra's messages into the student's words.
