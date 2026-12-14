@@ -1,17 +1,20 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
@@ -23,7 +26,18 @@ import (
 // which nono always replaces (Skizze, "kpol: P1 scheitert schon im
 // Quellcode").
 func (a *App) loginCmd() *cobra.Command {
-	return &cobra.Command{
+	var state string
+	store := &cobra.Command{
+		Use:    "store",
+		Short:  "keep the Claude login, for the sandbox (nono) only",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return a.loginStore(state)
+		},
+	}
+	store.Flags().StringVar(&state, "state", "", "kingo-pod's state folder, a full path")
+	cmd := &cobra.Command{
 		Use:   "login [logout]",
 		Short: "your Claude login for kpcl: see it, or log out",
 		Long: "Your Claude login for kpcl and the other shortcuts with l.\n" +
@@ -36,7 +50,30 @@ func (a *App) loginCmd() *cobra.Command {
 			return a.login(args)
 		},
 	}
+	cmd.AddCommand(store)
+	return cmd
 }
+
+// loginStore answers one request of nono to kp's store of the login (part
+// M, login.Serve). nono gives it no environment but HOME, so the profile
+// names kp's state folder (--state): a student's XDG_STATE_HOME would put
+// it elsewhere. Anthropic gets 15 seconds to renew the tokens, within the
+// 20 the profile gives this command.
+func (a *App) loginStore(state string) error {
+	dir := a.Places.State
+	if state != "" {
+		if !filepath.IsAbs(state) {
+			return usageError{fmt.Sprintf("kp login store --state takes a full path, not %q", state)}
+		}
+		dir = state
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return login.Serve(ctx, a.In, a.Out, claudeLoginFile(dir), a.Now(), login.Renew(a.HTTP, a.ClaudeTokenURL))
+}
+
+// claudeLoginFile is kp's file of the Claude login in the state folder dir.
+func claudeLoginFile(dir string) string { return filepath.Join(dir, "claude-login.json") }
 
 func (a *App) login(args []string) error {
 	what := ""

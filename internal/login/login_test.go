@@ -1,0 +1,323 @@
+package login
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+var (
+	accessShape  = regexp.MustCompile(`^sk-ant-oat01-[0-9a-f]{64}$`)
+	refreshShape = regexp.MustCompile(`^nono_[0-9a-f]{64}$`)
+	now          = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+)
+
+// login puts a login with the real tokens access and refresh into a new
+// file, and gives the file and the two stand-ins.
+func login(t *testing.T, access, refresh string) (path, a, r string) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "state", "claude-login.json")
+	got, err := Put(path, []Field{{AccessToken, access}, {RefreshToken, refresh}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !accessShape.MatchString(got[0]) || !refreshShape.MatchString(got[1]) {
+		t.Fatalf("stand-ins %q do not have nono's shape", got)
+	}
+	return path, got[0], got[1]
+}
+
+// renewer answers each refresh with new tokens, counting them; it checks
+// that kp sends the real refresh token it keeps.
+type renewer struct {
+	calls  atomic.Int32
+	want   string
+	answer Answer
+	err    error
+}
+
+func (r *renewer) renew(_ context.Context, refresh string) (Answer, error) {
+	r.calls.Add(1)
+	if refresh != r.want {
+		return Answer{}, errors.New("kp sent the wrong refresh token")
+	}
+	return r.answer, r.err
+}
+
+func resolve(t *testing.T, path, stand string) string {
+	t.Helper()
+	got, err := Resolve(path, stand)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestPutAndResolve(t *testing.T) {
+	path, a, r := login(t, "sk-ant-oat01-real-access", "sk-ant-ort01-real-refresh")
+	if got := resolve(t, path, a); got != "sk-ant-oat01-real-access" {
+		t.Errorf("the access stand-in gives %q", got)
+	}
+	// the refresh token never leaves kp; an unknown stand-in names nothing
+	for _, s := range []string{r, "sk-ant-oat01-" + strings.Repeat("0", 64), ""} {
+		if got := resolve(t, path, s); got != "" {
+			t.Errorf("%q gives %q", s, got)
+		}
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the file is %v, %v; want it for the student alone", fi.Mode(), err)
+	}
+}
+
+func TestNewLoginKeepsOldStandIns(t *testing.T) {
+	path, a, _ := login(t, "old-access", "old-refresh")
+	got, err := Put(path, []Field{{AccessToken, "new-access"}, {RefreshToken, "new-refresh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0] == a {
+		t.Errorf("a new login got the old stand-in")
+	}
+	// a session that runs still holds a: it goes on with the new login
+	for _, s := range []string{a, got[0]} {
+		if v := resolve(t, path, s); v != "new-access" {
+			t.Errorf("%q gives %q, want the new access token", s, v)
+		}
+	}
+	for range maxStandIns + 3 {
+		if _, err := Put(path, []Field{{AccessToken, "x"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := resolve(t, path, a); v != "" {
+		t.Errorf("kp keeps more than %d stand-ins", maxStandIns)
+	}
+}
+
+func TestPutRefusesWhatItDoesNotKnow(t *testing.T) {
+	path, a, _ := login(t, "access", "refresh")
+	for _, fields := range [][]Field{
+		{{"id_token", "eyJ…"}},
+		{{AccessToken, "a"}, {AccessToken, "b"}},
+		{{AccessToken, ""}},
+	} {
+		if _, err := Put(path, fields); err == nil {
+			t.Errorf("Put took %v", fields)
+		}
+	}
+	if v := resolve(t, path, a); v != "access" {
+		t.Errorf("a refused login changed the file: %q", v)
+	}
+}
+
+func TestRefreshRenewsOnceForAllSessions(t *testing.T) {
+	path, a, r := login(t, "access-1", "refresh-1")
+	ren := &renewer{want: "refresh-1", answer: Answer{AccessToken: "access-2", RefreshToken: "refresh-2", ExpiresIn: 28800, Scope: "user:inference"}}
+	got, err := Refresh(context.Background(), path, r, now, ren.renew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StandIns[AccessToken] != a || got.StandIns[RefreshToken] != r || got.ExpiresIn != 28800 || got.Scope != "user:inference" {
+		t.Errorf("refresh answered %+v; want the same stand-ins", got)
+	}
+	if v := resolve(t, path, a); v != "access-2" {
+		t.Errorf("after the refresh the stand-in gives %q", v)
+	}
+	// another session asks 30 seconds later: the same tokens, no second refresh
+	again, err := Refresh(context.Background(), path, r, now.Add(30*time.Second), ren.renew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ren.calls.Load() != 1 || again.ExpiresIn != 28770 || again.StandIns[AccessToken] != a {
+		t.Errorf("calls %d, answer %+v", ren.calls.Load(), again)
+	}
+	// later, kp renews again, now with the new refresh token
+	ren.want, ren.answer = "refresh-2", Answer{AccessToken: "access-3", ExpiresIn: 28800}
+	if _, err := Refresh(context.Background(), path, r, now.Add(2*time.Minute), ren.renew); err != nil {
+		t.Fatal(err)
+	}
+	if v := resolve(t, path, a); v != "access-3" || ren.calls.Load() != 2 {
+		t.Errorf("calls %d, stand-in gives %q", ren.calls.Load(), v)
+	}
+	// Anthropic sent no new refresh token: the one before stays
+	ren.want = "refresh-2"
+	if _, err := Refresh(context.Background(), path, r, now.Add(4*time.Minute), ren.renew); err != nil {
+		t.Errorf("the kept refresh token was not sent: %v", err)
+	}
+}
+
+func TestRefreshAtTheSameMoment(t *testing.T) {
+	path, _, r := login(t, "access-1", "refresh-1")
+	ren := &renewer{want: "refresh-1", answer: Answer{AccessToken: "access-2", RefreshToken: "refresh-2", ExpiresIn: 3600}}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := Refresh(context.Background(), path, r, now, ren.renew); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := ren.calls.Load(); n != 1 {
+		t.Errorf("four sessions at once renewed %d times", n)
+	}
+}
+
+func TestRefreshUnknownOrLoggedOut(t *testing.T) {
+	path, a, r := login(t, "access", "refresh")
+	ren := &renewer{want: "refresh", err: ErrLoggedOut}
+	if _, err := Refresh(context.Background(), path, a, now, ren.renew); !errors.Is(err, ErrNoLogin) || ren.calls.Load() != 0 {
+		t.Errorf("an access stand-in as refresh: %v, %d calls", err, ren.calls.Load())
+	}
+	if _, err := Refresh(context.Background(), path, r, now, ren.renew); !errors.Is(err, ErrLoggedOut) {
+		t.Fatalf("got %v", err)
+	}
+	if v := resolve(t, path, a); v != "" {
+		t.Errorf("after Anthropic refused the login, kp still gives %q", v)
+	}
+	// a passing failure keeps the login
+	path, a, r = login(t, "access", "refresh")
+	ren = &renewer{want: "refresh", err: errors.New("offline")}
+	if _, err := Refresh(context.Background(), path, r, now, ren.renew); err == nil {
+		t.Fatal("no error")
+	}
+	if v := resolve(t, path, a); v != "access" {
+		t.Errorf("a failure that passes lost the login: %q", v)
+	}
+}
+
+func TestRenewSendsWhatClaudeCodeSends(t *testing.T) {
+	var got map[string]string
+	var kind, agent string
+	answer, status := `{"access_token":"new-a","refresh_token":"new-r","expires_in":28800,"scope":"user:inference","token_type":"Bearer"}`, 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		kind, agent = r.Header.Get("Content-Type"), r.Header.Get("User-Agent")
+		body, _ := io.ReadAll(r.Body)
+		got = nil
+		_ = json.Unmarshal(body, &got)
+		w.WriteHeader(status)
+		io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	renew := Renew(srv.Client(), srv.URL)
+	a, err := renew(context.Background(), "secret-refresh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"grant_type": "refresh_token", "refresh_token": "secret-refresh", "client_id": ClientID}
+	if len(got) != len(want) || got["grant_type"] != want["grant_type"] || got["refresh_token"] != want["refresh_token"] || got["client_id"] != want["client_id"] {
+		t.Errorf("sent %v, want %v", got, want)
+	}
+	if kind != "application/json" || !strings.HasPrefix(agent, "kingo-pod/") {
+		t.Errorf("Content-Type %q, User-Agent %q", kind, agent)
+	}
+	if a != (Answer{AccessToken: "new-a", RefreshToken: "new-r", ExpiresIn: 28800, Scope: "user:inference"}) {
+		t.Errorf("answer %+v", a)
+	}
+	for _, c := range []struct {
+		status int
+		answer string
+		want   error
+	}{
+		{400, `{"error":"invalid_grant","error_description":"Refresh token not found or invalid"}`, ErrLoggedOut},
+		{500, `{"error":"server_error"}`, nil},
+		{200, `{"expires_in":3600}`, nil},
+		{200, `not json`, nil},
+	} {
+		status, answer = c.status, c.answer
+		_, err := renew(context.Background(), "secret-refresh")
+		switch {
+		case err == nil:
+			t.Errorf("%d %s: no error", c.status, c.answer)
+		case c.want != nil && !errors.Is(err, c.want), c.want == nil && errors.Is(err, ErrLoggedOut):
+			t.Errorf("%d %s: %v", c.status, c.answer, err)
+		case strings.Contains(err.Error(), "secret"):
+			t.Errorf("the error shows the token: %v", err)
+		}
+	}
+}
+
+// ask sends nono's request to Serve and gives its answer.
+func ask(t *testing.T, path string, req map[string]any, renew Renewer) (map[string]json.RawMessage, error) {
+	t.Helper()
+	full := map[string]any{"protocol": protocol, "credential_name": Capture, "provider": "claude_code",
+		"route_id": "claude_code_oauth", "request_host": "", "request_path": "", "request_method": "",
+		"session_id": "s1", "cache_scope": "scope", "config": nil, "interaction": map[string]any{}}
+	for k, v := range req {
+		full[k] = v
+	}
+	in, _ := json.Marshal(full)
+	var out bytes.Buffer
+	if err := Serve(context.Background(), bytes.NewReader(in), &out, path, now, renew); err != nil {
+		return nil, err
+	}
+	var reply map[string]json.RawMessage
+	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+		t.Fatalf("answer %q: %v", out.String(), err)
+	}
+	return reply, nil
+}
+
+func TestServeSpeaksNonosProtocol(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "claude-login.json")
+	reply, err := ask(t, path, map[string]any{"operation": "put", "payload": map[string]any{"fields": []Field{{AccessToken, "real-a"}, {RefreshToken, "real-r"}}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var put struct {
+		Phantoms []string `json:"phantoms"`
+	}
+	if string(reply["operation"]) != `"put"` || json.Unmarshal(reply["payload"], &put) != nil || len(put.Phantoms) != 2 || len(reply) != 2 {
+		t.Fatalf("put answered %v", reply)
+	}
+	reply, err = ask(t, path, map[string]any{"operation": "resolve", "payload": map[string]string{"phantom": put.Phantoms[0]}}, nil)
+	if err != nil || string(reply["payload"]) != `{"value":"real-a"}` {
+		t.Errorf("resolve answered %s, %v", reply["payload"], err)
+	}
+	reply, err = ask(t, path, map[string]any{"operation": "resolve", "payload": map[string]string{"phantom": put.Phantoms[1]}}, nil)
+	if err != nil || string(reply["payload"]) != `{"value":null}` {
+		t.Errorf("resolve of the refresh stand-in answered %s, %v", reply["payload"], err)
+	}
+	ren := &renewer{want: "real-r", answer: Answer{AccessToken: "real-a2", ExpiresIn: 3600}}
+	reply, err = ask(t, path, map[string]any{"operation": "refresh", "payload": map[string]string{"phantom": put.Phantoms[1]}}, ren.renew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// only the names nono's OAuthRefresh knows; it refuses any other
+	var refresh map[string]json.RawMessage
+	if err := json.Unmarshal(reply["payload"], &refresh); err != nil {
+		t.Fatal(err)
+	}
+	for k := range refresh {
+		if k != "phantoms" && k != "expires_in" && k != "refresh_token_expires_in" && k != "token_type" && k != "scope" {
+			t.Errorf("refresh answered the name %q, which nono refuses", k)
+		}
+	}
+	want := `{"access_token":"` + put.Phantoms[0] + `","refresh_token":"` + put.Phantoms[1] + `"}`
+	if string(refresh["phantoms"]) != want || string(refresh["expires_in"]) != "3600" {
+		t.Errorf("refresh answered %s", reply["payload"])
+	}
+	for _, bad := range []map[string]any{
+		{"protocol": "other.v2", "operation": "resolve", "payload": map[string]string{"phantom": put.Phantoms[0]}},
+		{"provider": "codex", "operation": "resolve", "payload": map[string]string{"phantom": put.Phantoms[0]}},
+		{"credential_name": "kingo_key", "operation": "resolve", "payload": map[string]string{"phantom": put.Phantoms[0]}},
+		{"operation": "delete", "payload": map[string]string{}},
+	} {
+		if _, err := ask(t, path, bad, nil); err == nil {
+			t.Errorf("Serve answered %v", bad)
+		}
+	}
+}

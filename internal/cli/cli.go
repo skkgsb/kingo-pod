@@ -25,6 +25,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
@@ -54,6 +55,10 @@ type App struct {
 	// DiskEncrypted says whether the disk is encrypted: FileVault on a Mac,
 	// BitLocker under WSL (diskCheck); ask it through disk, once per run.
 	DiskEncrypted func(context.Context) diskState
+
+	// ClaudeTokenURL is where kp's store of the Claude login renews it
+	// (login.TokenURL); tests: their own.
+	ClaudeTokenURL string
 
 	GOOS    string                 // runtime.GOOS; tests set another
 	WSL     bool                   // Linux inside Windows
@@ -144,6 +149,9 @@ func Main() int {
 		Root:          func() bool { return os.Geteuid() == 0 },
 		Restart:       func(path string, argv []string) error { return syscall.Exec(path, argv, os.Environ()) },
 		AppsSettle:    3 * time.Second,
+
+		// nono starts kp login store without the environment: no test URL
+		ClaudeTokenURL: login.TokenURL,
 	}
 	a.Open = a.openFolder
 	a.DiskEncrypted = a.diskCheck()

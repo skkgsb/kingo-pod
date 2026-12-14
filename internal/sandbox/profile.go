@@ -211,7 +211,7 @@ func Profile(s Spec) map[string]any {
 					"path": "/v1/oauth/token",
 					"response_fields": []any{
 						// the stand-in keeps the beginning Claude Code expects of a login token
-						map[string]string{"path": "access_token", "kind": "opaque", "format": "sk-ant-oat01-{}"},
+						map[string]string{"path": "access_token", "kind": "opaque", "format": AccessHead + "{}"},
 						map[string]string{"path": "refresh_token", "kind": "opaque"},
 					},
 					"request_body":         "auto",

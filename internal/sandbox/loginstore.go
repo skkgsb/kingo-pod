@@ -24,6 +24,13 @@ const (
 	ClaudeRoute    = "claude_code_oauth"
 )
 
+// AccessHead is how the stand-in for Claude's access token begins, as
+// Claude Code expects of a login token: the profile's "format" for it is
+// AccessHead+"{}". nono checks that every stand-in kp's store of the login
+// gives it has this beginning and 64 hex digits (nono 0.83:
+// command_store.rs, valid_visible_phantom).
+const AccessHead = "sk-ant-oat01-"
+
 // LoginStore is the file where nono keeps the real tokens of every login it
 // captured, as plain text, readable by the owner only, for 90 days:
 // $XDG_STATE_HOME/nono/oauth-capture/providers.json, else under
