@@ -28,7 +28,7 @@ import (
 
 // Office is LibreOffice's container as an app: Gotenberg's port inside,
 // its health address, what kp adds to the memory of Podman's machine when
-// it makes the machine for it (OfficeUp; the course's apps alone want
+// it makes the machine for it (ReadyFor; the course's apps alone want
 // MachineMemory, and kp apps offers that much more), and what its image
 // takes on the disk (906 MB, CI on arm64, 15 Dec 2026), with room for the
 // download beside it.
@@ -66,46 +66,43 @@ const officeWait = time.Minute
 // OfficeURL is where the agents reach it: KINGO_LIBREOFFICE_URL.
 func OfficeURL() string { return fmt.Sprintf("http://127.0.0.1:%d", OfficePort) }
 
-// officeRun is its podman run line, without the label with its sum: no
-// capabilities, no new privileges, and at most 2 GB of memory, so that a
-// huge file does not stall the laptop.
+// officeRun is its podman run line up to the image: no capabilities, no
+// new privileges, and at most 2 GB of memory, so that a huge file does not
+// stall the laptop.
 func officeRun() []string {
-	return slices.Concat([]string{"run", "-d", "--name", OfficeContainer, "--label", labelOffice + "=1",
+	return []string{"run", "-d", "--name", OfficeContainer, "--label", labelOffice + "=1",
 		"--network", OfficeContainer, "-p", fmt.Sprintf("127.0.0.1:%d:%d", OfficePort, Office.Port),
 		"--memory", "2g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
-		"--stop-timeout", Office.wait(), officeImage.Ref()}, officeCommand)
+		"--stop-timeout", Office.wait()}
 }
 
 // OfficeUp starts LibreOffice's container, making what is missing: the
 // network, the image and the container, anew when it was made another
-// way. beside is the memory, in MiB, of the course's apps that start after
-// it (MachineMemory; 0: none), for a machine that kp makes now. It returns
-// once Gotenberg answers, or after officeWait.
-func (m *Manager) OfficeUp(ctx context.Context, beside int) error {
+// way. Podman must answer: on a Mac, ReadyFor makes and starts its machine
+// first, big enough for the course's apps beside it. It returns once
+// Gotenberg answers, or after officeWait.
+func (m *Manager) OfficeUp(ctx context.Context) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := m.ready(ctx, beside+Office.Memory); err != nil {
-		return err
-	}
 	now, err := m.office(ctx)
 	if err != nil {
 		return err
 	}
-	run := officeRun()
-	sum := configSum(run)
-	switch {
-	case now != nil && now.Labels[labelConfig] == sum && now.State == "running":
-	case now != nil && now.Labels[labelConfig] == sum:
-		if err := m.freePort(ctx, Office, OfficePort); err != nil {
-			return err
+	args, tail := officeRun(), slices.Concat([]string{officeImage.Ref()}, officeCommand)
+	sum := configSum(slices.Concat(args, tail))
+	if now != nil && now.Labels[labelConfig] == sum {
+		if now.State != "running" {
+			if err := m.freePort(ctx, Office, OfficePort); err != nil {
+				return err
+			}
+			if _, err := output(ctx, m.Podman, nil, "start", OfficeContainer); err != nil {
+				return err
+			}
 		}
-		if _, err := output(ctx, m.Podman, nil, "start", OfficeContainer); err != nil {
-			return err
-		}
-	default:
+	} else {
 		if err := m.officeImage(ctx); err != nil {
 			return err
 		}
@@ -120,9 +117,7 @@ func (m *Manager) OfficeUp(ctx context.Context, beside int) error {
 		if err := m.officeNetwork(ctx); err != nil {
 			return err
 		}
-		// the label with the sum before the image, as start does
-		i := slices.Index(run, officeImage.Ref())
-		run = slices.Concat(run[:i], []string{"--label", labelConfig + "=" + sum}, run[i:])
+		run := slices.Concat(args, []string{"--label", labelConfig + "=" + sum}, tail)
 		if _, err := output(ctx, m.Podman, nil, run...); err != nil {
 			healed, herr := m.healGhost(ctx, OfficeContainer)
 			if herr != nil || !healed {
@@ -185,13 +180,23 @@ func (m *Manager) officeNetwork(ctx context.Context) error {
 	return err
 }
 
-// officeRunning is LibreOffice's container, when it runs: for StopAll.
-func (m *Manager) officeRunning(ctx context.Context) ([]string, error) {
+// OfficeStop stops LibreOffice's container, when it runs: at kp down,
+// beside StopAll.
+func (m *Manager) OfficeStop(ctx context.Context) error {
+	release, err := m.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if down, err := m.machineState(ctx); err != nil || down != "" {
+		return err // without the machine nothing runs
+	}
 	k, err := m.office(ctx)
 	if err != nil || k == nil || k.State != "running" {
-		return nil, err
+		return err
 	}
-	return []string{OfficeContainer}, nil
+	_, err = output(ctx, m.Podman, nil, "stop", "-t", Office.wait(), OfficeContainer)
+	return err
 }
 
 // OfficeRemove deletes LibreOffice's container and network, at kp

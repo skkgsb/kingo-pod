@@ -103,11 +103,13 @@ var answerWait = 30 * time.Second
 // with the memory c's apps want; starts it when it stopped; and restarts
 // it when it runs but does not answer, as after the Mac slept (kingo 1.x
 // saw that, and only named the commands).
-func (m *Manager) Ready(ctx context.Context, c Course) error { return m.ready(ctx, MachineMemory(c)) }
+func (m *Manager) Ready(ctx context.Context, c Course) error {
+	return m.ReadyFor(ctx, MachineMemory(c))
+}
 
-// ready is Ready for containers that want mib of memory: a machine made
-// now gets that much.
-func (m *Manager) ready(ctx context.Context, mib int) error {
+// ReadyFor is Ready for containers that want mib of memory: a machine made
+// now gets that much (LibreOffice's container and a course's apps).
+func (m *Manager) ReadyFor(ctx context.Context, mib int) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err

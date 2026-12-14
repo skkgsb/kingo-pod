@@ -239,7 +239,7 @@ func (a *App) sessionBackup(ctx context.Context, p *project.Project, outOfGit []
 		return nil
 	}
 	t := toBackUp{course: p.Course, version: p.CourseVersion, id: p.ID, dir: p.Dir, outOfGit: outOfGit, why: backup.Session}
-	if s != nil && s.done != nil { // not LibreOffice's container alone
+	if s.course() {
 		t.apps, t.m = &s.c, s.m
 	}
 	slow := time.AfterFunc(2*time.Second, func() { fmt.Fprintln(a.Err, "  kingo-pod is saving your work before the session …") })

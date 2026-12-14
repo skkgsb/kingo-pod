@@ -167,6 +167,12 @@ func (a *App) setLibreOffice(ctx context.Context, l *project.List, p *project.Pr
 	return nil
 }
 
+// libreOfficeOn reports whether p's agents have LibreOffice: the
+// project's switch, or its course's.
+func (a *App) libreOfficeOn(p *project.Project) bool {
+	return p.LibreOffice || a.courseGivesLibreOffice(p)
+}
+
 // courseGivesLibreOffice reports whether p's course gives its agents
 // LibreOffice ([agents] libreoffice = true), in the version on this laptop.
 func (a *App) courseGivesLibreOffice(p *project.Project) bool {
@@ -813,7 +819,7 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if p.Browser {
 		parts = append(parts, "browser")
 	}
-	if p.LibreOffice || a.courseGivesLibreOffice(&p) {
+	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
 	if p.ID == a.last() {
@@ -862,7 +868,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		browser.label = "Take the browser from its agents"
 	}
 	office := choice{"Give its agents LibreOffice", "libreoffice"}
-	hasOffice := p.LibreOffice || a.courseGivesLibreOffice(p) // the course's: setLibreOffice says so
+	hasOffice := a.libreOfficeOn(p) // the course's: setLibreOffice says so
 	if hasOffice {
 		office.label = "Take LibreOffice from its agents"
 	}

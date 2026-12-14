@@ -10,9 +10,9 @@ if [ -z "$url" ]; then
 	exit 1
 fi
 
-# the switches first, wherever they stand; soffice's other switches, such
-# as --headless or -env:UserInstallation=…, mean nothing here
-to= outdir=. value=
+# the switches, wherever they stand, and the files; soffice's other
+# switches, such as --headless or -env:UserInstallation=…, mean nothing here
+to= outdir=. value= files=()
 for arg; do
 	case $value in
 	to) to=$arg value= ; continue ;;
@@ -25,6 +25,8 @@ for arg; do
 	--outdir) value=outdir ;;
 	--outdir=*) outdir=${arg#*=} ;;
 	--printer-name | --pt) value=skip ;;
+	-*) ;;
+	*) files+=("$arg") ;;
 	esac
 done
 case $to in
@@ -62,16 +64,9 @@ convert() {
 	return 1
 }
 
-status=0 value=
-for arg; do
-	if [ -n "$value" ]; then
-		value=
-		continue
-	fi
-	case $arg in
-	--convert-to | --outdir | --printer-name | --pt) value=1 ;;
-	-*) ;;
-	*) convert "$arg" || status=1 ;;
-	esac
+# ${…+…}: bash 3.2, on a Mac, takes an empty array for unset under set -u
+status=0
+for f in ${files[@]+"${files[@]}"}; do
+	convert "$f" || status=1
 done
 exit $status

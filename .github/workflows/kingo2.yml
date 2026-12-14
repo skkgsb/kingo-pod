@@ -150,16 +150,21 @@ jobs:
   # the sandbox. The runner's own LibreOffice only makes the deck, outside
   # the sandbox. A Mac runner has no Podman: there a stand-in answers at
   # the container's port, for the sandbox's part. The job installs what kp
-  # projects libreoffice on names.
+  # projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
+  # jobs do: on 26.04 (ubuntu-latest, Podman 5.7.0) kp down stopped the
+  # container, but podman stop failed with "rootless netns: kill network
+  # process: permission denied" (CI run 49342232095), likely AppArmor
+  # refusing podman's signal to pasta (Launchpad bug 2154379). Open for
+  # the apps as well; none of their jobs runs there.
   sandbox-libreoffice:
-    name: sandbox-libreoffice (${{ matrix.os }})
+    name: sandbox-libreoffice (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: *systems
         include:
           - os: ubuntu-24.04-arm
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7

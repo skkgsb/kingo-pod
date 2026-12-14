@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
 func libreOfficeProbe() string {
@@ -110,15 +111,11 @@ func onePagePDF() []byte {
 	return b.Bytes()
 }
 
-// standIn answers at the container's port as Gotenberg does: its health,
-// and a PDF for a deck sent to its LibreOffice route.
-func standIn(t *testing.T) {
+// gotenbergStandIn answers at the container's port as Gotenberg does: its
+// health, and a PDF for a deck sent to its LibreOffice route.
+func gotenbergStandIn(t *testing.T) {
 	t.Helper()
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", apps.OfficePort))
-	if err != nil {
-		t.Fatalf("the stand-in's port: %v", err)
-	}
-	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fakeapps.Serve(t, apps.OfficePort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/health":
 		case r.URL.Path == "/forms/libreoffice/convert" && r.Method == http.MethodPost:
@@ -133,9 +130,7 @@ func standIn(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	})}
-	go srv.Serve(ln)
-	t.Cleanup(func() { srv.Close() })
+	}))
 }
 
 func TestLibreOfficeInTheSandbox(t *testing.T) {
@@ -145,7 +140,7 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	stand := runtime.GOOS == "darwin"
 	if stand {
 		env = append(env, "KINGO_TEST_OFFICE=stand-in")
-		standIn(t)
+		gotenbergStandIn(t)
 		if err := os.WriteFile(filepath.Join(w.project, "deck.pptx"), []byte("a deck"), 0o644); err != nil {
 			t.Fatal(err)
 		}

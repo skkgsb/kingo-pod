@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,7 +83,7 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 	case "ps":
 		ps := f.ps
 		if f.live {
-			ps = f.livePS()
+			ps = f.livePS(args)
 		}
 		if ps == "" {
 			ps = "[]"
@@ -129,8 +130,15 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 	return nil
 }
 
-// livePS is ps's JSON of the containers made.
-func (f *fakePodman) livePS() string {
+// livePS is ps's JSON of the containers made, with the label that args
+// filter on (--filter label=<name>[=<value>]), as podman's.
+func (f *fakePodman) livePS(args []string) string {
+	var want, value string
+	var byValue bool
+	if i := slices.Index(args, "--filter"); i >= 0 {
+		label, _ := strings.CutPrefix(args[i+1], "label=")
+		want, value, byValue = strings.Cut(label, "=")
+	}
 	var list []map[string]any
 	for _, run := range f.made {
 		labels := map[string]string{}
@@ -139,6 +147,9 @@ func (f *fakePodman) livePS() string {
 				k, v, _ := strings.Cut(run[i+1], "=")
 				labels[k] = v
 			}
+		}
+		if v, ok := labels[want]; want != "" && (!ok || byValue && v != value) {
+			continue
 		}
 		list = append(list, map[string]any{"Names": []string{run[slices.Index(run, "--name")+1]}, "State": "running", "Labels": labels, "Image": run[len(run)-1]})
 	}
@@ -589,6 +600,43 @@ func TestKcStartsTheApps(t *testing.T) {
 	if env := strings.Join(l.execEnv, "\n") + "\n"; sec.N8n.AgentKey == "" || !strings.Contains(env, "N8N_API_KEY="+sec.N8n.AgentKey+"\n") {
 		t.Errorf("the agent's key on the first start:\n%s", env)
 	}
+
+	// a Mac without Podman's machine: kp makes it for the apps and
+	// LibreOffice together, which starts first (code review of part P)
+	l.goos = "darwin"
+	var gotenberg sync.Once
+	initMemory := func() string {
+		t.Helper()
+		f := &fakePodman{machines: "[]", onRun: func(args []string) {
+			if slices.Contains(args, "kingo-pod-"+course+"-n8n") {
+				serve()
+			}
+			if slices.Contains(args, apps.OfficeContainer) {
+				gotenberg.Do(func() {
+					fakeapps.Serve(t, apps.OfficePort, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+				})
+			}
+		}}
+		l.podman = f
+		if r := l.run("", "kpc"); r.code != 0 {
+			t.Fatalf("kpc on a Mac: %d %s", r.code, r.err)
+		}
+		for _, c := range f.calls {
+			if len(c) > 3 && c[0] == "machine" && c[1] == "init" {
+				return c[3]
+			}
+		}
+		return ""
+	}
+	apart := initMemory()
+	if r := l.run("", "projects", "libreoffice", "on"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	together := initMemory()
+	if a, _ := strconv.Atoi(apart); a == 0 || together != strconv.Itoa(a+apps.Office.Memory) {
+		t.Errorf("the machine for the apps: %s MB, with LibreOffice: %s MB", apart, together)
+	}
+	l.goos = "linux"
 
 	// a dry run starts nothing
 	f := &fakePodman{}
