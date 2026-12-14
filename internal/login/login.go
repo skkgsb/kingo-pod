@@ -173,6 +173,17 @@ func Resolve(path, standIn string) (string, error) {
 	return "", nil
 }
 
+// Holds reports whether the file at path holds both tokens of a login,
+// and access and refresh are stand-ins that name them.
+func Holds(path, access, refresh string) (bool, error) {
+	f, err := load(path)
+	if err != nil {
+		return false, err
+	}
+	a, r := f.Tokens[sandbox.AccessField], f.Tokens[sandbox.RefreshField]
+	return slices.Contains(a.StandIns, access) && slices.Contains(r.StandIns, refresh), nil
+}
+
 // Has reports whether the file at path holds a login.
 func Has(path string) (bool, error) {
 	f, err := load(path)

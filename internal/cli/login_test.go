@@ -381,30 +381,43 @@ func TestKpclCannotMoveTheLogin(t *testing.T) {
 	}
 }
 
-// kpcl gives a project without a login a copy of the newest one that kp
-// keeps the tokens of: log in once, and every project has it (part M3b).
+// kpcl gives a project without a login that works a copy of the newest
+// one that kp keeps the tokens of: log in once, and every project has it
+// (part M3b).
 func TestKpclSharesTheLogin(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	installed(t, l, "nono", "claude")
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	kpcl := func() {
+		t.Helper()
+		if r := l.run("", "kpcl", dir); r.code != 0 {
+			t.Fatalf("kpcl: %d %q", r.code, r.err)
+		}
 	}
+	kpcl()
 	own := agent.LoginFile(l.places, filepath.Base(agentDir(t, l, "claude-login")))
 	folder := filepath.Dir(agent.LoginDir(l.places))
 	oldLink := func() {
 		t.Helper()
+		os.Remove(own)
 		if err := os.Symlink(filepath.Join(agent.LoginDir(l.places), ".credentials.json"), own); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// no login to give: kp's old link of rc.25 goes
-	oldLink()
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	read := func() string {
+		data, _ := os.ReadFile(own)
+		return string(data)
 	}
+	// no login to give: kp's old link of rc.25 goes, Claude Code's file stays
+	oldLink()
+	kpcl()
 	if _, err := os.Lstat(own); err == nil {
 		t.Error("the old link is still there")
+	}
+	os.WriteFile(own, []byte(`{"mcpOAuth":{}}`), 0o600)
+	kpcl()
+	if got := read(); got != `{"mcpOAuth":{}}` {
+		t.Errorf("Claude Code's file changed: %s", got)
 	}
 	// a login in another project, and a newer file whose stand-ins kp does not know
 	stands, err := login.Put(context.Background(), l.places.ClaudeLogin(), []login.Field{{Path: sandbox.AccessField, Value: "real-access"}, {Path: sandbox.RefreshField, Value: "real-refresh"}})
@@ -412,30 +425,37 @@ func TestKpclSharesTheLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	theirs := fmt.Sprintf(`{"accessToken":%q,"refreshToken":%q,"expiresAt":1,"scopes":["user:inference"]}`, stands[0], stands[1])
+	stale := `{"accessToken":"sk-ant-oat01-` + strings.Repeat("0", 64) + `","refreshToken":"nono_` + strings.Repeat("0", 64) + `"}`
 	for name, data := range map[string]string{
 		"otherproject": `{"claudeAiOauth":` + theirs + `,"mcpOAuth":{"server":{"accessToken":"theirs"}}}`,
-		"newerproject": `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-` + strings.Repeat("0", 64) + `"}}`,
+		"newerproject": `{"claudeAiOauth":` + stale + `}`,
 	} {
 		os.MkdirAll(filepath.Join(folder, name), 0o700)
 		os.WriteFile(filepath.Join(folder, name, ".credentials.json"), []byte(data), 0o600)
 	}
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(folder, "otherproject", ".credentials.json"), old, old)
-	oldLink()
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	// the project's file without a login gets it, and keeps its own fields
+	kpcl()
+	if got := read(); got != `{"claudeAiOauth":`+theirs+`,"mcpOAuth":{}}`+"\n" {
+		t.Errorf("the project's login: %s", got)
 	}
-	fi, err := os.Lstat(own)
-	data, _ := os.ReadFile(own)
-	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 || string(data) != `{"claudeAiOauth":`+theirs+"}\n" {
-		t.Errorf("the project's login: %v %v\n%s", fi, err, data)
+	if fi, err := os.Lstat(own); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the project's file: %v %v", fi, err)
 	}
-	// a file that Claude Code wrote in the project stays, also one without a login
-	os.WriteFile(own, []byte(`{}`), 0o600)
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl: %d %q", r.code, r.err)
+	// so do kp's old link and a login whose tokens kp no longer keeps
+	for _, start := range []func(){oldLink, func() { os.WriteFile(own, []byte(`{"claudeAiOauth":`+stale+`}`), 0o600) }} {
+		start()
+		kpcl()
+		if got := read(); got != `{"claudeAiOauth":`+theirs+"}\n" {
+			t.Errorf("the project's login: %s", got)
+		}
 	}
-	if data, _ := os.ReadFile(own); string(data) != `{}` {
-		t.Errorf("Claude Code's file changed: %s", data)
+	// a login that kp keeps the tokens of stays as Claude Code wrote it
+	mine := `{"claudeAiOauth":{"accessToken":"` + stands[0] + `","refreshToken":"` + stands[1] + `","expiresAt":2}}`
+	os.WriteFile(own, []byte(mine), 0o600)
+	kpcl()
+	if got := read(); got != mine {
+		t.Errorf("Claude Code's login changed: %s", got)
 	}
 }

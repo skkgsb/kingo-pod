@@ -492,3 +492,22 @@ func TestAdoptRefuses(t *testing.T) {
 		t.Errorf("the file changed: %s", got)
 	}
 }
+
+// Holds: both tokens, named by these stand-ins; not once Anthropic took
+// the refresh token back.
+func TestHolds(t *testing.T) {
+	path, a, r := login(t, "real-access", "real-refresh")
+	for _, c := range []struct {
+		access, refresh string
+		want            bool
+	}{{a, r, true}, {r, a, false}, {a, "nono_x", false}, {"", r, false}} {
+		if got, err := Holds(path, c.access, c.refresh); got != c.want || err != nil {
+			t.Errorf("Holds(%.16s, %.16s) = %v %v", c.access, c.refresh, got, err)
+		}
+	}
+	ren := &renewer{want: "real-refresh", err: ErrLoggedOut}
+	Refresh(context.Background(), path, r, clock(now), ren.renew)
+	if got, err := Holds(path, a, r); got || err != nil {
+		t.Errorf("after the refresh token went: %v %v", got, err)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -147,10 +148,9 @@ func (a *App) logout() error {
 	return nil
 }
 
-// claudeLoginFiles are where kpcl's stand-ins for the login may lie: the
-// shared file, and each project's, which is a link to it, or a file where
-// Claude Code wrote its login in the link's place (agent.makeLink keeps
-// such a file).
+// claudeLoginFiles are where kpcl's stand-ins for the login may lie: each
+// project's file (agent.LoginFile), and the shared one of kp 2.0.0-rc.25
+// and before, which the projects' files were links to.
 func (a *App) claudeLoginFiles() []string {
 	shared := agent.LoginDir(a.Places)
 	out := []string{filepath.Join(shared, ".credentials.json")}
@@ -316,38 +316,72 @@ func (a *App) moveOldLogin(ctx context.Context) error {
 // project (Frank, 14 Dec 2026: "A: kp kopiert"): log in once, and every
 // project has it. Claude Code writes its file anew in each project
 // (agent.LoginFile), so a link to a file of all projects does not hold
-// it. The copy is the newest file whose stand-ins kp keeps; every one of
-// them names kp's tokens, so any project's will do. Only the login goes
-// across, no other field of Claude Code's file. A file that Claude Code
-// wrote in the project stays as it is, also one without a login after
-// its /logout. Without a login to give, kp's old link goes, and Claude
-// Code asks for a login.
+// it. A project keeps its own login while kp keeps the tokens that its
+// stand-ins name (login.Holds). Else its file gets the login of the
+// newest file of another project that kp keeps the tokens of; every such
+// stand-in names kp's tokens, so any project's will do. Only Claude
+// Code's claudeAiOauth goes across, and the project's other fields stay.
+// Claude Code's /logout deletes its file, so the project then gets the
+// login again: kp login logout logs out on this laptop. Without a login
+// to give, kp's old link goes, and Claude Code asks for a login.
 func (a *App) shareLogin(id string) {
 	own := agent.LoginFile(a.Places, id)
-	if fi, err := os.Lstat(own); err == nil && fi.Mode().IsRegular() {
-		return
+	fi, err := os.Lstat(own)
+	link := err == nil && fi.Mode()&fs.ModeSymlink != 0
+	fields := map[string]json.RawMessage{}
+	if err == nil && fi.Mode().IsRegular() {
+		data, err := os.ReadFile(own)
+		if err != nil || json.Unmarshal(data, &fields) != nil || fields == nil {
+			return // a file kp cannot read stays as it is
+		}
+		if _, ok := a.keptLogin(own); ok {
+			return
+		}
 	}
-	var best json.RawMessage
-	var newest time.Time
+	theirs := a.newestLogin()
+	err = nil
+	switch {
+	case theirs != nil:
+		fields["claudeAiOauth"] = theirs
+		var data []byte
+		if data, err = json.Marshal(fields); err == nil {
+			err = fsx.WriteFile(own, append(data, '\n'), 0o600, 0o700)
+		}
+	case link: // kp's old link
+		err = os.Remove(own)
+	}
+	a.Log.Info("login shared", "copy", theirs != nil, "error", err)
+}
+
+// keptLogin gives Claude Code's login in its file at path, when kp keeps
+// the tokens that its stand-ins name.
+func (a *App) keptLogin(path string) (json.RawMessage, bool) {
+	raw, o, err := readClaudeLogin(path)
+	if err != nil || o.AccessToken == "" {
+		return nil, false
+	}
+	holds, err := login.Holds(a.Places.ClaudeLogin(), o.AccessToken, o.RefreshToken)
+	return raw, err == nil && holds
+}
+
+// newestLogin is the login of the newest file of the login that kp keeps
+// the tokens of, or nil.
+func (a *App) newestLogin() json.RawMessage {
+	type file struct {
+		path string
+		at   time.Time
+	}
+	var files []file
 	for _, f := range a.claudeLoginFiles() {
-		fi, err := os.Lstat(f)
-		if err != nil || !fi.Mode().IsRegular() || !fi.ModTime().After(newest) {
-			continue
+		if fi, err := os.Lstat(f); err == nil && fi.Mode().IsRegular() {
+			files = append(files, file{f, fi.ModTime()})
 		}
-		raw, o, err := readClaudeLogin(f)
-		if err != nil || o.AccessToken == "" {
-			continue
-		}
-		if token, err := login.Resolve(a.Places.ClaudeLogin(), o.AccessToken); err != nil || token == "" {
-			continue
-		}
-		best, newest = raw, fi.ModTime()
 	}
-	var err error
-	if best != nil {
-		err = fsx.WriteFile(own, append(append([]byte(`{"claudeAiOauth":`), best...), "}\n"...), 0o600, 0o700)
-	} else if err = os.Remove(own); errors.Is(err, fs.ErrNotExist) {
-		err = nil
+	slices.SortFunc(files, func(x, y file) int { return y.at.Compare(x.at) })
+	for _, f := range files {
+		if raw, ok := a.keptLogin(f.path); ok {
+			return raw
+		}
 	}
-	a.Log.Info("login shared", "copy", best != nil, "error", err)
+	return nil
 }

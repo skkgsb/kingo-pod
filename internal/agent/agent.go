@@ -584,8 +584,8 @@ func LoginDir(p places.Places) string { return configDir(p, loginKind, "shared")
 // with this ID: the stand-ins, whose real tokens kp keeps
 // (internal/login). Claude Code 2.1.326 writes it anew, a new file and
 // then a rename, so a link to a file of all projects turned into a
-// project's own file at its first login. kp gives a project without one
-// a copy of another's at kpcl's start instead (part M3b).
+// project's own file at its first login. kp gives a project without a
+// login that works a copy of another's at kpcl's start instead (part M3b).
 func LoginFile(p places.Places, id string) string {
 	return filepath.Join(configDir(p, loginKind, id), ".credentials.json")
 }

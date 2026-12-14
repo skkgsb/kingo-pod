@@ -184,13 +184,11 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 			return err
 		}
 		defer unlock()
-		// a login of kp 2.0.0-rc.25 and before, without a new login (part
-		// M3), and for a project without one (part M3b)
+		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
 		if login {
 			if err := a.moveOldLogin(ctx); err != nil {
 				return err
 			}
-			a.shareLogin(p.ID)
 		}
 	}
 	// the key first, which asks nothing; then Touch ID, if it guards the
@@ -373,6 +371,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string) error 
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())
 		return nil
+	}
+	if login {
+		a.shareLogin(p.ID) // once nothing can stop the start (part M3b)
 	}
 	// kingo waits for the session, to commit after it (Skizze, "Projekt-Ordner")
 	if s.Commits {

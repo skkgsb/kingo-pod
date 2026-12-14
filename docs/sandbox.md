@@ -391,8 +391,8 @@ errors it cannot explain to the student.
   and the staging folder of its updater (updates are off).
 - The login of `kpcl`: each project has its own file
   (`agents/claude-login/<project>/.credentials.json`), and at each start
-  kingo-pod gives a project without one a copy of the newest. It holds only
-  stand-ins. The real tokens stay with kingo-pod, outside the sandbox, in
+  kingo-pod gives a project without a login that works a copy of the
+  newest. It holds only stand-ins. The real tokens stay with kingo-pod, outside the sandbox, in
   `claude-login.json` in its state folder, readable by you alone. A login
   made with kingo-pod 2.0.0-rc.25 or before lay in nono's own file, as
   plain text (`~/.local/state/nono/oauth-capture/providers.json`); the
