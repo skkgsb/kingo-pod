@@ -257,11 +257,12 @@ change how it starts:
 kp claude ~/ai-mba-2027 --yolo --continue
 ```
 
-**The next time, type `kpc`.** It starts Claude Code the way you started
-it last time in this project, with `--yolo` and `--continue` or without
-them, and it says which it takes. `kpo` does the same for OpenCode, and
-`kpx` for Codex. To start without them again, type `kp claude` once:
-`kpc` then starts without them too.
+**The next time, type `kpc`** in the project's folder, or with the
+folder, as in `kpc ~/ai-mba-2027`. It starts Claude Code the way you
+started it last time in this project, with `--yolo` and `--continue` or
+without them, and it says which it takes. `kpo` does the same for
+OpenCode, and `kpx` for Codex. To start without them again, type
+`kp claude` once in that project: `kpc` then starts without them too.
 
 ![You choose the options with the long command, such as kp claude --yolo.
 kingo-pod keeps them for this project, and the next kpc starts Claude Code

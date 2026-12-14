@@ -169,13 +169,15 @@ func TestTheOpenLaptop(t *testing.T) {
 		args []string
 		open bool
 	}{
-		{"Claude Code, kpc", append([]string{"kpc", "~/projects/practice"}, strict...), false},
+		// closed by the long name, which keeps nothing: the loop below
+		// starts again after the open ones
+		{"Claude Code, kp claude", append([]string{"claude", "~/projects/practice"}, strict...), false},
 		{"Claude Code, kp claude --yolo", []string{"claude", "--yolo", "~/projects/practice", "-p", "run the probe"}, true},
 		// kpc as last time: with --yolo (part O)
 		{"Claude Code, kpc after --yolo", []string{"kpc", "~/projects/practice", "-p", "run the probe"}, true},
-		{"OpenCode, kpo", append([]string{"kpo", "~/projects/practice"}, strictOC...), false},
+		{"OpenCode, kp opencode", append([]string{"opencode", "~/projects/practice"}, strictOC...), false},
 		{"OpenCode, kp opencode --yolo", []string{"opencode", "--yolo", "~/projects/practice", "run", "run the probe"}, true},
-		{"Codex, kpx", append([]string{"kpx", "~/projects/practice"}, strictCX...), false},
+		{"Codex, kp codex", append([]string{"codex", "~/projects/practice"}, strictCX...), false},
 		{"Codex, kp codex --yolo", []string{"codex", "--yolo", "~/projects/practice", "exec", "run the probe"}, true},
 	}
 	for _, c := range starts {

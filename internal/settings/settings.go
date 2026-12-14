@@ -62,6 +62,10 @@ func Load(path string) (Settings, error) {
 			return Defaults(), fmt.Errorf("%s: %w", path, err)
 		}
 	}
+	if slices.Equal(s.RightClick, []string{"kpc", "kpcyl", "kpoy"}) {
+		// the defaults of kp 2.0.0-rc.21 to rc.25, kept by kp setup: today's
+		s.RightClick = Defaults().RightClick
+	}
 	entries := shortcut.Names() // every shortcut has one (Frank, 12 Dec 2026)
 	menu := s.RightClick[:0:0]  // an empty list stays one: no entries
 	for _, e := range s.RightClick {

@@ -91,7 +91,7 @@ func (r Request) startNote(e Env) string {
 		if len(r.Write) > 0 {
 			b.WriteString(" To read and change: " + strings.Join(r.Write, ", ") + ". kingo-pod keeps no copy of what you change there: its commits and undo reach only your project.")
 		}
-		b.WriteString(" The sandbox opens no other folder; a new start with kp " + r.Agent + " --read <folder> or --write <folder> does.")
+		b.WriteString(" The sandbox opens no other folder; a new start with " + shortcut.Plain(r.Agent) + " --read <folder> or --write <folder> does.")
 	}
 	if r.Yolo {
 		if b.Len() > 0 {

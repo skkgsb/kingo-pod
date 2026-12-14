@@ -147,7 +147,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err != nil || p == nil {
 		return err
 	}
-	yolo, opts.cont = a.switchesAgain(p, name, yolo, opts.cont, login, args, again)
+	yolo, opts.cont = a.switchesAgain(p, name, yolo, opts.cont, args, again)
 	// --login is kept like a key (namedKey): the next start without --key
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
@@ -412,42 +412,38 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 // switchesAgain are --yolo and --continue for the agent's start in p: with
 // again (kpc), those of the line and of the agent's last start in p, else
 // those of the line (kp claude). p keeps them for the next kpc. A kept
-// --continue skips a start whose line the agent cannot go on with
-// (CheckLine: opencode auth); p keeps it still.
-func (a *App) switchesAgain(p *project.Project, name string, yolo, cont, login bool, args []string, again bool) (bool, bool) {
-	var took []string // what the last start gives this one
+// --continue skips a start with no session to go on with, or whose line
+// gives the agent a word of its own first, a subcommand or a prompt (kpx
+// exec, kpo models), and stays kept.
+func (a *App) switchesAgain(p *project.Project, name string, yolo, cont bool, args []string, again bool) (bool, bool) {
+	var kept []string
 	if again {
-		for _, sw := range p.AgentSwitches[name] {
-			switch {
-			case sw == "--yolo" && !yolo:
-				yolo = true
-			case sw == "--continue" && !cont:
-				cont = true
-			default:
-				continue
-			}
-			took = append(took, sw)
-		}
+		kept = p.AgentSwitches[name]
 	}
 	var keep []string
-	if yolo {
-		keep = append(keep, "--yolo")
-	}
-	if cont {
-		keep = append(keep, "--continue")
+	for _, sw := range []struct {
+		flag string
+		on   bool
+	}{{"--yolo", yolo}, {"--continue", cont}} {
+		if sw.on || slices.Contains(kept, sw.flag) {
+			keep = append(keep, sw.flag)
+		}
 	}
 	p.KeepSwitches(name, keep)
-	if slices.Contains(took, "--continue") && agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: true, Args: args}) != nil {
-		cont = false
-		took = slices.DeleteFunc(took, func(sw string) bool { return sw == "--continue" })
+	var took []string // what the last start gives this one
+	if !yolo && slices.Contains(kept, "--yolo") {
+		yolo, took = true, append(took, "--yolo")
+	}
+	if !cont && slices.Contains(kept, "--continue") && (len(args) == 0 || strings.HasPrefix(args[0], "-")) && agent.Started(a.Places, name, p.ID) {
+		cont, took = true, append(took, "--continue")
 	}
 	if len(took) > 0 {
 		them := "it"
 		if len(took) > 1 {
 			them = "them"
 		}
-		fmt.Fprintf(a.Err, "%s starts %s as last time in this project, with %s. To start without %s: kp %s\n",
-			shortcut.Plain(name), versions.Label(name), strings.Join(took, " and "), them, name)
+		fmt.Fprintf(a.Err, "%s starts %s as last time in this project, with %s. To start without %s: kp %s %s\n",
+			shortcut.Plain(name), versions.Label(name), strings.Join(took, " and "), them, name, quoteArg(a.short(p.Dir)))
 	}
 	return yolo, cont
 }

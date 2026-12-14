@@ -61,6 +61,11 @@ func TestFormerEntries(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(s.RightClick, []string{"kpc", "kpx", "kpo"}) {
 		t.Errorf("%v %v", s.RightClick, err)
 	}
+	// the defaults then, as kp setup kept them: today's
+	os.WriteFile(path, []byte("right-click = [\"kpc\", \"kpcyl\", \"kpoy\"]\n"), 0o644)
+	if s, err := Load(path); err != nil || !reflect.DeepEqual(s.RightClick, []string{"kpc", "kpo", "kpx"}) {
+		t.Errorf("the defaults of rc.25: %v %v", s.RightClick, err)
+	}
 	os.WriteFile(path, []byte("right-click = []\n"), 0o644)
 	if s, err := Load(path); err != nil || s.RightClick == nil || len(s.RightClick) != 0 {
 		t.Errorf("an empty list: %#v %v", s.RightClick, err)

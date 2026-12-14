@@ -353,12 +353,12 @@ func TestKpcAsLastTime(t *testing.T) {
 	}{
 		{[]string{"kpc", dir}, nil, []string{yolo, cont}, "", nil},
 		{[]string{"claude", "--yolo", "--continue", dir}, []string{yolo, cont}, nil, "", []string{"--yolo", "--continue"}},
-		{[]string{"kpc", dir, "-p", "hi"}, []string{yolo, cont + " -p hi"}, nil, "kpc starts Claude Code as last time in this project, with --yolo and --continue. To start without them: kp claude\n", []string{"--yolo", "--continue"}},
+		{[]string{"kpc", dir, "-p", "hi"}, []string{yolo, cont + " -p hi"}, nil, "kpc starts Claude Code as last time in this project, with --yolo and --continue. To start without them: kp claude ~/projects/practice\n", []string{"--yolo", "--continue"}},
 		{[]string{"kpc", thesis}, nil, []string{yolo, cont}, "", nil}, // per project
 		{[]string{"claude", dir}, nil, []string{yolo, cont}, "", nil},
 		{[]string{"kpc", dir}, nil, []string{yolo, cont}, "", nil},
 		{[]string{"kpc", "--yolo", dir}, []string{yolo}, []string{cont}, "", []string{"--yolo"}},
-		{[]string{"kpc", dir, "--continue"}, []string{yolo, cont}, nil, "kpc starts Claude Code as last time in this project, with --yolo. To start without it: kp claude\n", []string{"--yolo", "--continue"}},
+		{[]string{"kpc", dir, "--continue"}, []string{yolo, cont}, nil, "kpc starts Claude Code as last time in this project, with --yolo. To start without it: kp claude ~/projects/practice\n", []string{"--yolo", "--continue"}},
 	} {
 		r := l.run("", c.args...)
 		if r.code != 0 {
@@ -397,6 +397,26 @@ func TestKpcAsLastTime(t *testing.T) {
 	}
 	if r := l.run("", "kpo", dir); r.code != 0 || !strings.Contains(r.out, " --continue\n") {
 		t.Errorf("kpo after kpo models: %d %q\n%s", r.code, r.err, r.out)
+	}
+	l.run("", "codex", "--continue", dir)
+	if r := l.run("", "kpx", dir, "exec", "x"); r.code != 0 || strings.Contains(r.out, "resume --last") || strings.Contains(r.err, "as last time") {
+		t.Errorf("kpx exec: %d %q\n%s", r.code, r.err, r.out)
+	}
+	// no session yet: no --continue, and no line about it
+	list := projects(t, l)
+	for i := range list.Projects {
+		if list.Projects[i].Dir == thesis {
+			list.Projects[i].KeepSwitches("codex", []string{"--continue"})
+		}
+	}
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "kpx", thesis); r.code != 0 || strings.Contains(r.out, "resume --last") || strings.Contains(r.err, "as last time") || strings.Contains(r.err, "new session") {
+		t.Errorf("kpx without a session: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if got := kept(thesis, "codex"); !slices.Equal(got, []string{"--continue"}) {
+		t.Errorf("thesis keeps %q", got)
 	}
 }
 
