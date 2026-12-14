@@ -62,7 +62,8 @@ func TestLoginProfileInNono(t *testing.T) {
 // endpoint and its client ID (internal/login). Both must be the ones of
 // the Claude Code that kp fixes, on every system. They stand side by side
 // in its settings for claude.ai (Claude Code 2.1.326: TOKEN_URL, then
-// CLIENT_ID, less than 1 KB apart); a Claude Code that changes either fails here.
+// CLIENT_ID, less than 1 KB apart; the test looks 2 KB to each side). A
+// Claude Code that changes either fails here.
 func TestClaudeCodeClientID(t *testing.T) {
 	w := newWorld(t)
 	it, err := versions.Item("claude", versions.Platform())
@@ -74,9 +75,9 @@ func TestClaudeCodeClientID(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := bytes.Index(data, []byte(`CLIENT_ID:"`+login.ClientID+`"`))
-	url := bytes.LastIndex(data[:max(id, 0)], []byte(`TOKEN_URL:"`+login.TokenURL+`"`))
-	if id < 0 || url < 0 || id-url > 4096 {
-		t.Errorf("Claude Code %s does not name kp's token endpoint and client ID together (at %d and %d): kp would renew the login with another ID than Claude Code's", it.Version, url, id)
+	near := data[max(id-2048, 0):min(max(id, 0)+2048, len(data))]
+	if id < 0 || !bytes.Contains(near, []byte(`TOKEN_URL:"`+login.TokenURL+`"`)) {
+		t.Errorf("Claude Code %s does not name kp's token endpoint and client ID together (the ID at %d): kp would renew the login with another ID than Claude Code's", it.Version, id)
 	}
 }
 
