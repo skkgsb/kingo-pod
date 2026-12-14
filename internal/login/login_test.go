@@ -402,11 +402,15 @@ func TestHasAndForget(t *testing.T) {
 	}
 	time.AfterFunc(100*time.Millisecond, unlock)
 	start := time.Now()
-	if had, err := Forget(context.Background(), path); !had || err != nil {
-		t.Fatalf("Forget: %v %v", had, err)
+	nothing := func() error { return nil }
+	if had, err := Forget(context.Background(), path, func() error { return errors.New("no") }); had || err == nil || resolve(t, path, a) != "real-access" {
+		t.Fatalf("Forget went on after first failed: %v %v", had, err)
 	}
 	if time.Since(start) < 100*time.Millisecond {
 		t.Error("Forget did not wait for the renewal")
+	}
+	if had, err := Forget(context.Background(), path, nothing); !had || err != nil {
+		t.Fatalf("Forget: %v %v", had, err)
 	}
 	if got := resolve(t, path, a); got != "" {
 		t.Errorf("after Forget the stand-in names %q", got)
@@ -414,14 +418,14 @@ func TestHasAndForget(t *testing.T) {
 	if has, err := Has(path); has || err != nil {
 		t.Errorf("Has after Forget: %v %v", has, err)
 	}
-	if had, err := Forget(context.Background(), path); had || err != nil {
+	if had, err := Forget(context.Background(), path, nothing); had || err != nil {
 		t.Errorf("Forget of nothing: %v %v", had, err)
 	}
 	os.WriteFile(path, []byte("not json"), 0o600)
 	if _, err := Has(path); err == nil {
 		t.Error("Has read a broken file")
 	}
-	if had, err := Forget(context.Background(), path); !had || err != nil {
+	if had, err := Forget(context.Background(), path, nothing); !had || err != nil {
 		t.Errorf("Forget of a broken file: %v %v", had, err)
 	}
 }

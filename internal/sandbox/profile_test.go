@@ -54,6 +54,9 @@ func TestProfileLoginAndOpenCode(t *testing.T) {
 	if _, ok := login["credential_providers"]; !ok || login["network"].(map[string]any)["block"] != false {
 		t.Errorf("login profile %v", login)
 	}
+	if err := Write(filepath.Join(t.TempDir(), "p.json"), Spec{Name: "kingo-claude-login", Agent: "claude", Way: Login, ConfigDir: "/c"}); err == nil {
+		t.Error("a profile of the login without kp's store")
+	}
 	data, _ := json.Marshal(login)
 	for _, want := range []string{
 		`"store":"cmd://kingo_login"`,
@@ -119,7 +122,7 @@ func TestProfileForTheBrowser(t *testing.T) {
 func TestProfileWithApps(t *testing.T) {
 	ports := []int{5173, 7460, 7706, 9888}
 	for _, way := range []Way{OpenRouter, Login} {
-		data, _ := json.Marshal(Profile(Spec{Name: "p", Agent: "claude", Way: way, Upstream: "https://openrouter.ai/api", KeyCommand: []string{"/k"}, Ports: ports}))
+		data, _ := json.Marshal(Profile(Spec{Name: "p", Agent: "claude", Way: way, Upstream: "https://openrouter.ai/api", KeyCommand: []string{"/k"}, StoreCommand: []string{"/s"}, Ports: ports}))
 		var p map[string]any
 		json.Unmarshal(data, &p)
 		net := p["network"].(map[string]any)

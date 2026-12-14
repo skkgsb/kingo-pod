@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
@@ -104,19 +105,36 @@ func (a *App) login(args []string) error {
 // (internal/login) and in nono's, where kp 2.0.0-rc.25 and before had
 // them (nono has no command to forget them, sandbox.LoginStore), and the
 // stand-ins in kingo's folders. The sessions that run lose the login
-// within a minute (login.Forget).
+// once their nono asks kp again (login.Forget).
 func (a *App) logout() error {
-	// nono's first: a file of another format changes nothing
-	gone, err := sandbox.ForgetLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute)
-	if err != nil {
-		return fmt.Errorf("%w. kingo-pod did not log you out. Send this line and the output of kp status --all to your teacher", err)
+	// A kpcl of kp 2.0.0-rc.25 and before holds this lock while its
+	// session runs, and its nono would write the tokens back into nono's
+	// file. kp's own sessions no longer take it (code review of M2).
+	// Only a lock that is there: TryLock would make one.
+	if old := filepath.Join(a.Places.State, "claude-login.lock"); exists(old) {
+		unlock, err := fsx.TryLock(old)
+		if errors.Is(err, fsx.ErrHeld) {
+			return errors.New("a session of an older kingo-pod with your Claude login is open. Close it first, then log out")
+		}
+		if err == nil { // else no kp can take it either
+			defer unlock()
+		}
 	}
-	// a renewal holds kp's file at most as long as nono lets it run
+	// A renewal holds kp's file at most as long as nono lets it run.
+	// nono's file is cleaned while kp holds its own: a file of another
+	// format changes neither.
 	ctx, cancel := context.WithTimeout(context.Background(), sandbox.LoginTimeoutSeconds*time.Second)
 	defer cancel()
-	kept, err := login.Forget(ctx, a.Places.ClaudeLogin())
-	if err != nil {
+	var gone int
+	kept, err := login.Forget(ctx, a.Places.ClaudeLogin(), func() (err error) {
+		gone, err = sandbox.ForgetLogin(sandbox.LoginStore(a.Getenv, a.Places.Home), sandbox.ClaudeProvider, sandbox.ClaudeRoute)
+		return err
+	})
+	switch {
+	case errors.Is(err, login.ErrBusy):
 		return fmt.Errorf("%w. kingo-pod did not log you out", err)
+	case err != nil:
+		return fmt.Errorf("%w. kingo-pod did not log you out. Send this line and the output of kp status --all to your teacher", err)
 	}
 	removed := 0
 	for _, f := range a.claudeLoginFiles() {
@@ -194,4 +212,9 @@ func (a *App) claudeLogin() bool {
 		}
 	}
 	return false
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }

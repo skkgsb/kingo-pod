@@ -145,6 +145,29 @@ func TestLogoutOfKpsLogin(t *testing.T) {
 	}
 }
 
+// A kpcl of kp 2.0.0-rc.25 runs: its nono would write the tokens back
+// into nono's file, so kp changes nothing (code review of M2).
+func TestLogoutDuringAnOldSession(t *testing.T) {
+	l := newLaptop(t)
+	store := loggedIn(t, l)
+	unlock, err := fsx.Lock(filepath.Join(l.places.State, "claude-login.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	r := l.run("", "login", "logout")
+	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then log out") {
+		t.Fatalf("logout: %d %q", r.code, r.err)
+	}
+	if data, _ := os.ReadFile(store); string(data) != nonoStore {
+		t.Errorf("nono's file changed:\n%s", data)
+	}
+	unlock()
+	if r := l.run("", "login", "logout"); r.code != 0 || !strings.Contains(r.out, "logged you out") {
+		t.Errorf("logout after the old session: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
 // A file of nono kingo does not know: kingo logs out of nothing.
 func TestLogoutUnknownStore(t *testing.T) {
 	l := newLaptop(t)
@@ -208,11 +231,14 @@ func TestLoginInNonosFileOnly(t *testing.T) {
 // at once (code review of 6o).
 func TestLoginLockThatCannotBeTaken(t *testing.T) {
 	l := newLaptop(t)
-	loggedIn(t, l)
+	store := loggedIn(t, l)
 	os.MkdirAll(filepath.Join(l.places.State, "claude-login.json.lock"), 0o700) // a folder in its place
 	r := l.run("", "login", "logout")
-	if r.code == 0 || !strings.Contains(r.err, "could not take the lock of its file of the Claude login") || !strings.Contains(r.err, "kingo-pod did not log you out") {
+	if r.code == 0 || !strings.Contains(r.err, "could not take the lock of its file of the Claude login") || !strings.Contains(r.err, "kingo-pod did not log you out. Send this line") {
 		t.Fatalf("logout: %d %q", r.code, r.err)
+	}
+	if data, _ := os.ReadFile(store); string(data) != nonoStore {
+		t.Errorf("nono's file changed:\n%s", data) // nothing, as it says (code review of M2)
 	}
 }
 
