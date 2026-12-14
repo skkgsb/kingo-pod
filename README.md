@@ -503,7 +503,7 @@ reads it here.
 | `~/.local/bin/kp` | the program |
 | `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop |
 | `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, Codex, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
-| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` (the projects used last, the newest first); `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
+| `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` (the projects used last, the newest first); `claude-login.json`: the real tokens of your Claude login (plain text, readable by you only), with its lock; `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
 | `~/.cache/kingo-pod/` | downloads; `agents/<agent>/<project ID>/`: the agents' temp files and caches (delete them between sessions only); `right-click/`: the file Terminal opens for a right-click entry, which removes itself |
 
 Outside these, with their reason: kingo-pod's lines in `~/.zshrc`, `~/.bashrc`
@@ -675,20 +675,29 @@ with each step; `/compact` or a new session makes it cheap again.
 
 `kpcl` and `kpcyl` start Claude Code with your own Claude subscription.
 At the first start Claude Code asks you to log in, in the browser. nono
-keeps the real tokens outside the sandbox, in
-`~/.local/state/nono/oauth-capture/providers.json` (plain text, readable
-by you only, for 90 days); Claude Code gets stand-ins only, in
-`agents/claude-login/`. One session with the login runs at a time: two
-would break each other's login (nono issue 2087, not fixed in nono 0.83).
-kp keeps `--login` for the project: after `kpcl`, `kpc` takes the login
-there too, until `kpc --key <name>`, **Choose its keys** or
-`kp login logout`, and the one session at a time holds for it as well.
+hands the real tokens to kp outside the sandbox (`kp login store`, nono's
+`"store": "cmd://…"`), and kp keeps them in `claude-login.json` in its
+state folder (plain text, readable by you only). Claude Code gets
+stand-ins only, in `agents/claude-login/<project ID>/`. The nono of each
+session asks kp for the real token, and kp renews the tokens itself at
+Anthropic, with Claude Code's client ID, one renewal at a time. So `kpcl`
+runs in several projects at once, and a project without a login gets a
+copy of the newest at its start. A login of kingo-pod 2.0.0-rc.25 or
+before lay in nono's own file
+(`~/.local/state/nono/oauth-capture/providers.json`); the first start of
+`kpcl` moves it into kp's file. kp keeps `--login` for the project: after
+`kpcl`, `kpc` takes the login there too, until `kpc --key <name>`,
+**Choose its keys** or `kp login logout`.
 
 `kp login` says whether this laptop has your login, and in a terminal asks
-whether to log out. `kp login logout` logs out: kingo-pod deletes the
-stand-ins and the login's tokens in nono's file, and leaves other logins
-there alone. It waits until no session with the login runs, because nono
-would write the tokens back. Your Claude account stays as it is.
+whether to log out. `kp login logout` logs out: kingo-pod deletes its file
+of the login, the login's tokens in nono's file (other logins there stay)
+and the stand-ins. A session that is open loses the login within a
+minute, when its nono asks kp again. Claude Code's own `/logout` deletes
+its project's file and tries to revoke the login at Anthropic. kp keeps
+its file: the next `kpcl` gives the project the login of another project,
+if one has it, and if Anthropic took the login back, Claude Code asks for
+a new one. Your Claude account stays as it is.
 
 OpenCode with a ChatGPT login (`kpol`) comes after v2.0.0. At the login
 OpenCode checks the signature of OpenAI's ID token, and nono replaces that
