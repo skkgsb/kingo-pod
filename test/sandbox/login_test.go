@@ -4,6 +4,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -11,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/login"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // nono checks the store of the login when it starts its proxy: kp must be
@@ -18,7 +22,7 @@ import (
 // proxy_runtime/oauth_store.rs). nono starts with kp's profile and runs
 // true; with a program in the project, which the sandbox can write, as
 // the store, it must refuse, which shows that it looked at the store. A
-// real login needs Anthropic, which part M4 plays.
+// real login needs Anthropic, which part M4 plays (login_flow_test.go).
 func TestLoginProfileInNono(t *testing.T) {
 	w := newWorld(t)
 	if out, err := w.kingoEnv([]string{"KINGO_DRY_RUN=1"}, "", time.Minute, "kpcl", "~/projects/practice"); err != nil {
@@ -26,7 +30,7 @@ func TestLoginProfileInNono(t *testing.T) {
 	}
 	w.validate("kingo-claude-login")
 	profile := w.profile("kingo-claude-login")
-	if out, err := w.nonoRun(profile); err != nil {
+	if out, err := w.nonoRun(profile, "true"); err != nil {
 		t.Errorf("nono did not start with kp as the store of the login: %v\n%s", err, out)
 	}
 
@@ -49,16 +53,38 @@ func TestLoginProfileInNono(t *testing.T) {
 	if err := os.WriteFile(writable, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := w.nonoRun(writable); err == nil || !strings.Contains(out, "sandbox-writable") {
+	if out, err := w.nonoRun(writable, "true"); err == nil || !strings.Contains(out, "sandbox-writable") {
 		t.Errorf("nono took a store that the sandbox can write: %v\n%s", err, out)
 	}
 }
 
+// kp renews the login itself, as Claude Code would: with its token
+// endpoint and its client ID (internal/login). Both must be the ones of
+// the Claude Code that kp fixes, on every system. They stand side by side
+// in its settings for claude.ai (Claude Code 2.1.326: TOKEN_URL, then
+// CLIENT_ID, less than 1 KB apart); a Claude Code that changes either fails here.
+func TestClaudeCodeClientID(t *testing.T) {
+	w := newWorld(t)
+	it, err := versions.Item("claude", versions.Platform())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(it.Program(w.places.Programs()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := bytes.Index(data, []byte(`CLIENT_ID:"`+login.ClientID+`"`))
+	url := bytes.LastIndex(data[:max(id, 0)], []byte(`TOKEN_URL:"`+login.TokenURL+`"`))
+	if id < 0 || url < 0 || id-url > 4096 {
+		t.Errorf("Claude Code %s does not name kp's token endpoint and client ID together (at %d and %d): kp would renew the login with another ID than Claude Code's", it.Version, url, id)
+	}
+}
+
 // nonoRun starts the fixed nono with profile in the project, as kp does,
-// and runs true in the sandbox.
-func (w *world) nonoRun(profile string) (string, error) {
+// and runs cmd in the sandbox.
+func (w *world) nonoRun(profile string, cmd ...string) (string, error) {
 	w.t.Helper()
-	run := exec.Command(w.nono(), "run", "--profile", profile, "--allow-cwd", "--", "true")
+	run := exec.Command(w.nono(), append([]string{"run", "--profile", profile, "--allow-cwd", "--"}, cmd...)...)
 	run.Dir = w.project
 	run.Env = []string{"HOME=" + w.home, "PATH=/usr/bin:/bin", "NONO_NO_SAVE_PROMPT=1"}
 	out, err := run.CombinedOutput()

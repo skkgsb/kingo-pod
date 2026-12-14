@@ -144,6 +144,26 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
 
+  # The Claude login with the real nono and the real Claude Code (part
+  # M4, test/sandbox/login_flow_test.go): a login, two sessions at once,
+  # a renewal, kp login logout and the move of kp 2.0.0-rc.25's login.
+  # A stand-in plays Anthropic at Anthropic's own names, which
+  # login-setup.sh sends to this runner, with a CA that the system then
+  # trusts: kp's profile stays as a student gets it. Linux only: the
+  # setup changes the machine, and nono's proxy, which does the login, is
+  # the same program on a Mac (TestLoginProfileInNono starts the profile
+  # there).
+  sandbox-login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test/sandbox/login-setup.sh
+      - run: go test -tags 'sandbox login' -run '^TestClaudeLoginInNono$' -v -timeout 25m ./test/sandbox
+
   # A course's apps in a real Podman, started by kingo (test/apps): Ubuntu
   # 24.04's Podman 4.9.3, as WSL's Ubuntu has. No Mac: GitHub's Mac runners
   # cannot run Podman's machine (no nested virtualization). One test per
