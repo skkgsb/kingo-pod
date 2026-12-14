@@ -335,46 +335,40 @@ func TestKpclDuringAnOldSession(t *testing.T) {
 		t.Error("kp keeps a login")
 	}
 	unlock()
-	// a kp of now holds the lock for a moment: kpcl waits for it
-	unlock, err = fsx.Lock(filepath.Join(l.places.State, oldLoginLock))
+	// another kp of now moves the login just now: kpcl waits for its turn
+	unlock, err = fsx.Lock(filepath.Join(l.places.State, oldLoginTurn))
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.AfterFunc(200*time.Millisecond, unlock)
-	if r := l.run("", "kpcl", dir); r.code != 0 {
-		t.Fatalf("kpcl after the old session: %d %q", r.code, r.err)
+	start := time.Now()
+	if r := l.run("", "kpcl", dir); r.code != 0 || time.Since(start) < 200*time.Millisecond {
+		t.Fatalf("kpcl after the old session: %d %q, after %s", r.code, r.err, time.Since(start))
 	}
 	if has, err := login.Has(l.places.ClaudeLogin()); !has || err != nil {
 		t.Errorf("kp has no login: %v %v", has, err)
 	}
 }
 
-// A file of nono that kp cannot read keeps the login where it is, and
-// kpcl starts all the same.
-func TestKpclOverAnUnknownStore(t *testing.T) {
-	l := newLaptop(t)
-	dir, _, store := oldLogin(t, l)
-	os.WriteFile(store, []byte(`{"version": 2, "tokens": {}}`), 0o600)
-	r := l.run("", "kpcl", dir)
-	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: the sandbox's file of logins") || !strings.Contains(r.err, "Claude Code may ask you to log in again.") {
-		t.Errorf("kpcl: %d %q", r.code, r.err)
-	}
-	if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
-		t.Error("kp keeps a login")
-	}
-}
-
-// nono's file without the tokens of Claude Code's stand-ins: kpcl says so,
-// starts, and leaves nono's file as it is.
-func TestKpclOverAStoreWithoutTheTokens(t *testing.T) {
-	l := newLaptop(t)
-	dir, _, store := oldLogin(t, l)
-	os.WriteFile(store, []byte(nonoStore), 0o600) // short stand-ins of other tokens
-	r := l.run("", "kpcl", dir)
-	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: the sandbox's file of logins does not hold the tokens that Claude Code knows. Claude Code may ask you to log in again.") {
-		t.Errorf("kpcl: %d %q", r.code, r.err)
-	}
-	if data, _ := os.ReadFile(store); string(data) != nonoStore {
-		t.Errorf("nono's file changed:\n%s", data)
+// A file of nono that kp cannot read, or one without the tokens of Claude
+// Code's stand-ins, keeps the login where it is: kpcl says so and starts.
+func TestKpclCannotMoveTheLogin(t *testing.T) {
+	for store, why := range map[string]string{
+		`{"version": 2, "tokens": {}}`: "has a format kingo-pod does not know (version 2)",
+		nonoStore:                      "does not hold the tokens that Claude Code knows", // short stand-ins of other tokens
+	} {
+		l := newLaptop(t)
+		dir, _, path := oldLogin(t, l)
+		os.WriteFile(path, []byte(store), 0o600)
+		r := l.run("", "kpcl", dir)
+		if r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not move your Claude login: ") || !strings.Contains(r.err, why+". Claude Code may ask you to log in again.") {
+			t.Errorf("%s: kpcl: %d %q", why, r.code, r.err)
+		}
+		if _, err := os.Stat(l.places.ClaudeLogin()); err == nil {
+			t.Errorf("%s: kp keeps a login", why)
+		}
+		if data, _ := os.ReadFile(path); string(data) != store {
+			t.Errorf("%s: nono's file changed:\n%s", why, data)
+		}
 	}
 }

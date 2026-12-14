@@ -180,7 +180,7 @@ func (a *App) claudeLogin() bool {
 		if fi, err := os.Stat(f); err != nil || !fi.Mode().IsRegular() {
 			continue
 		}
-		if o, err := readClaudeOauth(f); err != nil || o.AccessToken != "" || o.RefreshToken != "" {
+		if o, err := readClaudeOauth(f); err != nil || o != (claudeOauth{}) {
 			return true
 		}
 	}
@@ -212,40 +212,42 @@ const notLoggedOut = ". kingo-pod did not log you out. Send this line and the ou
 // longer take it.
 const oldLoginLock = "claude-login.lock"
 
-// holdOldLock holds oldLoginLock until the func it gives is called, so
-// that no kpcl of kp 2.0.0-rc.25 and before starts meanwhile. While such a
-// kpcl runs, it fails: that session's nono writes the tokens it holds back
-// into nono's file when it renews them (code review of M2). Another kp of
-// now holds the lock for a moment only (moveOldLogin, forgetOldLogin), so
-// holdOldLock waits a second before it fails.
-func (a *App) holdOldLock(ctx context.Context) (func(), error) {
+// oldLoginTurn is the lock that a kp of now holds while it moves or
+// forgets the login in nono's file, in kp's state folder: two of them
+// wait for each other there, so that only a kpcl of rc.25 holds
+// oldLoginLock when the next one looks.
+const oldLoginTurn = "claude-login-old.lock"
+
+// holdOldLock holds oldLoginLock, after oldLoginTurn, until the func it
+// gives is called, so that no kpcl of kp 2.0.0-rc.25 and before starts
+// meanwhile. While such a kpcl runs, it fails: that session's nono writes
+// the tokens it holds back into nono's file when it renews them (code
+// review of M2). A lock that no kp can take holds nothing back.
+func (a *App) holdOldLock() (func(), error) {
+	turn, err := fsx.Lock(filepath.Join(a.Places.State, oldLoginTurn))
+	if err != nil {
+		turn = func() {}
+	}
 	old := filepath.Join(a.Places.State, oldLoginLock)
 	if _, err := os.Lstat(old); err != nil { // only a lock that is there: TryLock would make one
-		return func() {}, nil
+		return turn, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	for {
-		unlock, err := fsx.TryLock(old)
-		switch {
-		case err == nil:
-			return unlock, nil
-		case !errors.Is(err, fsx.ErrHeld): // no kp can take it either
-			return func() {}, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, errors.New("a session of an older kingo-pod with your Claude login is open. Close it first")
-		case <-time.After(20 * time.Millisecond):
-		}
+	unlock, err := fsx.TryLock(old)
+	switch {
+	case errors.Is(err, fsx.ErrHeld):
+		turn()
+		return nil, errors.New("a session of an older kingo-pod with your Claude login is open. Close it first")
+	case err != nil:
+		return turn, nil
 	}
+	return func() { unlock(); turn() }, nil
 }
 
 // forgetOldLogin deletes the Claude login from nono's file, where kp
 // 2.0.0-rc.25 and before kept it, and reports how many tokens it deleted
 // (sandbox.ForgetLogin).
 func (a *App) forgetOldLogin() (int, error) {
-	unlock, err := a.holdOldLock(context.Background())
+	unlock, err := a.holdOldLock()
 	if err != nil {
 		return 0, fmt.Errorf("%w, then log out", err)
 	}
@@ -271,39 +273,36 @@ func (a *App) moveOldLogin(ctx context.Context) error {
 	if has, err := login.Has(path); has || err != nil { // Adopt touches no file it cannot read
 		return nil
 	}
-	held := map[string][]string{}
+	var held []string
 	for _, f := range a.claudeLoginFiles() {
 		if o, err := readClaudeOauth(f); err == nil && o != (claudeOauth{}) {
-			held[sandbox.AccessField] = append(held[sandbox.AccessField], o.AccessToken)
-			held[sandbox.RefreshField] = append(held[sandbox.RefreshField], o.RefreshToken)
+			held = append(held, o.AccessToken, o.RefreshToken)
 		}
 	}
 	if len(held) == 0 {
 		return nil // no login to move
 	}
-	unlock, err := a.holdOldLock(ctx)
+	unlock, err := a.holdOldLock()
 	if err != nil {
 		return fmt.Errorf("%w, then start kpcl again", err)
 	}
 	defer unlock()
 	nono := sandbox.LoginStore(a.Getenv, a.Places.Home)
 	reals, err := sandbox.LoginTokens(nono, sandbox.ClaudeProvider, sandbox.ClaudeRoute)
-	moved := false
-	if err == nil && len(reals) > 0 {
+	if err == nil && len(reals) == 0 {
+		return nil
+	}
+	if err == nil {
 		ctx, cancel := context.WithTimeout(ctx, sandbox.LoginTimeoutSeconds*time.Second)
 		defer cancel()
-		if moved, err = login.Adopt(ctx, path, held, reals); err == nil && !moved {
-			err = errors.New("the sandbox's file of logins does not hold the tokens that Claude Code knows")
-		}
+		err = login.Adopt(ctx, path, held, reals)
 	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not move your Claude login: %v. Claude Code may ask you to log in again.\n", err)
 		return nil
 	}
-	if moved {
-		// one real copy, kp's; else kp login logout deletes them
-		_, err = sandbox.ForgetLogin(nono, sandbox.ClaudeProvider, sandbox.ClaudeRoute)
-		a.Log.Info("login moved", "nono's file", err)
-	}
+	// one real copy, kp's; else kp login logout deletes them
+	_, err = sandbox.ForgetLogin(nono, sandbox.ClaudeProvider, sandbox.ClaudeRoute)
+	a.Log.Info("login moved", "nono's file", err)
 	return nil
 }

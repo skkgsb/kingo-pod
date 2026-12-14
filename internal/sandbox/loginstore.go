@@ -168,6 +168,7 @@ func readStore(path, provider, route string) (store, tokens map[string]json.RawM
 			return nil, nil, nil, bad(err)
 		}
 	}
+	theirs = map[string]LoginToken{}
 	for stand, raw := range tokens {
 		var t struct {
 			LoginToken
@@ -177,9 +178,6 @@ func readStore(path, provider, route string) (store, tokens map[string]json.RawM
 			return nil, nil, nil, bad(err)
 		}
 		if slices.ContainsFunc(t.Consumers, func(c string) bool { return usedBy(c, provider, route) }) {
-			if theirs == nil {
-				theirs = map[string]LoginToken{}
-			}
 			theirs[stand] = t.LoginToken
 		}
 	}

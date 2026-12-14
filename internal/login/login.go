@@ -124,40 +124,40 @@ func Put(ctx context.Context, path string, fields []Field) ([]string, error) {
 
 // Adopt keeps the login that kp 2.0.0-rc.25 and before left in nono's
 // file, so that no student logs in again for part M (part M3). held are
-// the stand-ins that Claude Code holds, by field, from each project's
-// file; reals the real tokens of nono's file, by stand-in. Each of these
-// stand-ins then names the newest real token of its field, and kp
-// resolves and renews them from now on: a project that logged in on its
-// own goes on too. Adopt takes only a stand-in that nono's file holds,
-// in nono's shape, else nono would not take it back from kp. It reports
-// whether it kept a login: not when kp keeps one already, or a file it
-// cannot read, which may be a newer kp's; nor when a field has no such
-// stand-in.
-func Adopt(ctx context.Context, path string, held map[string][]string, reals map[string]sandbox.LoginToken) (bool, error) {
+// the stand-ins that Claude Code holds, from each project's file, and
+// their shape tells their field; reals are the real tokens of nono's
+// file, by stand-in. Each of these stand-ins then names the newest real
+// token of its field, and kp resolves and renews them from now on: a
+// project that logged in on its own goes on too. Adopt takes only a
+// stand-in that nono's file holds, in nono's shape, else nono would not
+// take it back from kp. A field without one is an error. When kp keeps a
+// login already, Adopt changes nothing; a file it cannot read, which may
+// be a newer kp's, is an error.
+func Adopt(ctx context.Context, path string, held []string, reals map[string]sandbox.LoginToken) error {
 	unlock, err := lock(ctx, path)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer unlock()
 	f, err := load(path)
 	if err != nil || len(f.Tokens) > 0 {
-		return false, err
+		return err
 	}
 	tokens := map[string]Token{}
 	for field, shape := range shapes {
 		var stands []string
-		for _, s := range held[field] {
+		for _, s := range held {
 			if fits(shape, s) && reals[s].Real != "" && !slices.Contains(stands, s) {
 				stands = append(stands, s)
 			}
 		}
 		if len(stands) == 0 {
-			return false, nil
+			return errors.New("the sandbox's file of logins does not hold the tokens that Claude Code knows")
 		}
 		slices.SortStableFunc(stands, func(a, b string) int { return cmp.Compare(reals[b].Created, reals[a].Created) })
 		tokens[field] = Token{Real: reals[stands[0]].Real, StandIns: stands[:min(len(stands), maxStandIns)]}
 	}
-	return true, save(path, &File{Version: fileVersion, Tokens: tokens})
+	return save(path, &File{Version: fileVersion, Tokens: tokens})
 }
 
 // Resolve gives the real access token that standIn names, or "" when it
@@ -303,22 +303,26 @@ func lock(ctx context.Context, path string) (func(), error) {
 	}
 }
 
-// standIn is a new stand-in of shape: 64 hex digits from 32 random bytes,
-// between its head and its tail.
+// standInBytes is how many random bytes a stand-in holds, as 64 hex
+// digits (nono 0.83: PHANTOM_BODY_HEX_LEN).
+const standInBytes = 32
+
+// standIn is a new stand-in of shape: the hex digits of standInBytes
+// random bytes, between its head and its tail.
 func standIn(shape [2]string) string {
-	b := make([]byte, 32)
+	b := make([]byte, standInBytes)
 	rand.Read(b) // never fails (crypto/rand)
 	return shape[0] + hex.EncodeToString(b) + shape[1]
 }
 
-// fits reports whether s is a stand-in of shape: 64 hex digits between
-// its head and its tail, as nono checks one (command_store.rs,
-// valid_visible_phantom).
+// fits reports whether s is a stand-in of shape: as many hex digits as
+// standIn makes, in either case, between its head and its tail, as nono
+// checks one (command_store.rs, valid_visible_phantom).
 func fits(shape [2]string, s string) bool {
 	body, head := strings.CutPrefix(s, shape[0])
 	body, tail := strings.CutSuffix(body, shape[1])
 	_, err := hex.DecodeString(body)
-	return head && tail && len(body) == 64 && err == nil
+	return head && tail && len(body) == hex.EncodedLen(standInBytes) && err == nil
 }
 
 // newest puts s before old, and keeps maxStandIns of them.
