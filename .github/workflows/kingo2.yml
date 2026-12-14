@@ -175,6 +175,14 @@ jobs:
           echo "bcfa227707681ffbecc0f0af5c4e7155407b3baaf5cec5cdd41387c97cdd40c7  $RUNNER_TEMP/soffice.py" | shasum -a 256 -c -
           echo "KINGO_TEST_SOFFICE_PY=$RUNNER_TEMP/soffice.py" >> "$GITHUB_ENV"
       - run: go test -tags 'sandbox libreoffice' -run '^TestLibreOfficeInTheSandbox$' -v -timeout 30m ./test/sandbox
+        env:
+          KINGO_TEST_DIAG: ${{ runner.temp }}/lo-diag
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lo-diag-${{ matrix.os }}
+          path: ${{ runner.temp }}/lo-diag
+          if-no-files-found: ignore
 
   # The Claude login with the real nono and the real Claude Code (part
   # M4, test/sandbox/login_flow_test.go): a login, two sessions at once,

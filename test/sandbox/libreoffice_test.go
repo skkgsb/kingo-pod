@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,45 +156,71 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 
 // logRefusals logs what the sandbox refused LibreOffice, for the search of
 // what it lacks: under Linux the failed calls of lo.trace (strace of LO6),
-// on a Mac Seatbelt's lines in the system log.
+// on a Mac Seatbelt's lines in the system log, each kind once. The whole
+// trace or log goes to the folder KINGO_TEST_DIAG, which the job keeps.
 func logRefusals(t *testing.T, project string) {
 	t.Helper()
-	var lines []string
+	var raw []byte
 	if runtime.GOOS == "darwin" {
 		out, err := exec.Command("log", "show", "--last", "20m", "--style", "compact", "--predicate", `sender == "Sandbox" OR eventMessage CONTAINS "deny("`).CombinedOutput()
 		if err != nil {
 			t.Logf("log show: %v", err)
 		}
-		for _, l := range strings.Split(string(out), "\n") {
-			if strings.Contains(l, "deny") && (strings.Contains(l, "soffice") || strings.Contains(l, "OSL_PIPE") || strings.Contains(l, "LibreOffice")) {
-				lines = append(lines, l)
-			}
-		}
+		raw = out
 	} else {
 		data, err := os.ReadFile(filepath.Join(project, "lo.trace"))
 		if err != nil {
 			t.Logf("no strace of LibreOffice: %v", err)
 			return
 		}
-		all := strings.Split(string(data), "\n")
-		for _, l := range all {
-			if strings.Contains(l, "= -1 E") && !strings.Contains(l, "ENOENT") && !strings.Contains(l, "EAGAIN") {
-				lines = append(lines, l)
+		raw = data
+	}
+	if dir := os.Getenv("KINGO_TEST_DIAG"); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "refusals-"+runtime.GOOS+"-"+runtime.GOARCH+".txt"), raw, 0o644)
+		}
+	}
+	all := strings.Split(string(raw), "\n")
+	noise := []string{"ENOENT", "EAGAIN", "EINVAL", "ENOTTY", "ECHILD", "EBADF", "EEXIST", "ESPIPE"}
+	var refused, sockets []string
+	for _, l := range all {
+		switch {
+		case runtime.GOOS == "darwin":
+			// "Sandbox: soffice(3473) deny(1) file-read-data /Users", without the process number
+			if _, after, ok := strings.Cut(l, "Sandbox: "); ok && strings.Contains(after, "deny(") {
+				name, rest, _ := strings.Cut(after, "(")
+				_, rest, _ = strings.Cut(rest, ") ")
+				refused = append(refused, name+" "+rest)
+			}
+		default:
+			// "9657  socket(AF_UNIX, …) = -1 EPERM (…)", without the process number
+			_, call, _ := strings.Cut(strings.TrimSpace(l), " ")
+			call = strings.TrimSpace(call)
+			if strings.Contains(call, "= -1 E") && !slices.ContainsFunc(noise, func(e string) bool { return strings.Contains(call, "= -1 "+e) }) {
+				refused = append(refused, call)
+			}
+			if strings.Contains(call, "OSL_PIPE") || strings.HasPrefix(call, "socketpair(") || strings.HasPrefix(call, "bind(") || strings.HasPrefix(call, "listen(") || strings.HasPrefix(call, "connect(") || strings.Contains(call, "exited with") || strings.Contains(call, "killed by") {
+				sockets = append(sockets, call)
 			}
 		}
-		lines = append(lines, "… the end of the trace:")
-		lines = append(lines, all[max(0, len(all)-40):]...)
 	}
-	seen := map[string]bool{}
-	var keep []string
-	for _, l := range lines {
-		if len(l) > 300 {
-			l = l[:300]
+	once := func(lines []string, most int) string {
+		seen := map[string]bool{}
+		var keep []string
+		for _, l := range lines {
+			if len(l) > 300 {
+				l = l[:300]
+			}
+			if !seen[l] && len(keep) < most {
+				seen[l] = true
+				keep = append(keep, l)
+			}
 		}
-		if !seen[l] && len(keep) < 150 {
-			seen[l] = true
-			keep = append(keep, l)
-		}
+		return strings.Join(keep, "\n")
 	}
-	t.Logf("what the sandbox refused LibreOffice (%d lines):\n%s", len(keep), strings.Join(keep, "\n"))
+	t.Logf("what the sandbox refused LibreOffice:\n%s", once(refused, 200))
+	if runtime.GOOS != "darwin" {
+		t.Logf("LibreOffice's sockets and ends:\n%s", once(sockets, 80))
+		t.Logf("the end of the trace:\n%s", strings.Join(all[max(0, len(all)-60):], "\n"))
+	}
 }
