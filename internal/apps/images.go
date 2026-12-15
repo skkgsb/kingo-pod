@@ -1,0 +1,198 @@
+package apps
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"strings"
+)
+
+// Old images (part U; Frank, 15 Dec 2026: "alte Images aufräumen",
+// "Automatisch"). kingo-pod pulls every image by its digest and never gave
+// one a name, so without this an image stayed on the laptop for good: each
+// release candidate's set 2.0.0, a course's older set after it moved on,
+// all of them after kp uninstall. An image goes only when all four rules
+// hold:
+//
+//  1. kingo-pod pinned exactly this digest: in a set of apps.toml, as
+//     LibreOffice's image, or earlier (formerImages). An image someone
+//     else pulled is not kingo-pod's to delete.
+//  2. It has no tag. A tag means someone else pulled the same image by
+//     name: Kingo 1.x pulls pgvector/pgvector:pg16-trixie, which can be
+//     kingo-pod's PostgreSQL.
+//  3. No course on this laptop needs it (Manager.Needed): every version
+//     kingo-pod keeps of each course, its preview too. When kingo-pod
+//     cannot tell, nothing goes.
+//  4. No container holds it, also no stopped one: kingo-pod runs
+//     podman rmi without -f, so the apps of another course and Kingo 1.x's
+//     containers keep theirs.
+//
+// The apps' data is in volumes, which this never touches; an image that a
+// course needs again is downloaded again.
+
+// formerImages are the images an earlier kingo-pod pinned and this one no
+// longer does: until v2.0.0, a release candidate could change the set
+// 2.0.0 (apps.toml) and LibreOffice's image (office.go). A pin that goes
+// moves here, which TestFormerImagesKept checks against the last release.
+var formerImages = []string{
+	"docker.io/gotenberg/gotenberg@sha256:7b425f6948d86f49c521e486e7777de836e8975b4a195fda6158a9d0c69098ae",                            // 9.13.1-libreoffice
+	"docker.io/langflowai/langflow@sha256:4cfba8c49c4dba081964f9096bc8b9169f99f7c720000a9563a2fd1296a35e9f",                            // 1.13.2
+	"ghcr.io/frankhuettner/kingo-pod-jupyter-ml@sha256:2340c060e898c0835b6274afd4d0cffc61b449ec4993d6c26604d2ea186ca692",               // 2026-12-06-tf2.22.0-kingo3
+	"ghcr.io/frankhuettner/kingo-pod-jupyter-ml@sha256:2df970d470dea4ef7b21d7f9d1a9817164572a24b31f34cd19762608495e129b",               // 2026-12-05-tf2.22.0-kingo2
+	"ghcr.io/frankhuettner/kingo-pod-jupyter-ml@sha256:53e9a1765ddc56b317d2d38c779581c4225e6e9cc94a905a7ade95978d709bfe",               // 2026-12-06-tf2.22.0-kingo5
+	"ghcr.io/frankhuettner/kingo-pod-jupyter-ml@sha256:7c024d63dd9c171a8a1fa5b8ad9070e2b9ecd7ec23529f44ca0d1909315d9c7d",               // 2026-12-06-tf2.22.0-kingo4
+	"ghcr.io/frankhuettner/kingo-pod-jupyter@sha256:4b3631f2d2bd576a3e14aff48a4a51f12b185e545703bbdcc8a22260ff786e75",                  // 2026-12-06-kingo4
+	"ghcr.io/frankhuettner/kingo-pod-jupyter@sha256:5f160550be31e952a0b9e7d3dfbf22a902eadb5d27a90ee44f20e32cbf1f5906",                  // 2026-12-06-kingo3
+	"ghcr.io/frankhuettner/kingo-pod-jupyter@sha256:67c605603dfbd0e398065fc3fbc04161e92226a56894f36d2be2ea362114a150",                  // 2026-12-03-kingo1
+	"ghcr.io/frankhuettner/kingo-pod-jupyter@sha256:8b89a41b42dc80167a703ab05e509915ebd9120e26b0c179850ddf06570dcee4",                  // 2026-12-05-kingo2
+	"ghcr.io/frankhuettner/kingo-pod-jupyter@sha256:d5dd70c2513eff560e4d9fb9e44fe4294ed864a5c83ba38c14baf749cb01777e",                  // 2026-12-06-kingo5
+	"ghcr.io/frankhuettner/kingo-pod-langflow@sha256:3e495037f46ec6a219cfbe0768e035b05aeebd50f47ccb8ac7b59a8dea9d2a37",                 // 1.13.2-kingo1
+	"ghcr.io/frankhuettner/kingo-pod-langflow@sha256:47db4d4ab35acbdb756bb5ccfe60eb64bbb8a850a417320b2d4c02e716886c07",                 // 1.13.2-kingo1
+	"ghcr.io/frankhuettner/kingo-pod-langflow@sha256:66ff7d9d05b233a8f07da4dd2d475539e9c2b2c5e1999fb445d36b7a5e92199b",                 // 1.13.2-kingo2
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:4df65c2dd8c769f21ce4da40a31de8af38b04211186b22f976986cf9fd9ecc79",                     // 1.0.0
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:63ed05aab523c52307ef06c8c58ac52cdf24dc49d2a4854442a6c93b00282981",                     // 1.0.0
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:839b2201fbc88a13d8501e851d96008741452afe677a6508207815ccb974d4b1",                     // 1.0.0
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:876d4a7771e089f3950492016438befcb13900b5feb029d3109adea2be73014a",                     // 1.0.0
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:a0b1c2869a105cd8112ed3dd902b844a1bf2a4da59bf1b4a0800e2af0a38a35e",                     // 1.0.0-kingo2
+	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:c0ecdb98960211a1106ee63427dd02ae711a8a6a337f389d6ae7dd122b99cd82",                     // 1.0.0
+	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:222886d4ef1d41a8935007127bccd076af3e3e7dbcee32d48f0d4b538392b131",              // 2.47.7-kingo2
+	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:f9b3116e749e2cb87ab54dd62bbd40215818f44b3e3a4148bcffda40ad7b62a5",              // 2.47.7-kingo1
+	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:46d968288f3aeaae8b550ad6479e98a6ea3ee7f8132de46b37f91ee107524bde", // 2026-12-06-kingo5
+	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:89669f76af38cb0e7b25624b89d2293bba9a2d5baa0ba23af001729831f7b530",        // 2026-12-06-tf2.22.0-kingo5
+	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a",    // 9.14.0-kingo2
+	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465",    // 9.14.0-kingo1
+}
+
+// ownImages are the references of every image this kingo-pod or an
+// earlier one pinned (rule 1).
+func ownImages() map[string]bool {
+	own := map[string]bool{officeImage.Ref(): true}
+	for _, set := range sets {
+		for img := range maps.Values(set) {
+			own[img.Ref()] = true
+		}
+	}
+	for _, ref := range formerImages {
+		own[ref] = true
+	}
+	return own
+}
+
+// imageRow is an image as podman images --format json shows it.
+type imageRow struct {
+	ID          string   `json:"Id"`
+	RepoTags    []string `json:"RepoTags"`
+	RepoDigests []string `json:"RepoDigests"`
+	Names       []string `json:"Names"`
+	Size        uint64   `json:"Size"`
+	Containers  int      `json:"Containers"`
+}
+
+// tagged reports whether someone gave the image a name (rule 2). A name
+// with a digest is no tag; what Podman shows for none, <none>, is none.
+func (r imageRow) tagged() bool {
+	for _, name := range append(r.RepoTags, r.Names...) {
+		if !strings.Contains(name, "@") && !strings.Contains(name, "<none>") {
+			return true
+		}
+	}
+	return false
+}
+
+// pruneImages deletes kingo-pod's images that keep does not name, by the
+// four rules, and says how many went and the room they took. Podman's
+// errors leave the image where it is: the next time tries again.
+func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) (n int, freed uint64) {
+	out, err := output(ctx, m.Podman, nil, "images", "--format", "json")
+	if err != nil {
+		return 0, 0
+	}
+	var rows []imageRow
+	if json.Unmarshal(out, &rows) != nil {
+		return 0, 0
+	}
+	own := ownImages()
+	for _, r := range rows {
+		if r.Containers > 0 || r.tagged() {
+			continue
+		}
+		mine, needed := false, false
+		for _, d := range r.RepoDigests {
+			mine = mine || own[d]
+			needed = needed || keep[d]
+		}
+		if !mine || needed {
+			continue
+		}
+		if _, err := output(ctx, m.Podman, nil, "rmi", r.ID); err != nil {
+			continue // a container took it since, or Podman could not
+		}
+		n++
+		freed += r.Size
+	}
+	return n, freed
+}
+
+// needed names the images kingo-pod keeps (rule 3): LibreOffice's and
+// those the courses on this laptop need. ok is false without Needed or
+// when Needed cannot tell: then nothing goes.
+func (m *Manager) needed() (keep map[string]bool, ok bool) {
+	if m.Needed == nil {
+		return nil, false
+	}
+	need, err := m.Needed()
+	if err != nil {
+		return nil, false
+	}
+	keep = map[string]bool{officeImage.Ref(): true}
+	for _, img := range need {
+		keep[img.Ref()] = true
+	}
+	return keep, true
+}
+
+// pruneOld deletes the images that nothing on this laptop needs any more,
+// after the apps or LibreOffice started on the images they need now; it
+// says one line when some went, nothing otherwise.
+func (m *Manager) pruneOld(ctx context.Context) {
+	if keep, ok := m.needed(); ok {
+		m.sayDeleted(m.pruneImages(ctx, keep))
+	}
+}
+
+// RemoveImages deletes kingo-pod's images at kp uninstall: the old ones,
+// and with all every one that no container holds, LibreOffice's too. It
+// says one line when some went. Without Podman's machine nothing goes.
+func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
+	release, err := m.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if down, err := m.machineState(ctx); err != nil || down != "" {
+		return err
+	}
+	keep := map[string]bool{}
+	if !all {
+		var ok bool
+		if keep, ok = m.needed(); !ok {
+			return nil
+		}
+	}
+	m.sayDeleted(m.pruneImages(ctx, keep))
+	return nil
+}
+
+// sayDeleted says how many images went and the room they took, as kp
+// status shows the disk ("2.4 GB"); nothing when none went.
+func (m *Manager) sayDeleted(n int, freed uint64) {
+	if n == 0 {
+		return
+	}
+	what := "1 image"
+	if n > 1 {
+		what = fmt.Sprintf("%d images", n)
+	}
+	m.say("✓ kingo-pod deleted %s of the apps that nothing needs any more, %.1f GB.", what, float64(freed)/1e9)
+}

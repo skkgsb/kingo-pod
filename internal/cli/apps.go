@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -338,7 +339,58 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
+	m.Needed = a.neededImages
 	return m, nil
+}
+
+// neededImages are the images of the apps that the courses on this laptop
+// need: of every version kingo-pod keeps of each course, previews too
+// (part U). A version it cannot read, or whose app versions this
+// kingo-pod does not know, is an error: then no image goes.
+func (a *App) neededImages() ([]apps.Image, error) {
+	root := a.Places.Courses()
+	courses, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []apps.Image
+	for _, c := range courses {
+		if !c.IsDir() {
+			continue
+		}
+		vs, err := os.ReadDir(filepath.Join(root, c.Name()))
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range vs {
+			if !v.IsDir() || !version.Valid(v.Name()) { // a folder being filled is no version
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(root, c.Name(), v.Name(), course.SpecFile))
+			if err != nil {
+				return nil, err
+			}
+			spec, err := course.Parse(data)
+			if err != nil {
+				return nil, err
+			}
+			if !spec.HasApps() {
+				continue
+			}
+			ac := specApps(c.Name(), &spec)
+			for _, app := range ac.Apps() {
+				img, err := ac.Image(app.Name)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, img)
+			}
+		}
+	}
+	return out, nil
 }
 
 // offerPodman offers to install Podman under Linux (Ubuntu, WSL) for the
@@ -848,12 +900,19 @@ func (a *App) removeApps(ctx context.Context, name string) error {
 // uninstallApps stops the apps of every course and deletes LibreOffice's
 // container, so that nothing of kingo runs on; with all, it offers to delete each course's apps and data, which
 // goes only when the student types the course's name. Their data stays
-// otherwise, for a kingo that comes again.
+// otherwise, for a kingo that comes again. Then the images go that nothing
+// needs any more; with all, every image of kingo-pod that no container
+// holds, LibreOffice's too (part U; Frank, 15 Dec 2026: "Ja, alle löschen").
 func (a *App) uninstallApps(ctx context.Context, all bool) {
 	m, err := a.manager("")
 	if err != nil {
 		return
 	}
+	defer func() {
+		if err := m.RemoveImages(ctx, all); err != nil {
+			fmt.Fprintf(a.Err, "! The images of the apps stay in Podman: %v\n", err)
+		}
+	}()
 	// LibreOffice's container holds no data (part P)
 	if err := m.OfficeRemove(ctx); err != nil {
 		fmt.Fprintf(a.Err, "! LibreOffice's container for the agents stays in Podman: %v\n", err)

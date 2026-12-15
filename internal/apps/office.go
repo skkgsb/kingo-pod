@@ -109,7 +109,8 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 	}
 	args, tail := officeRun(), slices.Concat([]string{officeImage.Ref()}, officeCommand)
 	sum := configSum(slices.Concat(args, tail))
-	if now != nil && now.Labels[labelConfig] == sum {
+	anew := now == nil || now.Labels[labelConfig] != sum
+	if !anew {
 		if now.State != "running" {
 			if err := m.freePort(ctx, Office, OfficePort); err != nil {
 				return err
@@ -147,6 +148,9 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 	wait := min(m.Wait, officeWait)
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
 		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", wait, OfficeContainer)
+	}
+	if anew {
+		m.pruneOld(ctx) // the container's image of before may be old now (part U)
 	}
 	return nil
 }

@@ -219,6 +219,10 @@ type fake struct {
 	// refuse fails, as n8n's does for a workflow it cannot take
 	imported func(raw string)
 	refuse   string
+	// images: what podman images --format json answers; rmi of an ID in
+	// inUse fails, as for an image a container took since (part U)
+	images string
+	inUse  map[string]bool
 }
 
 var (
@@ -374,6 +378,11 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		return exitErr(125)
 	case args[0] == "pull":
 		delete(f.missing, "image "+args[len(args)-1])
+	case args[0] == "images":
+		io.WriteString(out, f.images)
+	case args[0] == "rmi" && f.inUse[args[len(args)-1]]:
+		fmt.Fprintln(errOut, "Error: image used by abc: image is in use by a container")
+		return exitErr(2)
 	case args[0] == "ps" && f.psLater != "" && len(f.called("stop")) > 0:
 		io.WriteString(out, f.psLater)
 	case args[0] == "ps" && f.live:

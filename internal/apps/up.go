@@ -58,6 +58,10 @@ type Manager struct {
 	BeforeNewVersions func(ctx context.Context, was Course) error
 	// Lock is the file of the lock of all apps (see Hold); "": none.
 	Lock string
+	// Needed are the images that the courses on this laptop need, every
+	// version kingo-pod keeps of each (part U, images.go); an error when
+	// it cannot tell. nil: kingo-pod deletes no image.
+	Needed func() ([]Image, error)
 }
 
 // sayMu lets one line through Say at a time: the apps start, answer and
@@ -330,7 +334,14 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.waitFor(ctx, c, wait, true); err != nil {
 		return err
 	}
-	return m.setUp(ctx, c, sec)
+	if err := m.setUp(ctx, c, sec); err != nil {
+		return err
+	}
+	// an app that started now may have left an older image (part U)
+	if slices.Contains(slices.Collect(maps.Values(began)), true) {
+		m.pruneOld(ctx)
+	}
+	return nil
 }
 
 // setUp makes what the apps need to work for the student: n8n's account,
