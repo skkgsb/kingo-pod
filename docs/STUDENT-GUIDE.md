@@ -576,9 +576,9 @@ version in the folder `kingo-saved/` of your project. A new version that
 brings new apps waits for `kp update`, which saves your project first.
 
 **Old versions of the apps go by themselves.** Once the apps run in their
-new versions, kingo-pod deletes the old ones from Podman, with a line that
-says how much room you got back. It deletes only what kingo-pod downloaded
-itself and no course on your laptop needs. Your data in the apps stays.
+new versions, kingo-pod deletes the old ones from Podman and says so. It
+deletes only what kingo-pod downloaded itself and no course on your laptop
+needs. Your data in the apps stays.
 
 ## Keys and models
 

@@ -3,8 +3,9 @@ package apps
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"maps"
+	"slices"
 	"strings"
 )
 
@@ -16,8 +17,9 @@ import (
 // hold:
 //
 //  1. kingo-pod pinned exactly this digest: in a set of apps.toml, as
-//     LibreOffice's image, or earlier (formerImages). An image someone
-//     else pulled is not kingo-pod's to delete.
+//     LibreOffice's image, or earlier (formerImages), and every name the
+//     image has is in that repository. An image someone else pulled, also
+//     the same one by another name, is not kingo-pod's to delete.
 //  2. It has no tag. A tag means someone else pulled the same image by
 //     name: Kingo 1.x pulls pgvector/pgvector:pg16-trixie, which can be
 //     kingo-pod's PostgreSQL.
@@ -85,7 +87,6 @@ type imageRow struct {
 	RepoTags    []string `json:"RepoTags"`
 	RepoDigests []string `json:"RepoDigests"`
 	Names       []string `json:"Names"`
-	Size        uint64   `json:"Size"`
 	Containers  int      `json:"Containers"`
 }
 
@@ -100,38 +101,54 @@ func (r imageRow) tagged() bool {
 	return false
 }
 
+// mine reports whether kingo-pod pinned the image (rule 1): one of its
+// names is a pin of own, and each of its names is in a repository of such
+// a pin (Podman names an image by the digest of the index kingo-pod
+// pulled and by that of the platform's manifest).
+func (r imageRow) mine(own map[string]bool) bool {
+	repos := map[string]bool{}
+	for _, d := range r.RepoDigests {
+		if own[d] {
+			repo, _, _ := strings.Cut(d, "@")
+			repos[repo] = true
+		}
+	}
+	if len(repos) == 0 {
+		return false
+	}
+	for _, d := range r.RepoDigests {
+		if repo, _, _ := strings.Cut(d, "@"); !repos[repo] {
+			return false
+		}
+	}
+	return true
+}
+
 // pruneImages deletes kingo-pod's images that keep does not name, by the
-// four rules, and says how many went and the room they took. Podman's
-// errors leave the image where it is: the next time tries again.
-func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) (n int, freed uint64) {
+// four rules, and says how many went. Podman's errors leave the image
+// where it is: the next time tries again. How much room they free it does
+// not say: an old version shares most of its layers with the new one,
+// which stay.
+func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) (n int) {
 	out, err := output(ctx, m.Podman, nil, "images", "--format", "json")
 	if err != nil {
-		return 0, 0
+		return 0
 	}
 	var rows []imageRow
 	if json.Unmarshal(out, &rows) != nil {
-		return 0, 0
+		return 0
 	}
 	own := ownImages()
 	for _, r := range rows {
-		if r.Containers > 0 || r.tagged() {
-			continue
-		}
-		mine, needed := false, false
-		for _, d := range r.RepoDigests {
-			mine = mine || own[d]
-			needed = needed || keep[d]
-		}
-		if !mine || needed {
+		if r.Containers > 0 || r.tagged() || !r.mine(own) || slices.ContainsFunc(r.RepoDigests, func(d string) bool { return keep[d] }) {
 			continue
 		}
 		if _, err := output(ctx, m.Podman, nil, "rmi", r.ID); err != nil {
 			continue // a container took it since, or Podman could not
 		}
 		n++
-		freed += r.Size
 	}
-	return n, freed
+	return n
 }
 
 // needed names the images kingo-pod keeps (rule 3): LibreOffice's and
@@ -161,17 +178,27 @@ func (m *Manager) pruneOld(ctx context.Context) {
 	}
 }
 
+// ErrMachineStopped: Podman's machine does not run, so the images in it
+// stay (a Mac; kp uninstall does not start it for them).
+var ErrMachineStopped = errors.New("Podman's machine does not run")
+
 // RemoveImages deletes kingo-pod's images at kp uninstall: the old ones,
 // and with all every one that no container holds, LibreOffice's too. It
-// says one line when some went. Without Podman's machine nothing goes.
+// says one line when some went. While Podman's machine stands still,
+// nothing goes: ErrMachineStopped.
 func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
+	switch down, err := m.machineState(ctx); {
+	case err != nil:
 		return err
+	case down == "stopped":
+		return ErrMachineStopped
+	case down == "none": // no machine, no images
+		return nil
 	}
 	keep := map[string]bool{}
 	if !all {
@@ -184,15 +211,12 @@ func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 	return nil
 }
 
-// sayDeleted says how many images went and the room they took, as kp
-// status shows the disk ("2.4 GB"); nothing when none went.
-func (m *Manager) sayDeleted(n int, freed uint64) {
-	if n == 0 {
-		return
+// sayDeleted says how many images went; nothing when none went.
+func (m *Manager) sayDeleted(n int) {
+	switch {
+	case n == 1:
+		m.say("✓ kingo-pod deleted 1 image of the apps that nothing needs any more.")
+	case n > 1:
+		m.say("✓ kingo-pod deleted %d images of the apps that nothing needs any more.", n)
 	}
-	what := "1 image"
-	if n > 1 {
-		what = fmt.Sprintf("%d images", n)
-	}
-	m.say("✓ kingo-pod deleted %s of the apps that nothing needs any more, %.1f GB.", what, float64(freed)/1e9)
 }

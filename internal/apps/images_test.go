@@ -24,9 +24,9 @@ func imagesJSON(t *testing.T, rows ...imageRow) string {
 	return string(data)
 }
 
-// row is an image by its ID, digest and size, without a tag or a container.
-func row(id, ref string, size uint64) imageRow {
-	return imageRow{ID: id, RepoDigests: []string{ref}, Size: size}
+// row is an image by its ID and digest, without a tag or a container.
+func row(id, ref string) imageRow {
+	return imageRow{ID: id, RepoDigests: []string{ref}}
 }
 
 // The four rules of part U, each on an image of its own: only the old,
@@ -34,28 +34,37 @@ func row(id, ref string, size uint64) imageRow {
 // goes.
 func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 	postgres := sets["2.0.0"]["postgres"].Ref()
-	tagged := row("tagged", formerImages[1], 9e8)
+	tagged := row("tagged", formerImages[1])
 	tagged.RepoTags = []string{"docker.io/langflowai/langflow:1.13.2"}
-	held := row("held", formerImages[2], 5e9)
+	held := row("held", formerImages[2])
 	held.Containers = 1
+	// the same image pulled by someone else by a name of their own
+	other := row("other", formerImages[4])
+	other.RepoDigests = append(other.RepoDigests, "docker.io/someone/mail@sha256:"+strings.Repeat("c", 64))
+	// kingo-pod's pull: the index's digest and the platform's manifest's
+	two := row("two", formerImages[5])
+	repo, _, _ := strings.Cut(formerImages[5], "@")
+	two.RepoDigests = append(two.RepoDigests, repo+"@sha256:"+strings.Repeat("d", 64))
 	f := &fake{images: imagesJSON(t,
-		row("old", formerImages[0], 9.1e8), // goes
-		row("postgres", postgres, 4.8e8),   // a course needs it (3)
-		tagged,                             // someone named it (2)
-		held,                               // a container holds it (4)
-		row("theirs", "docker.io/library/alpine@sha256:"+strings.Repeat("a", 64), 8e6), // not kingo-pod's (1)
-		row("office", officeImage.Ref(), 3.9e8),                                        // LibreOffice's of now
-		row("busy", formerImages[3], 1e9),                                              // rmi fails: taken since
+		row("old", formerImages[0]), // goes
+		row("postgres", postgres),   // a course needs it (3)
+		tagged,                      // someone named it (2)
+		held,                        // a container holds it (4)
+		row("theirs", "docker.io/library/alpine@sha256:"+strings.Repeat("a", 64)), // not kingo-pod's (1)
+		row("office", officeImage.Ref()),                                          // LibreOffice's of now
+		row("busy", formerImages[3]),                                              // rmi fails: taken since
+		other,                                                                     // someone else's name too (1)
+		two,                                                                       // goes
 	), inUse: map[string]bool{"busy": true}}
 	var said []string
 	m := newManager(t, f)
 	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
 	m.Needed = func() ([]Image, error) { return []Image{sets["2.0.0"]["postgres"]}, nil }
 	m.pruneOld(context.Background())
-	if got := f.called("rmi"); !slices.EqualFunc(got, [][]string{{"rmi", "old"}, {"rmi", "busy"}}, slices.Equal) {
+	if got := f.called("rmi"); !slices.EqualFunc(got, [][]string{{"rmi", "old"}, {"rmi", "busy"}, {"rmi", "two"}}, slices.Equal) {
 		t.Errorf("rmi: %v", got)
 	}
-	if !slices.Equal(said, []string{"✓ kingo-pod deleted 1 image of the apps that nothing needs any more, 0.9 GB."}) {
+	if !slices.Equal(said, []string{"✓ kingo-pod deleted 2 images of the apps that nothing needs any more."}) {
 		t.Errorf("said: %q", said)
 	}
 }
@@ -64,7 +73,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 // asked.
 func TestPruneImagesWhenUnsure(t *testing.T) {
 	for _, needed := range []func() ([]Image, error){nil, func() ([]Image, error) { return nil, errors.New("unreadable") }} {
-		f := &fake{images: imagesJSON(t, row("old", formerImages[0], 9e8))}
+		f := &fake{images: imagesJSON(t, row("old", formerImages[0]))}
 		m := newManager(t, f)
 		m.Needed = needed
 		m.pruneOld(context.Background())
@@ -78,9 +87,9 @@ func TestPruneImagesWhenUnsure(t *testing.T) {
 // container holds, LibreOffice's too; without it only the old ones.
 func TestRemoveImages(t *testing.T) {
 	postgres := sets["2.0.0"]["postgres"].Ref()
-	held := row("held", sets["2.0.0"]["n8n"].Ref(), 1e9)
+	held := row("held", sets["2.0.0"]["n8n"].Ref())
 	held.Containers = 2
-	rows := []imageRow{row("old", formerImages[0], 1e9), row("postgres", postgres, 1e9), row("office", officeImage.Ref(), 1e9), held}
+	rows := []imageRow{row("old", formerImages[0]), row("postgres", postgres), row("office", officeImage.Ref()), held}
 	for _, tc := range []struct {
 		all  bool
 		gone []string
@@ -100,7 +109,7 @@ func TestRemoveImages(t *testing.T) {
 		if !slices.Equal(gone, tc.gone) {
 			t.Errorf("all %v: rmi %v, want %v", tc.all, gone, tc.gone)
 		}
-		if want := fmt.Sprintf("%d image", len(tc.gone)); len(said) != 1 || !strings.Contains(said[0], want) {
+		if want := fmt.Sprintf("deleted %d image", len(tc.gone)); len(said) != 1 || !strings.Contains(said[0], want) {
 			t.Errorf("all %v: said %q", tc.all, said)
 		}
 	}
@@ -166,7 +175,9 @@ func TestFormerImagesKept(t *testing.T) {
 		t.Fatalf("the patterns find %v in today's files, which pin %v", got, slices.Sorted(maps.Keys(want)))
 	}
 
-	tag, err := exec.Command("git", "describe", "--tags", "--abbrev=0", "--match", "v2.*").Output()
+	// from the commit before: on a release's own commit, HEAD's tag is
+	// today's files
+	tag, err := exec.Command("git", "describe", "--tags", "--abbrev=0", "--match", "v2.*", "HEAD^").Output()
 	if err != nil {
 		t.Skipf("git knows no release of kingo-pod 2 here: %v", err)
 	}
@@ -197,7 +208,7 @@ func setOf(list []string) map[string]bool {
 // every app ran on as it was, it does not ask Podman for its images.
 func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 	c := postgresOnly(t)
-	old := imagesJSON(t, row("old", formerImages[0], 1e9))
+	old := imagesJSON(t, row("old", formerImages[0]))
 	first := &fake{ps: "[]", missing: map[string]bool{}, images: old}
 	m := newManager(t, first)
 	m.Needed = func() ([]Image, error) { return nil, nil }
@@ -218,5 +229,24 @@ func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 	}
 	if got := again.called("images"); len(got) != 0 {
 		t.Errorf("podman images while nothing started: %v", got)
+	}
+}
+
+// On a Mac whose Podman machine stands still, kp uninstall deletes no
+// image and says why (ErrMachineStopped); without a machine there is none.
+func TestRemoveImagesWithoutTheMachine(t *testing.T) {
+	for _, tc := range []struct {
+		f    *mac
+		want error
+	}{{&mac{exists: true}, ErrMachineStopped}, {&mac{}, nil}} {
+		m := newManager(t, nil)
+		m.Podman, m.GOOS = tc.f, "darwin"
+		m.Needed = func() ([]Image, error) { return nil, nil }
+		if err := m.RemoveImages(context.Background(), true); err != tc.want {
+			t.Errorf("machine %+v: %v", tc.f.exists, err)
+		}
+		if tc.f.did("images") != 0 || tc.f.did("rmi") != 0 {
+			t.Errorf("machine %v: calls %v", tc.f.exists, tc.f.calls)
+		}
 	}
 }

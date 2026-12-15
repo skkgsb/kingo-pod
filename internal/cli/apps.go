@@ -358,7 +358,9 @@ func (a *App) neededImages() ([]apps.Image, error) {
 	}
 	var out []apps.Image
 	for _, c := range courses {
-		if !c.IsDir() {
+		// a folder with a dot first is being filled, or was left by a
+		// preview cut short (fsx.ReplaceDir): no course
+		if !c.IsDir() || strings.HasPrefix(c.Name(), ".") {
 			continue
 		}
 		vs, err := os.ReadDir(filepath.Join(root, c.Name()))
@@ -909,7 +911,11 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 		return
 	}
 	defer func() {
-		if err := m.RemoveImages(ctx, all); err != nil {
+		m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines
+		switch err := m.RemoveImages(ctx, all); {
+		case errors.Is(err, apps.ErrMachineStopped):
+			fmt.Fprintln(a.Err, "! Podman's machine does not run, so the images of the apps stay in it.")
+		case err != nil:
 			fmt.Fprintf(a.Err, "! The images of the apps stay in Podman: %v\n", err)
 		}
 	}()

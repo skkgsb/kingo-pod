@@ -192,9 +192,10 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   images and a fifth more for unpacking (on a Mac, as the Finder counts
   it, with what macOS frees only when it is needed).
 - Once the apps or LibreOffice started, kingo-pod deletes the images that
-  nothing needs any more, with one line that says how many and the room
-  they took (part U): only an image kingo-pod pinned itself, by its
-  digest, that has no tag (Kingo 1.x and the student name theirs), that
+  nothing needs any more, with one line that says how many (part U; not
+  the room: an old version shares most of its layers with the new one):
+  only an image kingo-pod pinned itself, by its digest and under no other
+  name, that has no tag (Kingo 1.x and the student name theirs), that
   no version of a course on the laptop needs and that no container holds,
   also no stopped one (`podman rmi` without `-f`). When it cannot read a
   course, it deletes nothing. `kp uninstall` deletes the old ones too, and

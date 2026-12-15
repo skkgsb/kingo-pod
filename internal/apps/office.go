@@ -149,8 +149,8 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
 		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", wait, OfficeContainer)
 	}
-	if anew {
-		m.pruneOld(ctx) // the container's image of before may be old now (part U)
+	if anew && now != nil {
+		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
 	}
 	return nil
 }

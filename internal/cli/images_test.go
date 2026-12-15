@@ -25,7 +25,7 @@ func putSpec(t *testing.T, root, name, ver, body string) {
 
 // The images the courses on the laptop need: of every version kingo-pod
 // keeps, with a variant, a preview's too; none of a course without apps
-// or of a folder being filled. A version it cannot read, or of app
+// or of a folder being filled, also one a preview cut short left. A version it cannot read, or of app
 // versions it does not know, is an error (part U).
 func TestNeededImages(t *testing.T) {
 	l := newLaptop(t)
@@ -38,8 +38,10 @@ func TestNeededImages(t *testing.T) {
 	putSpec(t, root, "om-2027", "1.1.0", "[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n")
 	putSpec(t, root, "om-2027-preview", "2.0.0", "[apps]\non = [\"qdrant\"]\nfrom = \"2.0.0\"\n")
 	putSpec(t, root, "plain-2027", "1.0.0", "")
-	if err := os.MkdirAll(filepath.Join(root, "om-2027", ".1.2.0-filling"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, filling := range []string{filepath.Join("om-2027", ".1.2.0-filling"), filepath.Join(".om-2027-preview-123", "2.0.0")} {
+		if err := os.MkdirAll(filepath.Join(root, filling), 0o755); err != nil { // without a spec
+			t.Fatal(err)
+		}
 	}
 	got, err := a.neededImages()
 	if err != nil {
