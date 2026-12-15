@@ -531,7 +531,8 @@ rest: where it writes `hermes`, type `kp hermes`.
 **Hermes uses your project's key for the model,** as n8n does: as a rule,
 the course's key. It takes the model your course names, else kingo-pod's
 own. `kp hermes model` picks another. kingo-pod sets its own again only
-when the key or the course's model changes.
+when the key or the course's model changes. When your project no longer
+has a key for Hermes, `kp up` takes the key out of Hermes.
 
 **Hermes works only while your laptop is awake and the apps of its course
 run.** A job at 8:00 runs only if your laptop is on and awake at 8:00.

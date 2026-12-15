@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
@@ -218,6 +219,51 @@ func TestSetUpHermes(t *testing.T) {
 	m.Podman = f
 	if err := m.setUpHermes(context.Background(), c, &sec, save); err != nil || len(said) != 1 || !strings.Contains(said[0], "Hermes did not get your openrouter key") {
 		t.Errorf("cancelled: %v %q", err, said)
+	}
+
+	// another key, at another provider: kp's line of before goes
+	c.Keys = []Key{{Kind: "anthropic", Provider: provider.Anthropic, Sum: "a1", Apps: []string{"hermes"},
+		Open: func(context.Context) (string, error) { return "sk-ant-api03-abc", nil }}}
+	f = lost()
+	run(f)
+	if env := f.called("exec", "-i", "-u", "hermes", box, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript); len(env) != 1 || !slices.Equal(env[0][9:], []string{"ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"}) {
+		t.Errorf("another provider: %v", env)
+	}
+	// the project lost its key: kp's goes out of Hermes, once
+	c.Keys = nil
+	said = nil
+	f = &fake{}
+	run(f)
+	if env := f.called("exec", "-i", "-u", "hermes", box, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript); len(env) != 1 || !slices.Equal(env[0][9:], []string{"", "ANTHROPIC_API_KEY"}) || len(f.called("restart")) != 1 {
+		t.Errorf("no key: %v", f.calls)
+	}
+	if sec.Sums[hermesSlot] != "" || len(said) != 1 || !strings.Contains(said[0], "kingo-pod took its key out of Hermes") {
+		t.Errorf("no key: %q %q", sec.Sums, said)
+	}
+	said = nil
+	f = &fake{}
+	run(f)
+	if len(f.calls) != 0 || len(said) != 1 || !strings.Contains(said[0], "Hermes got no key for a model") {
+		t.Errorf("no key again: %v %q", f.calls, said)
+	}
+}
+
+// A Hermes whose gateway does not get ready, such as with a wrong token
+// for Telegram, costs kp up a note, not the apps' setup.
+func TestUpGoesOnWithoutHermes(t *testing.T) {
+	was := readyWait
+	readyWait = 300 * time.Millisecond
+	t.Cleanup(func() { readyWait = was })
+	c := hermesCourse(t)
+	f := &fake{ps: "[]", missing: map[string]bool{}, execFail: []string{"gateway ensure"}}
+	m := newManager(t, f)
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	if err := m.Up(context.Background(), c); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(said, "! Hermes is not ready after 300ms, and kingo-pod goes on without it. See what it does with: kp logs hermes") || slices.Contains(said, "✓ Hermes is running") {
+		t.Errorf("said: %q", said)
 	}
 }
 

@@ -162,16 +162,20 @@ func (r hermesRoute) settings() []string {
 var hermesKeyText = regexp.MustCompile(`^[A-Za-z0-9._~+/=:-]+$`)
 
 // hermesEnvScript puts the line NAME=key into Hermes' .env, the key from
-// stdin, in place of the line it had: by a new file, readable by Hermes'
-// user alone, as Hermes keeps it. It runs as that user.
+// stdin, in place of the line it had, and takes out the lines of the
+// names after it; for NAME "" no line goes in. It writes a new file,
+// readable by Hermes' user alone, as Hermes keeps it, and runs as that
+// user.
 const hermesEnvScript = `import os, sys
-name, key = sys.argv[1], sys.stdin.read().strip()
+name, drop, key = sys.argv[1], sys.argv[2:], sys.stdin.read().strip()
 path = "/opt/data/.env"
 try:
     lines = open(path).read().splitlines()
 except FileNotFoundError:
     lines = []
-lines = [l for l in lines if not l.startswith(name + "=")] + [name + "=" + key]
+lines = [l for l in lines if not any(l.startswith(n + "=") for n in [name] + drop if n)]
+if name:
+    lines.append(name + "=" + key)
 fd = os.open(path + ".kp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w") as f:
     f.write("\n".join(lines) + "\n")
@@ -182,21 +186,41 @@ os.replace(path + ".kp", path)
 const hermesSetScript = `set -e
 while [ $# -gt 1 ]; do ` + hermesBin + ` config set "$1" "$2" >/dev/null; shift 2; done`
 
+// hermesSlot is where kp notes the key it gave Hermes: "NAME sum", the
+// variable of Hermes' .env that holds it, and a sum of the key and its
+// route, so that kp can take the key out again.
+var hermesSlot = slot("hermes", "model")
+
 // setUpHermes gives Hermes the project's key and its model (hermesKey),
 // when they changed since kp gave them, or its .env lost the key: kp's
 // lines go into Hermes' .env and config.yaml, and Hermes starts again to
 // read them. A model the student chose in Hermes since stays, until the
-// key or its model changes. Without a key Hermes can use, it says so.
+// key or its model changes. Without a key Hermes can use, it says so, and
+// the key kp gave Hermes before goes out of it: the student took it from
+// the project, or the course from Hermes.
 func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	name := c.Container("hermes")
+	gave, _, _ := strings.Cut(sec.Sums[hermesSlot], " ")
 	k, r, ok := hermesKey(c)
 	if !ok {
-		m.say("! Hermes got no key for a model from kingo-pod: the project has none that Hermes can use. kp projects gives the project a key; a course gives Hermes its key when its line for the key names hermes.")
-		return nil
+		const how = " kp projects gives the project a key; a course gives Hermes its key when its line for the key names hermes."
+		if gave == "" {
+			m.say("! Hermes got no key for a model from kingo-pod: the project has none that Hermes can use." + how)
+			return nil
+		}
+		if err := m.hermesEnv(ctx, name, "", "", gave); err != nil {
+			return err
+		}
+		delete(sec.Sums, hermesSlot)
+		if err := save(); err != nil {
+			return err
+		}
+		m.say("! kingo-pod took its key out of Hermes: the project has none that Hermes can use any more." + how)
+		return m.hermesRestart(ctx, c)
 	}
-	name := c.Container("hermes")
 	_, err := output(ctx, m.Podman, nil, "exec", "-u", "hermes", name, "grep", "-q", "^"+r.Env+"=", "/opt/data/.env")
-	put := func() error { return m.hermesPut(ctx, c, k, r) }
-	err = sec.put(slot("hermes", "model"), sumOf(r, k.Sum), err == nil, put, put, save)
+	put := func() error { return m.hermesPut(ctx, c, k, r, gave) }
+	err = sec.put(hermesSlot, r.Env+" "+sumOf(r, k.Sum), err == nil, put, put, save)
 	if m.skipKey(ctx, "Hermes", err) {
 		return nil
 	}
@@ -204,8 +228,9 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 }
 
 // hermesPut writes the key k and the route r into the course c's Hermes,
-// starts it again, and waits until its gateway is ready.
-func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute) error {
+// in place of the key in the variable gave that kp gave it before, and
+// starts it again.
+func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute, gave string) error {
 	name := c.Container("hermes")
 	v, err := k.open(ctx)
 	if err != nil {
@@ -214,14 +239,27 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute)
 	if !hermesKeyText.MatchString(v) {
 		return fmt.Errorf("Hermes cannot take your %s key: it holds a character other than letters, digits and . _ ~ + / = : -", k.Kind)
 	}
-	if _, err := output(ctx, m.Podman, strings.NewReader(v), "exec", "-i", "-u", "hermes", name, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript, r.Env); err != nil {
+	if err := m.hermesEnv(ctx, name, r.Env, v, gave); err != nil {
 		return err
 	}
 	if _, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...); err != nil {
 		return err
 	}
+	return m.hermesRestart(ctx, c)
+}
+
+// hermesEnv runs hermesEnvScript in the container name: the line set=key
+// into Hermes' .env, the key through stdin, and the lines of drop out.
+func (m *Manager) hermesEnv(ctx context.Context, name, set, key string, drop ...string) error {
+	_, err := output(ctx, m.Podman, strings.NewReader(key), slices.Concat([]string{"exec", "-i", "-u", "hermes", name, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript, set}, drop)...)
+	return err
+}
+
+// hermesRestart starts the course c's Hermes again, so that it reads its
+// .env anew, and waits until its gateway is ready.
+func (m *Manager) hermesRestart(ctx context.Context, c Course) error {
 	hermes, _ := Lookup("hermes")
-	if _, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), name); err != nil {
+	if _, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), c.Container("hermes")); err != nil {
 		return err
 	}
 	return m.waitFor(ctx, c, []App{hermes}, false)

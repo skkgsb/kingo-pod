@@ -344,14 +344,19 @@ Telegram and runs jobs at set times, such as a summary every morning. It is
 Hermes Agent by Nous Research, version 1.0.4, in a container of its own.
 Each student makes their own Telegram bot; the student guide shows how.
 
-**Give it the course's key in the key's line,** with the model it takes:
+**Give it the course's key in the key's line:**
 
 ```toml
-openrouter = { for = ["agents", "hermes"], model = "z-ai/glm-5.3-flash" }
+openrouter = { for = ["agents", "hermes"] }
 ```
 
-Without `hermes` in `for`, Hermes gets no key from the course, and each
-student has to give it one. Without `model`, it takes kingo-pod's own.
+Hermes takes the model the line names for the agents (part "Keys and the
+model"), else kingo-pod's own; with Anthropic's key, Claude Sonnet 4.6. A
+provider of your own it takes at its address of `openai-chat`, when the
+line is for the agents too. Without `hermes` in `for`, Hermes gets no key
+from the course, and each student has to give it one. When a project no
+longer has a key for Hermes, kingo-pod takes its key out of Hermes at the
+next `kp up`.
 
 **Hermes runs apart from the other apps.** It reaches the internet and a
 folder of its own on the laptop, `~/hermes/<course>`, but no project and

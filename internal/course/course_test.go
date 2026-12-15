@@ -169,6 +169,9 @@ func TestParseErrors(t *testing.T) {
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\", \"agents\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter names "agents" twice`},
 		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "hermes", "langflow", "n8n"`},
 		{head + "\n[keys]\nopenrouter = {}\n", "on line 6 of kingo-pod-course.toml, say who uses the key openrouter"},
+		// a key Hermes cannot take (forHermes, part V)
+		{head + "\n[keys]\nnaver = { for = [\"n8n\", \"hermes\"] }\n", `on line 6 of kingo-pod-course.toml, Hermes takes a key of OpenRouter or Anthropic, or one at the address of OpenAI's Chat Completions API (address.openai-chat) whose line is for the agents too, as Hermes takes the model named there: for = ["agents", "hermes"]. The key naver is neither`},
+		{head + "\n[keys]\nkt = { for = [\"hermes\"], name = \"KT\", address = { openai-chat = \"https://api.example.com/v1\" } }\n", `on line 6 of kingo-pod-course.toml, Hermes takes a key of OpenRouter or Anthropic, or one at the address of OpenAI's Chat Completions API (address.openai-chat) whose line is for the agents too, as Hermes takes the model named there: for = ["agents", "hermes"]. The key kt is neither`},
 		// the model of the course's key (part 7q)
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], context = 8192 }\n", `on line 6 of kingo-pod-course.toml, the context of the model z-ai/glm-5.3-flash must be between 100000 and 10000000 tokens, not 8192`},
 		{head + "\n[keys]\nnaver = { for = [\"n8n\"], model = \"openai/gpt-oss-20b\", context = 131072 }\n", "on line 6 of kingo-pod-course.toml, only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key naver"},

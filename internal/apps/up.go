@@ -873,8 +873,13 @@ END $$;
 // runs: one that stopped never answers.
 var stoppedEvery = 5 * time.Second
 
+// readyWait is how long waitFor waits at most for an app that has a
+// command for that (hooks.ready).
+var readyWait = 2 * time.Minute
+
 // waitFor waits until each of apps answers; say: and says so. An app whose
-// container stopped it waits for no longer.
+// container stopped it waits for no longer. For an app with a command for
+// that (hooks.ready), a wait in vain is a note, not an error.
 func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -903,8 +908,12 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 			continue
 		}
 		wg.Go(func() {
-			gone, asked := false, time.Now()
-			if poll(ctx, m.Wait, func() bool {
+			gone, asked, limit := false, time.Now(), m.Wait
+			ready := a.Health == "" // hooks.ready
+			if ready {
+				limit = min(limit, readyWait)
+			}
+			if poll(ctx, limit, func() bool {
 				if m.answers(ctx, c, a) {
 					return true
 				}
@@ -925,9 +934,12 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if gone {
+			switch {
+			case gone:
 				stopped = append(stopped, a)
-			} else {
+			case ready:
+				m.say("! %s is not ready after %s, and kingo-pod goes on without it. See what it does with: kp logs %s", a.Label, limit, a.Name)
+			default:
 				late = append(late, a.Label)
 			}
 		})
@@ -959,6 +971,10 @@ func (m *Manager) running(ctx context.Context, name string) bool {
 // without one, whether its command for that ends well (hooks.ready).
 func (m *Manager) answers(ctx context.Context, c Course, a App) bool {
 	if ready := appHooks[a.Name].ready; a.Health == "" && ready != nil {
+		// its own deadline (Hermes': 20 s) and podman's exec, which a
+		// stuck machine on a Mac can hold up
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
 		_, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", c.Container(a.Name)}, ready)...)
 		return err == nil
 	}

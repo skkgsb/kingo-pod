@@ -97,9 +97,9 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 	if name == "" {
 		return errors.New("Hermes is not running. It runs with the apps of a course that has it: go to the course's project and run kp up")
 	}
-	path, err := a.podmanPath()
-	if err != nil {
-		return err
+	path := "podman" // a stand-in's, which a.Spawn's stand-in takes
+	if p, ok := m.Podman.(apps.Podman); ok {
+		path = p.Path
 	}
 	argv := append([]string{"podman"}, apps.HermesExec(name, a.interactive(), args)...)
 	if a.DryRun() {
@@ -118,21 +118,6 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 		return exitCode(code)
 	}
 	return nil
-}
-
-// podmanPath is the podman program kp runs: the one of a.Podman, else the
-// one it finds; "podman" for a stand-in, which a.Spawn's stand-in takes.
-func (a *App) podmanPath() (string, error) {
-	if p, ok := a.Podman.(apps.Podman); ok {
-		return p.Path, nil
-	}
-	if a.Podman != nil {
-		return "podman", nil
-	}
-	if a.FindPodman == nil {
-		return "", apps.ErrNoPodman
-	}
-	return a.FindPodman()
 }
 
 // agentApps is the way to the apps of p's course for the agent, once kingo

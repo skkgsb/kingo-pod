@@ -64,6 +64,25 @@ func (f *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// reachScript prints the addresses of the laptop at which a container
+// reaches the port in its argument: the laptop's name, the container's
+// gateway, slirp4netns' address of the laptop and pasta's.
+const reachScript = `import socket, struct, sys
+port, hosts = int(sys.argv[1]), ["host.containers.internal", "10.0.2.2", "169.254.1.2"]
+for line in open("/proc/net/route").read().splitlines()[1:]:
+    f = line.split()
+    if f[1] == "00000000":
+        hosts.append(socket.inet_ntoa(struct.pack("<L", int(f[2], 16))))
+reached = []
+for host in hosts:
+    try:
+        socket.create_connection((host, port), 3).close()
+        reached.append(host)
+    except OSError:
+        pass
+print(" ".join(reached))
+`
+
 // saw reports whether a question to the model held s.
 func (f *fakeModel) saw(s string) bool {
 	f.mu.Lock()
@@ -135,6 +154,26 @@ func TestHermesInPodman(t *testing.T) {
 	ip := w.podmanOut(t, "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", pg)
 	if out, err := w.podman("", "exec", box, "python3", "-c", fmt.Sprintf("import socket; socket.create_connection((%q, 5432), 5)", ip)); err == nil {
 		t.Errorf("Hermes reaches PostgreSQL at %s: %s", ip, out)
+	}
+	// nor what listens on the laptop's loopback, as the apps' ports do:
+	// not by the laptop's name, its gateway or the addresses slirp4netns
+	// and pasta give the laptop
+	lo, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lo.Close() })
+	go func() {
+		for {
+			c, err := lo.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	if out, err := w.podman("", "exec", box, "python3", "-c", reachScript, fmt.Sprint(lo.Addr().(*net.TCPAddr).Port)); err != nil || out != "" {
+		t.Errorf("Hermes reaches the laptop's loopback at: %q %v", out, err)
 	}
 	if out, err := w.podman("", "exec", "-u", "hermes", box, "sh", "-c", "echo hi > /opt/data/workspace/from-hermes.txt"); err != nil {
 		t.Errorf("its folder: %v %s", err, out)
