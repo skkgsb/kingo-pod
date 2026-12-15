@@ -603,6 +603,17 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	cmd := w.command(ctx, env, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	return out.String(), err
+}
+
+// command is kp with env added, as a student starts it in this world,
+// until ctx ends.
+func (w *world) command(ctx context.Context, env []string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, filepath.Join(w.bin, "kp"), args...)
 	cmd.Dir = w.home
 	cmd.Env = []string{
@@ -624,9 +635,6 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 		"KINGO_TEST_PSQL=kingo-pod",
 	}
 	cmd.Env = append(cmd.Env, env...)
-	cmd.Stdin = strings.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
 	// After wait the context kills kp, which has become nono, with the
 	// agent below it: the whole group, as kp's own probe of the shell
 	// does (internal/shell). An agent that called tools for 20 minutes
@@ -636,8 +644,7 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 30 * time.Second
-	err := cmd.Run()
-	return out.String(), err
+	return cmd
 }
 
 func TestClaudeCodeInTheSandbox(t *testing.T) {

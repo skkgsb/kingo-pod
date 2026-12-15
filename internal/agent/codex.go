@@ -27,6 +27,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // codexProvider is the name of kingo's provider in Codex's config, for
@@ -250,7 +251,7 @@ func realPath(p string) string {
 // files outside the sandbox, so never through a link (project.ReadOwn).
 func codexBriefing(r Request, e Env) string {
 	var b strings.Builder
-	b.WriteString("<!-- kingo-pod writes this file at each start of Codex. -->\n")
+	fmt.Fprintf(&b, "<!-- kingo-pod writes this file at each start of %s. -->\n", versions.Label(r.Agent))
 	root, err := os.OpenRoot(r.Dir)
 	if err == nil {
 		defer root.Close()

@@ -9,13 +9,14 @@ import (
 // The names, their order (the menu's and the shell block's), and the names
 // a course may not take, written out once.
 func TestAll(t *testing.T) {
-	if got, want := Names(), []string{"kpc", "kpo", "kpx"}; !slices.Equal(got, want) {
+	if got, want := Names(), []string{"kpc", "kpo", "kpx", "kpp"}; !slices.Equal(got, want) {
 		t.Errorf("Names: %v, want %v", got, want)
 	}
 	reserved := Reserved()
 	slices.Sort(reserved)
 	all := []string{"kpc", "kpcl", "kpclr", "kpcr", "kpcy", "kpcyl", "kpcylr", "kpcyr",
 		"kpo", "kpol", "kpolr", "kpor", "kpoy", "kpoyl", "kpoylr", "kpoyr",
+		"kpp", "kppl", "kpplr", "kppr", "kppy", "kppyl", "kppylr", "kppyr",
 		"kpx", "kpxl", "kpxlr", "kpxr", "kpxy", "kpxyl", "kpxylr", "kpxyr"}
 	if !slices.Equal(reserved, all) {
 		t.Errorf("Reserved: %v, want %v", reserved, all)

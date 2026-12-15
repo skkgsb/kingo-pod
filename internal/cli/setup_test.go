@@ -38,8 +38,8 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	for _, want := range []string{
-		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpo kpx\n",
-		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: OpenCode; kingo-pod: Codex\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
+		"✓ kingo-pod wrote its shortcuts for your terminal into ~/.bash_profile: kpc kpo kpx kpp\n",
+		"✓ kingo-pod made these right-click entries: kingo-pod: Claude Code; kingo-pod: OpenCode; kingo-pod: Codex; kingo-pod: pi\n  You find them when you right-click on a folder in the Finder, under Quick Actions.",
 		"✓ kingo-pod is set up. To change the setup later, run: kp setup\n" +
 			"  Next, open a new terminal: only a new one knows kingo-pod's commands.\n" +
 			"  There, install your course with the line from your teacher: kp install <address>\n" +
@@ -74,7 +74,7 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Errorf("no Tab completion:\n%s", data)
 	}
 	mine, _ := rightclick.Mine(l.places.Home)
-	if len(mine) != 3 {
+	if len(mine) != 4 {
 		t.Errorf("right-click: %v", mine)
 	}
 	if !slices.ContainsFunc(l.commands, func(c []string) bool { return slices.Equal(c, []string{pbs, "-update"}) }) {
@@ -394,7 +394,7 @@ func TestCodexComesWithTheFirstKpx(t *testing.T) {
 	os.RemoveAll(filepath.Join(l.places.Programs(), "codex"))
 	practice(t, l)
 	// the right-click entry names Codex: it gets Codex at its first start
-	if r := l.run("", "setup"); r.code != 0 || strings.Contains(strings.ReplaceAll(r.out, "; kingo-pod: Codex\n", "\n")+r.err, "Codex") {
+	if r := l.run("", "setup"); r.code != 0 || strings.Contains(strings.ReplaceAll(r.out, "; kingo-pod: Codex; kingo-pod: pi\n", "\n")+r.err, "Codex") {
 		t.Fatalf("setup: %d %q %q", r.code, r.out, r.err)
 	}
 	if _, err := os.Stat(filepath.Join(l.places.Programs(), "codex")); err == nil {

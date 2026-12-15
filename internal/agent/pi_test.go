@@ -1,0 +1,141 @@
+package agent
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+)
+
+// kpp: pi in its own folder of this project, inside nono with nono's route
+// for OpenRouter, through kp sandbox-exec --pi, which puts the address of
+// nono's proxy into models.json. kingo-pod's extension and briefing lie
+// where the agent cannot change them; the extension asks, unless pi
+// started with --yolo (part W).
+func TestPiStart(t *testing.T) {
+	e := testEnv(t)
+	e.Program = "/opt/programs/pi/1.10.0/pi"
+	h := e.Places.Home
+	dir := filepath.Join(h, "practice")
+	os.MkdirAll(filepath.Join(dir, "ai-briefing", "team"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "ai-memory"), 0o755)
+	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "rules.md"), []byte("The team's rule: BRIEFING-MARK\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, project.NotesFile), []byte("We stopped at NOTES-MARK\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# This project\n\nAGENTS-MARK\n"), 0o644)
+	build := func(r Request) Plan {
+		t.Helper()
+		r.Agent, r.KeyID, r.ID, r.Dir = "pi", "course-key", "abcdefghij", dir
+		if r.Provider.Kind == "" {
+			r.Provider = provider.OpenRouter
+		}
+		p, err := Build(r, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := build(Request{})
+	cfg := filepath.Join(e.Places.Share, "agents", "pi", "abcdefghij")
+	own := filepath.Join(e.Places.State, "sandbox", "abcdefghij", "pi")
+	ext, briefing := filepath.Join(own, "kingo-pod.ts"), filepath.Join(own, "briefing.md")
+	argv := strings.Join(p.Argv, " ")
+	want := "/opt/kp dir/kp sandbox-exec --pi -- " + e.Program + " --no-approve --no-extensions -e " + ext +
+		" --no-context-files --append-system-prompt " + briefing + " --provider kingo-pod --model " + keys.KingoModel
+	if !strings.HasSuffix(argv, want) || p.Argv[0] != e.Nono {
+		t.Errorf("argv: %q", p.Argv)
+	}
+	sessions := filepath.Join(dir, "ai-sessions", "pi")
+	for _, kv := range []string{"PI_CODING_AGENT_DIR=" + cfg, "PI_CODING_AGENT_SESSION_DIR=" + sessions, "PI_OFFLINE=1", "KINGO_ASK=1"} {
+		if !slices.Contains(p.Env, kv) || !slices.Contains(p.Profile.Vars, strings.SplitN(kv, "=", 2)[0]) {
+			t.Errorf("%s: %v %v", kv, p.Env, p.Profile.Vars)
+		}
+	}
+	if !slices.Contains(p.Dirs, sessions) || !slices.Contains(p.Dirs, own) {
+		t.Errorf("folders: %v", p.Dirs)
+	}
+	if p.Profile.Name != "kingo-pi-course-key" || p.Profile.Upstream != "https://openrouter.ai/api/v1" || p.Profile.ConfigDir != cfg {
+		t.Errorf("profile: %+v", p.Profile)
+	}
+	// kingo-pod's files: readable, outside every folder the agent writes
+	if !slices.Contains(p.Profile.Readable, own) || strings.HasPrefix(own, cfg) || slices.ContainsFunc(p.Profile.Writable, func(w string) bool { return strings.HasPrefix(own, w) }) {
+		t.Errorf("kingo-pod's files for pi: %v %v", p.Profile.Readable, p.Profile.Writable)
+	}
+	if js := string(p.Files[ext]); !strings.Contains(js, `const KINGO = "/opt/kp dir/kp"`) || strings.Contains(js, "KINGO_PATH") || !strings.Contains(js, `process.env.KINGO_ASK !== "0"`) {
+		t.Errorf("the extension:\n%s", js)
+	}
+	for _, mark := range []string{"each start of pi", "AGENTS-MARK", "BRIEFING-MARK", "NOTES-MARK"} {
+		if !strings.Contains(string(p.Files[briefing]), mark) {
+			t.Errorf("the briefing lacks %s:\n%s", mark, p.Files[briefing])
+		}
+	}
+	var models struct {
+		Providers map[string]map[string]any `json:"providers"`
+	}
+	if err := json.Unmarshal(p.Files[filepath.Join(cfg, "models.json")], &models); err != nil {
+		t.Fatal(err)
+	}
+	kp := models.Providers["kingo-pod"]
+	if kp["baseUrl"] != "$OPENROUTER_BASE_URL" || kp["apiKey"] != "$OPENROUTER_API_KEY" || kp["api"] != "openai-completions" {
+		t.Errorf("models.json: %v", models)
+	}
+	if m := kp["models"].([]any)[0].(map[string]any); m["id"] != keys.KingoModel || m["contextWindow"] != float64(keys.KingoContext) {
+		t.Errorf("the model: %v", m)
+	}
+	if s := string(p.Files[filepath.Join(cfg, "settings.json")]); !strings.Contains(s, filepath.Join(dir, "ai-skills", "team")) {
+		t.Errorf("settings.json: %s", s)
+	}
+
+	// --yolo: no questions; --continue: pi's own, the newest session
+	p = build(Request{Yolo: true, Continue: true, Args: []string{"-p", "hi"}})
+	if !slices.Contains(p.Env, "KINGO_ASK=0") || !strings.HasSuffix(strings.Join(p.Argv, " "), " --continue -p hi") {
+		t.Errorf("yolo: %v %q", p.Env, p.Argv)
+	}
+	if err := CheckLine(Request{Agent: "pi", Args: []string{"-p", "hi", "--yolo"}}); err == nil {
+		t.Error("kp's --yolo after pi's options")
+	}
+
+	// a model on this laptop: its address, no key, no kp sandbox-exec --pi
+	ollama, err := provider.Local("ollama", "ollama", map[string]string{"openai-chat": "http://localhost:11434/v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = build(Request{Provider: ollama, Model: keys.Model{ID: "qwen3-coder:30b", Context: keys.MinLocalContext}})
+	if strings.Contains(strings.Join(p.Argv, " "), "--pi") {
+		t.Errorf("local argv: %q", p.Argv)
+	}
+	json.Unmarshal(p.Files[filepath.Join(cfg, "models.json")], &models)
+	if kp := models.Providers["kingo-pod"]; kp["baseUrl"] != ollama.Base(provider.Chat) || kp["apiKey"] != localToken {
+		t.Errorf("local models.json: %v", kp)
+	}
+}
+
+// kp sandbox-exec --pi puts the address of nono's proxy into models.json,
+// in place of the word that stands for it, and refuses what is no address.
+func TestPiModels(t *testing.T) {
+	dir := t.TempDir()
+	data, _ := json.Marshal(piModels(Request{Provider: provider.OpenRouter}))
+	path := filepath.Join(dir, "models.json")
+	os.WriteFile(path, data, 0o600)
+	for _, bad := range []string{"", "ftp://x", `http://a"b`} {
+		if err := PiModels(dir, bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+	if err := PiModels(dir, "http://127.0.0.1:40123/openrouter"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if !strings.Contains(string(got), `"baseUrl": "http://127.0.0.1:40123/openrouter"`) || strings.Contains(string(got), piBase) {
+		t.Errorf("models.json:\n%s", got)
+	}
+	// twice: the word is gone
+	if err := PiModels(dir, "http://127.0.0.1:40123/openrouter"); err == nil {
+		t.Error("a second time")
+	}
+}

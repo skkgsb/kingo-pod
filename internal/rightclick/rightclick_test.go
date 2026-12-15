@@ -12,7 +12,7 @@ import (
 
 // The titles, written out once: the files on the laptops carry them.
 func TestEntries(t *testing.T) {
-	want := []Entry{{"kpc", "kingo-pod: Claude Code"}, {"kpo", "kingo-pod: OpenCode"}, {"kpx", "kingo-pod: Codex"}}
+	want := []Entry{{"kpc", "kingo-pod: Claude Code"}, {"kpo", "kingo-pod: OpenCode"}, {"kpx", "kingo-pod: Codex"}, {"kpp", "kingo-pod: pi"}}
 	if !slices.Equal(Entries, want) {
 		t.Errorf("Entries:\n%v\nwant\n%v", Entries, want)
 	}

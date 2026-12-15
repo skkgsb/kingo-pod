@@ -52,7 +52,7 @@ const localToken = "kingo-pod"
 // Request is what the student asked for: kpc, kpo, kpx or kp claude, kp
 // opencode, kp codex, with kp's switches.
 type Request struct {
-	Agent    string   // "claude", "opencode" or "codex"
+	Agent    string   // "claude", "opencode", "codex" or "pi"
 	Yolo     bool     // --yolo: no questions before commands
 	Login    bool     // --login: the student's own subscription (Claude Code only)
 	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
@@ -345,9 +345,10 @@ func AsklessNote(r Request) string {
 }
 
 // notTheirs are kp's switches that the agent itself does not know:
-// Claude Code neither --yolo nor --login, Codex no --continue, and none of
-// them kpOnly; OpenCode has --yolo, --login and --continue of its own.
-var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}}
+// Claude Code and pi neither --yolo nor --login, Codex no --continue, and
+// none of them kpOnly; OpenCode has --yolo, --login and --continue of its
+// own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}, "pi": {"--yolo", "--login"}}
 
 // kpOnly are kp's switches that no agent has.
 var kpOnly = []string{"--key", "--nono"}
@@ -459,6 +460,8 @@ func Build(r Request, e Env) (Plan, error) {
 		agentArgv, err = opencode(r, e, f, &p, set, inside)
 	case "codex":
 		agentArgv, err = codex(r, e, f, &p, set, inside)
+	case "pi":
+		agentArgv, err = pi(r, e, f, &p, set, inside)
 	}
 	if err != nil {
 		return Plan{}, err
@@ -550,8 +553,8 @@ func Build(r Request, e Env) (Plan, error) {
 	argv := []string{e.Nono, "-s", "run", "--profile", p.ProfilePath(), "--allow-cwd"}
 	// kingo runs inside the sandbox too: on Linux for the seccomp lock
 	// (sandbox.LockUnixSockets), where an agent needs it (Plan.inner: for
-	// OpenCode to start its server, for Codex to get the address of nono's
-	// proxy), and for every agent to check a command (listen-check)
+	// OpenCode to start its server, for Codex and pi to get the address of
+	// nono's proxy), and for every agent to check a command (listen-check)
 	inner := e.GOOS == "linux" || p.inner != nil
 	argv = append(argv, "--read-file", e.Kingo)
 	argv = append(argv, p.nonoFlags...)

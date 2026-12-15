@@ -1,11 +1,13 @@
 // Package fakemodel stands in for OpenRouter in kingo's sandbox tests,
 // after kingo 1.4's .github/scripts/fake_model.py. It speaks enough of the
 // Messages API for Claude Code, of the Chat Completions API for OpenCode and
-// of the Responses API for Codex (responses.go) to finish one turn, and
+// of the Responses API for Codex (responses.go), and of Chat Completions
+// for pi too, to finish one turn, and
 // answers OpenRouter's key check.
 //
 // A request that offers the agent's tool for commands (Claude Code: Bash;
-// OpenCode 2: shell; Codex: exec_command or another of shellTools) and
+// OpenCode 2: shell; pi: bash; Codex: exec_command or another of
+// shellTools) and
 // holds no result yet is answered with a call of
 // that tool, running Probe. The request that brings the
 // result back is answered with Done. Every request is noted, with the text
@@ -180,7 +182,7 @@ func navigate(names []string) string {
 // say its last words.
 func (s *Server) step(offered, calls []string) string {
 	did := func(match func(string) bool) bool { return slices.ContainsFunc(calls, match) }
-	probed := did(func(n string) bool { return n == "Bash" || slices.Contains(shellTools, n) })
+	probed := did(func(n string) bool { return n == "Bash" || n == "bash" || slices.Contains(shellTools, n) })
 	if s.Browse != "" && !did(func(n string) bool { return strings.HasSuffix(n, "browser_navigate") }) {
 		switch {
 		case navigate(offered) != "":
@@ -370,10 +372,12 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, auth string) {
 			res = append(res, texts(m.Content)...)
 		}
 	}
-	hasShell := false
+	shell := "" // OpenCode's shell, pi's bash
 	var names []string
 	for _, t := range req.Tools {
-		hasShell = hasShell || t.Function.Name == "shell"
+		if n := t.Function.Name; n == "shell" || n == "bash" {
+			shell = n
+		}
 		names = append(names, t.Function.Name)
 	}
 	nav := navigate(names)
@@ -387,13 +391,13 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, auth string) {
 		kind, text, finish = "browse call", "", "tool_calls"
 		calls = []map[string]any{{"index": 0, "id": "call_kingo_ci_nav", "type": "function",
 			"function": map[string]any{"name": nav, "arguments": string(args)}}}
-	case hasShell:
+	case shell != "":
 		// the shell tool takes only command (and workdir, timeout,
 		// background); no other field: "additionalProperties": false
 		args, _ := json.Marshal(map[string]string{"command": s.Probe})
 		kind, text, finish = "tool call", "", "tool_calls"
 		calls = []map[string]any{{"index": 0, "id": "call_kingo_ci_1", "type": "function",
-			"function": map[string]any{"name": "shell", "arguments": string(args)}}}
+			"function": map[string]any{"name": shell, "arguments": string(args)}}}
 	}
 	s.note(Note{Path: r.URL.Path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: names, body: body})
 	usage := map[string]int{"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22}

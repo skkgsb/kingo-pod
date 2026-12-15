@@ -205,8 +205,8 @@ func TestStatusAll(t *testing.T) {
 		" · newest: 2.0.0-rc.1\n",
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
-		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there · uv "+versions.Version("uv")+" there · pnpm "+versions.Version("pnpm")+" there\n",
-		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpo kpx\n",
+		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · pi "+versions.Version("pi")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there · uv "+versions.Version("uv")+" there · pnpm "+versions.Version("pnpm")+" there\n",
+		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpo kpx kpp\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
 		"kpc opens    practice, because it is the project without a course that you used last\n",
@@ -268,7 +268,7 @@ func TestDoctor(t *testing.T) {
 		`✓ Your key "course key" works. It has $7.40 of $10 left this week`,
 		"✓ Your disk is encrypted\n",
 		"✓ The folders of your 2 projects are there\n",
-		"✓ 3 right-click entries\n",
+		"✓ 4 right-click entries\n",
 		"\n✓ Everything works.\n")
 
 	// a sandbox that does not hold, a clock that is off, a folder gone
@@ -587,7 +587,7 @@ func TestUpdateKeepsFormerShortcuts(t *testing.T) {
 	os.WriteFile(rc, []byte(body+shell.Start+"\n"+shell.Body("bash", l.places.Program(), rc25, true)+shell.End+"\n"), 0o644)
 	r := l.run("", "update", "--programs")
 	contains(t, "update", r.out, "✓ kingo-pod updated its lines in ~/.bash_profile.")
-	want := []string{"kp", "kpc", "kpo", "kpx", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr", "kpoy", "kpor", "kpoyr", "kpxy", "kpxr", "kpxyr"}
+	want := []string{"kp", "kpc", "kpo", "kpx", "kpp", "kpcy", "kpcl", "kpcyl", "kpcr", "kpcyr", "kpclr", "kpcylr", "kpoy", "kpor", "kpoyr", "kpxy", "kpxr", "kpxyr"}
 	if have, _ := shell.Have(rc); !slices.Equal(have, want) {
 		t.Errorf("names after update: %v", have)
 	}
@@ -600,7 +600,7 @@ func TestUpdateKeepsFormerShortcuts(t *testing.T) {
 		}
 	}
 	a, _ := l.app()
-	if f := a.terminalFinding(&looked{rc: rc, hasBlock: true, names: want}); f.text != "kingo-pod's lines in ~/.bash_profile give you these shortcuts: kp kpc kpo kpx" {
+	if f := a.terminalFinding(&looked{rc: rc, hasBlock: true, names: want}); f.text != "kingo-pod's lines in ~/.bash_profile give you these shortcuts: kp kpc kpo kpx kpp" {
 		t.Errorf("status: %+v", f)
 	}
 }

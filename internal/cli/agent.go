@@ -71,17 +71,19 @@ func (a *App) agentCmds() []*cobra.Command {
 		},
 	})
 	out = append(out, &cobra.Command{
-		Use:                "sandbox-exec [--opencode-server <port> | --codex] -- <program> …",
+		Use:                "sandbox-exec [--opencode-server <port> | --codex | --pi] -- <program> …",
 		Short:              "start the agent inside the sandbox (nono runs this)",
 		Hidden:             true,
 		DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			port, codex := "", false
+			port, codex, pi := "", false, false
 			switch {
 			case len(args) >= 2 && args[0] == "--opencode-server":
 				port, args = args[1], args[2:]
 			case len(args) >= 1 && args[0] == "--codex":
 				codex, args = true, args[1:]
+			case len(args) >= 1 && args[0] == "--pi":
+				pi, args = true, args[1:]
 			}
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
@@ -100,6 +102,11 @@ func (a *App) agentCmds() []*cobra.Command {
 					return fmt.Errorf("Codex did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
 				args = argv
+			}
+			if pi {
+				if err := agent.PiModels(os.Getenv("PI_CODING_AGENT_DIR"), os.Getenv("OPENROUTER_BASE_URL")); err != nil {
+					return fmt.Errorf("pi did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
+				}
 			}
 			if port == "" {
 				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, os.Environ()))

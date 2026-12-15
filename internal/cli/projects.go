@@ -876,6 +876,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		{"Open with Claude Code", "claude"},
 		{"Open with OpenCode", "opencode"},
 		{"Open with Codex", "codex"},
+		{"Open with pi", "pi"},
 		{"Show the folder", "show"},
 		{"Pack into one file", "pack"},
 		{"Load a packed file", "load"},
@@ -889,7 +890,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return err
 	}
 	switch what {
-	case "claude", "opencode", "codex":
+	case "claude", "opencode", "codex", "pi":
 		return a.startAgent(ctx, what, []string{p.Dir}, true) // as kpc there
 	case "show":
 		fmt.Fprintln(a.Out, p.Dir)

@@ -34,16 +34,18 @@ const (
 // APIs are the APIs kp knows, in the order it names them.
 var APIs = []API{Messages, Chat, Responses}
 
-// agentAPIs: the API of each agent.
-var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Responses}
+// agentAPIs: the API of each agent. pi speaks Chat, as OpenCode does
+// (part W).
+var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Responses, "pi": Chat}
 
 // AgentAPI is the API the agent speaks, "" for a name kp does not know.
 func AgentAPI(agent string) API { return agentAPIs[agent] }
 
-// AgentOf is the agent that speaks a ("codex"), "" for none.
+// AgentOf is the agent kp names for a ("codex"): the first of those that
+// speak it, OpenCode for Chat; "" for none.
 func AgentOf(a API) string {
-	for agent, api := range agentAPIs {
-		if api == a {
+	for _, agent := range []string{"claude", "opencode", "codex", "pi"} {
+		if agentAPIs[agent] == a {
 			return agent
 		}
 	}
