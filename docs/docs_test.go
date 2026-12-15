@@ -95,7 +95,31 @@ func TestLinksToPartsOfOtherFiles(t *testing.T) {
 	}
 }
 
+// Each command of the quickstart for students, such as the line that
+// turns on Ubuntu, is a command of the guide for students too: when the
+// guide's changes, the quickstart's must change with it.
+func TestQuickstartCommandsAreTheGuides(t *testing.T) {
+	quick, err := os.ReadFile("STUDENT-QUICKSTART.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := command.FindAllStringSubmatch(string(quick), -1)
+	if len(commands) == 0 {
+		t.Fatal("STUDENT-QUICKSTART.md has no command: this test checks nothing")
+	}
+	lines := strings.Split(studentGuide, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i]) // a command in a list is indented
+	}
+	for _, c := range commands {
+		if !slices.Contains(lines, c[1]) {
+			t.Errorf("STUDENT-QUICKSTART.md has %q, which STUDENT-GUIDE.md does not have", c[1])
+		}
+	}
+}
+
 var (
+	command  = regexp.MustCompile("(?m)^```(?:sh|powershell)\\n(.*)\\n```$")
 	heading  = regexp.MustCompile(`^#{1,6} (.+)$`)
 	partLink = regexp.MustCompile(`\]\(([\w.-]+\.md)#([\w-]+)\)`)
 )

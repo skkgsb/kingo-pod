@@ -15,7 +15,7 @@ session, so you can always go back.
 You install it once, with one line, and your course with another. After
 that, one short command starts the agent: `kpc`.
 
-**For the four steps on one page, open the quickstart:**
+**For the first steps on one page, open the quickstart:**
 <https://skkgsb.github.io/kingo-pod/student-quickstart/>. This guide has
 each of them in detail, and all that comes after them.
 

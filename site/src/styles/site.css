@@ -54,7 +54,7 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 .hex .walltag { fill: var(--accent); font: 600 17px var(--sans); letter-spacing: .04em; text-anchor: middle; }
 .hex .wlink tspan { text-decoration: underline; text-underline-offset: 3px; }
 .hex .wlink:hover tspan { fill: var(--ink); }
-.hex .face { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.hex .face { outline: none; transform-box: fill-box; transform-origin: center; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
 .hex .face.on { transform: scale(1.07); }
 .hex .face text { text-anchor: middle; pointer-events: none; }
 .hex .face .t { font: 800 18px var(--sans); fill: var(--ink); }
@@ -140,6 +140,7 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 .more p { margin: 0; font-size: 17px; max-width: 62ch; }
 .btn { display: inline-block; background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 800; font-size: 17px; padding: 11px 22px; border-radius: 999px; white-space: nowrap; }
 .btn:hover { filter: brightness(1.15); }
+.btns { display: flex; flex-wrap: wrap; gap: 10px 12px; }
 
 /* For teachers */
 .teach { margin-top: 34px; padding: 28px 0 4px; border-top: 1px solid var(--rule-soft); }

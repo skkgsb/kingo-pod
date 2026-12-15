@@ -7,7 +7,7 @@ package, and put that file on the web. Your students install kingo-pod
 with one line, then your course with another, and each of them gets the
 same setup.
 
-**For the six steps to your first course on one page,** open
+**For the steps to your first course on one page,** open
 [the quickstart for teachers](TEACHER-QUICKSTART.md).
 
 ![Your course folder becomes one signed file, ai-mba-2027.kp, which kp

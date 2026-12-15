@@ -8,12 +8,12 @@ this history begins: 2.0 was built there, on the branch `feature/kingo-2.0`,
 until 8 Dec 2026.
 
 **Students:** the guide for you is [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md),
-and [docs/STUDENT-QUICKSTART.md](docs/STUDENT-QUICKSTART.md) has the four
-steps to your first session.
+and [docs/STUDENT-QUICKSTART.md](docs/STUDENT-QUICKSTART.md) has the steps
+to your first session on one page.
 
 **Teachers:** the guide for you is [docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md),
-and [docs/TEACHER-QUICKSTART.md](docs/TEACHER-QUICKSTART.md) has the six
-steps to your first course.
+and [docs/TEACHER-QUICKSTART.md](docs/TEACHER-QUICKSTART.md) has the steps
+to your first course on one page.
 
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:

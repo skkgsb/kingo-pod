@@ -49,6 +49,12 @@ the other laptop shows that laptop, for the visit.
 quote or a list is none. The build stops at a chapter for one laptop (give
 it a `###` heading) and at a link with `#` to no heading of the guide.
 
+**Steps.** A `###` heading with its number, as `### 1. Install kingo-pod`,
+opens a step: on the website, a card with the number in a hexagon, as on
+the landing page, up to the next `##` or `###` heading (`after` in
+`src/lib/guides.mjs`). The quickstarts are made of them; the guides have
+none. A part for one laptop inside a step gets a `####` heading.
+
 **Figures.** `scripts/figures.py` draws the figures of the guides and
 writes them to `../docs/img`: `<name>.svg`, 860 wide, and
 `<name>-narrow.svg`, 360 wide, for a phone. Change a figure there and run
