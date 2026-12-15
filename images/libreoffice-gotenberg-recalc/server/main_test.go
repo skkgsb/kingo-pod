@@ -48,20 +48,32 @@ stem=$(basename "$file"); stem=${stem%.*}
 mkdir -p "$outdir" && { cat "$file"; echo "+$to"; } > "$outdir/$stem.$to"
 `
 
-// server is kingo-office with the stand-in for LibreOffice, and one for
-// Gotenberg that answers every request with "gotenberg <path>".
-func server(t *testing.T, timeout time.Duration) (*httptest.Server, string) {
+// newOffice is kingo-office with the stand-in for LibreOffice, working in
+// a folder of its own.
+func newOffice(t *testing.T, timeout time.Duration) *office {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "soffice")
 	if err := os.WriteFile(bin, []byte(fakeSoffice), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	work := t.TempDir()
-	o := &office{soffice: bin, work: work, timeout: timeout, maxFile: 1 << 10, jobs: make(chan struct{}, 1)}
+	return &office{soffice: bin, work: t.TempDir(), timeout: timeout, maxFile: 1 << 10, jobs: make(chan struct{}, 1)}
+}
+
+// serve serves o, with a stand-in for Gotenberg that answers every request
+// with "gotenberg <path>".
+func serve(t *testing.T, o *office) *httptest.Server {
+	t.Helper()
 	gotenberg := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "gotenberg "+r.URL.Path) })
 	s := httptest.NewServer(o.routes(gotenberg))
 	t.Cleanup(s.Close)
-	return s, work
+	return s
+}
+
+// server is kingo-office as it serves, and its folder.
+func server(t *testing.T, timeout time.Duration) (*httptest.Server, string) {
+	t.Helper()
+	o := newOffice(t, timeout)
+	return serve(t, o), o.work
 }
 
 // send posts a file of that name and content to path, in the form field
@@ -101,6 +113,28 @@ func TestMacrosRunOnTheFile(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(work, "job-*")); len(left) > 0 {
 		t.Errorf("folders left behind: %v", left)
+	}
+}
+
+// warm makes the template, so that the first request runs LibreOffice
+// once, and leaves no folder behind.
+func TestWarm(t *testing.T) {
+	o := newOffice(t, 10*time.Second)
+	o.warm()
+	if o.template == "" {
+		t.Fatal("no template after warm")
+	}
+	if left, _ := filepath.Glob(filepath.Join(o.work, "job-*")); len(left) > 0 {
+		t.Errorf("folders left behind: %v", left)
+	}
+	// the stand-in now makes no profile: the request must take the template
+	o.soffice = o.soffice + "-without-init"
+	if err := os.WriteFile(o.soffice, []byte(strings.Replace(fakeSoffice, "--terminate_after_init)", "--terminate_after_init) exit 1;;\n  --no-such-switch)", 1)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, body, _ := send(t, serve(t, o), "/forms/kingo/macro/AcceptAllTrackedChanges", "files", "changes.docx", "words\n")
+	if code != http.StatusOK || body != "words\n+AcceptAllTrackedChanges\n" {
+		t.Errorf("the first request after warm: %d %q", code, body)
 	}
 }
 

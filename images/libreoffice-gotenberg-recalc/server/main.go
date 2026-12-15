@@ -90,11 +90,12 @@ type office struct {
 	work    string        // where each request's folder goes
 	timeout time.Duration // the most one request may take
 	maxFile int64         // the largest file a request may send
-	// jobs lets one LibreOffice run at a time: they share the container's
-	// memory with Gotenberg's.
+	// jobs lets one of kingo-office's LibreOffice runs go at a time.
+	// Gotenberg's own LibreOffice runs beside it, in the same container
+	// and its memory.
 	jobs chan struct{}
-	// template is the profile with the macros, made at the first request
-	// (holding jobs).
+	// template is the profile with the macros, made at the start (warm),
+	// or at the first request if that failed; only while holding jobs.
 	template string
 }
 
@@ -134,15 +135,16 @@ func (o *office) convert(w http.ResponseWriter, r *http.Request) {
 // back the file that args names. A macro changes the file itself: then
 // LibreOffice must have saved it.
 func (o *office) handle(w http.ResponseWriter, r *http.Request, what string, args func(in, out string) ([]string, string)) {
-	ctx, cancel := context.WithTimeout(r.Context(), o.timeout)
-	defer cancel()
+	// the time limit starts when it is this request's turn; until then it
+	// waits as long as the client does
 	select {
 	case o.jobs <- struct{}{}:
 		defer func() { <-o.jobs }()
-	case <-ctx.Done():
-		http.Error(w, "LibreOffice was busy with other files for too long", http.StatusServiceUnavailable)
+	case <-r.Context().Done():
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), o.timeout)
+	defer cancel()
 	dir, err := os.MkdirTemp(o.work, "job-")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -170,7 +172,7 @@ func (o *office) handle(w http.ResponseWriter, r *http.Request, what string, arg
 	before, _ := os.Stat(in)
 	out, err := o.run(ctx, dir, profile, argv...)
 	switch {
-	case ctx.Err() != nil:
+	case err != nil && ctx.Err() != nil:
 		log.Printf("%s %s: stopped after %s", what, filepath.Base(in), o.timeout)
 		http.Error(w, fmt.Sprintf("LibreOffice took longer than %s with %s and was stopped", o.timeout, filepath.Base(in)), http.StatusGatewayTimeout)
 		return
@@ -235,30 +237,57 @@ func receive(r *http.Request, dir string) (string, error) {
 	}
 }
 
-// profile copies the profile with the macros into dir, making it the
-// first time: LibreOffice makes a profile with an empty Module1, which the
-// macros replace, as the skills do.
+// profile copies the profile with the macros into dir, making it first
+// if the start could not.
 func (o *office) profile(ctx context.Context, dir string) (string, error) {
 	if o.template == "" {
-		t := filepath.Join(o.work, "kingo-office-profile")
-		if err := os.RemoveAll(t); err != nil {
+		if err := o.makeTemplate(ctx, dir); err != nil {
 			return "", err
 		}
-		out, err := o.run(ctx, dir, t, "--terminate_after_init")
-		basic := filepath.Join(t, "user", "basic", "Standard")
-		if _, serr := os.Stat(basic); serr != nil {
-			return "", fmt.Errorf("LibreOffice made no profile (%v): %s", cmp.Or(err, serr), out)
-		}
-		if err := errors.Join(
-			os.WriteFile(filepath.Join(basic, "Module1.xba"), []byte(module), 0o644),
-			os.WriteFile(filepath.Join(basic, "script.xlb"), []byte(script), 0o644),
-		); err != nil {
-			return "", err
-		}
-		o.template = t
 	}
 	p := filepath.Join(dir, "profile")
 	return p, os.CopyFS(p, os.DirFS(o.template))
+}
+
+// makeTemplate makes the profile with the macros, LibreOffice running in
+// dir: LibreOffice makes a profile with an empty Module1, which the macros
+// replace, as the skills do.
+func (o *office) makeTemplate(ctx context.Context, dir string) error {
+	t := filepath.Join(o.work, "kingo-office-profile")
+	if err := os.RemoveAll(t); err != nil {
+		return err
+	}
+	out, err := o.run(ctx, dir, t, "--terminate_after_init")
+	basic := filepath.Join(t, "user", "basic", "Standard")
+	if _, serr := os.Stat(basic); serr != nil {
+		return fmt.Errorf("LibreOffice made no profile (%v): %s", cmp.Or(err, serr), out)
+	}
+	if err := errors.Join(
+		os.WriteFile(filepath.Join(basic, "Module1.xba"), []byte(module), 0o644),
+		os.WriteFile(filepath.Join(basic, "script.xlb"), []byte(script), 0o644),
+	); err != nil {
+		return err
+	}
+	o.template = t
+	return nil
+}
+
+// warm makes the template at the start, while Gotenberg starts too, so
+// that a request starts LibreOffice once, not twice: the skills wait 30 s
+// for it, and accept_changes.py then says it succeeded all the same.
+func (o *office) warm() {
+	o.jobs <- struct{}{}
+	defer func() { <-o.jobs }()
+	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
+	defer cancel()
+	dir, err := os.MkdirTemp(o.work, "job-")
+	if err == nil {
+		defer os.RemoveAll(dir)
+		err = o.makeTemplate(ctx, dir)
+	}
+	if err != nil {
+		log.Printf("the profile with the macros: %v (the first request tries again)", err)
+	}
 }
 
 // run runs LibreOffice with the profile and args, in dir, which is also its
@@ -296,6 +325,7 @@ func main() {
 		maxFile: 200 << 20,
 		jobs:    make(chan struct{}, 1),
 	}
+	go o.warm()
 	back := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:" + gotenbergPort})
 	srv := &http.Server{Addr: ":3000", Handler: o.routes(back), ReadHeaderTimeout: time.Minute}
 	go func() {
