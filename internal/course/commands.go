@@ -34,7 +34,7 @@ type Command struct {
 // come first (a test of the command line keeps the list complete). The
 // shortcuts come with those that l brings for OpenCode and Codex later.
 var KingoCommands = slices.Concat([]string{
-	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "install", "keys",
+	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "hermes", "install", "keys",
 	"listen-check", "login", "logs", "mailbox", "opencode",
 	"projects", "right-click", "sandbox-exec", "setup", "status", "undo", "uninstall",
 	"up", "update", "version",

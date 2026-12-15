@@ -58,3 +58,11 @@ digest = "sha256:2ffdb5bea7a4c8656f15510e756b9ec01e422460977aba97b5a1c6406cb4fd9
 repo = "docker.io/metabase/metabase"
 tag = "v0.64.10"
 digest = "sha256:7ec36e06187071aae517c76cdb64598d907c655772aa5fd5bf39aa204b1abd54"
+
+# Hermes Agent by Nous Research (part V; Frank, 15 Dec 2026: "Pro Kurs, wie
+# n8n"): its own image, MIT license, 1.18 GB to download on amd64 and 1.14
+# GB on arm64 (Docker Hub, 15 Dec 2026). v1.0.4 of 14 Dec.
+["2.0.0".hermes]
+repo = "docker.io/nousresearch/hermes-agent"
+tag = "v1.0.4"
+digest = "sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b"

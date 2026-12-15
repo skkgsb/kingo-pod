@@ -279,6 +279,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err != nil {
 		return err
 	}
+	if err := m.apart(ctx, c); err != nil {
+		return err
+	}
 	// began: the apps that started or restarted now, PostgreSQL first, as
 	// in the table; forPG: the apps stopped for a new PostgreSQL; started:
 	// one of them started, maybe from a newer image than before
@@ -444,7 +447,8 @@ func (m *Manager) stopUsers(ctx context.Context, c Course, have []container) []s
 // right before a container that runs is made anew, once its image is here.
 func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, env []string, now *container, before func()) (began bool, err error) {
 	name := c.Container(a.Name)
-	sum := configSum(slices.Concat(args, []string{img.Ref()}, env))
+	command := appHooks[a.Name].command
+	sum := configSum(slices.Concat(args, []string{img.Ref()}, command, env))
 	if now != nil && now.Config == sum {
 		if now.State == "running" {
 			return false, nil
@@ -499,7 +503,7 @@ func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, e
 	if err != nil {
 		return true, err
 	}
-	run := slices.Concat(args, []string{"--env-file", f.Name(), "--label", labelConfig + "=" + sum, img.Ref()})
+	run := slices.Concat(args, []string{"--env-file", f.Name(), "--label", labelConfig + "=" + sum, img.Ref()}, command)
 	if _, err = output(ctx, m.Podman, nil, run...); err == nil {
 		return true, nil
 	}
@@ -549,6 +553,24 @@ func (m *Manager) network(ctx context.Context, c Course) (map[string]string, err
 	return nil, fmt.Errorf("the network %s has no IPv4 subnet that kingo-pod can use. Podman shows these subnets: %q", c.Network(), strings.TrimSpace(string(out)))
 }
 
+// apart makes what an app apart needs before its start (part V): its own
+// network, with a way out, and its folder on the laptop (Workspace).
+func (m *Manager) apart(ctx context.Context, c Course) error {
+	for _, a := range c.Apps() {
+		if a.Apart {
+			if _, err := output(ctx, m.Podman, nil, "network", "create", "--ignore", "--label", labelCourse+"="+c.Name, c.ApartNetwork(a)); err != nil {
+				return err
+			}
+		}
+		if a.Workspace != "" && c.Workspace != "" {
+			if err := os.MkdirAll(c.Workspace, 0o755); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // runArgs is the podman run command line of a's container, without the
 // image, its environment and the label with its sum. env is the
 // environment, one KEY=value each. ips are the apps' addresses in the
@@ -560,23 +582,27 @@ func (m *Manager) network(ctx context.Context, c Course) (map[string]string, err
 // restart it: kc starts the apps.
 func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[string]string) (args, env []string) {
 	args = []string{"run", "-d", "--name", c.Container(a.Name),
-		"--label", labelCourse + "=" + c.Name, "--label", labelApp + "=" + a.Name,
-		"--network", c.Network(), "--ip", ips[a.Name],
-		// its time to stop also for a podman stop or restart kingo does not
-		// make itself, e.g. typed by hand (part 7g); the machine's own
-		// shutdown does not ask for it
-		"--stop-timeout", a.wait(),
+		"--label", labelCourse + "=" + c.Name, "--label", labelApp + "=" + a.Name}
+	if a.Apart {
+		args = append(args, "--network", c.ApartNetwork(a))
+	} else {
+		args = append(args, "--network", c.Network(), "--ip", ips[a.Name])
 	}
+	// its time to stop also for a podman stop or restart kingo does not
+	// make itself, e.g. typed by hand (part 7g); the machine's own
+	// shutdown does not ask for it
+	args = append(args, "--stop-timeout", a.wait())
 	if a.Port > 0 {
 		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", c.HostPort(a), a.Port))
 	}
 	if a.Data != "" {
 		args = append(args, "-v", c.Volume(a.Name)+":"+a.Data)
 	}
-	// not the sidecars: a container stays as it is when one comes along
+	// not the sidecars: a container stays as it is when one comes along;
+	// none for an app apart, and its name for none (part V)
 	for _, other := range c.Apps() {
 		switch {
-		case other.With != "":
+		case a.Apart, other.Apart, other.With != "":
 		case other.Name == a.Name: // its container's name Podman writes itself
 			args = append(args, "--add-host", NetworkHost(a.Name)+":"+ips[a.Name])
 		default:
@@ -593,6 +619,9 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 			args = append(args, "-v", m.appFile(c, a, inside)+":"+inside+":ro")
 		}
 	}
+	if a.Workspace != "" && c.Workspace != "" {
+		args = append(args, "-v", c.Workspace+":"+a.Workspace)
+	}
 	if name, inside, ok := strings.Cut(a.CourseFolder, ":"); ok && c.Source != "" {
 		if fi, err := os.Stat(filepath.Join(c.Source, name)); err == nil && fi.IsDir() {
 			args = append(args, "-v", filepath.Join(c.Source, name)+":"+inside+":ro")
@@ -600,6 +629,9 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 	}
 	if uid, gid, ok := strings.Cut(a.KeepID, ":"); ok && keepID {
 		args = append(args, "--userns", "keep-id:uid="+uid+",gid="+gid)
+	}
+	if h := appHooks[a.Name].args; h != nil {
+		args = append(args, h...)
 	}
 	vars := map[string]string{"TZ": m.TZ}
 	if h := appHooks[a.Name]; h.env != nil {

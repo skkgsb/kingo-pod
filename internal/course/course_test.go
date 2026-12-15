@@ -167,7 +167,7 @@ func TestParseErrors(t *testing.T) {
 		{"title = \"ABP\"\nversion = \"1.0.0\"\n", "in kingo-pod-course.toml, the sentence in changes is missing. Write one sentence"},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"] }\nnaver = { for = [\"agents\"] }\n", `on line 7 of kingo-pod-course.toml, kingo-pod knows no provider of the kind naver for the agents. It knows openrouter and anthropic. For another provider, name it and the address of each API it offers in the line of the key, such as name = "KT" and address.openai-chat = "https://api.example.com/v1"`},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\", \"agents\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter names "agents" twice`},
-		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "langflow", "n8n"`},
+		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "hermes", "langflow", "n8n"`},
 		{head + "\n[keys]\nopenrouter = {}\n", "on line 6 of kingo-pod-course.toml, say who uses the key openrouter"},
 		// the model of the course's key (part 7q)
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"], context = 8192 }\n", `on line 6 of kingo-pod-course.toml, the context of the model z-ai/glm-5.3-flash must be between 100000 and 10000000 tokens, not 8192`},

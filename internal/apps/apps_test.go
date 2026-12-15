@@ -71,7 +71,7 @@ func TestSets(t *testing.T) {
 	if _, err := (Course{Name: "x", From: "9.9.9"}).Image("n8n"); err == nil || !strings.Contains(err.Error(), "kp update") {
 		t.Errorf("unknown set: %v", err)
 	}
-	if got := Choosable("2.0.0"); !slices.Equal(got, []string{"n8n", "langflow", "qdrant", "cloudbeaver", "jupyter", "mail", "metabase"}) {
+	if got := Choosable("2.0.0"); !slices.Equal(got, []string{"n8n", "langflow", "qdrant", "cloudbeaver", "jupyter", "mail", "metabase", "hermes"}) {
 		t.Errorf("Choosable: %v", got)
 	}
 	if Choosable("9.9.9") != nil {
@@ -223,6 +223,9 @@ type fake struct {
 	// inUse fails, as for an image a container took since (part U)
 	images string
 	inUse  map[string]bool
+	// execFail: podman exec fails (exit 1) for a command that holds one
+	// of these, as grep does for a line it does not find
+	execFail []string
 }
 
 var (
@@ -322,7 +325,11 @@ func (f *fake) livePS() string {
 				ports = append(ports, map[string]int{"host_port": host, "container_port": inside, "range": 1})
 			}
 		}
-		data, _ := json.Marshal(map[string]any{"Names": []string{runName(run)}, "State": "running", "Labels": labels, "Image": run[len(run)-1], "Ports": ports})
+		image := run[len(run)-1] // or before the app's command (hooks.command)
+		if i := slices.Index(run, labelConfig+"="+labels[labelConfig]); i >= 0 && i+1 < len(run) {
+			image = run[i+1]
+		}
+		data, _ := json.Marshal(map[string]any{"Names": []string{runName(run)}, "State": "running", "Labels": labels, "Image": image, "Ports": ports})
 		list = append(list, string(data))
 	}
 	return "[" + strings.Join(list, ",") + "]"
@@ -415,6 +422,8 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		io.WriteString(out, f.appSQL[args[slices.Index(args, "-d")+1]](f.stdin[len(f.stdin)-1]))
 	case slices.Contains(args, "psql"):
 		return f.psql(args, stdin, out, errOut)
+	case args[0] == "exec" && slices.ContainsFunc(f.execFail, func(s string) bool { return strings.Contains(strings.Join(args, " "), s) }):
+		return exitErr(1)
 	case args[0] == "exec" && len(args) > 2 && f.execOut[strings.Join(args[2:], " ")] != "":
 		io.WriteString(out, f.execOut[strings.Join(args[2:], " ")])
 	case args[0] == "exec" && strings.Contains(strings.Join(args, " "), "n8n import:workflow"):

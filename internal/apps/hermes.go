@@ -1,0 +1,220 @@
+package apps
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+)
+
+// Hermes Agent by Nous Research as an app of a course (part V; Frank, 15
+// Dec 2026: "Pro Kurs, wie n8n"; the key "Aus kps Schlüsseln"; Telegram
+// through "Hermes' Assistent"; "Dazu einen Ordner"). Yanbo's sixth
+// session wants an agent that answers in Telegram and runs a job at 8:00
+// each day. It cannot run in kp's sandbox: Hermes' gateway binds a Unix
+// socket, which kp's lock refuses under Linux. So it runs in a container
+// of its own, from Nous's own image, which Hermes' SECURITY.md calls "the
+// supported posture", while the course's apps run:
+//
+//   - its gateway (gateway run): s6 in the image keeps it running and
+//     starts it again after a crash; the cron jobs run inside it, which
+//     looks each minute for one that is due, at the laptop's time (TZ);
+//   - in a network of its own with a way out (App.Apart): Telegram, the
+//     model's provider and the web, none of the course's apps;
+//   - no port on the laptop: Telegram needs none (long polling), and its
+//     API on 8642 stays on the container's own loopback;
+//   - a file system it can only read, beside its volume and its folder,
+//     and of root's capabilities only those its start needs to hand
+//     everything to its user, UID 10000 (hermesArgs);
+//   - its folder ~/hermes/<course> at /opt/data/workspace, outside every
+//     project, which no agent of kp's sandbox reaches; under rootless
+//     Podman its user is the student there (App.KeepID).
+//
+// kp puts the project's key into Hermes' .env in its volume, through
+// stdin, never on a command line (setUpHermes). Hermes runs all the time,
+// so the key stays there, also one that kp keeps behind Touch ID; the
+// guides say so. kp hermes runs Hermes' own command in the container
+// (HermesExec), so that Hermes' docs hold as they are, the setup of
+// Telegram too (hermes gateway setup).
+
+func init() {
+	appHooks["hermes"] = hooks{
+		args:    hermesArgs,
+		command: []string{"gateway", "run"},
+		setUp: func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error {
+			return m.setUpHermes(ctx, c, sec, save)
+		},
+	}
+}
+
+// hermesArgs are Hermes' locks. Its image starts as root: s6-overlay's
+// init, and Hermes' hook, which hands its folders to its user and then
+// drops to it (docker/stage2-hook.sh, main-wrapper.sh of v1.0.4). Those
+// need CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, and KILL to stop
+// what runs as that user. Podman puts a folder in memory on /run and /tmp
+// (--read-only-tmpfs, on by default), where s6 and the gateway's socket
+// live. Its browser wants 1 GB of shared memory (Hermes' docker.md).
+var hermesArgs = []string{"--read-only", "--cap-drop", "all", "--cap-add", "CHOWN,DAC_OVERRIDE,FOWNER,SETUID,SETGID,KILL",
+	"--security-opt", "no-new-privileges", "--shm-size", "1g"}
+
+// hermesBin is Hermes' command in its image: as root it drops to Hermes'
+// user itself (docker/hermes-exec-shim.sh).
+const hermesBin = "/opt/hermes/bin/hermes"
+
+// HermesExec is the podman command line that runs Hermes' command with
+// args in the container name: with a terminal when tty, as kp hermes
+// does in one.
+func HermesExec(name string, tty bool, args []string) []string {
+	out := []string{"exec", "-i"}
+	if tty {
+		out = append(out, "-t")
+	}
+	return slices.Concat(out, []string{name, hermesBin}, args)
+}
+
+// Hermes is the container of the Hermes that runs: the course's whose apps
+// run, as only one course's run at a time; "" when none runs.
+func (m *Manager) Hermes(ctx context.Context) (string, error) {
+	list, err := containers(ctx, m.Podman)
+	if err != nil {
+		return "", err
+	}
+	for _, k := range list {
+		if a, ok := appOf(k.Name); ok && a.Name == "hermes" && k.State == "running" {
+			return k.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// hermesRoute is where Hermes sends the key and which model it asks: the
+// lines of model in its config.yaml (Hermes' providers.md of v1.0.4).
+type hermesRoute struct {
+	Provider string // "openrouter", "anthropic", "custom"
+	Base     string // the address of the API Hermes asks; "" for Anthropic's, which Hermes knows
+	Model    string
+	Env      string // the variable of Hermes' .env that holds the key
+}
+
+// hermesAnthropicModel is the model Hermes asks with an Anthropic key for
+// which the project names none: the one Hermes' docs name for it
+// (providers.md of v1.0.4, "Anthropic (Native)").
+const hermesAnthropicModel = "claude-sonnet-4-6"
+
+// hermesKey is the project's key Hermes takes, and its route: an
+// OpenRouter key first, as the agents take it, then an Anthropic key, then
+// one at the address of a provider that speaks OpenAI's Chat Completions
+// API and names a model (Hermes' provider custom); ok is false for none.
+func hermesKey(c Course) (k Key, r hermesRoute, ok bool) {
+	best := 3
+	for _, each := range c.Keys {
+		if !slices.Contains(each.Apps, "hermes") {
+			continue
+		}
+		p, rank, route := each.Provider, 3, hermesRoute{Model: each.Model}
+		switch {
+		case p.Named() && p.Speaks(provider.Chat) && each.Model != "":
+			rank, route.Provider, route.Base, route.Env = 2, "custom", p.Base(provider.Chat), "KP_MODEL_API_KEY"
+		case p.Named():
+		case p.Kind == provider.OpenRouter.Kind:
+			rank, route.Provider, route.Base, route.Env = 0, "openrouter", p.Base(provider.Chat), "OPENROUTER_API_KEY"
+			if route.Model == "" {
+				route.Model = keys.KingoModel
+			}
+		case p.Kind == provider.Anthropic.Kind:
+			rank, route.Provider, route.Env = 1, "anthropic", "ANTHROPIC_API_KEY"
+			if route.Model == "" {
+				route.Model = hermesAnthropicModel
+			}
+		}
+		if rank < best {
+			best, k, r, ok = rank, each, route, true
+		}
+	}
+	return k, r, ok
+}
+
+// settings are r's lines for hermes config set, the provider first: then
+// Hermes drops the address of the provider before, which the new one does
+// not own (hermes_cli/config_route_guard.py).
+func (r hermesRoute) settings() []string {
+	out := []string{"model.provider", r.Provider}
+	if r.Base != "" {
+		out = append(out, "model.base_url", r.Base)
+	}
+	if r.Provider == "custom" {
+		out = append(out, "model.key_env", r.Env)
+	}
+	return append(out, "model.default", r.Model)
+}
+
+// hermesKeyText is what a key may hold to go into Hermes' .env as it is:
+// python-dotenv takes such a line without quotes.
+var hermesKeyText = regexp.MustCompile(`^[A-Za-z0-9._~+/=:-]+$`)
+
+// hermesEnvScript puts the line NAME=key into Hermes' .env, the key from
+// stdin, in place of the line it had: by a new file, readable by Hermes'
+// user alone, as Hermes keeps it. It runs as that user.
+const hermesEnvScript = `import os, sys
+name, key = sys.argv[1], sys.stdin.read().strip()
+path = "/opt/data/.env"
+try:
+    lines = open(path).read().splitlines()
+except FileNotFoundError:
+    lines = []
+lines = [l for l in lines if not l.startswith(name + "=")] + [name + "=" + key]
+fd = os.open(path + ".kp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write("\n".join(lines) + "\n")
+os.replace(path + ".kp", path)
+`
+
+// hermesSetScript runs hermes config set for each pair of its arguments.
+const hermesSetScript = `set -e
+while [ $# -gt 1 ]; do ` + hermesBin + ` config set "$1" "$2" >/dev/null; shift 2; done`
+
+// setUpHermes gives Hermes the project's key and its model (hermesKey),
+// when they changed since kp gave them, or its .env lost the key: kp's
+// lines go into Hermes' .env and config.yaml, and Hermes starts again to
+// read them. A model the student chose in Hermes since stays, until the
+// key or its model changes. Without a key Hermes can use, it says so.
+func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	k, r, ok := hermesKey(c)
+	if !ok {
+		m.say("! Hermes got no key for a model from kingo-pod: the project has none that Hermes can use. kp projects gives the project a key; a course gives Hermes its key when its line for the key names hermes.")
+		return nil
+	}
+	name := c.Container("hermes")
+	_, err := output(ctx, m.Podman, nil, "exec", "-u", "hermes", name, "grep", "-q", "^"+r.Env+"=", "/opt/data/.env")
+	put := func() error { return m.hermesPut(ctx, name, k, r) }
+	err = sec.put(slot("hermes", "model"), sumOf(r, k.Sum), err == nil, put, put, save)
+	if m.skipKey(ctx, "Hermes", err) {
+		return nil
+	}
+	return err
+}
+
+// hermesPut writes the key k and the route r into Hermes in the container
+// name, and starts it again.
+func (m *Manager) hermesPut(ctx context.Context, name string, k Key, r hermesRoute) error {
+	v, err := k.open(ctx)
+	if err != nil {
+		return err
+	}
+	if !hermesKeyText.MatchString(v) {
+		return fmt.Errorf("Hermes cannot take your %s key: it holds a character other than letters, digits and . _ ~ + / = : -", k.Kind)
+	}
+	if _, err := output(ctx, m.Podman, strings.NewReader(v), "exec", "-i", "-u", "hermes", name, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript, r.Env); err != nil {
+		return err
+	}
+	if _, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...); err != nil {
+		return err
+	}
+	hermes, _ := Lookup("hermes")
+	_, err = output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), name)
+	return err
+}
