@@ -19,13 +19,6 @@ type hooks struct {
 	// what the app's container runs, after its image; none: as its image
 	// says.
 	args, command []string
-	// ready is a command in the app's container that ends well once the
-	// app is ready, for an app without a health address: waitFor runs it
-	// until then, for readyWait at most, and then goes on with a note
-	// (Hermes' gateway, which a setup of the student's own, such as a
-	// wrong Telegram token, can keep from starting: Hermes' docs, "Gateway
-	// internals", exit 78. kp up must not fail for that).
-	ready []string
 	// files are files the app reads, by their place in its container, with
 	// what they hold: kingo-pod writes them beside the secrets file before
 	// each start and mounts each read-only.

@@ -1,11 +1,13 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
@@ -46,10 +48,6 @@ func init() {
 	appHooks["hermes"] = hooks{
 		args:    hermesArgs,
 		command: []string{"gateway", "run"},
-		// "Exit 0 means ready" (Hermes' cli-commands.md of v1.0.4); right
-		// after a start, kp hermes chat found no gateway yet (CI run
-		// 49558237166)
-		ready: []string{hermesBin, "gateway", "ensure", "--timeout", "20"},
 		setUp: func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error {
 			return m.setUpHermes(ctx, c, sec, save)
 		},
@@ -110,33 +108,47 @@ type hermesRoute struct {
 // (providers.md of v1.0.4, "Anthropic (Native)").
 const hermesAnthropicModel = "claude-sonnet-4-6"
 
-// hermesKey is the project's key Hermes takes, and its route: an
-// OpenRouter key first, as the agents take it, then an Anthropic key, then
-// one at the address of a provider that speaks OpenAI's Chat Completions
-// API and names a model (Hermes' provider custom); ok is false for none.
+// hermesRouteOf is the route of a key at the provider p, for the model
+// the project names ("" for none), and its rank among the project's keys:
+// OpenRouter's first, then Anthropic's, then one at the address of a
+// provider that speaks OpenAI's Chat Completions API and names a model
+// (Hermes' provider custom). ok is false for a key Hermes cannot take.
+func hermesRouteOf(p provider.Provider, model string) (r hermesRoute, rank int, ok bool) {
+	r.Model = model
+	switch {
+	case p.Named() && p.Speaks(provider.Chat) && model != "":
+		r.Provider, r.Base, r.Env = "custom", p.Base(provider.Chat), "KP_MODEL_API_KEY"
+		return r, 2, true
+	case p.Named():
+		return r, 0, false
+	case p.Kind == provider.OpenRouter.Kind:
+		r.Provider, r.Base, r.Env, r.Model = "openrouter", p.Base(provider.Chat), "OPENROUTER_API_KEY", cmp.Or(model, keys.KingoModel)
+		return r, 0, true
+	case p.Kind == provider.Anthropic.Kind:
+		r.Provider, r.Env, r.Model = "anthropic", "ANTHROPIC_API_KEY", cmp.Or(model, hermesAnthropicModel)
+		return r, 1, true
+	}
+	return r, 0, false
+}
+
+// HermesTakes reports whether Hermes can take a key at the provider p,
+// with the model a course's line names for it (hermesRouteOf); kp course
+// build asks it.
+func HermesTakes(p provider.Provider, model string) bool {
+	_, _, ok := hermesRouteOf(p, model)
+	return ok
+}
+
+// hermesKey is the project's key Hermes takes, of those the course gives
+// it, and its route: the first by hermesRouteOf's rank; ok is false for
+// none.
 func hermesKey(c Course) (k Key, r hermesRoute, ok bool) {
-	best := 3
+	best := 0
 	for _, each := range c.Keys {
 		if !slices.Contains(each.Apps, "hermes") {
 			continue
 		}
-		p, rank, route := each.Provider, 3, hermesRoute{Model: each.Model}
-		switch {
-		case p.Named() && p.Speaks(provider.Chat) && each.Model != "":
-			rank, route.Provider, route.Base, route.Env = 2, "custom", p.Base(provider.Chat), "KP_MODEL_API_KEY"
-		case p.Named():
-		case p.Kind == provider.OpenRouter.Kind:
-			rank, route.Provider, route.Base, route.Env = 0, "openrouter", p.Base(provider.Chat), "OPENROUTER_API_KEY"
-			if route.Model == "" {
-				route.Model = keys.KingoModel
-			}
-		case p.Kind == provider.Anthropic.Kind:
-			rank, route.Provider, route.Env = 1, "anthropic", "ANTHROPIC_API_KEY"
-			if route.Model == "" {
-				route.Model = hermesAnthropicModel
-			}
-		}
-		if rank < best {
+		if route, rank, can := hermesRouteOf(each.Provider, each.Model); can && (!ok || rank < best) {
 			best, k, r, ok = rank, each, route, true
 		}
 	}
@@ -239,7 +251,8 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 	if !hermesKeyText.MatchString(v) {
 		return fmt.Errorf("Hermes cannot take your %s key: it holds a character other than letters, digits and . _ ~ + / = : -", k.Kind)
 	}
-	if err := m.hermesEnv(ctx, name, r.Env, v, gave); err != nil {
+	drop := slices.DeleteFunc([]string{gave}, func(n string) bool { return n == "" || n == r.Env })
+	if err := m.hermesEnv(ctx, name, r.Env, v, drop...); err != nil {
 		return err
 	}
 	if _, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...); err != nil {
@@ -256,11 +269,46 @@ func (m *Manager) hermesEnv(ctx context.Context, name, set, key string, drop ...
 }
 
 // hermesRestart starts the course c's Hermes again, so that it reads its
-// .env anew, and waits until its gateway is ready.
+// .env anew.
 func (m *Manager) hermesRestart(ctx context.Context, c Course) error {
 	hermes, _ := Lookup("hermes")
-	if _, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), c.Container("hermes")); err != nil {
-		return err
+	_, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), c.Container("hermes"))
+	return err
+}
+
+// hermesWait is how long WaitForHermes waits at most, and hermesEvery
+// how often it asks.
+var hermesWait, hermesEvery = 2 * time.Minute, 2 * time.Second
+
+// WaitForHermes waits until the gateway of the Hermes in the container
+// name is ready, and says so when it waits, and when in vain: right after
+// a start, Hermes' chat finds no gateway yet ("service_manager_unavailable",
+// CI run 49558237166). kp hermes waits before a chat; kp up and the agents
+// wait for none: no agent reaches Hermes, and a setup of the student's own,
+// such as a wrong token for Telegram, can keep its gateway down for good
+// (Hermes' docs, "Gateway internals": exit 78).
+func (m *Manager) WaitForHermes(ctx context.Context, name string) {
+	deadline := time.Now().Add(hermesWait)
+	for asked := 0; ; asked++ {
+		// "Exit 0 means ready" (Hermes' cli-commands.md of v1.0.4), with
+		// its own deadline, and one for podman's exec, which a stuck
+		// machine on a Mac can hold up
+		ask, cancel := context.WithTimeout(ctx, 30*time.Second)
+		_, err := output(ask, m.Podman, nil, "exec", name, hermesBin, "gateway", "ensure", "--timeout", "20")
+		cancel()
+		switch {
+		case err == nil:
+			return
+		case time.Now().After(deadline):
+			m.say("! Hermes' gateway is not ready after %s. See what it does with: kp logs hermes", hermesWait)
+			return
+		case asked == 0:
+			m.say("Hermes is starting. kingo-pod waits for it, %s at most.", hermesWait)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(hermesEvery):
+		}
 	}
-	return m.waitFor(ctx, c, []App{hermes}, false)
 }

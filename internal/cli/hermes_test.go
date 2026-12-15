@@ -8,7 +8,7 @@ import (
 
 // kp hermes runs Hermes' own command, with every word after it (its
 // flags too), in the container of the Hermes that runs; its exit code is
-// kp's (part V).
+// kp's (part V). Before a chat it waits for Hermes' gateway.
 func TestHermesCommand(t *testing.T) {
 	l := newLaptop(t)
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-hermes"],"State":"running","Labels":{"io.kp.course":"om-2027","io.kp.app":"hermes"}}]`}
@@ -17,6 +17,13 @@ func TestHermesCommand(t *testing.T) {
 	r := l.run("", "hermes", "cron", "list", "--all")
 	if r.code != 3 || !slices.Equal(l.exec, []string{"podman", "exec", "-i", "kingo-pod-om-2027-hermes", "/opt/hermes/bin/hermes", "cron", "list", "--all"}) {
 		t.Errorf("%d %v %s", r.code, l.exec, r.err)
+	}
+	ensure := []string{"exec", "kingo-pod-om-2027-hermes", "/opt/hermes/bin/hermes", "gateway", "ensure"}
+	if f.called(ensure...) != 0 {
+		t.Errorf("a wait without a chat: %v", f.calls)
+	}
+	if r := l.run("", "hermes"); r.code != 3 || f.called(ensure...) != 1 || l.exec[len(l.exec)-1] != "/opt/hermes/bin/hermes" {
+		t.Errorf("a chat: %d %v %v", r.code, l.exec, f.calls)
 	}
 	l.exitCode = 0
 	if r := l.run("", "hermes", "--help"); r.code != 0 || l.exec[len(l.exec)-1] != "--help" || strings.Contains(r.out, "kp hermes") {

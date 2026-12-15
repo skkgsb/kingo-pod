@@ -246,16 +246,11 @@ func forN8n(s Spec, kind string) bool {
 }
 
 // forHermes reports whether Hermes can take the key of the kind
-// (apps.hermesKey): OpenRouter's or Anthropic's, or one at the address of
-// a provider's Chat Completions API whose line is for the agents too:
-// Hermes takes the model the line names for them (checkModel).
+// (apps.HermesTakes), with the model its line names: one only a line for
+// the agents can name (checkModel).
 func forHermes(s Spec, kind string) bool {
-	use := s.Keys[kind]
-	if !use.Named() {
-		return kind == provider.OpenRouter.Kind || kind == provider.Anthropic.Kind
-	}
 	p, _ := s.Provider(kind)
-	return p.Speaks(provider.Chat) && slices.Contains(use.For, "agents")
+	return apps.HermesTakes(p, s.Keys[kind].Model)
 }
 
 // forAgents reports whether the agents can use a key of the kind: its

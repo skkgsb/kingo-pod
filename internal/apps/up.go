@@ -553,17 +553,13 @@ func (m *Manager) network(ctx context.Context, c Course) (map[string]string, err
 	return nil, fmt.Errorf("the network %s has no IPv4 subnet that kingo-pod can use. Podman shows these subnets: %q", c.Network(), strings.TrimSpace(string(out)))
 }
 
-// workspaces makes the folder on the laptop of each app with one
-// (App.Workspace, part V) before its start.
+// workspaces makes the course's folder on the laptop (Course.Workspace,
+// part V) before the start of an app that has it.
 func (m *Manager) workspaces(c Course) error {
-	for _, a := range c.Apps() {
-		if a.Workspace != "" && c.Workspace != "" {
-			if err := os.MkdirAll(c.Workspace, 0o755); err != nil {
-				return err
-			}
-		}
+	if c.Workspace == "" || !slices.ContainsFunc(c.Apps(), func(a App) bool { return a.Workspace != "" }) {
+		return nil
 	}
-	return nil
+	return os.MkdirAll(c.Workspace, 0o755)
 }
 
 // runArgs is the podman run command line of a's container, without the
@@ -623,9 +619,7 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 	if uid, gid, ok := strings.Cut(a.KeepID, ":"); ok && keepID {
 		args = append(args, "--userns", "keep-id:uid="+uid+",gid="+gid)
 	}
-	if h := appHooks[a.Name].args; h != nil {
-		args = append(args, h...)
-	}
+	args = append(args, appHooks[a.Name].args...)
 	vars := map[string]string{"TZ": m.TZ}
 	if h := appHooks[a.Name]; h.env != nil {
 		maps.Copy(vars, h.env(runCtx{m: m, c: c, a: a, sec: sec}))
@@ -873,20 +867,15 @@ END $$;
 // runs: one that stopped never answers.
 var stoppedEvery = 5 * time.Second
 
-// readyWait is how long waitFor waits at most for an app that has a
-// command for that (hooks.ready).
-var readyWait = 2 * time.Minute
-
 // waitFor waits until each of apps answers; say: and says so. An app whose
-// container stopped it waits for no longer. For an app with a command for
-// that (hooks.ready), a wait in vain is a note, not an error.
+// container stopped it waits for no longer.
 func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var late []string
 	var stopped []App
 	for _, a := range apps {
-		if a.Health == "" && appHooks[a.Name].ready == nil {
+		if a.Health == "" {
 			if a.Port == 0 {
 				wg.Go(func() {
 					select {
@@ -908,12 +897,8 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 			continue
 		}
 		wg.Go(func() {
-			gone, asked, limit := false, time.Now(), m.Wait
-			ready := a.Health == "" // hooks.ready
-			if ready {
-				limit = min(limit, readyWait)
-			}
-			if poll(ctx, limit, func() bool {
+			gone, asked := false, time.Now()
+			if poll(ctx, m.Wait, func() bool {
 				if m.answers(ctx, c, a) {
 					return true
 				}
@@ -923,23 +908,16 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 				}
 				return gone
 			}) && !gone {
-				switch {
-				case !say:
-				case a.Port == 0:
-					m.say("✓ %s is running", a.Label)
-				default:
+				if say {
 					m.say("✓ %s is running at http://localhost:%d", a.Label, c.HostPort(a))
 				}
 				return
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			switch {
-			case gone:
+			if gone {
 				stopped = append(stopped, a)
-			case ready:
-				m.say("! %s is not ready after %s, and kingo-pod goes on without it. See what it does with: kp logs %s", a.Label, limit, a.Name)
-			default:
+			} else {
 				late = append(late, a.Label)
 			}
 		})
@@ -967,17 +945,8 @@ func (m *Manager) running(ctx context.Context, name string) bool {
 	return err != nil || strings.TrimSpace(string(out)) != "false"
 }
 
-// answers reports whether a answers on its health address now; an app
-// without one, whether its command for that ends well (hooks.ready).
+// answers reports whether a answers on its health address now.
 func (m *Manager) answers(ctx context.Context, c Course, a App) bool {
-	if ready := appHooks[a.Name].ready; a.Health == "" && ready != nil {
-		// its own deadline (Hermes': 20 s) and podman's exec, which a
-		// stuck machine on a Mac can hold up
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		_, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", c.Container(a.Name)}, ready)...)
-		return err == nil
-	}
 	return m.answersAt(ctx, c.HostPort(a), a.Health)
 }
 

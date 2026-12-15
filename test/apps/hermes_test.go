@@ -64,6 +64,18 @@ func (f *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// saw reports whether a question to the model held s.
+func (f *fakeModel) saw(s string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, a := range f.asked {
+		if strings.Contains(a, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // reachScript prints the addresses of the laptop at which a container
 // reaches the port in its argument: the laptop's name, the container's
 // gateway, slirp4netns' address of the laptop and pasta's.
@@ -82,18 +94,6 @@ for host in hosts:
         pass
 print(" ".join(reached))
 `
-
-// saw reports whether a question to the model held s.
-func (f *fakeModel) saw(s string) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, a := range f.asked {
-		if strings.Contains(a, s) {
-			return true
-		}
-	}
-	return false
-}
 
 // Hermes as an app of a course (part V): kp up starts its gateway apart
 // from the course's network, with no port, the course's key in its .env and
@@ -141,6 +141,15 @@ func TestHermesInPodman(t *testing.T) {
 			got = append(got, strings.TrimSpace(out))
 		}
 		return strings.Join(got, " ")
+	}
+	// set sets each line with kp hermes config set
+	set := func(lines ...[2]string) {
+		t.Helper()
+		for _, kv := range lines {
+			if code, _, e := w.kingo(dir, "hermes", "config", "set", kv[0], kv[1]); code != 0 {
+				t.Fatalf("kp hermes config set %s: %s", kv[0], e)
+			}
+		}
 	}
 	if got := model(); got != "openrouter "+keys.KingoModel+" https://openrouter.ai/api/v1" {
 		t.Errorf("the model: %s", got)
@@ -198,20 +207,9 @@ func TestHermesInPodman(t *testing.T) {
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
 	base := fmt.Sprintf("http://host.containers.internal:%d/v1", ln.Addr().(*net.TCPAddr).Port)
-	for _, kv := range [][2]string{{"model.provider", "custom"}, {"model.base_url", base}, {"model.default", "fake-model"}, {"model.api_key", "fake-key-123"}} {
-		if code, _, e := w.kingo(dir, "hermes", "config", "set", kv[0], kv[1]); code != 0 {
-			t.Fatalf("kp hermes config set %s: %s", kv[0], e)
-		}
-	}
+	set([2]string{"model.provider", "custom"}, [2]string{"model.base_url", base}, [2]string{"model.default", "fake-model"}, [2]string{"model.api_key", "fake-key-123"})
+	// right after a start: kp hermes waits for the gateway before a chat
 	w.podmanOut(t, "restart", "-t", "30", box)
-	ready := false // as kingo-pod waits after a start (hooks.ready)
-	for end := time.Now().Add(2 * time.Minute); !ready && time.Now().Before(end); time.Sleep(time.Second) {
-		_, err := w.podman("", "exec", box, "/opt/hermes/bin/hermes", "gateway", "ensure", "--timeout", "20")
-		ready = err == nil
-	}
-	if !ready {
-		t.Error("the gateway was not ready within 2 minutes of a restart")
-	}
 	if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
 		t.Errorf("chat: %d %s %s", code, out, e)
 	}
@@ -246,11 +244,7 @@ func TestHermesInPodman(t *testing.T) {
 
 	// kp's way from OpenRouter to Anthropic: Hermes drops OpenRouter's
 	// address with the provider (hermesRoute.settings)
-	for _, kv := range [][2]string{{"model.provider", "openrouter"}, {"model.base_url", "https://openrouter.ai/api/v1"}, {"model.provider", "anthropic"}} {
-		if code, _, e := w.kingo(dir, "hermes", "config", "set", kv[0], kv[1]); code != 0 {
-			t.Fatalf("kp hermes config set %s: %s", kv[0], e)
-		}
-	}
+	set([2]string{"model.provider", "openrouter"}, [2]string{"model.base_url", "https://openrouter.ai/api/v1"}, [2]string{"model.provider", "anthropic"})
 	if got := model(); strings.Contains(got, "openrouter.ai") || !strings.HasPrefix(got, "anthropic ") {
 		t.Errorf("Anthropic with OpenRouter's address: %s", got)
 	}
