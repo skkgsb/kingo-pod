@@ -25,7 +25,7 @@ func TestEveryProgramOnEveryPlatform(t *testing.T) {
 			if !strings.Contains(it.URL, it.Version) {
 				t.Errorf("%s %s: the address does not name version %s: %s", name, platform, it.Version, it.URL)
 			}
-			if it.Tree != "" && (it.Main == "" || !strings.HasSuffix(it.URL, ".zip") && !strings.HasSuffix(it.URL, ".tgz")) {
+			if it.Tree != "" && (it.Main == "" || !strings.HasSuffix(it.URL, ".zip") && !strings.HasSuffix(it.URL, ".tgz") && !strings.HasSuffix(it.URL, ".tar.gz")) {
 				t.Errorf("%s %s: a folder without its main file, or not an archive: %+v", name, platform, it)
 			}
 		}

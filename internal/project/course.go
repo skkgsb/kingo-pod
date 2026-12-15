@@ -13,13 +13,15 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
 // Course is what Ensure brings from a course into the project (plan of
 // step 3, "Projekt mit Kurs"): its ai-briefing/ and ai-skills/ into the
 // from-kingo/ folders, at each start; its course-material/ into the
-// project's, whole at a new version, else only what is missing.
+// project's, and its package files (course.PackageFiles, part T) to the
+// project's top, whole at a new version, else only what is missing.
 type Course struct {
 	Name, Title, Version string
 	// Dir is the course, unpacked (course.Installed). "" if it is missing
@@ -110,7 +112,7 @@ func projectPath(name string) (string, bool) {
 	top, rest, ok := strings.Cut(name, "/")
 	switch {
 	case !ok:
-		return "", false
+		return name, slices.Contains(course.PackageFiles, name)
 	case top == "ai-briefing" || top == "ai-skills":
 		return top + "/from-kingo-pod/" + rest, true
 	case top == "course-material":
@@ -119,12 +121,16 @@ func projectPath(name string) (string, bool) {
 	return "", false
 }
 
-// area is the folder of the project that a course file p lies in.
+// area is the folder of the project that a course file p lies in: "."
+// for a package file.
 func area(p string) string {
-	if strings.HasPrefix(p, "course-material/") {
-		return "course-material"
+	top, _, ok := strings.Cut(p, "/")
+	switch {
+	case !ok:
+		return "."
+	case top == "course-material":
+		return top
 	}
-	top, _, _ := strings.Cut(p, "/")
 	return top + "/from-kingo-pod"
 }
 
@@ -213,7 +219,12 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 	next := map[string]string{}
 	real := map[string]bool{}
 	for _, p := range slices.Sorted(maps.Keys(want)) {
-		material := area(p) == "course-material"
+		a := area(p)
+		material := a == "course-material"
+		// a package file: the student's, as course-material/ is, and
+		// writable, for uv add and pnpm add
+		pkg := a == "."
+		students := material || pkg
 		perm := fs.FileMode(0o644)
 		if material {
 			perm = 0o444 // it belongs to the course: copy it to change it
@@ -249,7 +260,7 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 			if err := save(p); err != nil {
 				return out, notes, err
 			}
-		case material && !c.New: // not a new version: the student's file stays
+		case students && !c.New: // not a new version: the student's file stays
 			if sum, ok := had[p]; ok {
 				next[p] = sum
 			}
@@ -275,6 +286,12 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 				if fi.Mode().Perm() != perm {
 					root.Chmod(p, perm)
 				}
+				continue
+			}
+			if pkg && sum == had[p] {
+				// a package file the new version did not change: the
+				// student's uv add or pnpm add stays (code review of part T)
+				next[p] = sum
 				continue
 			}
 			if had[p] != cur {

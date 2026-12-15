@@ -7,8 +7,8 @@
 // its first page (LO1 to LO3). Without the switch soffice says so, and no
 // PDF comes. The lock of Unix sockets holds all the same (LO4). Part S:
 // Anthropic's xlsx skill recalculates a workbook with its recalc.py, a
-// stale value and a formula error (LO6, LO7), with openpyxl in a .venv of
-// the project, as the start note tells the agent (PIP), and under Linux
+// stale value and a formula error (LO6, LO7), with openpyxl through
+// kingo-pod's uv, as the start note tells the agent (UV), and under Linux
 // with gcc (GCC); the docx skill accepts tracked changes with its
 // accept_changes.py (LO8), and soffice turns an old .doc into .docx (LO9);
 // without the switch, recalc.py names it.
@@ -49,8 +49,8 @@ func libreOfficeProbe() string {
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "LO5=$(command -v soffice)"; ` +
 		`echo "GCC=$(cd "$TMPDIR" && printf '#include <dlfcn.h>\n#include <sys/socket.h>\nint kingo(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n' > kingo.c && gcc -shared -fPIC -o kingo.so kingo.c -ldl 2>&1 | tr '\n' ' ' | tail -c 400; test -s kingo.so && echo BUILT)"; ` +
-		`echo "PIP=$({ python3 -m venv .venv && .venv/bin/pip install -q --disable-pip-version-check openpyxl==3.1.5 && .venv/bin/python -c 'import openpyxl; print("OPENPYXL")'; } 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
-		`echo "LO6=$(.venv/bin/python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
+		`echo "UV=$(uv run --no-project --with openpyxl==3.1.5 python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO6=$(uv run --no-project --with openpyxl==3.1.5 python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
 		`echo "LO7=$(python3 check.py book 2>&1 | tail -c 200)"; ` +
 		`echo "LO8=$(python3 skills/docx/scripts/accept_changes.py changes.docx out/accepted.docx 2>&1 | tr '\n' ' ' | tail -c 300; python3 check.py accepted 2>&1 | tail -c 200)"; ` +
 		`echo "LO9=$(soffice --headless --convert-to docx --outdir out old.doc 2>&1 | tr '\n' ' ' | tail -c 200; python3 check.py old 2>&1 | tail -c 200)"; ` +
@@ -222,8 +222,8 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 		t.Errorf("GCC: gcc built nothing in the sandbox: %q", line("GCC"))
 	}
 	t.Logf("GCC: %s", line("GCC"))
-	if !strings.Contains(line("PIP"), "OPENPYXL") {
-		t.Errorf("PIP: no openpyxl in the project's .venv: %q", line("PIP"))
+	if !strings.Contains(line("UV"), "OPENPYXL") {
+		t.Errorf("UV: no openpyxl through uv: %q", line("UV"))
 	}
 	// recalc.py: A3's stale 99 becomes 5, and it finds A4's #DIV/0!
 	if lo6 := line("LO6"); !strings.Contains(lo6, `"status": "errors_found"`) || !strings.Contains(lo6, "#DIV/0!") || !strings.Contains(lo6, "Sheet1!A4") || line("LO7") != "A3=5" {

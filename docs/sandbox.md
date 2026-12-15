@@ -499,19 +499,16 @@ in a container of its own:
   nothing of use, and no other address.
 
 kingo-pod checks before each start what the laptop lacks beside it
-(`poppler-utils`, `python3-venv`, `gcc` and `libc6-dev` with dpkg;
+(`poppler-utils`, `gcc` and `libc6-dev` with dpkg;
 `pdftoppm` on a Mac), asks under Linux to install it with `sudo apt-get`
 (as for the browser's packages), and names the line otherwise (`brew
 install poppler` on a Mac).
 The agent learns of it in its start note, also when the container did not
 start; without it, the briefing tells the agent to name `kp projects
 libreoffice on` instead of looking for a way around the sandbox. The start
-note also tells the agent where a skill's Python packages go: into a
-`.venv` of the project, which kingo-pod's `.gitignore` block keeps out of
-git. Ubuntu's `python3` comes without pip, hence `python3-venv`, and the
-sandbox cannot write `~/.local` (nor, on a Mac, `~/Library`) for `pip
-install --user`. pip reaches PyPI through nono's proxy, which lets every
-host through.
+note also tells the agent to run a skill's Python scripts with uv and the
+packages they need (`uv run --no-project --with openpyxl python …`; see "Packages: uv
+and pnpm").
 
 - What this leaves open. The agent can send any file it can read to the
   container, and LibreOffice reads it there. A flaw in LibreOffice that a
@@ -580,6 +577,73 @@ What differs from clickthrough (the reasons in one place:
   does. With `--yolo` nothing asks.
 - Each session gets a profile of its own in the agent's temporary folder,
   which the server's own process deletes when it ends.
+
+## Packages: uv and pnpm
+
+The agents get Python and JavaScript packages as with plain Claude Code
+(part T; Frank, 15 Dec 2026). kingo-pod brings uv 0.13.15 (with `uvx`),
+pnpm 12.29.0 (with `pnx`, which is `pnpm dlx`) and Node.js 26.15.0 with
+npm and npx, in fixed versions with their SHA-256, like the agents. Small
+scripts in kingo-pod's tools folder start them and come first on the
+agent's PATH, before any the student has. kingo-pod's
+`ai-briefing/from-kingo-pod/uv-and-pnpm.md` in each project tells the agent:
+Python with uv, JavaScript with pnpm, nothing installed globally.
+
+Where they keep what they get:
+
+- **One folder for all projects,** `~/.cache/kingo-pod/packages`: uv's
+  cache (`UV_CACHE_DIR`), the Pythons uv gets (`UV_PYTHON_INSTALL_DIR`),
+  pnpm's store (`PNPM_CONFIG_STORE_DIR`), pnpm's cache with the packages'
+  metadata (`PNPM_CONFIG_CACHE_DIR`: pnpm 12 checks it also when it
+  installs from its lock file, and without it the second project would
+  need the internet again), and under Linux pnpm's locks for its store
+  (`XDG_RUNTIME_DIR` inside the sandbox: pnpm puts them in `/tmp`
+  otherwise, which there the sandbox lets programs write but not read; on
+  a Mac they stay in `/tmp`). Other programs that keep runtime files in
+  `XDG_RUNTIME_DIR` put them there too, where every project's agent
+  reaches them; a socket there is of no use, as kingo-pod locks Unix
+  sockets under Linux. A package comes once, whichever project gets it
+  first.
+  `kp status` shows the folder's size, `kp uninstall` deletes it.
+- **One folder per project,** `~/.cache/kingo-pod/agents/packages/<project>`:
+  uv's tools and the commands of tools and Pythons, pnpm's global
+  packages, settings and state, and npm's cache.
+- **Never the student's own:** not `~/.cache/uv`, `~/.local/share/uv` or
+  pnpm's store in the home folder. Programs outside kingo-pod use those, and
+  they would get what an agent put there.
+- npm and pnpm read an empty file for their logins (`npm_config_userconfig`,
+  `PNPM_CONFIG_NPMRC_AUTH_FILE`): `~/.npmrc`, where the student's are, stays
+  closed (nono's `deny_credentials`), and npm stops when it cannot read it.
+- uv and pnpm reach PyPI, npm's registry and the Pythons on GitHub through
+  nono's proxy, which lets every host through.
+
+A course may put `pyproject.toml`, `uv.lock`, `package.json`,
+`pnpm-lock.yaml` and `pnpm-workspace.yaml` at the top of its folder.
+kingo-pod puts them at the top of each project, writable and in git, where
+`uv add` and `pnpm add` change them. A new version of the course that
+changes one replaces it, after it put a copy that the student changed into
+`kingo-saved/`, as for `course-material/`; one that the version leaves as
+it was stays the student's. `node_modules/` stays out of git (kingo-pod's
+`.gitignore` block); a `.venv` too.
+
+- What this leaves open. Every agent may write the one folder, from every
+  project. It can change a package in uv's cache or pnpm's store, a file
+  of a Python that uv got, or the metadata in pnpm's cache, which pnpm
+  also keeps the packages of `pnx` in. Under Linux uv and pnpm link the packages from
+  there into the projects (hard links, in `.venv` and `node_modules`), so a
+  change reaches every project that has the package, the course's project
+  too. Every `.venv` runs uv's Python from that folder directly, on a Mac
+  as well; there uv and pnpm copy the packages (copy on write), so a
+  package already in a project stays as it was. pnpm says that its store is
+  for "mutually trusted" users only, and uv calls changing its cache by hand
+  "never safe". kingo-pod shares the folder all the same, as a laptop
+  without kingo-pod does for all its programs (Frank, 15 Dec 2026: "Alles
+  geteilt, wie ohne kp").
+- It is a way from one project into another, not out of the sandbox: what
+  an agent changes there runs in another project's agent, inside that
+  agent's sandbox. Outside the sandbox it runs only when the student starts
+  a program of a project in their own terminal, as for everything an agent
+  writes into a project.
 
 ## /tmp: what stays shared
 

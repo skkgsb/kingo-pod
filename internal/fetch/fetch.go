@@ -44,9 +44,10 @@ type Item struct {
 	SHA256  string `toml:"sha256"` // of the downloaded file, in hex
 	Member  string `toml:"member"` // the program's path inside an archive; "" for a plain program
 	// Or a whole folder of the archive (the browser with its libraries, an
-	// npm package): Tree is that folder, Into where it goes in Dir, Main
-	// the file in Dir that shows it is there; Data: Main is no program
-	// (an npm package's package.json).
+	// npm package, Node.js with npm): Tree is that folder, "." for the
+	// whole archive (pnpm's has no folder at its top), Into where it goes
+	// in Dir, Main the file in Dir that shows it is there; Data: Main is no
+	// program (an npm package's package.json).
 	Tree string `toml:"tree"`
 	Into string `toml:"into"`
 	Main string `toml:"main"`
@@ -320,14 +321,20 @@ func install(file string, it Item, dest string) error {
 
 // walk calls fn for each entry of the archive (zip, or tar.gz and tgz) with
 // its cleaned name, its kind and, for a link, where it leads; a regular
-// file's content is r. An error of fn stops it, and so does a name that
-// leads out of the archive's folder (/etc/x, ../x).
+// file's content is r. A hard link (tar) is fs.ModeIrregular, with the name
+// of its file in the archive as link. An error of fn stops it, and so does
+// a name that leads out of the archive's folder (/etc/x, ../x).
 func walk(file string, it Item, fn func(name string, mode fs.FileMode, link string, r io.Reader) error) error {
 	each := fn
 	fn = func(name string, mode fs.FileMode, link string, r io.Reader) error {
-		clean := path.Clean(strings.TrimPrefix(name, "./"))
+		clean := path.Clean(name)
 		if !fs.ValidPath(clean) {
 			return fmt.Errorf("the download of %s holds %q, which is a name that leads out of its folder", it.Name, name)
+		}
+		if mode&fs.ModeIrregular != 0 && link != "" { // a hard link names an entry, as name does
+			if link = path.Clean(link); !fs.ValidPath(link) {
+				return fmt.Errorf("the download of %s holds a hard link to %q, which leads out of its folder", it.Name, link)
+			}
 		}
 		return each(clean, mode, link, r)
 	}
@@ -373,24 +380,38 @@ func walk(file string, it Item, fn func(name string, mode fs.FileMode, link stri
 		if err != nil {
 			return fmt.Errorf("kingo-pod cannot unpack %s: %w", it.Name, err)
 		}
-		mode := h.FileInfo().Mode()
+		mode, link := h.FileInfo().Mode(), ""
 		switch h.Typeflag {
 		case tar.TypeReg, tar.TypeDir:
 		case tar.TypeSymlink:
-			mode = fs.ModeSymlink
-		default: // hard links, devices: nothing kingo keeps
+			mode, link = fs.ModeSymlink, h.Linkname
+		case tar.TypeLink: // the same file again (pnpm's archive)
+			mode, link = fs.ModeIrregular, h.Linkname
+		default: // devices and the like: nothing kingo keeps
 			mode = fs.ModeIrregular
 		}
-		if err := fn(h.Name, mode, h.Linkname, tr); err != nil {
+		if err := fn(h.Name, mode, link, tr); err != nil {
 			return err
 		}
 	}
 }
 
+// inTree is the name of an entry of the archive in it.Tree, if it is in it.
+func (it Item) inTree(name string) (string, bool) {
+	if it.Tree == "." {
+		return name, name != "."
+	}
+	return strings.CutPrefix(name, it.Tree+"/")
+}
+
 // unpackTree puts the folder it.Tree of the archive into dir/it.Into, in one
-// step (fsx.ReplaceDir). Only regular files, folders and links that go down
-// into the folder; each is written through os.Root, so nothing lands
-// outside it, not even through a link an earlier entry made.
+// step (fsx.ReplaceDir). Only regular files, folders, hard links to a file
+// before them, and links that stay in the folder; each is written through
+// os.Root, so nothing lands outside it, not even through a link an earlier
+// entry made. A link with .. (Node.js's bin/npm → ../lib/node_modules/…)
+// could, with other links, lead out: it comes last, where no entry is
+// written through it, and must then lead to something in the folder, as
+// os.Root follows it.
 func unpackTree(file string, it Item, dir string) error {
 	return fsx.ReplaceDir(dir, func(tmp string) error {
 		top := filepath.Join(tmp, filepath.FromSlash(it.Into))
@@ -403,8 +424,12 @@ func unpackTree(file string, it Item, dir string) error {
 		}
 		defer root.Close()
 		var total int64
+		wayOut := func(name, link string) error {
+			return fmt.Errorf("the download of %s holds a link that goes up or out of its folder (%s → %s)", it.Name, name, link)
+		}
+		var later [][2]string // the links that go up: name, target
 		err = walk(file, it, func(name string, mode fs.FileMode, link string, r io.Reader) error {
-			rel, ok := strings.CutPrefix(name, it.Tree+"/")
+			rel, ok := it.inTree(name)
 			if !ok {
 				return nil // outside the folder kingo keeps
 			}
@@ -413,14 +438,26 @@ func unpackTree(file string, it Item, dir string) error {
 			case mode.IsDir():
 				return root.MkdirAll(local, 0o755)
 			case mode&fs.ModeSymlink != 0:
-				// a link with .. could, with other links, lead out
-				if path.IsAbs(link) || slices.Contains(strings.Split(link, "/"), "..") {
-					return fmt.Errorf("the download of %s holds a link that goes up or out of its folder (%s → %s)", it.Name, name, link)
+				switch {
+				case path.IsAbs(link):
+					return wayOut(name, link)
+				case slices.Contains(strings.Split(link, "/"), ".."):
+					later = append(later, [2]string{rel, link})
+					return nil
 				}
 				if err := root.MkdirAll(filepath.Dir(local), 0o755); err != nil {
 					return err
 				}
 				return root.Symlink(link, local)
+			case link != "": // a hard link: the same file again
+				target, ok := it.inTree(link)
+				if fi, err := root.Lstat(filepath.FromSlash(target)); !ok || err != nil || !fi.Mode().IsRegular() {
+					return fmt.Errorf("the download of %s holds a hard link to %s, which is no file of its folder before it", it.Name, link)
+				}
+				if err := root.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+					return err
+				}
+				return root.Link(filepath.FromSlash(target), local)
 			case !mode.IsRegular():
 				return nil
 			}
@@ -447,6 +484,21 @@ func unpackTree(file string, it Item, dir string) error {
 		})
 		if err != nil {
 			return err
+		}
+		for _, l := range later {
+			local := filepath.FromSlash(l[0])
+			if err := root.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+				return err
+			}
+			if root.Symlink(l[1], local) != nil {
+				return wayOut(l[0], l[1])
+			}
+		}
+		for _, l := range later {
+			// os.Root follows a link only inside the folder
+			if _, err := root.Stat(filepath.FromSlash(l[0])); err != nil {
+				return wayOut(l[0], l[1])
+			}
 		}
 		if _, err := os.Stat(filepath.Join(tmp, filepath.FromSlash(it.Main))); err != nil {
 			return fmt.Errorf("the download of %s has no %s", it.Name, it.Main)

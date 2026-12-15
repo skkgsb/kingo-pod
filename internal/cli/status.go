@@ -124,6 +124,10 @@ type looked struct {
 
 	laptop    machine.Info
 	kingoSize int64 // -1: not counted in time
+	// packagesSize is the agents' shared folder of packages
+	// (places.Packages: uv's cache and Pythons, pnpm's store; part T), -1
+	// as kingoSize
+	packagesSize int64
 
 	rc       string
 	rcErr    error    // a shell kingo does not know
@@ -158,18 +162,23 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		lk.newer = newerState(lk)
 	})
 	if sizes {
-		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(ctx, wait)
-			defer cancel()
-			for _, d := range []string{a.Places.Programs(), filepath.Join(a.Places.Share, "agents"), filepath.Join(a.Places.Cache, "agents")} {
-				n, done := dirSize(ctx, d)
-				if !done {
-					lk.kingoSize = -1
-					return
+		// each within wait, -1 when it took longer
+		count := func(n *int64, dirs ...string) {
+			wg.Go(func() {
+				ctx, cancel := context.WithTimeout(ctx, wait)
+				defer cancel()
+				for _, d := range dirs {
+					m, done := dirSize(ctx, d)
+					if !done {
+						*n = -1
+						return
+					}
+					*n += m
 				}
-				lk.kingoSize += n
-			}
-		})
+			})
+		}
+		count(&lk.kingoSize, a.Places.Programs(), filepath.Join(a.Places.Share, "agents"), filepath.Join(a.Places.Cache, "agents"))
+		count(&lk.packagesSize, a.Places.Packages())
 	}
 	broken := func(what, path string, err error, fix string) {
 		lk.broken = append(lk.broken, finding{bad, fmt.Sprintf("kingo-pod cannot read %s (%s): %v. %s", what, a.short(path), err, fix)})
@@ -547,6 +556,9 @@ func (a *App) kingoUses(lk *looked) string {
 	s := ""
 	if lk.kingoSize >= 1e6 {
 		s = " · kingo-pod uses " + size(uint64(lk.kingoSize), 1e9)
+	}
+	if lk.packagesSize >= 1e6 {
+		s += " · the agents' packages " + size(uint64(lk.packagesSize), 1e9)
 	}
 	if lk.apps != nil && lk.apps.size >= 1e6 {
 		s += " · the apps " + size(lk.apps.size, 1e9)

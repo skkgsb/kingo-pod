@@ -55,6 +55,18 @@ func Current() (Places, error) {
 	return From(home, os.Getenv)
 }
 
+// Packages is the one folder of uv's cache, uv's Pythons and pnpm's store
+// for the agents of every project (part T; Frank, 15 Dec 2026: "Alles
+// geteilt, wie ohne kp").
+func (p Places) Packages() string { return filepath.Join(p.Cache, "packages") }
+
+// AgentPackages is the folder of packages of the project id's agents, for
+// what saves no space when shared (part T: uv's tools, pnpm's state, npm's
+// cache).
+func (p Places) AgentPackages(id string) string {
+	return filepath.Join(p.Cache, "agents", "packages", id)
+}
+
 // Courses is where kingo keeps the courses, unpacked: one folder per
 // course, in it one per version (plan of step 3, "Wo was liegt").
 func (p Places) Courses() string { return filepath.Join(p.Share, "courses") }

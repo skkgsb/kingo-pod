@@ -170,3 +170,33 @@ func TestBriefingNamesBoth(t *testing.T) {
 		}
 	}
 }
+
+// The commands for packages start kingo's copies with the student's words,
+// pnx as pnpm dlx, and say what to do when a copy is not there (part T).
+func TestWriteShims(t *testing.T) {
+	copies := t.TempDir()
+	echo := "#!/bin/sh\necho \"$(basename \"$0\") $*\"\n"
+	for _, f := range []string{"node-26/bin/node", "node-26/bin/npm", "uv-0/uv", "uv-0/uvx", "it's pnpm/pnpm"} {
+		path := filepath.Join(copies, f)
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(echo), 0o755)
+	}
+	p := Paths{Node: filepath.Join(copies, "node-26/bin/node"), UV: filepath.Join(copies, "uv-0/uv"), PNPM: filepath.Join(copies, "it's pnpm/pnpm")}
+	dir, err := Write(t.TempDir(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"node": "node -e 1", "npm": "npm -e 1", "uv": "uv -e 1", "uvx": "uvx -e 1", "pnpm": "pnpm -e 1", "pnx": "pnpm dlx -e 1"} {
+		out, err := exec.Command(filepath.Join(dir, "bin", name), "-e", "1").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != want {
+			t.Errorf("%s: %v %q", name, err, out)
+		}
+	}
+	out, err := exec.Command(filepath.Join(dir, "bin", "npx")).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "npx: kingo-pod's npx is not there yet. Ask the student to run this in their own terminal:  kp update") {
+		t.Errorf("npx without its copy: %v %s", err, out)
+	}
+	if again, _ := Write(filepath.Dir(filepath.Dir(dir)), Paths{Node: p.Node}); again == dir {
+		t.Error("the folder's name does not follow the commands")
+	}
+}

@@ -30,10 +30,14 @@ func write(t *testing.T, dir, name, text string) {
 	}
 }
 
-// Only kingo-course.toml and the three folders go into the file; hidden
-// files and what else is in the folder stay out, and kingo says so.
+// Only kingo-course.toml, the three folders and the package files go into
+// the file; hidden files and what else is in the folder stay out, and
+// kingo says so.
 func TestCollect(t *testing.T) {
 	dir := newCourse(t)
+	write(t, dir, "pyproject.toml", "[project]\n")
+	write(t, dir, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	write(t, dir, "requirements.txt", "six\n")
 	write(t, dir, "README.md", "for colleagues")
 	write(t, dir, "notes/plan.md", "x")
 	write(t, dir, ".git/config", "x")
@@ -51,11 +55,11 @@ func TestCollect(t *testing.T) {
 		files = append(files, name)
 	}
 	slices.Sort(files)
-	want := []string{"ai-briefing/about-the-course.md", "ai-skills/find-in-course-material/SKILL.md", "course-material/welcome.md", SpecFile}
+	want := []string{"ai-briefing/about-the-course.md", "ai-skills/find-in-course-material/SKILL.md", "course-material/welcome.md", SpecFile, "pnpm-lock.yaml", "pyproject.toml"}
 	if !slices.Equal(files, want) {
 		t.Errorf("files %v\nwant %v", files, want)
 	}
-	if want := []string{".git/", "README.md", "ai-skills/.claude/", "course-material/.env", "notes/"}; !slices.Equal(c.Left, want) {
+	if want := []string{".git/", "README.md", "ai-skills/.claude/", "course-material/.env", "notes/", "requirements.txt"}; !slices.Equal(c.Left, want) {
 		t.Errorf("left %v\nwant %v", c.Left, want)
 	}
 	if want := []string{"ai-briefing", "ai-skills", "ai-skills/find-in-course-material", "course-material"}; !slices.Equal(c.Dirs, want) {
@@ -98,6 +102,8 @@ func TestCollectRefuses(t *testing.T) {
 		{"a control character", func(dir string) { write(t, dir, "course-material/a\x1b[2J.md", "x") },
 			"holds a character that does not show"},
 		{"a backslash", func(dir string) { write(t, dir, `course-material/a\b.md`, "x") }, `holds a \`},
+		{"a folder for a package file", func(dir string) { write(t, dir, "package.json/x", "x") }, "package.json must be a file"},
+		{"a package file as a link", func(dir string) { os.Symlink(outside, filepath.Join(dir, "uv.lock")) }, "uv.lock is a link"},
 		{"a file for a folder", func(dir string) {
 			os.RemoveAll(filepath.Join(dir, "ai-briefing"))
 			write(t, dir, "ai-briefing", "x")

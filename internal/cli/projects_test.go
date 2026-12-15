@@ -309,7 +309,7 @@ func TestKoReadsBriefingAndSkills(t *testing.T) {
 	for _, x := range conf["instructions"].([]any) {
 		got = append(got, x.(string))
 	}
-	want := []string{filepath.Join(dir, "ai-briefing", "from-kingo-pod", "look-at-pages.md"), filepath.Join(dir, "ai-briefing", "team", "rules.md"), filepath.Join(dir, "ai-memory", "notes-for-next-session.md")}
+	want := []string{filepath.Join(dir, "ai-briefing", "from-kingo-pod", "look-at-pages.md"), filepath.Join(dir, "ai-briefing", "from-kingo-pod", "uv-and-pnpm.md"), filepath.Join(dir, "ai-briefing", "team", "rules.md"), filepath.Join(dir, "ai-memory", "notes-for-next-session.md")}
 	if !slices.Equal(got, want) {
 		t.Errorf("instructions %v", got)
 	}
@@ -584,10 +584,10 @@ func TestProjectsLibreOffice(t *testing.T) {
 	if r := l.run("", "projects", "libreoffice", "maybe", dir); r.code == 0 || !strings.Contains(r.err, "kp projects libreoffice takes on or off") {
 		t.Errorf("maybe: %d %q", r.code, r.err)
 	}
-	l.office = []string{"python3-venv"}
+	l.office = []string{"libc6-dev"}
 	r := l.run("", "projects", "libreoffice", "on", "~/projects/practice")
 	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice have LibreOffice from their next start") ||
-		!strings.Contains(r.out, "Install them once: sudo apt-get install -y python3-venv") || !projects(t, l).Projects[0].LibreOffice {
+		!strings.Contains(r.out, "Install them once: sudo apt-get install -y libc6-dev") || !projects(t, l).Projects[0].LibreOffice {
 		t.Fatalf("on: %d %q %q", r.code, r.out, r.err)
 	}
 	if len(l.terminal) > 0 {
@@ -603,7 +603,7 @@ func TestProjectsLibreOffice(t *testing.T) {
 	// without Podman: the agent starts without it, and knows
 	if r := l.run("", "kpc", dir); r.code != 0 || opens() || !note(down) || note(up) || url() ||
 		!strings.Contains(r.err, "! LibreOffice for the agents runs in Podman, which is not on this laptop. Get it with sudo apt-get install -y podman. The agent starts without LibreOffice.") ||
-		!strings.Contains(r.err, "Install them once: sudo apt-get install -y python3-venv") {
+		!strings.Contains(r.err, "Install them once: sudo apt-get install -y libc6-dev") {
 		t.Errorf("without Podman: %d %q", r.code, r.err)
 	}
 

@@ -509,3 +509,58 @@ func TestCourseWithApps(t *testing.T) {
 		t.Errorf("the skill lacks the node for Jupyter or Langflow:\n%s", s)
 	}
 }
+
+// A course's package files go to the project's top, writable and in git;
+// uv add and pnpm add may change them, and a new version saves the changed
+// one first, as course-material/ does (part T).
+func TestCoursePackageFiles(t *testing.T) {
+	tc := newTestCourse(t)
+	dir := filepath.Join(home(t), "abp")
+	id, _ := newProject(t, dir)
+	pkgs := mapsWith(v1, "pyproject.toml", "[project]\nname = \"abp\"\n")
+	pkgs["uv.lock"] = "version = 1\n"
+	pkgs["package.json"] = "{}\n"
+	res := ensureCourse(t, dir, id, tc.version("1.0.0", true, pkgs))
+	if !slices.Contains(res.Placed.Changed, "pyproject.toml") || read(t, filepath.Join(dir, "uv.lock")) != "version = 1\n" {
+		t.Fatalf("first time: %+v", res.Placed)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "pyproject.toml")); fi == nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("pyproject.toml is %v", fi)
+	}
+	c := tc.version("1.0.0", false, pkgs)
+	if slices.ContainsFunc(c.OutOfGit(), func(l string) bool { return strings.Contains(l, "pyproject") || strings.Contains(l, ".lock") }) {
+		t.Errorf("out of git: %v", c.OutOfGit())
+	}
+
+	// uv add changed both; a start without a new version keeps them, and
+	// puts back one that is gone
+	os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"abp\"\ndependencies = [\"six\"]\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "package.json"), []byte("{\"dependencies\": {\"is-number\": \"7.0.0\"}}\n"), 0o644)
+	os.Remove(filepath.Join(dir, "uv.lock"))
+	res = ensureCourse(t, dir, id, c)
+	if !slices.Equal(res.Placed.Changed, []string{"uv.lock"}) || !strings.Contains(read(t, filepath.Join(dir, "pyproject.toml")), "six") {
+		t.Errorf("same version: %+v", res.Placed)
+	}
+
+	// a new version: the changed pyproject.toml goes to kingo-saved/; a
+	// file the version no longer has goes, as kingo wrote it; package.json,
+	// which the version did not change, stays the student's
+	v2 := mapsWith(v1, "pyproject.toml", "[project]\nname = \"abp\"\nversion = \"2\"\n")
+	v2["package.json"] = "{}\n"
+	res = ensureCourse(t, dir, id, tc.version("1.1.0", true, v2))
+	stamp := filepath.Join(dir, SavedDir, now.Format("2006-01-02-150405"))
+	if !strings.Contains(read(t, filepath.Join(stamp, "pyproject.toml")), "six") || !strings.Contains(read(t, filepath.Join(dir, "pyproject.toml")), "version = \"2\"") {
+		t.Errorf("new version: %+v", res.Placed)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "uv.lock")); err == nil || !slices.Equal(res.Placed.Saved, []string{"pyproject.toml"}) {
+		t.Errorf("uv.lock is still there, or saved %v", res.Placed.Saved)
+	}
+	if !strings.Contains(read(t, filepath.Join(dir, "package.json")), "is-number") {
+		t.Errorf("package.json, unchanged by the version, was replaced: %+v", res.Placed)
+	}
+	// and at the next start too
+	res = ensureCourse(t, dir, id, tc.version("1.1.0", false, v2))
+	if len(res.Placed.Changed) != 0 || !strings.Contains(read(t, filepath.Join(dir, "package.json")), "is-number") {
+		t.Errorf("next start: %+v", res.Placed)
+	}
+}

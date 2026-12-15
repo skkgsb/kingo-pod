@@ -55,9 +55,10 @@ func init() {
 	}
 }
 
-// Tools are what look and clickthrough need; without them only those two
-// do not work.
-var Tools = []string{"browser", "node", "playwright"}
+// Tools are the programs of the agents' tools folder (internal/tools):
+// what look and clickthrough need, and Node.js, uv and pnpm for packages
+// (part T). Without one, only what needs it does not work.
+var Tools = []string{"browser", "node", "playwright", "uv", "pnpm"}
 
 // Names are the programs kingo gets, in the order it names them: the
 // sandbox, the agents, and the Tools.

@@ -94,7 +94,7 @@ const OfficeVar = "KINGO_LIBREOFFICE_URL"
 // container answered. Since part S the office skills of Anthropic run as
 // they are: soffice runs their two macros in the container, and under
 // Linux their soffice.py builds its helper with the gcc kp offers.
-const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it and writes what comes back: soffice --headless --convert-to pdf --outdir <folder> <file> makes a PDF, and --convert-to docx, pptx or xlsx turns an old .doc, .ppt or .xls into the new format. It also runs the two macros of Anthropic's office skills, so the xlsx skill's recalc.py recalculates a workbook's formulas and the docx skill's accept_changes.py accepts tracked changes, also through a skill's scripts/office/soffice.py; no other macro runs. Without the skill, soffice --headless 'vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application' <file>.xlsx recalculates a workbook in place, but LibreOffice then writes the whole file anew, where recalc.py writes back only the values. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Python packages that a skill needs go into a .venv in the project folder: python3 -m venv .venv, then .venv/bin/pip install the packages, and run the skill's scripts with .venv/bin/python. If pdftoppm, gcc (which a skill's soffice.py needs under Linux) or python3's venv is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
+const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it and writes what comes back: soffice --headless --convert-to pdf --outdir <folder> <file> makes a PDF, and --convert-to docx, pptx or xlsx turns an old .doc, .ppt or .xls into the new format. It also runs the two macros of Anthropic's office skills, so the xlsx skill's recalc.py recalculates a workbook's formulas and the docx skill's accept_changes.py accepts tracked changes, also through a skill's scripts/office/soffice.py; no other macro runs. Without the skill, soffice --headless 'vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application' <file>.xlsx recalculates a workbook in place, but LibreOffice then writes the whole file anew, where recalc.py writes back only the values. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Run a skill's Python scripts with uv and the packages they need, for example: uv run --no-project --with openpyxl python <skill>/scripts/recalc.py <file>.xlsx. If pdftoppm or gcc (which a skill's soffice.py needs under Linux) is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
 
 // libreOfficeDownNote is the same when the container did not answer:
 // kingo-pod said why before the start.
@@ -463,6 +463,7 @@ func Build(r Request, e Env) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+	packageFolders(e, key, &p, set, inside)
 	if prov.Local {
 		// A model on this laptop, without a key (part L3): the agent asks
 		// it at its port, which the sandbox opens as it opens the apps'
@@ -575,6 +576,62 @@ func Build(r Request, e Env) (Plan, error) {
 	slices.Sort(p.Set)
 	p.Env = environment(e, set)
 	return p, nil
+}
+
+// packageFolders points uv, pnpm and npm to their folders (part T): one
+// for every project, places.Packages, with uv's cache, uv's Pythons, pnpm's
+// store and pnpm's cache, which save the space and the downloads, as on a
+// laptop without kingo-pod (Frank, 15 Dec 2026: "Alles geteilt, wie ohne
+// kp"); pnpm's cache, its packages' metadata, because pnpm 12 checks them
+// also for an install from its lock file, which without them needs the
+// internet again (CI run 49499699321: ERR_PNPM_NO_OFFLINE_META). And one
+// of this project for what saves nothing: uv's tools, pnpm's state,
+// settings and global packages, npm's cache. Never the student's own
+// (~/.cache/uv, pnpm's store): their programs outside kingo-pod would get
+// what an agent puts there. The gap (docs/sandbox.md): every agent may
+// write the shared folder, and so change a package or a Python that the
+// projects use. Set also without kingo's uv and pnpm: a student's own then
+// finds the same folders.
+func packageFolders(e Env, id string, p *Plan, set, inside map[string]string) {
+	shared, own := e.Places.Packages(), e.Places.AgentPackages(id)
+	bin := filepath.Join(own, "bin")
+	for _, v := range [][2]string{
+		{"UV_CACHE_DIR", filepath.Join(shared, "uv-cache")},
+		{"UV_PYTHON_INSTALL_DIR", filepath.Join(shared, "uv-python")},
+		{"PNPM_CONFIG_STORE_DIR", filepath.Join(shared, "pnpm-store")},
+		{"PNPM_CONFIG_CACHE_DIR", filepath.Join(shared, "pnpm-cache")},
+		{"UV_TOOL_DIR", filepath.Join(own, "uv-tools")},
+		{"UV_TOOL_BIN_DIR", bin},
+		{"UV_PYTHON_BIN_DIR", bin},
+		{"PNPM_HOME", filepath.Join(own, "pnpm")},
+		{"PNPM_CONFIG_HOME", filepath.Join(own, "pnpm-config")},
+		{"PNPM_CONFIG_STATE_DIR", filepath.Join(own, "pnpm-state")},
+		{"npm_config_cache", filepath.Join(own, "npm-cache")},
+	} {
+		set[v[0]] = v[1]
+		p.Dirs = append(p.Dirs, v[1])
+	}
+	if e.GOOS == "linux" {
+		// pnpm's locks for a store that several pnpm share: in
+		// $XDG_RUNTIME_DIR, else /tmp, which under Linux the sandbox lets
+		// programs write but not read (pnpm's docs, storeDir); a Mac's
+		// sandbox reads /tmp. Other programs keep their runtime files
+		// there too, where every project's agent reaches them; their
+		// sockets are of no use under Linux, where kp locks Unix sockets.
+		// Inside the sandbox only: nono has its own use for the variable.
+		locks := filepath.Join(shared, "pnpm-locks")
+		inside["XDG_RUNTIME_DIR"] = locks
+		p.Dirs = append(p.Dirs, locks)
+	}
+	p.Profile.Writable = append(p.Profile.Writable, shared, own)
+	if e.Tools != "" {
+		// an empty file for the logins of npm and pnpm: ~/.npmrc, where
+		// theirs are, stays closed (nono's deny_credentials), and npm then
+		// stops
+		npmrc := tools.Npmrc(e.Tools)
+		set["npm_config_userconfig"] = npmrc
+		set["PNPM_CONFIG_NPMRC_AUTH_FILE"] = npmrc
+	}
 }
 
 // envPorts is ports as launch.sh reads them: "5678 7860".
@@ -1152,12 +1209,18 @@ func (p Plan) ProfilePath() string {
 }
 
 // Prepare makes the folders and writes the files and the profile. The
-// project and the agent's own folder are open to the agent; there Prepare
-// works through os.Root and replaces a link where it makes a folder
-// (fsx.RealDir), so that a link the agent put there does not lead kingo out.
+// project, the agent's own folder and every folder it may write (its
+// caches, the folder of packages that all projects share) are open to the
+// agent; there Prepare works through os.Root and replaces a link where it
+// makes a folder (fsx.RealDir), so that a link that an agent put there
+// does not lead kingo, or another project's start, astray.
 func (p Plan) Prepare() error {
-	if err := os.MkdirAll(p.Profile.ConfigDir, 0o700); err != nil {
-		return err
+	// their parents are kingo's or the student's, which no agent writes
+	tops := slices.Concat([]string{p.Profile.ConfigDir}, p.Profile.Writable)
+	for _, top := range tops {
+		if err := os.MkdirAll(top, 0o700); err != nil {
+			return err
+		}
 	}
 	var roots []*os.Root
 	defer func() {
@@ -1165,7 +1228,7 @@ func (p Plan) Prepare() error {
 			r.Close()
 		}
 	}()
-	for _, top := range []string{p.Dir, p.Profile.ConfigDir} {
+	for _, top := range slices.Concat([]string{p.Dir}, tops) {
 		r, err := os.OpenRoot(top)
 		if err != nil {
 			return err

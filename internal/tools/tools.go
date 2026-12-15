@@ -9,6 +9,11 @@
 // and with the locks of setup.js: no page reaches a service on this laptop
 // over http or a WebSocket.
 //
+// Beside them, the commands for packages (part T): node, npm and npx of
+// kingo's Node.js, uv and uvx, pnpm and pnx (pnpm dlx), each a small script
+// that starts the fixed copy, so that they come before the student's own on
+// the agent's PATH.
+//
 // kingo writes them before each session, with the paths of the fixed
 // copies, into a folder named after its content: a session that runs keeps
 // its folder when a newer kingo writes another.
@@ -19,8 +24,10 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
@@ -40,9 +47,11 @@ var AppPorts = []int{3000, 4040, 5432, 5678, 5679, 6333, 6334, 7860, 8000, 8888,
 // Paths are the fixed copies look and clickthrough use; a copy that is not
 // there yet makes them say what to do.
 type Paths struct {
-	Node       string // the program node
+	Node       string // the program node, in Node.js's bin/ with npm and npx
 	Browser    string // chrome-headless-shell
 	Playwright string // the folder that holds node_modules/playwright-core
+	UV         string // the program uv, with uvx beside it (part T)
+	PNPM       string // the program pnpm
 	// Psql is kp itself, which bin/psql links to: under that name it is
 	// kingo-pod's small psql (internal/psql), for the agents to reach the
 	// course's PostgreSQL on a laptop without psql (part 7k); "" for none.
@@ -62,6 +71,11 @@ func (p Paths) Ready() bool {
 	return true
 }
 
+// Npmrc is an empty file in the folder Write made: the agent's npm and
+// pnpm read it in place of the student's ~/.npmrc, which holds their
+// logins (part T).
+func Npmrc(dir string) string { return filepath.Join(dir, "npmrc") }
+
 // MCPCommand is browser-mcp in the folder Write made.
 func MCPCommand(dir string) string { return filepath.Join(dir, "bin", "browser-mcp") }
 
@@ -79,10 +93,48 @@ var files = []struct {
 	{"look.cjs", "assets/look.cjs", 0o644},
 }
 
-// Write puts look, clickthrough, browser-mcp, soffice and psql into
-// <programs>/tools/<name> and returns that folder; its bin/ goes on the
-// agent's PATH. Other folders there go, but the newest of them, for a
-// session that may still use it.
+// shim starts program as name, with first before the student's words,
+// or says what to do when kingo has not got it yet.
+func shim(name, program string, first ...string) string {
+	words := ""
+	for _, w := range first {
+		words += shell.Quote(w) + " "
+	}
+	return fmt.Sprintf(`#!/bin/sh
+# kingo-pod's %[1]s (part T): the fixed copy, before the student's own on the PATH.
+program=%[2]s
+if [ ! -x "$program" ]; then
+  echo "%[1]s: kingo-pod's %[1]s is not there yet. Ask the student to run this in their own terminal:  kp update" >&2
+  exit 127
+fi
+exec "$program" %[3]s"$@"
+`, name, shell.Quote(program), words)
+}
+
+// shims are the commands for packages, by their path in the folder; none
+// for a program kingo has no path of.
+func (p Paths) shims() map[string]string {
+	out := map[string]string{}
+	if p.Node != "" {
+		for _, n := range []string{"node", "npm", "npx"} {
+			out["bin/"+n] = shim(n, filepath.Join(filepath.Dir(p.Node), n))
+		}
+	}
+	if p.UV != "" {
+		out["bin/uv"] = shim("uv", p.UV)
+		out["bin/uvx"] = shim("uvx", filepath.Join(filepath.Dir(p.UV), "uvx"))
+	}
+	if p.PNPM != "" {
+		out["bin/pnpm"] = shim("pnpm", p.PNPM)
+		out["bin/pnx"] = shim("pnx", p.PNPM, "dlx")
+	}
+	return out
+}
+
+// Write puts look, clickthrough, browser-mcp, soffice, psql and the
+// commands for packages into <programs>/tools/<name> and returns that
+// folder; its bin/ goes on the agent's PATH. Other folders there go, but
+// the newest of them, for a session that may still use it.
 func Write(programs string, p Paths) (string, error) {
 	quote := shell.Quote
 	h := sha256.New()
@@ -95,6 +147,10 @@ func Write(programs string, p Paths) (string, error) {
 		texts[i] = strings.NewReplacer("__NODE__", quote(p.Node), "__BROWSER__", quote(p.Browser),
 			"__PLAYWRIGHT__", quote(p.Playwright)).Replace(string(data))
 		h.Write([]byte(f.name + "\x00" + texts[i] + "\x00"))
+	}
+	shims := p.shims()
+	for _, name := range slices.Sorted(maps.Keys(shims)) {
+		h.Write([]byte(name + "\x00" + shims[name] + "\x00"))
 	}
 	h.Write([]byte("bin/psql\x00" + p.Psql))
 	parent := filepath.Join(programs, "tools")
@@ -112,6 +168,14 @@ func Write(programs string, p Paths) (string, error) {
 			if err := os.WriteFile(path, []byte(text), f.mode); err != nil {
 				return err
 			}
+		}
+		for name, text := range shims {
+			if err := os.WriteFile(filepath.Join(tmp, filepath.FromSlash(name)), []byte(text), 0o755); err != nil {
+				return err
+			}
+		}
+		if err := os.WriteFile(Npmrc(tmp), nil, 0o644); err != nil {
+			return err
 		}
 		if p.Psql != "" {
 			if err := os.Symlink(p.Psql, filepath.Join(tmp, "bin", "psql")); err != nil {
@@ -138,7 +202,7 @@ To click through a page as a person would (fill in a form, press a button, read 
 
 The names say what they do: look takes a picture of a page, clickthrough clicks through it, and to read the internet you have your web tools.
 
-In look and clickthrough, http addresses and WebSockets are closed, so that no page can reach the programs on this laptop. For a dev server of this project (Vite and the like), run: ` + "`clickthrough --dev <port> <script.cjs>`" + `; the sandbox opens one port for it, ` + "`$KINGO_DEV_PORT`" + `. Under Linux and in WSL you may start the dev server yourself on that port (npm run dev). On a Mac the sandbox lets no program listen there: say so, and leave it to the student to start it in their own terminal.
+In look and clickthrough, http addresses and WebSockets are closed, so that no page can reach the programs on this laptop. For a dev server of this project (Vite and the like), run: ` + "`clickthrough --dev <port> <script.cjs>`" + `; the sandbox opens one port for it, ` + "`$KINGO_DEV_PORT`" + `. Under Linux and in WSL you may start the dev server yourself on that port (pnpm dev). On a Mac the sandbox lets no program listen there: say so, and leave it to the student to start it in their own terminal.
 
 When ` + "`$KINGO_OPEN_LAPTOP`" + ` is 1, the student started you without questions, and this laptop is open to you: servers on any port, curl to every port here, and in clickthrough the pages of this laptop by http and WebSocket too, without --dev; a page of the internet gets https only there. Leave alone what is not part of this project.
 
@@ -149,6 +213,19 @@ When look or clickthrough says the browser is missing or cannot start, do not tr
 A browser you drive step by step (open a page, click, type, read it), with the same locks, comes when the student gives this project a browser: ` + "`kp projects`" + `, then the project, then "Give its agents a browser" (or ` + "`kp projects browser on`" + ` in the project's folder), and a new start. Then you have the tools of the server ` + "`browser`" + `; it opens https pages and the dev server, not files.
 
 To turn documents and slides into PDF (soffice) and pictures (pdftoppm), or to recalculate a workbook's formulas, this project needs LibreOffice, which runs in a container of kingo-pod's, outside the sandbox. Your start note says when the project has it. Without it, do not look for a way around it, such as another LibreOffice or a compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
+`
+
+// PackagesBriefing is what kingo tells the agents about Python and
+// JavaScript packages (part T), in ai-briefing/from-kingo-pod/.
+const PackagesBriefing = `# Python and JavaScript packages
+
+For Python, use uv. ` + "`uv add <package>`" + ` puts a package into this project (pyproject.toml and uv.lock; ` + "`uv init --bare`" + ` first if there is no pyproject.toml), ` + "`uv run <script.py>`" + ` runs a script with the project's packages, and ` + "`uvx <tool>`" + ` runs a tool without installing it. A script that is no part of the project, such as a skill's: ` + "`uv run --no-project --with <package> python <script.py>`" + `.
+
+For JavaScript, use pnpm: ` + "`pnpm add <package>`" + `, ` + "`pnpm install`" + `, ` + "`pnpm dev`" + `, and ` + "`pnx <tool>`" + ` in place of npx. node, npm and npx are here too.
+
+Install nothing globally (no ` + "`pip install --user`" + `, ` + "`npm install -g`" + ` or ` + "`pnpm add -g`" + `): packages belong to the project, whose files name them, so that the project works the same on another laptop. uv and pnpm keep what they download in one folder for all projects on this laptop: a package that another project has already comes without a download.
+
+When uv, pnpm or node says that it is not there yet, do not install another one: tell the student the command it names.
 `
 
 // MCPServer is the name of browser-mcp among the agent's MCP servers: its
