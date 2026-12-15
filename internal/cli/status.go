@@ -124,6 +124,9 @@ type looked struct {
 
 	laptop    machine.Info
 	kingoSize int64 // -1: not counted in time
+	// packagesSize is the agents' shared folder of packages
+	// (places.Packages: uv's cache and Pythons, pnpm's store; part T)
+	packagesSize int64
 
 	rc       string
 	rcErr    error    // a shell kingo does not know
@@ -168,6 +171,9 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 					return
 				}
 				lk.kingoSize += n
+			}
+			if n, done := dirSize(ctx, a.Places.Packages()); done {
+				lk.packagesSize = n
 			}
 		})
 	}
@@ -547,6 +553,9 @@ func (a *App) kingoUses(lk *looked) string {
 	s := ""
 	if lk.kingoSize >= 1e6 {
 		s = " · kingo-pod uses " + size(uint64(lk.kingoSize), 1e9)
+	}
+	if lk.packagesSize >= 1e6 {
+		s += " · the agents' packages " + size(uint64(lk.packagesSize), 1e9)
 	}
 	if lk.apps != nil && lk.apps.size >= 1e6 {
 		s += " · the apps " + size(lk.apps.size, 1e9)

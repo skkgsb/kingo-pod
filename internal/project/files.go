@@ -108,6 +108,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 		filepath.Join(helpSkillDir, "SKILL.md"):                            helpSkill,
 		filepath.Join(helpSkillDir, helpGuide):                             docs.StudentGuide,
 		filepath.Join("ai-briefing", "from-kingo-pod", "look-at-pages.md"): tools.Briefing,
+		filepath.Join("ai-briefing", "from-kingo-pod", "packages.md"):      tools.PackagesBriefing,
 	}
 	if c != nil && len(c.Apps) > 0 {
 		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
@@ -434,7 +435,8 @@ var ignored = []string{
 	"__pycache__/",
 	".venv/",
 	".ipynb_checkpoints/",
-	"look/", // the pictures of look
+	"node_modules/", // pnpm install makes it again from the lock file (part T)
+	"look/",         // the pictures of look
 }
 
 // gitignoreBody is kingo's block. With a course, the course's lines come

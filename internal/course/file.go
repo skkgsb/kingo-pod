@@ -76,7 +76,7 @@ type Head struct {
 // Reserved are the names of what kingo itself writes into each project's
 // from-kingo/ folders, by their place in a course: a course file there
 // would take their place (internal/project).
-var Reserved = []string{"ai-briefing/look-at-pages.md", "ai-skills/write-notes-for-next-session", "ai-skills/use-the-apps", "ai-skills/kingo-pod-help"}
+var Reserved = []string{"ai-briefing/look-at-pages.md", "ai-briefing/packages.md", "ai-skills/write-notes-for-next-session", "ai-skills/use-the-apps", "ai-skills/kingo-pod-help"}
 
 var (
 	// ErrHave means the file holds the version kingo has, with the same
@@ -528,12 +528,12 @@ func checkPath(name string, dir bool) string {
 		}
 	}
 	switch {
-	case name == SpecFile && dir:
+	case (name == SpecFile || slices.Contains(PackageFiles, name)) && dir:
 		return "must be a file"
-	case name == SpecFile:
+	case name == SpecFile || slices.Contains(PackageFiles, name):
 		return ""
 	case !slices.Contains(Parts, parts[0]):
-		return "is no part of a course. A course holds " + SpecFile + ", " + strings.Join(Parts, "/, ") + "/"
+		return "is no part of a course. A course holds " + SpecFile + ", " + strings.Join(Parts, "/, ") + "/, and the files " + strings.Join(PackageFiles, ", ")
 	case len(parts) == 1 && !dir:
 		return "must be a folder"
 	case parts[0] == DataFolder:

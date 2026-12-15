@@ -48,7 +48,7 @@ type Contents struct {
 }
 
 // Collect reads the course in dir as kingo course build puts it into a
-// file: kingo-course.toml and its folders (Parts), without hidden files. A
+// file: kingo-course.toml, its folders (Parts) and its PackageFiles, without hidden files. A
 // link, a name a course cannot hold, two names that are one on a Mac, or
 // a course too large stop it. It reads through os.Root, so that nothing
 // leads it out of dir.
@@ -109,7 +109,7 @@ func Collect(dir string) (*Contents, error) {
 	for _, e := range top {
 		name := e.Name()
 		switch {
-		case name == SpecFile:
+		case name == SpecFile || slices.Contains(PackageFiles, name):
 			if err := add(name, e); err != nil {
 				return nil, err
 			}

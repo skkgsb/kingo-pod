@@ -136,8 +136,17 @@ libreoffice on`, or `libreoffice = true` under `[agents]` in a course's
 runs it in a container of its own (Gotenberg, in Podman, with no way out
 of its network), and the agents send it files through one port
 (`docs/sandbox.md`, "A project's LibreOffice"). kp names what the laptop
-lacks beside it (pdftoppm, and python3-venv under Linux), and under Linux
-offers to install it with `sudo apt-get`.
+lacks beside it (pdftoppm, and gcc with C's headers under Linux), and under
+Linux offers to install it with `sudo apt-get`.
+
+The agents get Python and JavaScript packages as with plain Claude Code:
+kp puts uv, pnpm and Node.js with npm, in fixed versions, on their PATH.
+uv's cache, the Pythons uv gets and pnpm's store are one folder for all
+projects (`~/.cache/kingo-pod/packages`), and an agent in one project can
+change what another uses there; the rest is per project. A course may put
+`pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml` and
+`pnpm-workspace.yaml` at its top, and kp puts them at the top of each
+project (`docs/sandbox.md`, "Packages: uv and pnpm").
 
 ## Apps
 

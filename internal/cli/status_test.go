@@ -191,6 +191,9 @@ func TestStatusAll(t *testing.T) {
 	if r := l.run("", "kpc", "~/.ssh"); r.code == 0 {
 		t.Fatalf("kpc in ~/.ssh worked")
 	}
+	// the agents' packages, shared by the projects (part T)
+	os.MkdirAll(filepath.Join(l.places.Packages(), "uv-cache"), 0o755)
+	os.WriteFile(filepath.Join(l.places.Packages(), "uv-cache", "wheel"), make([]byte, 2e6), 0o644)
 	r := l.run("", "status", "--all")
 	if r.code != 0 {
 		t.Fatalf("%d %q", r.code, r.err)
@@ -202,7 +205,7 @@ func TestStatusAll(t *testing.T) {
 		" · newest: 2.0.0-rc.1\n",
 		"System       "+versions.Platform()+" · Mac · macOS 27.2.1 · Apple M3 · 8 cores\n",
 		"Shell        /bin/bash · ~/.bash_profile · kingo-pod's lines: "+strings.Join(shell.Names, " ")+"\n",
-		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there\n",
+		"Programs     nono "+versions.Version("nono")+" there · Claude Code "+versions.Version("claude")+" there · OpenCode "+versions.Version("opencode")+" there · Codex "+versions.Version("codex")+" there · Chrome (for look) "+versions.Version("browser")+" there · Node.js "+versions.Version("node")+" there · playwright-core "+versions.Version("playwright")+" there · uv "+versions.Version("uv")+" there · pnpm "+versions.Version("pnpm")+" there\n",
 		"Settings     settings: tab-completion on · commits on · nono-list off · right-click kpc kpo kpx\n",
 		"Right-click  kingo-pod - ", "kingo-pod - Claude Code.workflow",
 		"Projects     practice · ~/projects/practice · key: course key · used last · id ",
@@ -210,6 +213,7 @@ func TestStatusAll(t *testing.T) {
 		"Keys         course key (openrouter) · added today 11:40 · checked today 11:40: $7.40 of $10 left this week\n",
 		"Login        no Claude login\n",
 		"Places       ~/.config/kingo-pod · ~/.local/share/kingo-pod · ~/.local/state/kingo-pod · ~/.cache/kingo-pod\n",
+		" · the agents' packages 2 MB\n",
 		"Last error   ", " · kp kpc · there is no folder ")
 	if strings.Contains(r.out, goodKey) || strings.Contains(r.out, keys.Mask(goodKey)) {
 		t.Errorf("a key in status --all:\n%s", r.out)

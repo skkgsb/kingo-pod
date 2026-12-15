@@ -44,6 +44,12 @@ const DataFolder = "course-data"
 // "… (course v3)" (Skizze, "Kurs machen", Runde 34).
 const TemplatesFolder = "app-templates"
 
+// PackageFiles are the files at a course's top that name its Python and
+// JavaScript packages, for uv and pnpm (part T; Frank, 15 Dec 2026: "Ja").
+// kingo puts them at the top of each project, where uv and pnpm look for
+// them, writable and in git: uv add and pnpm add change them.
+var PackageFiles = []string{"pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"}
+
 // Parts are the folders a course holds.
 // And the folders its apps read (apps.App.CourseFolder): mail-case/, the
 // case of the mail service (plan of step 6, part 6g).

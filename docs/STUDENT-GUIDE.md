@@ -408,13 +408,31 @@ brew install poppler
 
 #### LibreOffice on Windows
 
-**Say yes when kingo-pod asks** to install poppler-utils, python3-venv,
-gcc and libc6-dev in Ubuntu, and type your Ubuntu password. Or install them
+**Say yes when kingo-pod asks** to install poppler-utils, gcc and
+libc6-dev in Ubuntu, and type your Ubuntu password. Or install them
 yourself:
 
 ```sh
-sudo apt-get install -y poppler-utils python3-venv gcc libc6-dev
+sudo apt-get install -y poppler-utils gcc libc6-dev
 ```
+
+### Python and JavaScript packages
+
+**Ask the agent for the package you need**, for example "use pandas for
+this". It installs Python packages with uv and JavaScript packages with
+pnpm, which kingo-pod brings, and names them in the project's files:
+`pyproject.toml` and `uv.lock`, or `package.json` and `pnpm-lock.yaml`.
+These files are in git, so the project installs the same way on another
+laptop. A course may bring them already.
+
+**Your projects share one folder of packages**,
+`~/.cache/kingo-pod/packages`, so each package downloads only once. `kp
+status` shows how large it is, and `kp uninstall` deletes it.
+
+**The sharing has a price.** An agent in one project can change a package
+or a Python in that folder, and the change reaches every project that uses
+it, your course's project too. The sandbox does not stop this. Keep it in
+mind when an agent works with code or files that you do not trust.
 
 ## The apps of your course
 

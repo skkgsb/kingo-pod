@@ -173,13 +173,37 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Podman, LibreOffice for the deck and the .doc, pdftoppm, venv and gcc
+      - name: Podman, LibreOffice for the deck and the .doc, pdftoppm and gcc
         if: runner.os == 'Linux'
-        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils python3-venv gcc libc6-dev
+        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils gcc libc6-dev
       - name: pdftoppm
         if: runner.os == 'macOS'
         run: brew install poppler
       - run: go test -tags 'sandbox libreoffice' -run '^TestLibreOfficeInTheSandbox$' -v -timeout 30m ./test/sandbox
+
+  # Python and JavaScript packages for the agents (part T,
+  # test/sandbox/packages_test.go): two projects of a course with
+  # pyproject.toml, uv.lock, package.json and pnpm-lock.yaml; in the first
+  # the real Claude Code runs kp's uv (with a Python of uv's own), pnpm and
+  # node in the sandbox, in the second both work offline from the folder
+  # the projects share; nothing lands in the student's own folders. Also on
+  # Linux for arm64: uv, pnpm and Node.js are a download per processor type.
+  sandbox-packages:
+    name: sandbox-packages (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: *systems
+        include:
+          - os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -tags 'sandbox packages' -run '^TestPackagesInTheSandbox$' -v -timeout 25m ./test/sandbox
 
   # The Claude login with the real nono and the real Claude Code (part
   # M4, test/sandbox/login_flow_test.go): a login, two sessions at once,

@@ -94,6 +94,16 @@ it. [The notes on
 the sandbox](sandbox.md) say what the container can reach. Without the two
 lines, a student can turn it on with `kp projects libreoffice on`.
 
+**Give the course its packages** when your students work with Python or
+JavaScript. Make them in the course folder with uv or pnpm, as in any
+project: `uv add pandas` writes `pyproject.toml` and `uv.lock`, and `pnpm
+add chart.js` writes `package.json` and `pnpm-lock.yaml`. `kp course build`
+takes these files and `pnpm-workspace.yaml` from the top of the course
+folder. kingo-pod puts them at the top of each student's project, in git and
+writable, where the agents' uv and pnpm find them. A new version of the
+course replaces them; a copy that the student changed goes to
+`kingo-saved/` first. `.venv/` and `node_modules/` stay out of the package.
+
 **To give your students Anthropic's office skills**, put their folders,
 each with its `LICENSE.txt`, into `ai-skills/`: `docx`, `pptx`, `xlsx` and
 `pdf` from <https://github.com/anthropics/skills>, under the Apache License

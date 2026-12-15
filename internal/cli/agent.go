@@ -638,27 +638,28 @@ func (a *App) get(ctx context.Context, it fetch.Item) (string, error) {
 	return fetch.Get(ctx, a.HTTP, it, a.Places.Programs(), a.Places.Cache)
 }
 
-// writeTools gets what look and clickthrough need and writes them for this
-// session, with psql linked to that program ("" for none); it returns
-// their folder, the fixed copies the sandbox must read for them, and
-// whether all of them are there (ready: also for the project's browser).
-// Without them the agent starts all the same.
+// writeTools gets what look and clickthrough need, and the programs for
+// packages (part T), and writes them for this session, with psql linked
+// to that program ("" for none); it returns their folder, the fixed copies
+// the sandbox must read for them, and whether all that look needs is there
+// (ready: also for the project's browser). Without them the agent starts
+// all the same.
 func (a *App) writeTools(ctx context.Context, psql string) (string, []string, bool) {
 	share := a.Places.Programs()
 	p := tools.Paths{Psql: psql}
 	var read []string
 	failed := false
-	for _, name := range versions.Tools {
+	for _, name := range slices.Concat(versions.Tools, versions.Packages) {
 		it, err := versions.Item(name, versions.Platform())
 		if err != nil {
-			fmt.Fprintf(a.Err, "! %v, so look and clickthrough do not work.\n", err)
+			fmt.Fprintf(a.Err, "! %v, so the agent does not have it.\n", err)
 			continue
 		}
-		// one that cannot be got is enough: look needs all three, and the
-		// student should not wait for the others
+		// one that cannot be got is enough: the internet is likely gone,
+		// and the student should not wait for the others
 		if !failed {
 			if _, err := a.get(ctx, it); err != nil {
-				fmt.Fprintf(a.Err, "! kingo-pod could not download %s now, so look and clickthrough do not work in this session.\n  The error was: %v\n", versions.Label(name), err)
+				fmt.Fprintf(a.Err, "! kingo-pod could not download %s now, so in this session the agent may lack look and clickthrough, node, uv or pnpm. kp update gets them later.\n  The error was: %v\n", versions.Label(name), err)
 				failed = true
 			}
 		}
@@ -669,6 +670,10 @@ func (a *App) writeTools(ctx context.Context, psql string) (string, []string, bo
 			p.Node = it.Program(share)
 		case "playwright":
 			p.Playwright = it.Dir(share)
+		case "uv":
+			p.UV = it.Program(share)
+		case "pnpm":
+			p.PNPM = it.Program(share)
 		}
 		if isDir(it.Dir(share)) {
 			read = append(read, it.Dir(share))
@@ -676,10 +681,10 @@ func (a *App) writeTools(ctx context.Context, psql string) (string, []string, bo
 	}
 	dir, err := tools.Write(a.Places.Programs(), p)
 	if err != nil {
-		fmt.Fprintf(a.Err, "! kingo-pod could not write look and clickthrough: %v\n", err)
+		fmt.Fprintf(a.Err, "! kingo-pod could not write the agent's tools (look, clickthrough, uv, pnpm and others): %v\n", err)
 		return "", nil, false
 	}
-	return dir, read, !failed && p.Ready()
+	return dir, read, p.Ready()
 }
 
 // psqlFor is kp, self, as the agents' psql (part 7k): AGENTS.md tells them

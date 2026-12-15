@@ -159,10 +159,11 @@ func TestGetMissingMemberAndNoURL(t *testing.T) {
 	}
 }
 
-// entry is one file of a test archive: a link when link is set.
+// entry is one file of a test archive: a link when link is set, a hard
+// link (tgz only) when hard is set.
 type entry struct {
-	name, body, link string
-	mode             int64
+	name, body, link, hard string
+	mode                   int64
 }
 
 func treeZip(t *testing.T, files []entry) []byte {
@@ -192,8 +193,11 @@ func treeTgz(t *testing.T, files []entry) []byte {
 	tw := tar.NewWriter(gz)
 	for _, f := range files {
 		h := &tar.Header{Name: f.name, Mode: f.mode, Size: int64(len(f.body)), Typeflag: tar.TypeReg}
-		if f.link != "" {
+		switch {
+		case f.link != "":
 			h.Typeflag, h.Linkname, h.Size = tar.TypeSymlink, f.link, 0
+		case f.hard != "":
+			h.Typeflag, h.Linkname, h.Size = tar.TypeLink, f.hard, 0
 		}
 		tw.WriteHeader(h)
 		tw.Write([]byte(f.body))
@@ -254,6 +258,39 @@ func TestGetTree(t *testing.T) {
 	}
 }
 
+// pnpm's archive has no folder at its top and holds hard links; Node.js's
+// links bin/npm to ../lib/node_modules/npm/bin/npm-cli.js (part T).
+func TestGetTreeWholeArchiveAndLinks(t *testing.T) {
+	pnpm := treeTgz(t, []entry{
+		{name: "pnpm", body: "#!/bin/sh\n", mode: 0o755},
+		{name: "dist/node_modules/nopt/LICENSE", body: "ISC", mode: 0o644},
+		{name: "dist/node_modules/semver/LICENSE", hard: "dist/node_modules/nopt/LICENSE"},
+	})
+	node := treeTgz(t, []entry{
+		{name: "node-v26/bin/npm", link: "../lib/node_modules/npm/bin/npm-cli.js"},
+		{name: "node-v26/bin/node", body: "#!/bin/sh\n", mode: 0o755},
+		{name: "node-v26/lib/node_modules/npm/bin/npm-cli.js", body: "npm", mode: 0o755},
+	})
+	srv, _ := serve(t, map[string][]byte{"/pnpm.tgz": pnpm, "/node.tgz": node})
+	share := t.TempDir()
+	p := Item{Name: "pnpm", Version: "12", URL: srv.URL + "/pnpm.tgz", SHA256: sum(pnpm), Tree: ".", Main: "pnpm"}
+	if got, err := Get(context.Background(), srv.Client(), p, share, t.TempDir()); err != nil || got != filepath.Join(share, "pnpm", "12", "pnpm") {
+		t.Fatalf("%s %v", got, err)
+	}
+	a, _ := os.Stat(filepath.Join(p.Dir(share), "dist", "node_modules", "nopt", "LICENSE"))
+	b, _ := os.Stat(filepath.Join(p.Dir(share), "dist", "node_modules", "semver", "LICENSE"))
+	if a == nil || b == nil || !os.SameFile(a, b) {
+		t.Errorf("the hard link: %v %v", a, b)
+	}
+	n := Item{Name: "node", Version: "26", URL: srv.URL + "/node.tgz", SHA256: sum(node), Tree: "node-v26", Main: "bin/node"}
+	if _, err := Get(context.Background(), srv.Client(), n, share, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(n.Dir(share), "bin", "npm")); string(data) != "npm" || !n.Have(share) {
+		t.Errorf("npm through its link: %q, have %v", data, n.Have(share))
+	}
+}
+
 // Names and links that lead out of the folder stop the unpacking; nothing
 // is left.
 func TestGetTreeRefusesWaysOut(t *testing.T) {
@@ -264,6 +301,11 @@ func TestGetTreeRefusesWaysOut(t *testing.T) {
 		// each link stays inside on paper, together they lead out (/code-review, 30 Nov)
 		"chain of links": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/x/y", link: ".."},
 			{name: "pkg/z", link: "x/y/.."}, {name: "pkg/z/evil", body: "x", mode: 0o644}},
+		// a link that goes up first is made last, in a folder that is no link
+		"up from a linked folder": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/deep/er/f", body: "f", mode: 0o644},
+			{name: "pkg/s", link: "deep/er"}, {name: "pkg/s/t", link: "../.."}},
+		"up to nothing":     {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/bin/npm", link: "../lib/npm-cli.js"}},
+		"up and down again": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/bin/x", link: "../a/../../evil"}},
 	} {
 		for _, kind := range []string{"zip", "tgz"} {
 			var data []byte
@@ -287,6 +329,28 @@ func TestGetTreeRefusesWaysOut(t *testing.T) {
 			if left, _ := os.ReadDir(filepath.Join(share, "x")); len(left) != 0 && !(len(left) == 1 && left[0].Name() == ".lock") {
 				t.Errorf("%s (%s): left %v", name, kind, left)
 			}
+		}
+	}
+}
+
+// A hard link to something that is no file of the folder before it stops
+// the unpacking.
+func TestGetTreeRefusesHardLinks(t *testing.T) {
+	for name, files := range map[string][]entry{
+		"outside":   {{name: "pkg/main", body: "m", mode: 0o755}, {name: "other/f", body: "f", mode: 0o644}, {name: "pkg/h", hard: "other/f"}},
+		"up":        {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/h", hard: "pkg/../../etc/passwd"}},
+		"to a link": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/l", link: "main"}, {name: "pkg/h", hard: "pkg/l"}},
+		"not yet":   {{name: "pkg/h", hard: "pkg/main"}, {name: "pkg/main", body: "m", mode: 0o755}},
+	} {
+		data := treeTgz(t, files)
+		srv, _ := serve(t, map[string][]byte{"/a.tgz": data})
+		share := t.TempDir()
+		it := Item{Name: "x", Version: "1", URL: srv.URL + "/a.tgz", SHA256: sum(data), Tree: "pkg", Main: "main"}
+		if _, err := Get(context.Background(), srv.Client(), it, share, t.TempDir()); err == nil || !strings.Contains(err.Error(), "hard link") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(it.Dir(share)); err == nil {
+			t.Errorf("%s: the folder is there", name)
 		}
 	}
 }

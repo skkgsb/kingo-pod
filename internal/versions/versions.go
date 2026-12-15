@@ -59,9 +59,13 @@ func init() {
 // do not work.
 var Tools = []string{"browser", "node", "playwright"}
 
+// Packages are the agents' programs for Python and JavaScript packages
+// besides Node.js (part T); without one, the agent has none.
+var Packages = []string{"uv", "pnpm"}
+
 // Names are the programs kingo gets, in the order it names them: the
-// sandbox, the agents, and the Tools.
-var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools)
+// sandbox, the agents, the Tools and the Packages.
+var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools, Packages)
 
 // Platform is this laptop's platform, as versions.toml names it.
 func Platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
