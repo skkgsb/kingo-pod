@@ -473,9 +473,11 @@ in a container of its own:
 - Under Linux the skills' `scripts/office/soffice.py` finds Unix sockets
   locked and builds a helper with gcc, which it preloads (`LD_PRELOAD`)
   into LibreOffice, here into kingo-pod's `soffice`; without gcc the skill
-  stops. So kingo-pod offers `gcc` and `libc6-dev` too. The lock holds for
-  what the agent builds with them: the kernel keeps it. kingo-pod's
-  `soffice` drops the preload before it starts `curl`.
+  stops. So kingo-pod offers `gcc` and `libc6-dev` too, and lets the agent
+  read `/usr/libexec/gcc`, where Ubuntu keeps gcc's own programs (`cc1`,
+  `collect2`): nono's Linux group does not open it, and gcc stopped there.
+  The lock holds for what the agent builds with them: the kernel keeps it.
+  kingo-pod's `soffice` drops the preload before it starts `curl`.
 - The container's network has no way out (`podman network create
   --internal`): LibreOffice reaches neither the internet nor a service of
   this laptop, so a link in a document fetches nothing. It has no volume

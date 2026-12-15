@@ -7,9 +7,11 @@
 // its first page (LO1 to LO3). Without the switch soffice says so, and no
 // PDF comes. The lock of Unix sockets holds all the same (LO4). Part S:
 // Anthropic's xlsx skill recalculates a workbook with its recalc.py, a
-// stale value and a formula error (LO6, LO7), the docx skill accepts
-// tracked changes with its accept_changes.py (LO8), and soffice turns an
-// old .doc into .docx (LO9); without the switch, recalc.py names it.
+// stale value and a formula error (LO6, LO7), with openpyxl in a .venv of
+// the project, as the start note tells the agent (PIP); the docx skill
+// accepts tracked changes with its accept_changes.py (LO8), and soffice
+// turns an old .doc into .docx (LO9); without the switch, recalc.py names
+// it.
 // Outside, the test looks at the container: its network has no way out,
 // it publishes its port only on 127.0.0.1, it has no folder of the
 // laptop, its file system can only be read, and kp down stops it.
@@ -46,7 +48,8 @@ func libreOfficeProbe() string {
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "LO5=$(command -v soffice)"; ` +
-		`echo "LO6=$(python3 skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
+		`echo "PIP=$(python3 -m venv .venv 2>&1 | tail -c 200; .venv/bin/pip install -q --disable-pip-version-check openpyxl==3.1.5 2>&1 | tail -c 300; .venv/bin/python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tail -c 200)"; ` +
+		`echo "LO6=$(.venv/bin/python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
 		`echo "LO7=$(python3 check.py book 2>&1 | tail -c 200)"; ` +
 		`echo "LO8=$(python3 skills/docx/scripts/accept_changes.py changes.docx out/accepted.docx 2>&1 | tr '\n' ' ' | tail -c 300; python3 check.py accepted 2>&1 | tail -c 200)"; ` +
 		`echo "LO9=$(soffice --headless --convert-to docx --outdir out old.doc 2>&1 | tr '\n' ' ' | tail -c 200; python3 check.py old 2>&1 | tail -c 200)"; ` +
@@ -225,6 +228,9 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 		t.Errorf("LO5: the agent's soffice is not kp's: %q", line("LO5"))
 	}
 	t.Logf("LO4 (a Unix socket in the sandbox): %s", line("LO4"))
+	if !strings.Contains(line("PIP"), "OPENPYXL") {
+		t.Errorf("PIP: no openpyxl in the project's .venv: %q", line("PIP"))
+	}
 	// recalc.py: A3's stale 99 becomes 5, and it finds A4's #DIV/0!
 	if lo6 := line("LO6"); !strings.Contains(lo6, `"status": "errors_found"`) || !strings.Contains(lo6, "#DIV/0!") || !strings.Contains(lo6, "Sheet1!A4") || line("LO7") != "A3=5" {
 		t.Errorf("LO6, LO7: recalc.py did not recalculate: %q %q", lo6, line("LO7"))
