@@ -64,12 +64,6 @@ func splitStart(args []string) (startLine, error) {
 			if err != nil {
 				return startLine{}, usageError{err.Error()}
 			}
-			// --nono --read=/a --open-port=8080: the shell split the
-			// flags, and the second would go to the agent (and a folder
-			// after it too, so that kp kept --nono for another project)
-			if len(args) > 0 && sandbox.OnlyNonos(args[0]) {
-				return startLine{}, usageError{fmt.Sprintf("%s is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono %s", args[0], quoteArg(value+" "+args[0]))}
-			}
 			s.nono, s.nonoFlags = value, flags
 			continue
 		}
@@ -77,6 +71,12 @@ func splitStart(args []string) (startLine, error) {
 			if !took && !strings.HasPrefix(a, "-") {
 				s.want, took, args = a, true, args[1:]
 				continue
+			}
+			// --nono --read=/a --open-port=8080: the shell split the
+			// flags, and the second would go to the agent (and a folder
+			// after it too, so that kp kept --nono for another project)
+			if s.nono != "" && sandbox.OnlyNonos(a) {
+				return startLine{}, usageError{fmt.Sprintf("%s is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono %s", a, quoteArg(s.nono+" "+a))}
 			}
 			s.rest = args
 			return s, nil

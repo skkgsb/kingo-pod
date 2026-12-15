@@ -503,8 +503,9 @@ func choicesLine(p project.Project, f *keys.File) string {
 		} else if k := keptKey(f, &p, sc.Agent); k != nil {
 			took = append(took, k.Name)
 		}
-		for _, sw := range p.AgentSwitches[sc.Agent] {
-			took = append(took, showSwitch(sw))
+		took = append(took, p.AgentSwitches[sc.Agent]...)
+		if line := p.AgentNono[sc.Agent]; line != "" {
+			took = append(took, "--nono "+quoteArg(line))
 		}
 		if len(took) > 0 {
 			s += " · " + sc.Name + ": " + strings.Join(took, " ")

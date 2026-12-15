@@ -321,9 +321,10 @@ The rules:
   one that nono does not have. A flag with two values
   (`--env-credential-map`) cannot go through `--nono`: its second value
   would be a word without dashes.
-- a flag of nono's right after `--nono`'s word stops the start:
-  `--nono --read=/a --open-port=8080` left out the quotes, and
-  `--open-port=8080` (with a folder after it) would have gone to the agent.
+- a flag of nono's that no agent has, where the agent's own words begin,
+  stops the start: `--nono --read=/a --open-port=8080` left out the
+  quotes, and `--open-port=8080` (with a folder after it) would have gone
+  to the agent.
 - `kpc`, `kpo` and `kpx` take them again, as they take `--yolo`, and say so;
   `kp claude` without `--nono` drops them (Frank, 15 Dec 2026: "kpc
   übernimmt sie"). kingo-pod keeps them in its list of projects

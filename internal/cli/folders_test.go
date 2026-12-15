@@ -30,6 +30,8 @@ func TestSplitStart(t *testing.T) {
 		// --nono, whose value begins with -- (part Q)
 		{[]string{"--nono", "--read=/opt/data --open-port=8080", "~/p", "-p", "hi"}, startLine{want: "~/p", nono: "--read=/opt/data --open-port=8080", nonoFlags: []string{"--read=/opt/data", "--open-port=8080"}, rest: []string{"-p", "hi"}}},
 		{[]string{"~/p", "--nono=--allow-gpu", "--yolo"}, startLine{want: "~/p", nono: "--allow-gpu", nonoFlags: []string{"--allow-gpu"}, yolo: true}},
+		// kp's own --read after --nono's word, though nono has one too
+		{[]string{"--nono", "--allow-gpu", "--read", "~/data", "~/p"}, startLine{want: "~/p", nono: "--allow-gpu", nonoFlags: []string{"--allow-gpu"}, read: []string{"~/data"}}},
 		// a flag of the agent's after --nono's word
 		{[]string{"~/p", "--nono", "--read=/a", "--model", "x"}, startLine{want: "~/p", nono: "--read=/a", nonoFlags: []string{"--read=/a"}, rest: []string{"--model", "x"}}},
 	} {
@@ -52,7 +54,9 @@ func TestSplitStart(t *testing.T) {
 		// the quotes left out: kp would keep --nono for the project of
 		// the folder it did not see
 		"--open-port=8080 is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono '--read=/a --open-port=8080'": {"--nono", "--read=/a", "--open-port=8080", "~/p"},
-		"quote or a \\ that does not": {"--nono", "--read='/opt"},
+		"--open-port=1 is a flag of nono's": {"--nono", "--read=/a", "--yolo", "--open-port=1"},
+		"--allow-gpu is a flag of nono's":   {"~/p", "--nono", "--read=/a", "--allow-gpu", "-p", "hi"},
+		"quote or a \\ that does not":       {"--nono", "--read='/opt"},
 	} {
 		if _, err := splitStart(args); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", args, err, want)

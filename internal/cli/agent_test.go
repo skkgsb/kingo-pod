@@ -425,16 +425,17 @@ func TestNonoFlags(t *testing.T) {
 	const inLine = " --read=/opt/data --open-port=8080 --no-diagnostics -- "
 	const warn = "! --nono gives nono flags that kingo-pod does not check: --read=/opt/data --open-port=8080\n  With them, kingo-pod's locks may not hold."
 	const again = "kpc starts Claude Code as last time in this project, with --nono '--read=/opt/data --open-port=8080'. To start without it: kp claude ~/projects/practice\n"
-	kept := func() []string {
+	// what kpc takes next time: its switches, and its --nono
+	kept := func() ([]string, string) {
 		p, _ := projects(t, l).Find(dir, l.places.Home)
-		return p.AgentSwitches["claude"]
+		return p.AgentSwitches["claude"], p.AgentNono["claude"]
 	}
 	r := l.run("", "claude", "--nono", flags, dir)
 	if r.code != 0 || !strings.Contains(r.out, inLine) || !strings.Contains(r.err, warn) || strings.Contains(r.err, "as last time") {
 		t.Errorf("kp claude --nono: %d %q\n%s", r.code, r.err, r.out)
 	}
-	if got := kept(); !slices.Equal(got, []string{"--nono=" + flags}) {
-		t.Errorf("kept %q", got)
+	if sw, nono := kept(); sw != nil || nono != flags {
+		t.Errorf("kept %q %q", sw, nono)
 	}
 	if r := l.run("", "projects"); !strings.Contains(r.out, "kpc: --nono '"+flags+"'") {
 		t.Errorf("kp projects:\n%s", r.out)
@@ -450,16 +451,16 @@ func TestNonoFlags(t *testing.T) {
 		t.Errorf("kpc --nono: %d %q\n%s", r.code, r.err, r.out)
 	}
 	l.run("", "kpc", "--yolo", dir)
-	if got := kept(); !slices.Equal(got, []string{"--yolo", "--nono=--allow-gpu"}) {
-		t.Errorf("kept %q", got)
+	if sw, nono := kept(); !slices.Equal(sw, []string{"--yolo"}) || nono != "--allow-gpu" {
+		t.Errorf("kept %q %q", sw, nono)
 	}
 	if r = l.run("", "kpc", dir); !strings.Contains(r.err, "with --yolo and --nono --allow-gpu. To start without them:") {
 		t.Errorf("kpc with both: %q", r.err)
 	}
 	// kp claude without it: no flags, no warning, nothing kept
 	r = l.run("", "claude", dir)
-	if r.code != 0 || strings.Contains(r.out, "--allow-gpu") || strings.Contains(r.err, "--nono") || kept() != nil {
-		t.Errorf("kp claude: %d %q %q\n%s", r.code, r.err, kept(), r.out)
+	if sw, nono := kept(); r.code != 0 || strings.Contains(r.out, "--allow-gpu") || strings.Contains(r.err, "--nono") || sw != nil || nono != "" {
+		t.Errorf("kp claude: %d %q %q %q\n%s", r.code, r.err, sw, nono, r.out)
 	}
 	// OpenCode and Codex too, each for itself
 	for _, agent := range []string{"opencode", "codex"} {
@@ -471,7 +472,8 @@ func TestNonoFlags(t *testing.T) {
 	// and keeps the rest
 	list := projects(t, l)
 	p, _ := list.Find(dir, l.places.Home)
-	p.KeepSwitches("claude", []string{"--yolo", "--nono=--profile=/tmp/p.json"})
+	p.KeepSwitches("claude", []string{"--yolo"})
+	p.KeepNono("claude", "--profile=/tmp/p.json")
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
@@ -480,8 +482,8 @@ func TestNonoFlags(t *testing.T) {
 		strings.Contains(r.out, "/tmp/p.json") || strings.Contains(r.err, "! --nono gives") || !strings.Contains(r.err, "with --yolo. To start without it:") {
 		t.Errorf("kpc with a refused line: %d %q\n%s", r.code, r.err, r.out)
 	}
-	if got := kept(); !slices.Equal(got, []string{"--yolo"}) {
-		t.Errorf("kept %q", got)
+	if sw, nono := kept(); !slices.Equal(sw, []string{"--yolo"}) || nono != "" {
+		t.Errorf("kept %q %q", sw, nono)
 	}
 	// after the agent's own options, kp says where --nono goes
 	if r := l.run("", "claude", dir, "--model", "opus", "--nono", "--allow-gpu"); r.code == 0 || !strings.Contains(r.err, "kingo-pod takes --nono only before the agent's own options") {

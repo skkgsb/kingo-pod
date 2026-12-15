@@ -129,14 +129,14 @@ func (a *App) agentCmds() []*cobra.Command {
 }
 
 // startAgent starts the agent name with the start line args; again: as
-// the agent's last start in the project did, with its --yolo and
-// --continue (kpc), else with only those in args (kp claude).
+// the agent's last start in the project did, with its --yolo, --continue
+// and --nono (kpc), else with only those in args (kp claude).
 func (a *App) startAgent(ctx context.Context, name string, args []string, again bool) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
-	yolo, login, args := opts.yolo, opts.login, opts.rest
+	login, args := opts.login, opts.rest
 	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
 		return usageError{err.Error()}
 	}
@@ -435,30 +435,25 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 // switchesAgain are --yolo, --continue and --nono for the agent's start in
 // p: with again (kpc), those of the line and of the agent's last start in
 // p, else those of the line (kp claude). p keeps them for the next kpc;
-// --nono as nonoSwitch with its flags (part Q; Frank, 15 Dec 2026: "kpc
-// übernimmt sie"), and one in the line takes the kept one's place. A kept
+// --nono in AgentNono (part Q; Frank, 15 Dec 2026: "kpc übernimmt sie"),
+// and one in the line takes the kept one's place. A kept
 // --continue skips a start with no session to go on with, or whose line
 // gives the agent a word of its own first, a subcommand or a prompt (kpx
 // exec, kpo models), and stays kept.
 func (a *App) switchesAgain(p *project.Project, name string, s startLine, again bool) startLine {
 	var kept []string
-	if again {
-		kept = p.AgentSwitches[name]
-	}
 	var keptNono string
-	for _, sw := range kept {
-		if line, ok := strings.CutPrefix(sw, nonoSwitch); ok {
-			keptNono = line
-		}
+	if again {
+		kept, keptNono = p.AgentSwitches[name], p.AgentNono[name]
 	}
-	var keptFlags []string
-	if keptNono != "" && s.nono == "" {
+	fromKept := false
+	if s.nono == "" && keptNono != "" {
 		// checked again, as kp's rules may have grown since; a line they
 		// refuse goes, and the start goes on without it, with every lock
-		var err error
-		if keptFlags, err = sandbox.OwnFlags(keptNono); err != nil {
+		if flags, err := sandbox.OwnFlags(keptNono); err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod leaves out the --nono of the last start in this project: %v.\n", err)
-			keptNono = ""
+		} else {
+			s.nono, s.nonoFlags, fromKept = keptNono, flags, true
 		}
 	}
 	var keep []string
@@ -470,10 +465,8 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 			keep = append(keep, sw.flag)
 		}
 	}
-	if line := cmp.Or(s.nono, keptNono); line != "" {
-		keep = append(keep, nonoSwitch+line)
-	}
 	p.KeepSwitches(name, keep)
+	p.KeepNono(name, s.nono)
 	var took []string // what the last start gives this one
 	if !s.yolo && slices.Contains(kept, "--yolo") {
 		s.yolo, took = true, append(took, "--yolo")
@@ -481,8 +474,8 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 	if !s.cont && slices.Contains(kept, "--continue") && (len(s.rest) == 0 || strings.HasPrefix(s.rest[0], "-")) && agent.Started(a.Places, name, p.ID) {
 		s.cont, took = true, append(took, "--continue")
 	}
-	if s.nono == "" && keptNono != "" {
-		s.nono, s.nonoFlags, took = keptNono, keptFlags, append(took, showSwitch(nonoSwitch+keptNono))
+	if fromKept {
+		took = append(took, "--nono "+quoteArg(s.nono))
 	}
 	if len(took) > 0 {
 		them := "it"
@@ -493,18 +486,6 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 			shortcut.Plain(name), versions.Label(name), andList(took), them, name, quoteArg(a.short(p.Dir)))
 	}
 	return s
-}
-
-// nonoSwitch begins a kept --nono in Project.AgentSwitches; its flags
-// follow, as the student typed them.
-const nonoSwitch = "--nono="
-
-// showSwitch is a kept switch as the student types it: --nono '<flags>'.
-func showSwitch(sw string) string {
-	if line, ok := strings.CutPrefix(sw, nonoSwitch); ok {
-		return "--nono " + quoteArg(line)
-	}
-	return sw
 }
 
 // findKey is the project's key for the agent: the project's, the only

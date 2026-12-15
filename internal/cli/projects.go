@@ -496,7 +496,7 @@ func (a *App) courseLine(l *project.List, latest bool) string {
 
 // quoteArg quotes a folder for the shell when it needs it.
 func quoteArg(s string) string {
-	if !strings.ContainsAny(s, " '\"$`\\!*?[](){}&;|<>#") {
+	if !strings.ContainsAny(s, " \t\n'\"$`\\!*?[](){}&;|<>#") {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
