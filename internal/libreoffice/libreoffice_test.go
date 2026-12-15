@@ -17,11 +17,12 @@ func TestMissing(t *testing.T) {
 		onPath    func(string) bool
 		want      []string
 	}{
-		{"Linux, all there", "linux", has("poppler-utils", "python3-venv"), has(), nil},
-		// dpkg counts, not the PATH: python3-venv has no command
-		{"Linux, no venv", "linux", has("poppler-utils"), has("pdftoppm"), []string{"python3-venv"}},
-		{"Linux, fresh", "linux", has(), has(), []string{"poppler-utils", "python3-venv"}},
-		{"Linux without dpkg", "linux", nil, has(), []string{"poppler-utils"}},
+		{"Linux, all there", "linux", has("poppler-utils", "python3-venv", "gcc", "libc6-dev"), has(), nil},
+		// dpkg counts, not the PATH: python3-venv and libc6-dev have no command
+		{"Linux, no venv", "linux", has("poppler-utils", "gcc", "libc6-dev"), has("pdftoppm", "gcc"), []string{"python3-venv"}},
+		{"Linux, no compiler", "linux", has("poppler-utils", "python3-venv"), has("pdftoppm"), []string{"gcc", "libc6-dev"}},
+		{"Linux, fresh", "linux", has(), has(), []string{"poppler-utils", "python3-venv", "gcc", "libc6-dev"}},
+		{"Linux without dpkg", "linux", nil, has("gcc"), []string{"poppler-utils"}},
 		{"Mac, all there", "darwin", nil, has("pdftoppm"), nil},
 		{"Mac, fresh", "darwin", nil, has(), []string{"poppler"}},
 		{"another system", "windows", nil, has(), nil},

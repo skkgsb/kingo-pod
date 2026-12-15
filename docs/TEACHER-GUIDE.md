@@ -76,9 +76,10 @@ Your students never get that page.
 session; put the rest into `course-material/`. `kp course build` warns
 you when `ai-briefing/` grows large.
 
-**Give the agents LibreOffice** when your students have them make slides
-or documents. The agents then turn them into PDF files and pictures, to
-check them by eye. Add these two lines to `kingo-pod-course.toml`:
+**Give the agents LibreOffice** when your students have them make slides,
+documents or workbooks. The agents then turn them into PDF files and
+pictures, to check them by eye, and recalculate the formulas of a workbook.
+Add these two lines to `kingo-pod-course.toml`:
 
 ```toml
 [agents]
@@ -92,6 +93,11 @@ the disk). Each student's kingo-pod names what else the laptop needs for
 it. [The notes on
 the sandbox](sandbox.md) say what the container can reach. Without the two
 lines, a student can turn it on with `kp projects libreoffice on`.
+
+**To give your students Anthropic's office skills**, put their folders,
+each with its `LICENSE.txt`, into `ai-skills/`: `docx`, `pptx`, `xlsx` and
+`pdf` from <https://github.com/anthropics/skills>, under the Apache License
+2.0. With LibreOffice they run as they are.
 
 **Everything else in the folder stays out** of the package, and so do
 hidden files. `kp course build` names what stays out. A course holds at most

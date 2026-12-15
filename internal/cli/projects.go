@@ -156,7 +156,7 @@ func (a *App) setLibreOffice(ctx context.Context, l *project.List, p *project.Pr
 	}
 	switch {
 	case on:
-		fmt.Fprintf(a.Out, "✓ The agents of %s have LibreOffice from their next start: they turn documents and slides into PDF and pictures.\n", p.Name)
+		fmt.Fprintf(a.Out, "✓ The agents of %s have LibreOffice from their next start: they turn documents and slides into PDF and pictures, and recalculate workbooks.\n", p.Name)
 		a.offerLibreOffice(ctx, a.Out, a.interactive())
 		fmt.Fprintln(a.Out, "  To take it away again: kp projects libreoffice off")
 	case byCourse:
@@ -195,7 +195,7 @@ func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
 	}
 	if ask && a.GOOS == "linux" && a.aptGet("LibreOffice for the agents needs a few packages of your Linux beside it: "+strings.Join(pkgs, " ")+". Install them now?",
 		pkgs, func() []string { pkgs = need(); return pkgs }) {
-		fmt.Fprintln(w, "✓ kingo-pod installed the packages. The agents can turn documents and slides into PDF and pictures now.")
+		fmt.Fprintln(w, "✓ kingo-pod installed the packages. The agents can turn documents and slides into PDF and pictures, and recalculate workbooks, now.")
 		return
 	}
 	fmt.Fprintln(w, "! "+libreoffice.Lacks(a.GOOS, pkgs))

@@ -426,7 +426,11 @@ block keeps out of git.
 agents LibreOffice"), or a course's `[agents] libreoffice = true`, lets a
 project's agents turn slides and documents into PDF and pictures, to check
 them by eye (part P; a colleague found on 14 Dec 2026 that Claude Code's
-pptx skill could not run LibreOffice in `kp claude` under Linux).
+pptx skill could not run LibreOffice in `kp claude` under Linux), and run
+Anthropic's office skills as they are: the xlsx skill recalculates a
+workbook, the docx skill accepts tracked changes, both turn an old `.doc`
+or `.ppt` into `.docx` or `.pptx` (part S, 15 Dec 2026; the same colleague
+found a formula error that only LibreOffice outside kingo-pod showed).
 
 LibreOffice cannot start in the sandbox. At its start it binds a Unix
 socket of its own (`/tmp/OSL_PIPE_…`), to find a LibreOffice that runs
@@ -438,8 +442,10 @@ Podman (CI runs of 15 Dec 2026). So LibreOffice runs outside the sandbox,
 in a container of its own:
 
 - One container for the whole laptop, `kingo-pod-libreoffice`: Gotenberg
-  9.13.1 (LibreOffice behind a small HTTP API, MIT license), by the digest
-  of its image, about 390 MB to download and 0.9 GB on the disk. kingo-pod starts it at the start
+  9.14.0 (LibreOffice behind a small HTTP API, MIT license) with
+  kingo-office in front of it, in an image of kingo-pod's own
+  (`images/libreoffice-gotenberg-recalc`), by the digest of its image,
+  about 390 MB to download and 0.9 GB on the disk. kingo-pod starts it at the start
   of an agent in a project with LibreOffice, beside the course's apps, and
   `kp down` stops it with them. It needs Podman, as the apps do.
 - Its port on the laptop is 3300, on `127.0.0.1` only. The sandbox opens
@@ -448,10 +454,28 @@ in a container of its own:
   open it to a page.
 - In the sandbox, `soffice` is kingo-pod's: a small script among `look` and
   `clickthrough` (read only), which sends each file with `curl` to the
-  container and writes the PDF. Only PDF comes back. The agent calls it
-  directly: the pptx skill's `soffice.py` builds its helper with gcc under
-  Linux, which the laptop need not have. `pdftoppm` (poppler) makes the
+  container and writes what comes back: a PDF (Gotenberg), a `.docx`,
+  `.pptx` or `.xlsx` (kingo-office), or the file itself after one of the
+  skills' two macros (kingo-office). `pdftoppm` (poppler) makes the
   pictures in the sandbox.
+- The skills run LibreOffice with a macro of theirs, which they write into
+  a profile first (`soffice --terminate_after_init`, then
+  `vnd.sun.star.script:Standard.Module1.RecalculateAndSave` with the file;
+  the docx skill's `AcceptAllTrackedChanges` the same way). kingo-pod's
+  `soffice` makes only the profile's folder for that macro, and sends the
+  file to kingo-office with the macro's name. kingo-office runs its own
+  copy of the two macros, in a LibreOffice of its own with a fresh profile,
+  one file at a time, for at most 300 s; any other macro `soffice` refuses.
+  A macro the agent writes never runs. The skill's macro file goes after
+  each call: the docx skill keeps its profile in `/tmp`, which under Linux
+  the agent may write but not read (below), so it could not read it back
+  the next time.
+- Under Linux the skills' `scripts/office/soffice.py` finds Unix sockets
+  locked and builds a helper with gcc, which it preloads (`LD_PRELOAD`)
+  into LibreOffice, here into kingo-pod's `soffice`; without gcc the skill
+  stops. So kingo-pod offers `gcc` and `libc6-dev` too. The lock holds for
+  what the agent builds with them: the kernel keeps it. kingo-pod's
+  `soffice` drops the preload before it starts `curl`.
 - The container's network has no way out (`podman network create
   --internal`): LibreOffice reaches neither the internet nor a service of
   this laptop, so a link in a document fetches nothing. It has no volume
@@ -463,9 +487,10 @@ in a container of its own:
   LibreOffice's to any address, and macros stay off.
 
 kingo-pod checks before each start what the laptop lacks beside it
-(`poppler-utils` and `python3-venv` with dpkg; `pdftoppm` on a Mac), asks
-under Linux to install it with `sudo apt-get` (as for the browser's
-packages), and names the line otherwise (`brew install poppler` on a Mac).
+(`poppler-utils`, `python3-venv`, `gcc` and `libc6-dev` with dpkg;
+`pdftoppm` on a Mac), asks under Linux to install it with `sudo apt-get`
+(as for the browser's packages), and names the line otherwise (`brew
+install poppler` on a Mac).
 The agent learns of it in its start note, also when the container did not
 start; without it, the briefing tells the agent to name `kp projects
 libreoffice on` instead of looking for a way around the sandbox. The start
@@ -480,7 +505,10 @@ host through.
   container, and LibreOffice reads it there. A flaw in LibreOffice that a
   crafted file sets off stays in the container, as long as Podman's
   isolation holds; there it finds no network and no file of the laptop,
-  only the next files the agents send. Every project on the laptop with
+  only the next files the agents send. Its file system can only be read
+  (`--read-only`, with folders in memory for `/tmp` and the home folder),
+  so such a flaw cannot settle in the container either; a restart of the
+  container empties those folders. Every project on the laptop with
   LibreOffice uses the same container, one file after the other. Under
   Linux, nono's `open_port` opens port 3300 on every address, as it does
   the apps' ports (above).
@@ -489,13 +517,20 @@ host through.
   says so and no PDF comes; with it, on Ubuntu (x86-64 and arm64), kingo-pod
   starts the container in Podman, and the agent makes the PDF of a deck
   (LO1, LO2) and a picture of its first page (LO3), with no Unix socket
-  (LO4) and kingo-pod's `soffice` (LO5). Outside, the test finds the
+  (LO4) and kingo-pod's `soffice` (LO5). Anthropic's skills, at a fixed
+  commit of `anthropics/skills`, run unchanged: `recalc.py` turns a stale
+  value into the right one and finds a `#DIV/0!` (LO6, LO7; without the
+  switch it names `kp projects libreoffice on`), `accept_changes.py`
+  accepts tracked changes, the second time in the run (LO8), and `soffice`
+  turns an old `.doc` into `.docx` (LO9). Outside, the test finds the
   network without a way out (the container reaches neither the internet nor
   a service on the runner's network card), the port on `127.0.0.1` only, no
-  folder of the laptop in it, and `kp down` stopping it. GitHub's Mac
+  folder of the laptop in it, a file system it cannot write, and `kp down`
+  stopping it. GitHub's Mac
   runners have no Podman: there a stand-in answers at port 3300, which
-  shows the sandbox's part on a Mac (the port, `soffice`, `pdftoppm`). The
-  container on a Mac is a test by hand.
+  shows the sandbox's part on a Mac (the port, `soffice`, `pdftoppm`, the
+  skills). The container on a Mac is a test by hand. kingo-office's own
+  tests run in the image's build.
 
 ## A project's browser: Playwright's MCP server
 

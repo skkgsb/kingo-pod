@@ -95,10 +95,11 @@ lines = []
 # line to [apps], for example: variants = { jupyter = "ml" }
 VARIANTLIST
 # The agents of the course can turn documents and slides into PDF and
-# pictures, to check them by eye. LibreOffice then runs on each laptop in
-# a container of its own, beside the apps, which needs Podman and about
-# 390 MB, and kingo-pod names what else to install. To give it to them,
-# take out the # in front of the two lines:
+# pictures, to check them by eye, and recalculate the formulas of a
+# workbook, with Anthropic's office skills. LibreOffice then runs on each
+# laptop in a container of its own, beside the apps, which needs Podman
+# and about 390 MB, and kingo-pod names what else to install. To give it
+# to them, take out the # in front of the two lines:
 # [agents]
 # libreoffice = true
 

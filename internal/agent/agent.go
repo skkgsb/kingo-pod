@@ -91,10 +91,10 @@ const OfficeVar = "KINGO_LIBREOFFICE_URL"
 
 // libreOfficeNote is what the agent learns at a start in a project with
 // LibreOffice (kp projects libreoffice on, or its course; part P), when its
-// container answered. soffice.py of the pptx skill builds a helper with
-// gcc under Linux, where kp's lock refuses Unix sockets, so the agent calls
-// soffice itself.
-const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it: soffice --headless --convert-to pdf --outdir <folder> <file> writes the PDF into the folder. Only PDF comes back. Call soffice directly, not through a skill's soffice.py: that one needs a compiler that is not here. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Python packages that a skill needs go into a .venv in the project folder: python3 -m venv .venv, then .venv/bin/pip install the packages, and run the skill's scripts with .venv/bin/python. If pdftoppm or python3's venv is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
+// container answered. Since part S the office skills of Anthropic run as
+// they are: soffice runs their two macros in the container, and under
+// Linux their soffice.py builds its helper with the gcc kp offers.
+const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it and writes what comes back: soffice --headless --convert-to pdf --outdir <folder> <file> makes a PDF, and --convert-to docx, pptx or xlsx turns an old .doc, .ppt or .xls into the new format. It also runs the two macros of Anthropic's office skills, so the xlsx skill's recalc.py recalculates a workbook's formulas and the docx skill's accept_changes.py accepts tracked changes, also through a skill's scripts/office/soffice.py; no other macro runs. Without the skill, soffice --headless 'vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application' <file>.xlsx recalculates a workbook in place, but LibreOffice then writes the whole file anew, where recalc.py writes back only the values. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Python packages that a skill needs go into a .venv in the project folder: python3 -m venv .venv, then .venv/bin/pip install the packages, and run the skill's scripts with .venv/bin/python. If pdftoppm, gcc (which a skill's soffice.py needs under Linux) or python3's venv is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
 
 // libreOfficeDownNote is the same when the container did not answer:
 // kingo-pod said why before the start.

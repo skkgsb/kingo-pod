@@ -22,17 +22,24 @@ import (
 
 // packages are what the agents need from Ubuntu, each with the command
 // that shows it without dpkg: poppler's pdftoppm for pictures of the
-// pages, and python3-venv, so that an agent can put the Python packages
-// of a skill into a .venv of the project: Ubuntu's python3 comes without
-// pip, and the sandbox cannot write ~/.local. A package without a command
-// counts only where dpkg can tell.
+// pages; python3-venv, so that an agent can put the Python packages of a
+// skill into a .venv of the project (Ubuntu's python3 comes without pip,
+// and the sandbox cannot write ~/.local); and gcc with libc6-dev for the
+// scripts/office/soffice.py of Anthropic's office skills, which builds a
+// helper with gcc when Unix sockets are locked, as kp's lock does under
+// Linux, and stops without it (part S; Frank, 15 Dec 2026: "gcc
+// anbieten"). The lock holds for a program built here too: the kernel
+// keeps it. A package without a command counts only where dpkg can tell.
 var packages = []struct{ name, command string }{
 	{"poppler-utils", "pdftoppm"},
 	{"python3-venv", ""},
+	{"gcc", "gcc"},
+	{"libc6-dev", ""},
 }
 
 // brews are the same on a Mac, from Homebrew: poppler. macOS's python3
-// makes a .venv by itself.
+// makes a .venv by itself, and the skills' soffice.py needs no helper
+// there: nono locks the Unix sockets' connect, not the socket itself.
 var brews = []struct{ name, command string }{
 	{"poppler", "pdftoppm"},
 }
