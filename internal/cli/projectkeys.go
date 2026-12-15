@@ -12,6 +12,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
@@ -493,7 +494,9 @@ func projectKeysLine(p project.Project, f *keys.File, ms *models) string {
 // choicesLine says what single agents take in p because the student chose
 // it with --key or --login, and the switches their shortcuts take again
 // (parts O and Q): " · kpc: ollama --yolo · kpo: claude · kpx: --continue
-// --nono '--read=/opt/data'", or "".
+// --nono (--read --open-port)", or "". Of --nono it names the flags, not
+// their values, which may hold a password: kp status --all, which shows
+// this line, goes to the teacher.
 func choicesLine(p project.Project, f *keys.File) string {
 	var s string
 	for _, sc := range shortcut.All {
@@ -505,7 +508,7 @@ func choicesLine(p project.Project, f *keys.File) string {
 		}
 		took = append(took, p.AgentSwitches[sc.Agent]...)
 		if line := p.AgentNono[sc.Agent]; line != "" {
-			took = append(took, "--nono "+quoteArg(line))
+			took = append(took, "--nono ("+strings.Join(sandbox.LineNames(line), " ")+")")
 		}
 		if len(took) > 0 {
 			s += " · " + sc.Name + ": " + strings.Join(took, " ")

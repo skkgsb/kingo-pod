@@ -383,11 +383,18 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 			"  reach your other projects, or put a program where it runs outside the\n"+
 			"  sandbox. No test of kingo-pod covers these flags.")
 	}
-	if yolo {
+	// with --nono, kp says nothing of what the agent cannot reach: its
+	// flags may open it
+	switch {
+	case yolo && len(nonoFlags) > 0:
+		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.")
+	case yolo:
 		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.\n"+
 			"  Without --yolo, it asks before it acts. Then it reaches only your dev server and the apps of the course.")
-	} else if note := agent.AsklessNote(req); note != "" {
-		fmt.Fprintln(a.Err, "  "+note)
+	case len(nonoFlags) == 0:
+		if note := agent.AsklessNote(req); note != "" {
+			fmt.Fprintln(a.Err, "  "+note)
+		}
 	}
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())

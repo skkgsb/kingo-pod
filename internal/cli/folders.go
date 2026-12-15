@@ -58,7 +58,7 @@ func splitStart(args []string) (startLine, error) {
 				value, args = args[0], args[1:]
 			}
 			if s.nono != "" {
-				return startLine{}, usageError{"--nono goes only once in a start: put all of nono's flags in one word, for example: kp claude --nono '--read=/opt/data --open-port=8080'"}
+				return startLine{}, usageError{"--nono goes only once in a start: put all of nono's flags in one word, as in --nono '--read=/opt/data --open-port=8080'"}
 			}
 			flags, err := sandbox.OwnFlags(value)
 			if err != nil {
@@ -72,11 +72,10 @@ func splitStart(args []string) (startLine, error) {
 				s.want, took, args = a, true, args[1:]
 				continue
 			}
-			// --nono --read=/a --open-port=8080: the shell split the
-			// flags, and the second would go to the agent (and a folder
-			// after it too, so that kp kept --nono for another project)
-			if s.nono != "" && sandbox.OnlyNonos(a) {
-				return startLine{}, usageError{fmt.Sprintf("%s is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono %s", a, quoteArg(s.nono+" "+a))}
+			if s.nono != "" {
+				if err := leftOut(s.nono, args); err != nil {
+					return startLine{}, err
+				}
 			}
 			s.rest = args
 			return s, nil
@@ -101,6 +100,42 @@ func splitStart(args []string) (startLine, error) {
 		}
 	}
 	return s, nil
+}
+
+// leftOut refuses the agent's words if one is a flag of nono's that no
+// agent has (sandbox.OnlyNonos): kp claude --nono --read=/a
+// --open-port=8080 ~/p, where the shell split nono's flags, would give the
+// second and the folder after it to the agent, and kp would keep --nono
+// for another project. It looks at all of them up to a bare --, as one of
+// the agent's may come first (--verbose). Its line has nono's flags in one
+// word, without kp's command: kpx's are Codex's.
+func leftOut(nono string, words []string) error {
+	if i := slices.Index(words, "--"); i >= 0 {
+		words = words[:i]
+	}
+	line, first := nono, ""
+	for _, w := range words {
+		if sandbox.OnlyNonos(w) {
+			if first == "" {
+				first = w
+			}
+			line += " " + nonoWord(w)
+		}
+	}
+	if first == "" {
+		return nil
+	}
+	return usageError{fmt.Sprintf("%s is a flag of nono's: give all of nono's flags to --nono in one word, in quotes: --nono %s", first, quoteArg(line))}
+}
+
+// nonoWord is w as one word in a line for --nono, which sandbox.OwnFlags
+// splits as a shell does: in "…" if it has a space or a quote.
+func nonoWord(w string) string {
+	if !strings.ContainsAny(w, " \t\n'\"\\$`") {
+		return w
+	}
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
+	return `"` + r.Replace(w) + `"`
 }
 
 // moreFolder checks a folder for p: write says the agent may change it.

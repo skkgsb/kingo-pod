@@ -18,6 +18,7 @@ func TestOwnFlags(t *testing.T) {
 		`--read="/opt/\"q\" \x"`:                 {`--read=/opt/"q" \x`},
 		`--read='$HOME' --read=~`:                {"--read=$HOME", "--read=~"},
 		"--allow-launch-services --isolate=net":  {"--allow-launch-services", "--isolate=net"},
+		"--verbose --verbose --allow-http2":      {"--verbose", "--verbose", "--allow-http2"},
 	} {
 		got, err := OwnFlags(line)
 		if err != nil || !slices.Equal(got, want) {
@@ -27,7 +28,7 @@ func TestOwnFlags(t *testing.T) {
 	for line, want := range map[string]string{
 		"":                           "needs flags of nono's",
 		"   ":                        "needs flags of nono's",
-		"--read /opt/data":           `"/opt/data" in --nono is not a flag`,
+		"--read /opt/data":           "--read in --nono needs a value after =",
 		"--allow-gpu bash":           `"bash" in --nono is not a flag`,
 		"-r=/opt/data":               `"-r=/opt/data" in --nono is not a flag`,
 		"--allow-gpu --":             "no bare --",
@@ -46,6 +47,11 @@ func TestOwnFlags(t *testing.T) {
 		`--read="/opt/data`:          "does not end",
 		`--read=/opt/data\`:          "does not end",
 		`--read='/opt/data" --x='y'`: "does not end",
+		// the values each flag takes
+		"--read":                    "--read in --nono needs a value after =",
+		"--allow-gpu --open-port=":  "--open-port in --nono needs a value after =",
+		"--allow-gpu=1":             "--allow-gpu in --nono takes no value",
+		"--env-credential-map=op:x": "--env-credential-map takes two values",
 	} {
 		if _, err := OwnFlags(line); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", line, err, want)
@@ -65,5 +71,8 @@ func TestOnlyNonos(t *testing.T) {
 	}
 	if got := Names([]string{"--upstream-proxy=user:secret@proxy:8080", "--allow-gpu"}); !slices.Equal(got, []string{"--upstream-proxy", "--allow-gpu"}) {
 		t.Errorf("names %q", got)
+	}
+	if got := LineNames(`--upstream-proxy='user:se cret@proxy:8080' --allow-gpu`); !slices.Equal(got, []string{"--upstream-proxy", "--allow-gpu"}) {
+		t.Errorf("line names %q", got)
 	}
 }

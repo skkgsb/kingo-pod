@@ -437,7 +437,9 @@ func TestNonoFlags(t *testing.T) {
 	if sw, nono := kept(); sw != nil || nono != flags {
 		t.Errorf("kept %q %q", sw, nono)
 	}
-	if r := l.run("", "projects"); !strings.Contains(r.out, "kpc: --nono '"+flags+"'") {
+	// the names, not the values, which may hold a password: kp status
+	// --all shows the same line, and goes to the teacher
+	if r := l.run("", "projects"); !strings.Contains(r.out, "kpc: --nono (--read --open-port)") || strings.Contains(r.out, "/opt/data") {
 		t.Errorf("kp projects:\n%s", r.out)
 	}
 	// kpc: again, with the line that says so, and the warning
@@ -450,7 +452,12 @@ func TestNonoFlags(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, " --allow-gpu --no-diagnostics -- ") || strings.Contains(r.out, "/opt/data") || strings.Contains(r.err, "as last time") {
 		t.Errorf("kpc --nono: %d %q\n%s", r.code, r.err, r.out)
 	}
-	l.run("", "kpc", "--yolo", dir)
+	// with --nono, kp says nothing of what stays closed: the flags may
+	// open it
+	r = l.run("", "kpc", "--yolo", dir)
+	if !strings.Contains(r.err, "With --yolo, the agent asks no questions") || strings.Contains(r.err, "Without --yolo") {
+		t.Errorf("kpc --yolo with --nono: %q", r.err)
+	}
 	if sw, nono := kept(); !slices.Equal(sw, []string{"--yolo"}) || nono != "--allow-gpu" {
 		t.Errorf("kept %q %q", sw, nono)
 	}
@@ -492,6 +499,21 @@ func TestNonoFlags(t *testing.T) {
 	// a word that is no flag stops before anything starts
 	if r := l.run("", "claude", "--nono", "--allow-gpu bash", dir); r.code == 0 || !strings.Contains(r.err, `"bash" in --nono is not a flag`) {
 		t.Errorf("a word: %d %q", r.code, r.err)
+	}
+	// the quotes left out of --nono --read ~/data: --read without its
+	// value stops the start, and ~/data does not become the project
+	data := filepath.Join(l.places.Home, "data")
+	os.MkdirAll(data, 0o755)
+	if r := l.run("", "claude", "--nono", "--read", data); r.code == 0 || !strings.Contains(r.err, "--read in --nono needs a value after =") {
+		t.Errorf("--nono --read <folder>: %d %q", r.code, r.err)
+	}
+	if p, _ := projects(t, l).Find(data, l.places.Home); p != nil {
+		t.Errorf("%s became a project: %+v", data, p)
+	}
+	// the agent's own switch for acting without asking, with --nono: no
+	// line that the laptop stays closed
+	if r := l.run("", "claude", "--nono", "--allow-gpu", dir, "--dangerously-skip-permissions"); r.code != 0 || strings.Contains(r.err, "stays closed") {
+		t.Errorf("askless with --nono: %d %q", r.code, r.err)
 	}
 }
 

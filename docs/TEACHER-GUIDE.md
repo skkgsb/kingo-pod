@@ -497,6 +497,9 @@ to do. The answers to the students' own questions are in
 [the guide for students](STUDENT-GUIDE.md).
 
 **A student who typed `--nono` gave nono flags of their own**, and
-kingo-pod's locks may not hold for their agents then. `kp projects` shows
-such flags beside the project, and `kp claude` without `--nono` drops them.
-[The notes on the sandbox](sandbox.md) say what each flag opens.
+kingo-pod's locks may not hold for their agents then. `kp projects` and
+`kp status --all` name such flags beside the project, for each shortcut,
+without their values. Each agent keeps its own, and the agent's long name
+without `--nono` drops them: `kp claude` for `kpc`, `kp opencode` for
+`kpo`, `kp codex` for `kpx`. [The notes on the sandbox](sandbox.md) say
+what each flag opens.
