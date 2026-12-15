@@ -17,7 +17,7 @@ func TestOwnFlags(t *testing.T) {
 		`--read=/opt/a\ b`:                       {"--read=/opt/a b"},
 		`--read="/opt/\"q\" \x"`:                 {`--read=/opt/"q" \x`},
 		`--read='$HOME' --read=~`:                {"--read=$HOME", "--read=~"},
-		"--profileX=1":                           {"--profileX=1"}, // only kp's own names
+		"--allow-launch-services --isolate=net":  {"--allow-launch-services", "--isolate=net"},
 	} {
 		got, err := OwnFlags(line)
 		if err != nil || !slices.Equal(got, want) {
@@ -40,6 +40,9 @@ func TestOwnFlags(t *testing.T) {
 		"--no-diagnostics":           "kingo-pod sets --no-diagnostics itself",
 		"--read=/a --detached":       "kingo-pod sets --detached itself",
 		"--detach":                   "kingo-pod sets --detach itself",
+		"--profileX=1":               "nono has no flag --profileX",
+		"--reed=/opt/data":           "nono has no flag --reed",
+		"--help":                     "kingo-pod sets --help itself",
 		`--read="/opt/data`:          "does not end",
 		`--read=/opt/data\`:          "does not end",
 		`--read='/opt/data" --x='y'`: "does not end",
@@ -47,5 +50,20 @@ func TestOwnFlags(t *testing.T) {
 		if _, err := OwnFlags(line); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", line, err, want)
 		}
+	}
+}
+
+// A flag of nono's that no agent has, left out of --nono's quotes.
+func TestOnlyNonos(t *testing.T) {
+	for word, want := range map[string]bool{
+		"--open-port=8080": true, "--read": true, "--allow-unix-socket=/x": true,
+		"--profile=x": false, "--verbose": false, "--model": false, "-p": false, "hi": false,
+	} {
+		if OnlyNonos(word) != want {
+			t.Errorf("%s: %v", word, !want)
+		}
+	}
+	if got := Names([]string{"--upstream-proxy=user:secret@proxy:8080", "--allow-gpu"}); !slices.Equal(got, []string{"--upstream-proxy", "--allow-gpu"}) {
+		t.Errorf("names %q", got)
 	}
 }

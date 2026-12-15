@@ -46,7 +46,7 @@ func (a *App) agentCmds() []*cobra.Command {
 			own += " [--login]" // Claude Code only; not with --key
 		}
 		return &cobra.Command{
-			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
+			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [--nono '<flags>'] [what the agent gets]",
 			Short:              "start " + agent + " in the sandbox",
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
@@ -148,14 +148,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		return err
 	}
 	opts = a.switchesAgain(p, name, opts, again)
-	yolo = opts.yolo
-	var nonoFlags []string
-	if opts.nono != "" {
-		// a kept one is checked again: kp's rules may have grown since
-		if nonoFlags, err = sandbox.OwnFlags(opts.nono); err != nil {
-			return usageError{fmt.Sprintf("%v. To start without --nono: kp %s %s", err, name, quoteArg(a.short(p.Dir)))}
-		}
-	}
+	yolo, nonoFlags := opts.yolo, opts.nonoFlags
 	// --login is kept like a key (namedKey): the next start without --key
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
@@ -410,7 +403,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		a.commit(p.Dir, project.MsgBefore, c.OutOfGit()...)
 	}
 	saving := a.sessionBackup(ctx, p, c.OutOfGit(), started)
-	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login, "nono", nonoFlags)
+	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login, "nono", sandbox.Names(nonoFlags))
 	code, err := a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
 	if err == nil && code == agent.PortTaken && name == "opencode" {
 		// once more, with another port (Frank, 8 Dec: "Beheben")
@@ -458,6 +451,16 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 			keptNono = line
 		}
 	}
+	var keptFlags []string
+	if keptNono != "" && s.nono == "" {
+		// checked again, as kp's rules may have grown since; a line they
+		// refuse goes, and the start goes on without it, with every lock
+		var err error
+		if keptFlags, err = sandbox.OwnFlags(keptNono); err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod leaves out the --nono of the last start in this project: %v.\n", err)
+			keptNono = ""
+		}
+	}
 	var keep []string
 	for _, sw := range []struct {
 		flag string
@@ -479,7 +482,7 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 		s.cont, took = true, append(took, "--continue")
 	}
 	if s.nono == "" && keptNono != "" {
-		s.nono, took = keptNono, append(took, showSwitch(nonoSwitch+keptNono))
+		s.nono, s.nonoFlags, took = keptNono, keptFlags, append(took, showSwitch(nonoSwitch+keptNono))
 	}
 	if len(took) > 0 {
 		them := "it"

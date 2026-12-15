@@ -346,8 +346,9 @@ func AsklessNote(r Request) string {
 
 // notTheirs are kp's switches that the agent itself does not know:
 // Claude Code neither --yolo nor --login, Codex no --continue, and none of
-// them --key; OpenCode has --yolo, --login and --continue of its own.
-var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "opencode": {"--key"}, "codex": {"--continue", "--key"}}
+// them --key or --nono; OpenCode has --yolo, --login and --continue of its
+// own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key", "--nono"}, "opencode": {"--key", "--nono"}, "codex": {"--continue", "--key", "--nono"}}
 
 // CheckLine checks what needs no key and no project, so that kp says it
 // before anything else (and Build once more): --login for Claude Code only,

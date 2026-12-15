@@ -467,15 +467,25 @@ func TestNonoFlags(t *testing.T) {
 			t.Errorf("%s: %d %q\n%s", agent, r.code, r.err, r.out)
 		}
 	}
-	// a kept line that kp's rules refuse now: kpc stops and says the way out
+	// a kept line that kp's rules refuse now: kpc leaves it out, says so,
+	// and keeps the rest
 	list := projects(t, l)
 	p, _ := list.Find(dir, l.places.Home)
-	p.KeepSwitches("claude", []string{"--nono=--profile=/tmp/p.json"})
+	p.KeepSwitches("claude", []string{"--yolo", "--nono=--profile=/tmp/p.json"})
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
-	if r := l.run("", "kpc", dir); r.code == 0 || !strings.Contains(r.err, "kingo-pod sets --profile itself, so --nono cannot take it. To start without --nono: kp claude ~/projects/practice") {
-		t.Errorf("kpc with a refused line: %d %q", r.code, r.err)
+	r = l.run("", "kpc", dir)
+	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod leaves out the --nono of the last start in this project: kingo-pod sets --profile itself, so --nono cannot take it.\n") ||
+		strings.Contains(r.out, "/tmp/p.json") || strings.Contains(r.err, "! --nono gives") || !strings.Contains(r.err, "with --yolo. To start without it:") {
+		t.Errorf("kpc with a refused line: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if got := kept(); !slices.Equal(got, []string{"--yolo"}) {
+		t.Errorf("kept %q", got)
+	}
+	// after the agent's own options, kp says where --nono goes
+	if r := l.run("", "claude", dir, "--model", "opus", "--nono", "--allow-gpu"); r.code == 0 || !strings.Contains(r.err, "kingo-pod takes --nono only before the agent's own options") {
+		t.Errorf("--nono after --model: %d %q", r.code, r.err)
 	}
 	// a word that is no flag stops before anything starts
 	if r := l.run("", "claude", "--nono", "--allow-gpu bash", dir); r.code == 0 || !strings.Contains(r.err, `"bash" in --nono is not a flag`) {

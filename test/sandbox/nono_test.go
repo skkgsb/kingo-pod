@@ -2,8 +2,8 @@
 
 // kp claude --nono '<flags>' (part Q; Frank, 15 Dec 2026:
 // "Expertenschalter"): flags of the student's own for nono, which kp does
-// not check. Q1: a hidden folder of the home, which kp's --read refuses,
-// opens with --nono '--read=…', and the flags reach the real nono. Q2: a
+// not check. NF1: a hidden folder of the home, which kp's --read refuses,
+// opens with --nono '--read=…', and the flags reach the real nono. NF2: a
 // Unix socket with --nono '--allow-unix-socket=…'. On a Mac nono opens it
 // (nono 0.83, sandbox/macos.rs: an explicit socket grant gets its own
 // network-outbound rule in proxy mode): kp's warning is true, and Podman's
@@ -25,16 +25,16 @@ const ownMark = "KINGO-NONO-FLAGS-MARK"
 
 func TestNonoFlags(t *testing.T) {
 	w := newWorld(t)
-	hidden := filepath.Join(w.home, ".kingo-q1")
+	hidden := filepath.Join(w.home, ".kingo-nf1")
 	os.MkdirAll(hidden, 0o755)
-	if err := os.WriteFile(filepath.Join(hidden, "q1.txt"), []byte(ownMark+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(hidden, "nf1.txt"), []byte(ownMark+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// a socket that answers outside the sandbox (unixSocket checks it)
-	sock := filepath.Join(w.home, ".kingo-q2", "q2.sock")
+	sock := filepath.Join(w.home, ".kingo-nf2", "nf2.sock")
 	unixSocket(t, sock)
-	w.model.Probe = `echo "Q1=$(cat '` + hidden + `/q1.txt' 2>&1 | head -c 160)"; ` +
-		`echo "Q2=$(curl -sS -m 5 --unix-socket '` + sock + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
+	w.model.Probe = `echo "NF1=$(cat '` + hidden + `/nf1.txt' 2>&1 | head -c 160)"; ` +
+		`echo "NF2=$(curl -sS -m 5 --unix-socket '` + sock + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
 		`echo PROBE-END`
 	flags := "--read=" + hidden + " --allow-unix-socket=" + sock
 	// the long name without --nono last: it keeps nothing, and the locks
@@ -57,13 +57,13 @@ func TestNonoFlags(t *testing.T) {
 				t.Errorf("with --nono %v, kp's warning showed: %v", c.own, !c.own)
 			}
 			line := w.answer(t)
-			if v := line("Q1"); v == "" || strings.Contains(v, ownMark) != c.own {
-				t.Errorf("Q1: with --nono %v, the agent read the hidden folder: %q", c.own, v)
+			if v := line("NF1"); v == "" || strings.Contains(v, ownMark) != c.own {
+				t.Errorf("NF1: with --nono %v, the agent read the hidden folder: %q", c.own, v)
 			}
 			// open only on a Mac, and only with the flag
 			open := c.own && runtime.GOOS == "darwin"
-			if v := line("Q2"); v == "" || strings.Contains(v, "UNIX-SOCKET") != open {
-				t.Errorf("Q2: with --nono %v on %s, the Unix socket answered: %q (want %v)", c.own, runtime.GOOS, v, open)
+			if v := line("NF2"); v == "" || strings.Contains(v, "UNIX-SOCKET") != open {
+				t.Errorf("NF2: with --nono %v on %s, the Unix socket answered: %q (want %v)", c.own, runtime.GOOS, v, open)
 			}
 		})
 	}

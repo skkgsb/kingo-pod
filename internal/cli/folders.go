@@ -29,7 +29,8 @@ type startLine struct {
 	want              string   // the project's folder
 	read, write       []string // --read, --write
 	key               string   // --key: the agent takes this key here from now on
-	nono              string   // --nono: flags of nono's, as typed (sandbox.OwnFlags; part Q)
+	nono              string   // --nono: flags of nono's, as typed (part Q)
+	nonoFlags         []string // and checked (sandbox.OwnFlags)
 	yolo, login, cont bool     // --yolo, --login, --continue
 	rest              []string // the agent's
 }
@@ -56,13 +57,20 @@ func splitStart(args []string) (startLine, error) {
 			if args = args[1:]; !eq && len(args) > 0 {
 				value, args = args[0], args[1:]
 			}
-			switch _, err := sandbox.OwnFlags(value); {
-			case s.nono != "":
+			if s.nono != "" {
 				return startLine{}, usageError{"--nono goes only once in a start: put all of nono's flags in one word, for example: kp claude --nono '--read=/opt/data --open-port=8080'"}
-			case err != nil:
+			}
+			flags, err := sandbox.OwnFlags(value)
+			if err != nil {
 				return startLine{}, usageError{err.Error()}
 			}
-			s.nono = value
+			// --nono --read=/a --open-port=8080: the shell split the
+			// flags, and the second would go to the agent (and a folder
+			// after it too, so that kp kept --nono for another project)
+			if len(args) > 0 && sandbox.OnlyNonos(args[0]) {
+				return startLine{}, usageError{fmt.Sprintf("%s is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono %s", args[0], quoteArg(value+" "+args[0]))}
+			}
+			s.nono, s.nonoFlags = value, flags
 			continue
 		}
 		if name != "--read" && name != "--write" && name != "--key" {

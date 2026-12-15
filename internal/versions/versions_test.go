@@ -66,6 +66,6 @@ func TestAgePluginOnMacsOnly(t *testing.T) {
 // login logout reads nono's file for one that is still there.
 func TestNonoOfTheLoginStore(t *testing.T) {
 	if v := Version("nono"); v != "0.83.0" {
-		t.Errorf("nono %s: check internal/sandbox/loginstore.go against its persist.rs and proxy_runtime.rs first", v)
+		t.Errorf("nono %s: check internal/sandbox/loginstore.go against its persist.rs and proxy_runtime.rs first, and the list of nono's flags in internal/sandbox/flags.go against its cli.rs", v)
 	}
 }

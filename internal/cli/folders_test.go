@@ -28,8 +28,10 @@ func TestSplitStart(t *testing.T) {
 		// after the agent's first option, all is the agent's
 		{[]string{"~/p", "--model", "x", "--yolo"}, startLine{want: "~/p", rest: []string{"--model", "x", "--yolo"}}},
 		// --nono, whose value begins with -- (part Q)
-		{[]string{"--nono", "--read=/opt/data --open-port=8080", "~/p", "-p", "hi"}, startLine{want: "~/p", nono: "--read=/opt/data --open-port=8080", rest: []string{"-p", "hi"}}},
-		{[]string{"~/p", "--nono=--allow-gpu", "--yolo"}, startLine{want: "~/p", nono: "--allow-gpu", yolo: true}},
+		{[]string{"--nono", "--read=/opt/data --open-port=8080", "~/p", "-p", "hi"}, startLine{want: "~/p", nono: "--read=/opt/data --open-port=8080", nonoFlags: []string{"--read=/opt/data", "--open-port=8080"}, rest: []string{"-p", "hi"}}},
+		{[]string{"~/p", "--nono=--allow-gpu", "--yolo"}, startLine{want: "~/p", nono: "--allow-gpu", nonoFlags: []string{"--allow-gpu"}, yolo: true}},
+		// a flag of the agent's after --nono's word
+		{[]string{"~/p", "--nono", "--read=/a", "--model", "x"}, startLine{want: "~/p", nono: "--read=/a", nonoFlags: []string{"--read=/a"}, rest: []string{"--model", "x"}}},
 	} {
 		if s, err := splitStart(c.args); err != nil || !reflect.DeepEqual(s, c.want) {
 			t.Errorf("%q: %+v %v", c.args, s, err)
@@ -41,12 +43,15 @@ func TestSplitStart(t *testing.T) {
 		}
 	}
 	for want, args := range map[string][]string{
-		"needs flags of nono's":       {"~/p", "--nono"},
-		"is not a flag":               {"--nono", "--read /opt/data"},
-		"kingo-pod sets --profile":    {"--nono=--profile=x"},
-		"--nono goes only once":       {"--nono", "--allow-gpu", "--nono", "--read=/a"},
-		"a value goes after =":        {"--nono", "/opt/data"},
-		"no bare --":                  {"--nono=--"},
+		"needs flags of nono's":    {"~/p", "--nono"},
+		"is not a flag":            {"--nono", "--read /opt/data"},
+		"kingo-pod sets --profile": {"--nono=--profile=x"},
+		"--nono goes only once":    {"--nono", "--allow-gpu", "--nono", "--read=/a"},
+		"a value goes after =":     {"--nono", "/opt/data"},
+		"no bare --":               {"--nono=--"},
+		// the quotes left out: kp would keep --nono for the project of
+		// the folder it did not see
+		"--open-port=8080 is a flag of nono's: give all of them to --nono in one word, in quotes: kp claude --nono '--read=/a --open-port=8080'": {"--nono", "--read=/a", "--open-port=8080", "~/p"},
 		"quote or a \\ that does not": {"--nono", "--read='/opt"},
 	} {
 		if _, err := splitStart(args); err == nil || !strings.Contains(err.Error(), want) {

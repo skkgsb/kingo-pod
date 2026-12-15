@@ -12,7 +12,7 @@ A15 and A16 (see below). These probes start the agents with this laptop
 closed, as `kpc`, `kpo` and `kpx` do at first; O1 to O4 show what `--yolo` opens,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop"). With flags of your own for nono (`--nono`), the
-locks on this page may not hold; Q1 and Q2 show two of them
+locks on this page may not hold; NF1 and NF2 show two of them
 (`test/sandbox/nono_test.go`, see "Flags of your own for nono").
 
 ## What the agent can reach
@@ -314,15 +314,26 @@ The rules:
   refuses such a word, and a bare `--`.
 - kingo-pod refuses the flags it sets itself or that would break its start:
   `--profile`, `--allow-cwd`, `--workdir`, `--silent`, `--dry-run`,
-  `--config`, `--no-diagnostics` and `--detached` (nono would go on in the
-  background, and kingo-pod would commit before the session ends). Every
-  other flag goes to nono as it is; nono says so when it does not know one.
+  `--config`, `--no-diagnostics`, `--detached` and `--detach` (nono would
+  go on in the background, and kingo-pod would commit before the session
+  ends), and `--help`. Every other flag of `nono run` goes to nono as it
+  is. kingo-pod knows the flags of the nono it starts (0.83) and refuses
+  one that nono does not have. A flag with two values
+  (`--env-credential-map`) cannot go through `--nono`: its second value
+  would be a word without dashes.
+- a flag of nono's right after `--nono`'s word stops the start:
+  `--nono --read=/a --open-port=8080` left out the quotes, and
+  `--open-port=8080` (with a folder after it) would have gone to the agent.
 - `kpc`, `kpo` and `kpx` take them again, as they take `--yolo`, and say so;
   `kp claude` without `--nono` drops them (Frank, 15 Dec 2026: "kpc
   übernimmt sie"). kingo-pod keeps them in its list of projects
   (`~/.local/share/kingo-pod/projects.toml`), which the sandbox cannot
   write, never in the project, where the agent could write flags for its
-  own next start. `kp projects` shows them.
+  own next start. `kp projects` shows them. A kept line that a newer
+  kingo-pod refuses goes at the next start, with a line that says so, and
+  the agent starts without it.
+- kingo-pod's log names the flags, not their values: a value may hold a
+  password (`--upstream-proxy=user:password@host`).
 - no course can set them.
 - at every start with them, kingo-pod warns:
 
@@ -340,8 +351,12 @@ or close something):
 |---|---|
 | `--read`, `--read-file` | every file you can read: kingo-pod's keys (`~/.config/kingo-pod/keys.toml`), the courses' passwords, the Claude login that kingo-pod keeps (`~/.local/state/kingo-pod/claude-login.json`), `~/.ssh`, the conversations of other projects |
 | `--allow`, `--write`, `--allow-file`, `--write-file` | writing where a program runs **outside** the sandbox later: kingo-pod's own programs (nono and the agents, in `~/.local/share/kingo-pod/programs`), the folders of `PATH`, `~/.zshrc`, `~/Library/LaunchAgents` on a Mac. That is a way out of the sandbox, also for later starts without `--nono` |
-| `--allow-unix-socket` and the flags that begin with it | on a Mac, the socket of Podman's machine or of Docker: one `podman run -v` then reaches every file of this laptop (Q2). Under Linux and WSL not: kingo-pod's own lock (seccomp) runs inside nono and refuses every new Unix socket, and no flag of nono's takes it off (Q2) |
+| `--allow-unix-socket` and the flags that begin with it | on a Mac, the socket of Podman's machine or of Docker: one `podman run -v` then reaches every file of this laptop (NF2). Under Linux and WSL not: kingo-pod's own lock (seccomp) runs inside nono and refuses every new Unix socket, and no flag of nono's takes it off (NF2) |
 | `--open-port`, `--listen-port`, `--allow-connect-port` | the service on this laptop at that port, also the apps of other courses and other programs; with `--listen-port` the agent takes connections there |
+| `--allow-launch-services` | on a Mac, opening files and programs through the system (`open`): a program opened so runs outside the sandbox, for example a terminal with a script of the agent's. kingo-pod never gives it to an agent |
+| `--extends` | everything that another nono profile allows |
+| `--capability-elevation` | more folders during the session: nono asks you, and each yes opens one |
+| `--trust-proxy-ca` | on a Mac, nono's proxy CA in your keychain's trust: programs outside the sandbox trust certificates that nono's proxy makes, for as long as the CA is valid (a day by default) |
 | `--bypass-protection` | lifts the denials that stand above every grant: kingo-pod's for Claude Code's temp files outside kingo-pod on a Mac (`/tmp/claude-<uid>`, P9) and those of nono's groups |
 | `--credential`, `--env-credential` | keys that nono finds in the system's keychain, in the agent's requests or in its environment |
 | `--upstream-proxy` | sends all of the agent's traffic through another proxy, with the key that nono's proxy puts in |
@@ -355,11 +370,11 @@ What holds with `--nono`: under Linux and WSL the lock on Unix sockets
 in a session with them stays, though: a program it put where programs
 run outside the sandbox runs there later.
 
-Q1 and Q2 (`test/sandbox/nono_test.go`, Ubuntu and macOS, Claude Code): a
+NF1 and NF2 (`test/sandbox/nono_test.go`, Ubuntu and macOS, Claude Code): a
 hidden folder of the home opens with `--nono '--read=…'` and is closed
-again at the next `kp claude` without it (Q1); a Unix socket with `--nono
+again at the next `kp claude` without it (NF1); a Unix socket with `--nono
 '--allow-unix-socket=…'` answers on a Mac and stays closed under Linux
-(Q2).
+(NF2).
 
 ## look and clickthrough: a browser in the sandbox
 
