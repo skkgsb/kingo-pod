@@ -4,7 +4,7 @@
 "Mac or Windows" in site/README.md before you move a laptop's words. -->
 
 kingo-pod puts a coding agent and the apps of your course on your own
-laptop. The agent is Claude Code, OpenCode or Codex. It writes and changes
+laptop. The agent is Claude Code, OpenCode, Codex or pi. It writes and changes
 files with you, and it can build workflows in n8n and flows in Langflow. It
 works inside a sandbox, where it can change the files of your project and
 little else on your laptop. The apps of your course, such as n8n, Langflow
@@ -245,7 +245,7 @@ to pick a look for its text, and whether you trust this folder. **To end a
 session** with Claude Code, type `/exit`.
 
 **Start an agent with `kp` and its name:** `kp claude` for Claude Code,
-`kp opencode` for OpenCode, `kp codex` for Codex. Options after the name
+`kp opencode` for OpenCode, `kp codex` for Codex, `kp pi` for pi. Options after the name
 change how it starts:
 
 | Option | What it does |
@@ -265,20 +265,20 @@ kp claude ~/ai-mba-2027 --yolo --continue
 folder, as in `kpc ~/ai-mba-2027`. It starts Claude Code the way you
 started it last time in this project, with `--yolo` and `--continue` or
 without them, and it says which it takes. `kpo` does the same for
-OpenCode, and `kpx` for Codex. To start without them again, type
+OpenCode, `kpx` for Codex and `kpp` for pi. To start without them again, type
 `kp claude` once in that project: `kpc` then starts without them too.
 
 ![You choose the options with the long command, such as kp claude --yolo.
 kingo-pod keeps them for this project, and the next kpc starts Claude Code
 with --yolo again. kp claude without options starts without them, and kpc
-then does too. kpo and kpx do the same for OpenCode and
-Codex.](img/student-commands.svg)
+then does too. kpo, kpx and kpp do the same for OpenCode, Codex and
+pi.](img/student-commands.svg)
 
-The first time you start Codex, kingo-pod downloads it before it starts
-(about 115 MB), which takes a minute.
+The first time you start Codex or pi, kingo-pod downloads it before it
+starts (about 115 MB and 56 MB), which takes a minute.
 
-**With `--yolo`, the agent acts without asking.** Without it, Claude Code
-and Codex ask you before each command and each change of a file (Codex runs
+**With `--yolo`, the agent acts without asking.** Without it, Claude Code,
+Codex and pi ask you before each command and each change of a file (Codex runs
 commands that only read without asking), and OpenCode asks before each
 command. With `--yolo`, they do the work and show you what they did. The
 sandbox holds either way, and kingo-pod saves your project before each
@@ -288,6 +288,29 @@ project, until you type `kp claude` without it.
 
 **On a Mac,** `--yolo` also lets the agent reach every port on your Mac, so
 that it can test a web app the way a developer does.
+
+### pi
+
+**pi is a small agent** by Mario Zechner and Earendil, with four tools of
+its own: to read, write and change files and to run commands. It has no
+questions of its own, so kingo-pod gives it some: before each command and
+each change of a file, pi asks you, and you answer **Yes**, **Yes, and do
+not ask again in this session** or **No**. With `--yolo`, it asks nothing.
+With `-p`, nobody can answer, so pi runs no command and changes no file.
+
+**With an Anthropic key, pi takes Claude Sonnet 5.5.** Type `/model` in pi
+to pick Claude Opus 5.5 or Claude Haiku 5.5, or start with another:
+
+```sh
+kpp --model claude-opus-5-5
+```
+
+**pi loads no extension or package of its own by itself,** only
+kingo-pod's: otherwise the agent could put one in pi's folder that runs at
+the next start. To load one of yours, name it at the start, as in
+`kpp -e my-extension.ts`. It then runs with everything that pi may do in
+the sandbox. pi with a subscription, such as ChatGPT's, does not work in
+kingo-pod yet.
 
 ### What the agent can do, and what it cannot
 
@@ -345,7 +368,7 @@ your home folder itself.
 **Under Ubuntu,** take a folder in Ubuntu, not a Windows folder (`/mnt/c/…`).
 
 **`kp projects` shows all your projects.** Pick one to open it with Claude Code,
-OpenCode or Codex, to show its folder, to pack it into one file, to choose its
+OpenCode, Codex or pi, to show its folder, to pack it into one file, to choose its
 keys, or to remove it from the list (its folder and your files stay).
 
 ### Right-click on a Mac
@@ -354,7 +377,8 @@ On a Mac, kingo-pod can add entries to the menu of a folder in the Finder.
 **Right-click a folder**, then **Quick Actions**, then for example
 **kingo-pod: Claude Code**. It starts Claude Code in that folder, as `kpc`
 does there: the way you started it last time in that project. **kingo-pod:
-OpenCode** and **kingo-pod: Codex** do the same for the other agents. If
+OpenCode**, **kingo-pod: Codex** and **kingo-pod: pi** do the same for the
+other agents. If
 the folder is no project yet, kingo-pod asks first whether to make it
 one: press y. You choose the entries in `kp setup`.
 
@@ -673,7 +697,7 @@ says it too.
 Device encryption); on Windows Pro, BitLocker does the same. kingo-pod looks
 at the Windows drive that holds Ubuntu, usually C:.
 
-In the course, Claude Code, OpenCode and Codex use the course's model, and
+In the course, Claude Code, OpenCode, Codex and pi use the course's model, and
 your **course's key** pays. Your teacher gives you this key, with a limit
 on what it may spend, and kingo-pod names it after its provider and the
 course, such as `OpenRouter ai-mba-2027 key` or `KT ai-mba-2027 key`. The
@@ -718,7 +742,8 @@ add `--context` with a number of tokens (100000 or more), such as
 `--context` goes with a model's ID, so the key then takes this model in
 every project, also in the course's.
 
-For Claude's models, there are two ways. Both work only for Claude Code;
+For Claude's models, there are two ways: your Claude subscription, for
+Claude Code, and a key for Anthropic's API, for Claude Code and pi.
 OpenCode and Codex stay with your course's key. For another provider, see
 [A key of another provider](#a-key-of-another-provider), and for a model
 on your laptop, [A model on your laptop](#a-model-on-your-laptop).
@@ -760,8 +785,8 @@ itself, and so does `kp claude`.
 
 ### An API key from Anthropic
 
-With a key for Anthropic's API, Claude Code uses Anthropic's models, and the
-key pays.
+With a key for Anthropic's API, Claude Code and pi use Anthropic's models,
+and the key pays.
 
 1. **Make the key** on <https://platform.claude.com>, under **API keys**.
 2. **Add it to kingo-pod**, with a short name such as `claude`. kingo-pod asks
@@ -778,8 +803,8 @@ key pays.
    new one. Tick yours. If the project has your course's key too,
    kingo-pod asks which kind the agents should use: choose
    **Anthropic's**.
-4. **Start Claude Code** with `kpc`. Type `/model` to pick another of
-   Anthropic's models.
+4. **Start Claude Code** with `kpc`, or pi with `kpp`. Type `/model` to
+   pick another of Anthropic's models.
 
 **To go back to the course's model**, run `kp projects`, pick the project
 and choose **Choose its keys**. Pick your course's key there. Your apps
@@ -791,7 +816,8 @@ keep your course's key either way.
 address. This works for a provider such as DeepSeek, or your company's
 server on the internet. Each agent speaks one API: Anthropic's Messages API
 (`kpc`), OpenAI's Chat Completions API (`kpo`) or OpenAI's Responses API
-(`kpx`).
+(`kpx`). pi (`kpp`) speaks the Chat Completions API, or the Messages API
+where a provider offers no other.
 
 1. **Add the key** with a short name. kingo-pod asks you to paste it:
 
@@ -892,7 +918,7 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnviron
    your course's key, kingo-pod asks which the agents should use: pick
    the model. Later, `kp projects` changes it: pick the project and
    choose **Choose its keys**.
-5. **Start the agent** with `kpc`, `kpo` or `kpx`.
+5. **Start the agent** with `kpc`, `kpo`, `kpx` or `kpp`.
 
 **For another model server,** type the address it shows, such as
 `http://localhost:1234`, where kingo-pod asks for Ollama's. kingo-pod then
@@ -928,7 +954,7 @@ kp claude --key ollama
 ```
 
 kingo-pod keeps this for Claude Code in this project, so the next `kpc`
-takes the key too. OpenCode, Codex and your apps keep the project's key.
+takes the key too. OpenCode, Codex, pi and your apps keep the project's key.
 `--key` works for each agent, such as `kp codex --key ollama`. If the
 agent cannot work with the key, it does not
 start, and kingo-pod names the agents that can. `kp projects` shows your
@@ -987,7 +1013,7 @@ kp uninstall
 ```
 
 `kp uninstall` takes out kingo-pod, its sandbox, the Claude Code,
-OpenCode and Codex that it got, and its lines in your terminal. It stops the
+OpenCode, Codex and pi that it got, and its lines in your terminal. It stops the
 apps. **Your projects stay.** Then it asks whether to
 delete your keys and kingo-pod's data too. The data in the apps (your
 workflows, flows and the course's database) goes only when you type the

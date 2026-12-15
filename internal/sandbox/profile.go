@@ -37,6 +37,10 @@ type Spec struct {
 	UpstreamCA string   // a test's CA for Upstream (nono's tls_ca), "" for the system's
 	KeyCommand []string // the command nono runs outside the sandbox to get the key; OpenRouter only
 	KeyCache   int      // how long nono keeps that key, in seconds; 0: 900
+	// KeyHeader is the header nono's proxy puts the key in: "" for
+	// Authorization: Bearer; "x-api-key", as it is, where the agent sends
+	// its stand-in there (pi with Anthropic's Messages API, part W)
+	KeyHeader string
 	// StoreCommand is the command nono runs outside the sandbox to keep
 	// the login, kp login store (part M); Login only.
 	StoreCommand []string
@@ -170,6 +174,9 @@ func Profile(s Spec) map[string]any {
 		}
 		if s.UpstreamCA != "" && !s.Direct {
 			route["tls_ca"] = s.UpstreamCA
+		}
+		if s.KeyHeader != "" {
+			route["inject_header"], route["credential_format"] = s.KeyHeader, "{}"
 		}
 		// nono names the address of its proxy after the route:
 		// <ROUTE>_BASE_URL (nono-proxy, server.rs). It also puts its own

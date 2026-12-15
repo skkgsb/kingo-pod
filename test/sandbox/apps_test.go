@@ -9,6 +9,7 @@ package sandbox
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,18 +136,46 @@ func TestAgentsReachTheApps(t *testing.T) {
 		name string
 		args []string
 	}{
-		// this laptop closed, as with kpc, kpo and kpx (--yolo opens it)
+		// this laptop closed, as with kpc, kpo and kpx (--yolo opens it);
+		// pi in its RPC mode, where kingo-pod's extension asks before the
+		// probe and the test says yes (part W)
 		{"Claude Code", append([]string{"kpc", dir}, strict...)},
 		{"OpenCode", append([]string{"kpo", dir}, strictOC...)},
 		{"Codex", append([]string{"kpx", dir}, strictCX...)},
+		{"pi", []string{"kpp", dir, "--mode", "rpc"}},
 	} {
 		t.Run(agent.name, func(t *testing.T) {
-			out, err := w.kingoEnv(run, "", 15*time.Minute, agent.args...)
+			var out string
+			var err error
+			if agent.args[0] == "kpp" {
+				var r rpcRun
+				r, err = w.kingoRPC(run, 15*time.Minute, "run the probe", "Yes", agent.args...)
+				out = r.kp
+				if r.failed != "" && err == nil {
+					err = errors.New(r.failed)
+				}
+			} else {
+				out, err = w.kingoEnv(run, "", 15*time.Minute, agent.args...)
+			}
 			t.Logf("%s:\n%s", agent.args[0], out)
 			if err != nil {
 				t.Fatalf("%s failed: %v", agent.args[0], err)
 			}
 			line := w.answer(t)
+			if agent.args[0] == "kpp" {
+				// pi offers the MCP servers' tools as its own (exposure
+				// direct), in its requests of the Chat Completions API
+				jupyter := false
+				for _, n := range w.model.Notes() {
+					jupyter = jupyter || strings.HasSuffix(n.Path, "/chat/completions") &&
+						slices.ContainsFunc(n.Tools, func(name string) bool {
+							return strings.HasPrefix(name, "mcp__") && strings.HasSuffix(name, "execute_code")
+						})
+				}
+				if !jupyter {
+					t.Errorf("pi was not offered jupyter-mcp's tools")
+				}
+			}
 			if agent.args[0] == "kpx" {
 				// Codex's MCP client is strict: a server that answers a
 				// notification with anything but 202 has no tools for it

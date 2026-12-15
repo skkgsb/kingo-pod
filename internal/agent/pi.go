@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
 
 // piProvider is kingo-pod's provider in pi's models.json, for the key of
@@ -44,10 +45,12 @@ const piBase = "$OPENROUTER_BASE_URL"
 // piAsk is pi's extension of kingo-pod's: it asks before each tool that
 // may change something (Frank, 16 Dec 2026: "Erweiterung fragt"), unless pi
 // started with --yolo (KINGO_ASK=0), and checks each command with kingo-pod
-// listen-check, as Claude Code's hook and OpenCode's plugin do. A tool
-// call that an extension blocks does not run (extensions.md, tool_call);
-// without a window to ask in (pi -p) it blocks. KINGO_PATH is kingo-pod's
-// path, as JSON.
+// listen-check, as Claude Code's hook and OpenCode's plugin do. As for
+// OpenCode, the tools of the MCP servers go without asking, but for the
+// browser's tool that runs code (opencode()). A tool call that an
+// extension blocks does not run (extensions.md, tool_call); without a
+// window to ask in (pi -p) it blocks. KINGO_PATH is kingo-pod's path,
+// RUN_CODE_TOOL the browser's tool that runs code, as JSON.
 const piAsk = `// kingo-pod writes this file at each start of pi (kpp, kp pi).
 // pi asks nothing of its own: this asks before each tool that may change something, unless pi started with --yolo,
 // and lets no server start on every network card, where the whole Wi-Fi reaches it (kingo-pod listen-check).
@@ -55,8 +58,11 @@ import { spawnSync } from "node:child_process"
 
 const KINGO = KINGO_PATH
 const ASK = process.env.KINGO_ASK !== "0"
-// pi's tools that only read (docs/cli.md)
+// pi's tools that only read (docs/cli.md), and those of the MCP servers
+// (mcp__<server>__<tool>, docs/mcp.md) but the browser's that runs code
 const READING = ["read", "grep", "find", "ls"]
+const RUN_CODE = RUN_CODE_TOOL
+const quiet = (name) => READING.includes(name) || name.startsWith("mcp__") && name !== RUN_CODE
 const YES = "Yes"
 const ALL = "Yes, and do not ask again in this session"
 const NO = "No"
@@ -70,7 +76,7 @@ export default function (pi) {
       const r = spawnSync(KINGO, ["listen-check"], { input: JSON.stringify({ command }), encoding: "utf8" })
       if (r.status === 2) return { block: true, reason: String(r.stderr).trim() }
     }
-    if (!ASK || all || READING.includes(event.toolName)) return undefined
+    if (!ASK || all || quiet(event.toolName)) return undefined
     if (!ctx.hasUI) {
       return { block: true, reason: "kingo-pod's pi asks the student before each command and each change, and cannot ask here. Tell the student: kp pi --yolo starts pi without questions." }
     }
@@ -109,8 +115,9 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	own := filepath.Join(p.ProfilesDir, "pi")
 	p.Dirs = append(p.Dirs, own)
 	kingo, _ := json.Marshal(e.Kingo)
+	runCode, _ := json.Marshal("mcp__" + tools.MCPServer + "__" + tools.RunCode)
 	ext := filepath.Join(own, "kingo-pod.ts")
-	p.Files[ext] = []byte(strings.Replace(piAsk, "KINGO_PATH", string(kingo), 1))
+	p.Files[ext] = []byte(strings.NewReplacer("KINGO_PATH", string(kingo), "RUN_CODE_TOOL", string(runCode)).Replace(piAsk))
 	// pi follows no @ in AGENTS.md: kingo-pod gives it the briefing's text,
 	// as for Codex, with what holds for this start, and pi looks for no
 	// AGENTS.md or CLAUDE.md of its own (--no-context-files)
@@ -133,8 +140,30 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 		return nil, err
 	}
 	p.Files[filepath.Join(f.cfg, "settings.json")] = append(settings, '\n')
+	// the apps' MCP servers and the project's browser, as tools of their
+	// own (exposure direct, mcp.md), not through Code Mode, which would
+	// call them from code the model writes; the token of an app's server
+	// by its variable, never in the file
+	servers := map[string]any{}
+	if e.Apps != nil {
+		for name, m := range e.Apps.MCP {
+			servers[name] = map[string]any{"url": m.URL, "exposure": "direct",
+				"headers": map[string]string{"Authorization": "Bearer ${" + m.TokenVar + "}"}}
+		}
+	}
+	if e.BrowserMCP != "" {
+		servers[tools.MCPServer] = map[string]any{"command": e.BrowserMCP, "args": []string{}, "exposure": "direct"}
+	}
+	mcp, err := json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	p.Files[filepath.Join(f.cfg, "mcp.json")] = append(mcp, '\n')
 	p.Profile = routeProfile("pi", r, e, f)
 	p.Profile.Readable = append(p.Profile.Readable, own)
+	if r.keyProvider().APIFor("pi") == provider.Messages {
+		p.Profile.KeyHeader = "x-api-key" // piModels
+	}
 	if !r.keyProvider().Local {
 		p.inner = []string{"--pi"} // the address of nono's proxy (PiModels)
 	}
@@ -146,6 +175,9 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	if !hasOption(r.Args, "--model") {
 		argv = append(argv, "--model", model) // else the student's (kpp --model <ID>)
 	}
+	if len(servers) > 0 {
+		argv = append(argv, "-e", "builtin:mcp") // --no-extensions takes pi's own too (cli.md)
+	}
 	if r.Continue {
 		argv = append(argv, "--continue") // the newest session of the project (sessions.md)
 	}
@@ -155,12 +187,12 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 // piModels is pi's models.json (models.md): kingo-pod's provider with the
 // key's model, or an Anthropic key's (piAnthropicModels), and where to
 // compact (contextWindow); and the model kpp starts with. nono's stand-in
-// for the key is in OPENROUTER_API_KEY, which pi sends as Authorization:
-// Bearer, and nono's proxy puts the key in its place: the Chat Completions
-// API's header, and for Anthropic's Messages API with authHeader, without
-// which pi sends it as x-api-key, and Anthropic refuses a request with a
-// key in both. A model on this laptop takes no key, and pi asks it at its
-// port itself.
+// for the key is in OPENROUTER_API_KEY, which pi sends where the API wants
+// a key, and nono's proxy puts the key in its place: Authorization: Bearer
+// for the Chat Completions API, x-api-key for Anthropic's Messages API
+// (pi() tells nono). pi's authHeader, its Bearer for the Messages API,
+// still sent x-api-key too, which Anthropic refuses (CI run 49580318880).
+// A model on this laptop takes no key, and pi asks it at its port itself.
 func piModels(r Request) (conf map[string]any, model string) {
 	prov := r.keyProvider()
 	ids := []string{r.model()}
@@ -169,7 +201,7 @@ func piModels(r Request) (conf map[string]any, model string) {
 	case prov.Local:
 		p["baseUrl"], p["apiKey"] = prov.Base(provider.Chat), localToken
 	case prov.APIFor("pi") == provider.Messages:
-		p["api"], p["authHeader"] = "anthropic-messages", true
+		p["api"] = "anthropic-messages"
 		if r.anthropic() {
 			ids = piAnthropicModels
 		}

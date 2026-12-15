@@ -926,7 +926,7 @@ func (w *world) check(out string) (line func(string) string) {
 	keyInjected := false
 	for _, n := range w.model.Notes() {
 		t.Logf("model saw: %s %s model=%s auth=%.24s… results=%d", n.Kind, n.Path, n.Model, n.Auth, len(n.Results))
-		if n.Kind == "tool call" && n.Auth == "Bearer "+w.key {
+		if n.Kind == "tool call" && (n.Auth == "Bearer "+w.key || n.Auth == "x-api-key "+w.key) {
 			keyInjected = true
 		}
 		if n.Kind == "last words" {

@@ -43,8 +43,8 @@ const Done = "KINGO-PROBE-DONE"
 type Note struct {
 	Path    string
 	Model   string
-	Kind    string // "key check", "tool call", "last words", "short text", "count", "unknown", "refused"
-	Auth    string // the Authorization header as it arrived
+	Kind    string // "key check", "tool call", "last words", "short text", "count", "unknown", "refused", "both headers"
+	Auth    string // the Authorization header as it arrived, else "x-api-key <its value>"
 	Results []string
 	Saw     []string // the words of Look in the request
 	Tools   []string // the names of the tools the request offered
@@ -218,6 +218,9 @@ func results(req request) []string {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	auth := r.Header.Get("Authorization")
+	if k := r.Header.Get("X-Api-Key"); auth == "" && k != "" {
+		auth = "x-api-key " + k // Anthropic's own header for a key
+	}
 	path := r.URL.Path
 	switch {
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/api/v1/key"):
@@ -252,7 +255,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := s.read(r)
 	json.Unmarshal(body, &req)
 	res := results(req)
-	if auth != "" && r.Header.Get("X-Api-Key") != "" {
+	if r.Header.Get("Authorization") != "" && r.Header.Get("X-Api-Key") != "" {
 		// as Anthropic answers a request with a key in both headers
 		s.note(Note{Path: path, Model: req.Model, Kind: "both headers", Auth: auth, Results: res, body: body})
 		w.Header().Set("Content-Type", "application/json")

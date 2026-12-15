@@ -100,7 +100,7 @@ func TestPiStart(t *testing.T) {
 		t.Error("kp's --yolo after pi's options")
 	}
 
-	// an Anthropic key: Anthropic's Messages API with the key as Bearer
+	// an Anthropic key: Anthropic's Messages API with the key in x-api-key
 	// only, and Claude's three models, Sonnet 5.5 first (Frank, 16 Dec
 	// 2026); the student's --model wins
 	p = build(Request{Provider: provider.Anthropic})
@@ -110,7 +110,7 @@ func TestPiStart(t *testing.T) {
 	for _, m := range kp["models"].([]any) {
 		ids = append(ids, m.(map[string]any)["id"].(string))
 	}
-	if kp["api"] != "anthropic-messages" || kp["authHeader"] != true || kp["baseUrl"] != "$OPENROUTER_BASE_URL" ||
+	if kp["api"] != "anthropic-messages" || kp["authHeader"] != nil || kp["baseUrl"] != "$OPENROUTER_BASE_URL" || p.Profile.KeyHeader != "x-api-key" ||
 		!slices.Equal(ids, []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"}) {
 		t.Errorf("Anthropic's models.json: %v", kp)
 	}
@@ -120,6 +120,31 @@ func TestPiStart(t *testing.T) {
 	p = build(Request{Provider: provider.Anthropic, Args: []string{"--model", "claude-opus-5-5"}})
 	if argv := strings.Join(p.Argv, " "); strings.Count(argv, "--model") != 1 || !strings.HasSuffix(argv, "--provider kingo-pod --model claude-opus-5-5") {
 		t.Errorf("the student's model: %q", p.Argv)
+	}
+
+	// the apps' MCP servers and the project's browser, as tools of their
+	// own; the extension asks before the browser's tool that runs code
+	withApps := e
+	withApps.BrowserMCP = "/opt/tools/bin/browser-mcp"
+	withApps.Apps = &Apps{Env: map[string]string{"KINGO_JUPYTER_TOKEN": "t0ken"}, MCP: map[string]MCP{"jupyter": {URL: "http://127.0.0.1:18888/mcp", TokenVar: "KINGO_JUPYTER_TOKEN"}}}
+	pa, err := Build(Request{Agent: "pi", KeyID: "course-key", ID: "abcdefghij", Dir: dir, Provider: provider.OpenRouter}, withApps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mcp struct {
+		Servers map[string]map[string]any `json:"mcpServers"`
+	}
+	json.Unmarshal(pa.Files[filepath.Join(cfg, "mcp.json")], &mcp)
+	jup, br := mcp.Servers["jupyter"], mcp.Servers["browser"]
+	if jup["url"] != "http://127.0.0.1:18888/mcp" || jup["exposure"] != "direct" || jup["headers"].(map[string]any)["Authorization"] != "Bearer ${KINGO_JUPYTER_TOKEN}" ||
+		br["command"] != "/opt/tools/bin/browser-mcp" || br["exposure"] != "direct" || strings.Contains(string(pa.Files[filepath.Join(cfg, "mcp.json")]), "t0ken") {
+		t.Errorf("mcp.json: %s", pa.Files[filepath.Join(cfg, "mcp.json")])
+	}
+	if !strings.Contains(strings.Join(pa.Argv, " "), " -e builtin:mcp") || strings.Contains(strings.Join(p.Argv, " "), "builtin:mcp") {
+		t.Errorf("builtin:mcp: %q", pa.Argv)
+	}
+	if !strings.Contains(string(pa.Files[ext]), `const RUN_CODE = "mcp__browser__browser_run_code_unsafe"`) {
+		t.Errorf("the extension's tool that runs code:\n%s", pa.Files[ext])
 	}
 
 	// a model on this laptop: its address, no key, no kp sandbox-exec --pi

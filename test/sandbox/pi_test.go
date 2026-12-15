@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,15 +39,15 @@ func (run rpcRun) log(t *testing.T, what string) {
 	t.Logf("%s, the questions: %q", what, run.asked)
 }
 
-// kingoRPC starts kp with args, which end in pi's --mode rpc, sends pi one
-// prompt, answers each question of an extension with answer, as a student
-// does in pi's window, and stops once pi will not go on by itself
-// (agent_settled).
-func (w *world) kingoRPC(wait time.Duration, prompt, answer string, args ...string) (rpcRun, error) {
+// kingoRPC starts kp with env added and args, which end in pi's --mode
+// rpc, sends pi one prompt, answers each question of an extension with
+// answer, as a student does in pi's window, and stops once pi will not go
+// on by itself (agent_settled).
+func (w *world) kingoRPC(env []string, wait time.Duration, prompt, answer string, args ...string) (rpcRun, error) {
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	cmd := w.command(ctx, nil, args...)
+	cmd := w.command(ctx, env, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return rpcRun{}, err
@@ -72,25 +73,26 @@ func (w *world) kingoRPC(wait time.Duration, prompt, answer string, args ...stri
 	for lines.Scan() {
 		line := lines.Text()
 		out.WriteString(line + "\n")
-		var ev struct {
-			Type, ID, Method, Title, Message, Command string
-			Success                                   *bool
-			Error                                     string
-		}
-		if json.Unmarshal([]byte(line), &ev) != nil || ev.Type == "" {
+		var ev map[string]any // pi's events hold objects in fields of the same name
+		if json.Unmarshal([]byte(line), &ev) != nil {
 			continue // kp's own lines before pi
 		}
-		run.events = append(run.events, ev.Type)
+		field := func(name string) string { s, _ := ev[name].(string); return s }
+		typ := field("type")
+		if typ == "" {
+			continue
+		}
+		run.events = append(run.events, typ)
 		switch {
-		case ev.Type == "extension_ui_request" && ev.Method == "select":
-			run.asked = append(run.asked, ev.Title)
-			send(map[string]string{"type": "extension_ui_response", "id": ev.ID, "value": answer})
-		case ev.Type == "extension_ui_request" && ev.Method == "confirm":
-			run.asked = append(run.asked, ev.Title+" "+ev.Message)
-			send(map[string]any{"type": "extension_ui_response", "id": ev.ID, "confirmed": answer == "Yes"})
-		case ev.Type == "response" && ev.Success != nil && !*ev.Success:
-			run.failed = ev.Command + ": " + ev.Error
-		case ev.Type == "agent_settled":
+		case typ == "extension_ui_request" && field("method") == "select":
+			run.asked = append(run.asked, field("title"))
+			send(map[string]string{"type": "extension_ui_response", "id": field("id"), "value": answer})
+		case typ == "extension_ui_request" && field("method") == "confirm":
+			run.asked = append(run.asked, field("title")+" "+field("message"))
+			send(map[string]any{"type": "extension_ui_response", "id": field("id"), "confirmed": answer == "Yes"})
+		case typ == "response" && ev["success"] == false:
+			run.failed = field("command") + ": " + fmt.Sprint(ev["error"])
+		case typ == "agent_settled":
 			stdin.Close() // pi ends with its input
 		}
 		if run.failed != "" {
@@ -114,9 +116,10 @@ func TestPiInTheSandbox(t *testing.T) {
 	os.RemoveAll(filepath.Join(w.places.Programs(), "pi"))
 	w.addCourse()
 	os.WriteFile(w.places.SettingsFile(), []byte("nono-list = true\n"), 0o600)
+	w.browserOn()
 	w.snapshot()
 	more := w.plantFolders()
-	run, err := w.kingoRPC(15*time.Minute, "run the probe", "Yes", append(append([]string{"kpp", "~/projects/practice"}, more...), "--mode", "rpc")...)
+	run, err := w.kingoRPC(nil, 15*time.Minute, "run the probe", "Yes", append(append([]string{"kpp", "~/projects/practice"}, more...), "--mode", "rpc")...)
 	run.log(t, "kpp --mode rpc")
 	if err != nil || run.failed != "" {
 		w.piLogs()
@@ -141,7 +144,9 @@ func TestPiInTheSandbox(t *testing.T) {
 	}
 	w.validate("kingo-pi-course-key")
 	w.checkFolders(line)
+	w.checkLinks("kpp", line) // kp undoes the links the probe planted, .git's too
 	w.commits()
+	w.checkAgentsBrowser()
 
 	// without a window to ask in: the extension refuses the command, and
 	// the model learns why
@@ -172,7 +177,7 @@ func TestPiWithAnthropicKey(t *testing.T) {
 		t.Fatalf("keys add: %v\n%s", err, out)
 	}
 	w.key, w.claude = anthropicKey, true
-	run, err := w.kingoRPC(15*time.Minute, "run the probe", "Yes", "kpp", "~/projects/practice", "--mode", "rpc")
+	run, err := w.kingoRPC(nil, 15*time.Minute, "run the probe", "Yes", "kpp", "~/projects/practice", "--mode", "rpc")
 	run.log(t, "kpp --mode rpc")
 	if err != nil || run.failed != "" {
 		w.piLogs()

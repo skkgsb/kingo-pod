@@ -70,8 +70,13 @@ func TestProfileLoginAndOpenCode(t *testing.T) {
 	}
 	// a test's CA for its fake model
 	oc = Profile(Spec{Name: "kingo-opencode-x", Agent: "opencode", Way: OpenRouter, ConfigDir: "/o", Upstream: "https://10.1.0.4:4433", UpstreamCA: "/t/ca.pem", KeyCommand: []string{"k"}})
-	if r := oc["network"].(map[string]any)["custom_credentials"].(map[string]any)["openrouter"].(map[string]string); r["tls_ca"] != "/t/ca.pem" {
+	if r := oc["network"].(map[string]any)["custom_credentials"].(map[string]any)["openrouter"].(map[string]string); r["tls_ca"] != "/t/ca.pem" || r["inject_header"] != "Authorization" {
 		t.Errorf("tls_ca: %v", r)
+	}
+	// pi with Anthropic's Messages API: the key as it is, in x-api-key
+	pi := Profile(Spec{Name: "kingo-pi-x", Agent: "pi", Way: OpenRouter, ConfigDir: "/p", Upstream: "https://api.anthropic.com", KeyCommand: []string{"k"}, KeyHeader: "x-api-key"})
+	if r := pi["network"].(map[string]any)["custom_credentials"].(map[string]any)["openrouter"].(map[string]string); r["inject_header"] != "x-api-key" || r["credential_format"] != "{}" || r["env_var"] != "OPENROUTER_API_KEY" {
+		t.Errorf("pi's route: %v", r)
 	}
 }
 
