@@ -327,9 +327,14 @@ func install(file string, it Item, dest string) error {
 func walk(file string, it Item, fn func(name string, mode fs.FileMode, link string, r io.Reader) error) error {
 	each := fn
 	fn = func(name string, mode fs.FileMode, link string, r io.Reader) error {
-		clean := path.Clean(strings.TrimPrefix(name, "./"))
+		clean := path.Clean(name)
 		if !fs.ValidPath(clean) {
 			return fmt.Errorf("the download of %s holds %q, which is a name that leads out of its folder", it.Name, name)
+		}
+		if mode&fs.ModeIrregular != 0 && link != "" { // a hard link names an entry, as name does
+			if link = path.Clean(link); !fs.ValidPath(link) {
+				return fmt.Errorf("the download of %s holds a hard link to %q, which leads out of its folder", it.Name, link)
+			}
 		}
 		return each(clean, mode, link, r)
 	}
@@ -399,38 +404,14 @@ func (it Item) inTree(name string) (string, bool) {
 	return strings.CutPrefix(name, it.Tree+"/")
 }
 
-// upLink says whether a link named name (in the folder) that leads to
-// target goes up first (Node.js's bin/npm → ../lib/node_modules/npm/…), and
-// whether it may: only with all its .. at the start, and to a place in the
-// folder. Any other link with .. could, with other links, lead out.
-func upLink(name, target string) (up, ok bool) {
-	if path.IsAbs(target) {
-		return false, false
-	}
-	rest := target
-	for {
-		next, cut := strings.CutPrefix(rest, "../")
-		if !cut {
-			break
-		}
-		up, rest = true, next
-	}
-	if rest == ".." {
-		up, rest = true, ""
-	}
-	if slices.Contains(strings.Split(rest, "/"), "..") {
-		return up, false
-	}
-	return up, !up || fs.ValidPath(path.Join(path.Dir(name), target))
-}
-
 // unpackTree puts the folder it.Tree of the archive into dir/it.Into, in one
 // step (fsx.ReplaceDir). Only regular files, folders, hard links to a file
 // before them, and links that stay in the folder; each is written through
 // os.Root, so nothing lands outside it, not even through a link an earlier
-// entry made. A link that goes up (upLink) comes last, where no entry is
-// written through it, in a folder that is no link, and must then lead to
-// something in the folder.
+// entry made. A link with .. (Node.js's bin/npm → ../lib/node_modules/…)
+// could, with other links, lead out: it comes last, where no entry is
+// written through it, and must then lead to something in the folder, as
+// os.Root follows it.
 func unpackTree(file string, it Item, dir string) error {
 	return fsx.ReplaceDir(dir, func(tmp string) error {
 		top := filepath.Join(tmp, filepath.FromSlash(it.Into))
@@ -457,11 +438,10 @@ func unpackTree(file string, it Item, dir string) error {
 			case mode.IsDir():
 				return root.MkdirAll(local, 0o755)
 			case mode&fs.ModeSymlink != 0:
-				up, ok := upLink(rel, link)
 				switch {
-				case !ok:
+				case path.IsAbs(link):
 					return wayOut(name, link)
-				case up:
+				case slices.Contains(strings.Split(link, "/"), ".."):
 					later = append(later, [2]string{rel, link})
 					return nil
 				}
@@ -470,7 +450,7 @@ func unpackTree(file string, it Item, dir string) error {
 				}
 				return root.Symlink(link, local)
 			case link != "": // a hard link: the same file again
-				target, ok := it.inTree(path.Clean(strings.TrimPrefix(link, "./")))
+				target, ok := it.inTree(link)
 				if fi, err := root.Lstat(filepath.FromSlash(target)); !ok || err != nil || !fi.Mode().IsRegular() {
 					return fmt.Errorf("the download of %s holds a hard link to %s, which is no file of its folder before it", it.Name, link)
 				}
@@ -506,17 +486,12 @@ func unpackTree(file string, it Item, dir string) error {
 			return err
 		}
 		for _, l := range later {
-			for d := path.Dir(l[0]); d != "."; d = path.Dir(d) {
-				if fi, err := root.Lstat(filepath.FromSlash(d)); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
-					return wayOut(l[0], l[1])
-				}
-			}
 			local := filepath.FromSlash(l[0])
 			if err := root.MkdirAll(filepath.Dir(local), 0o755); err != nil {
 				return err
 			}
-			if err := root.Symlink(l[1], local); err != nil {
-				return err
+			if root.Symlink(l[1], local) != nil {
+				return wayOut(l[0], l[1])
 			}
 		}
 		for _, l := range later {

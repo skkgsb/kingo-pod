@@ -109,7 +109,7 @@ func Collect(dir string) (*Contents, error) {
 	for _, e := range top {
 		name := e.Name()
 		switch {
-		case name == SpecFile || slices.Contains(PackageFiles, name):
+		case topFile(name):
 			if err := add(name, e); err != nil {
 				return nil, err
 			}

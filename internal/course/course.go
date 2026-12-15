@@ -50,6 +50,10 @@ const TemplatesFolder = "app-templates"
 // them, writable and in git: uv add and pnpm add change them.
 var PackageFiles = []string{"pyproject.toml", "uv.lock", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"}
 
+// topFile says whether name is a file a course holds at its top: its
+// kingo-pod-course.toml and its PackageFiles.
+func topFile(name string) bool { return name == SpecFile || slices.Contains(PackageFiles, name) }
+
 // Parts are the folders a course holds.
 // And the folders its apps read (apps.App.CourseFolder): mail-case/, the
 // case of the mail service (plan of step 6, part 6g).

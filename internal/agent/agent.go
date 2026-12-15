@@ -258,11 +258,6 @@ type Plan struct {
 	Links       map[string]string // link → target, made before the start if missing
 	Dirs        []string          // made before the start: nono grants only folders that exist
 	Remove      []string          // taken away before the start, in the project or the agent's folder
-	// Shared are folders that the agents of every project write
-	// (places.Packages): Prepare makes the folders of Dirs in them through
-	// os.Root, as in the project, so that a link that one project's agent
-	// put there leads no start of another astray.
-	Shared []string
 	// inner are the flags of kp sandbox-exec for this agent: the start
 	// goes through it with them, also on a Mac; nonoFlags more of nono's
 	inner, nonoFlags []string
@@ -598,8 +593,7 @@ func Build(r Request, e Env) (Plan, error) {
 // projects use. Set also without kingo's uv and pnpm: a student's own then
 // finds the same folders.
 func packageFolders(e Env, id string, p *Plan, set, inside map[string]string) {
-	shared := e.Places.Packages()
-	own := filepath.Join(e.Places.Cache, "agents", "packages", id)
+	shared, own := e.Places.Packages(), e.Places.AgentPackages(id)
 	bin := filepath.Join(own, "bin")
 	for _, v := range [][2]string{
 		{"UV_CACHE_DIR", filepath.Join(shared, "uv-cache")},
@@ -615,9 +609,7 @@ func packageFolders(e Env, id string, p *Plan, set, inside map[string]string) {
 		{"npm_config_cache", filepath.Join(own, "npm-cache")},
 	} {
 		set[v[0]] = v[1]
-		if !slices.Contains(p.Dirs, v[1]) {
-			p.Dirs = append(p.Dirs, v[1])
-		}
+		p.Dirs = append(p.Dirs, v[1])
 	}
 	if e.GOOS == "linux" {
 		// pnpm's locks for a store that several pnpm share: in
@@ -631,7 +623,6 @@ func packageFolders(e Env, id string, p *Plan, set, inside map[string]string) {
 		inside["XDG_RUNTIME_DIR"] = locks
 		p.Dirs = append(p.Dirs, locks)
 	}
-	p.Shared = append(p.Shared, shared)
 	p.Profile.Writable = append(p.Profile.Writable, shared, own)
 	if e.Tools != "" {
 		// an empty file for the logins of npm and pnpm: ~/.npmrc, where
@@ -1218,12 +1209,18 @@ func (p Plan) ProfilePath() string {
 }
 
 // Prepare makes the folders and writes the files and the profile. The
-// project and the agent's own folder are open to the agent; there Prepare
-// works through os.Root and replaces a link where it makes a folder
-// (fsx.RealDir), so that a link the agent put there does not lead kingo out.
+// project, the agent's own folder and every folder it may write (its
+// caches, the folder of packages that all projects share) are open to the
+// agent; there Prepare works through os.Root and replaces a link where it
+// makes a folder (fsx.RealDir), so that a link that an agent put there
+// does not lead kingo, or another project's start, astray.
 func (p Plan) Prepare() error {
-	if err := os.MkdirAll(p.Profile.ConfigDir, 0o700); err != nil {
-		return err
+	// their parents are kingo's or the student's, which no agent writes
+	tops := slices.Concat([]string{p.Profile.ConfigDir}, p.Profile.Writable)
+	for _, top := range tops {
+		if err := os.MkdirAll(top, 0o700); err != nil {
+			return err
+		}
 	}
 	var roots []*os.Root
 	defer func() {
@@ -1231,12 +1228,7 @@ func (p Plan) Prepare() error {
 			r.Close()
 		}
 	}()
-	for _, top := range slices.Concat([]string{p.Dir, p.Profile.ConfigDir}, p.Shared) {
-		if slices.Contains(p.Shared, top) {
-			if err := os.MkdirAll(top, 0o700); err != nil {
-				return err
-			}
-		}
+	for _, top := range slices.Concat([]string{p.Dir}, tops) {
 		r, err := os.OpenRoot(top)
 		if err != nil {
 			return err

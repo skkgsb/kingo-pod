@@ -55,17 +55,14 @@ func init() {
 	}
 }
 
-// Tools are what look and clickthrough need; without them only those two
-// do not work.
-var Tools = []string{"browser", "node", "playwright"}
-
-// PackageTools are the agents' programs for Python and JavaScript packages
-// besides Node.js (part T); without one, the agent has none.
-var PackageTools = []string{"uv", "pnpm"}
+// Tools are the programs of the agents' tools folder (internal/tools):
+// what look and clickthrough need, and Node.js, uv and pnpm for packages
+// (part T). Without one, only what needs it does not work.
+var Tools = []string{"browser", "node", "playwright", "uv", "pnpm"}
 
 // Names are the programs kingo gets, in the order it names them: the
-// sandbox, the agents, the Tools and the PackageTools.
-var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools, PackageTools)
+// sandbox, the agents, and the Tools.
+var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools)
 
 // Platform is this laptop's platform, as versions.toml names it.
 func Platform() string { return runtime.GOOS + "-" + runtime.GOARCH }

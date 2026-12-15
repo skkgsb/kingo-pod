@@ -213,7 +213,7 @@ func TestPackagesFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 		shared := filepath.Join(e.Places.Cache, "packages")
-		own := filepath.Join(e.Places.Cache, "agents", "packages", "abcdefghij")
+		own := e.Places.AgentPackages("abcdefghij")
 		for k, want := range map[string]string{
 			"UV_CACHE_DIR": shared + "/uv-cache", "UV_PYTHON_INSTALL_DIR": shared + "/uv-python", "PNPM_CONFIG_STORE_DIR": shared + "/pnpm-store",
 			"UV_TOOL_DIR": own + "/uv-tools", "UV_TOOL_BIN_DIR": own + "/bin", "PNPM_HOME": own + "/pnpm", "PNPM_CONFIG_HOME": own + "/pnpm-config",
@@ -232,9 +232,6 @@ func TestPackagesFolders(t *testing.T) {
 		}
 		if !slices.Contains(p.Argv, "XDG_RUNTIME_DIR="+shared+"/pnpm-locks") || slices.ContainsFunc(p.Env, func(kv string) bool { return strings.HasPrefix(kv, "XDG_RUNTIME_DIR=") }) {
 			t.Errorf("%s: pnpm's locks: %v", agent, p.Argv)
-		}
-		if len(slices.Compact(slices.Sorted(slices.Values(p.Dirs)))) != len(p.Dirs) || !slices.Equal(p.Shared, []string{shared}) {
-			t.Errorf("%s: dirs %v, shared %v", agent, p.Dirs, p.Shared)
 		}
 		if env := strings.Join(p.Env, "\n"); strings.Contains(env, e.Places.Home+"/.cache/uv") || strings.Contains(env, "Library/pnpm") {
 			t.Errorf("%s: the student's own folders:\n%s", agent, env)
@@ -266,8 +263,7 @@ func TestPrepareSharedFolders(t *testing.T) {
 	p := Plan{
 		Dir: filepath.Join(h, "practice"), ProfilesDir: filepath.Join(h, "state"),
 		Dirs:    []string{filepath.Join(shared, "uv-cache", "x"), filepath.Join(shared, "pnpm-store")},
-		Shared:  []string{shared},
-		Profile: sandbox.Spec{Name: "kingo-claude-x", Agent: "claude", ConfigDir: filepath.Join(h, "agents", "claude", "abcdefghij")},
+		Profile: sandbox.Spec{Name: "kingo-claude-x", Agent: "claude", ConfigDir: filepath.Join(h, "agents", "claude", "abcdefghij"), Writable: []string{shared}},
 	}
 	os.MkdirAll(p.Dir, 0o755)
 	if err := p.Prepare(); err != nil {

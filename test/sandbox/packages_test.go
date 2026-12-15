@@ -41,15 +41,20 @@ dependencies = ["six==1.17.0"]
 `
 )
 
+// packagesProbe is the probe of the first project, or of the second
+// (offline), which runs uv and pnpm as the first does, without the
+// internet.
 func packagesProbe(offline bool) string {
+	off, py, js := "", "PK2", "PK3"
 	if offline {
-		return `echo "PK6=$(uv run --offline --managed-python --python ` + coursePython + ` python -c 'import six, sys; print("SIX", six.__version__, sys.version_info[:2])' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
-			`echo "PK7=$(pnpm install --offline --frozen-lockfile 2>&1 | tr '\n' ' ' | tail -c 300; node -e 'console.log("ISNUMBER", require("is-number")(5))' 2>&1 | tail -c 200)"; ` +
-			`echo PROBE-END`
+		off, py, js = " --offline", "PK6", "PK7"
 	}
-	return `echo "PK1=$(for c in uv uvx pnpm pnx node npm npx; do command -v $c; done | tr '\n' ' '; node --version)"; ` +
-		`echo "PK2=$(uv run --managed-python --python ` + coursePython + ` python -c 'import six, sys; print("SIX", six.__version__, sys.version_info[:2])' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
-		`echo "PK3=$(pnpm install --frozen-lockfile 2>&1 | tr '\n' ' ' | tail -c 300; node -e 'console.log("ISNUMBER", require("is-number")(5))' 2>&1 | tail -c 200)"; ` +
+	both := `echo "` + py + `=$(uv run` + off + ` --managed-python --python ` + coursePython + ` python -c 'import six, sys; print("SIX", six.__version__, sys.version_info[:2])' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "` + js + `=$(pnpm install` + off + ` --frozen-lockfile 2>&1 | tr '\n' ' ' | tail -c 300; node -e 'console.log("ISNUMBER", require("is-number")(5))' 2>&1 | tail -c 200)"; `
+	if offline {
+		return both + `echo PROBE-END`
+	}
+	return `echo "PK1=$(for c in uv uvx pnpm pnx node npm npx; do command -v $c; done | tr '\n' ' '; node --version)"; ` + both +
 		`echo "PK4=$(git check-ignore -q node_modules && printf IGNORED; git check-ignore -q uv.lock || printf ' LOCK-IN-GIT')"; ` +
 		`echo "PK5=$({ pnpm store path; npm config get cache; } 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
 		`echo PROBE-END`
@@ -82,22 +87,6 @@ func (w *world) lockCourse(src string) {
 			t.Fatal(err)
 		}
 	}
-}
-
-// projectID is the ID of the project in dir.
-func (w *world) projectID(dir string) string {
-	w.t.Helper()
-	list, err := project.Load(w.places.ProjectsFile())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	for _, p := range list.Projects {
-		if p.Dir == dir {
-			return p.ID
-		}
-	}
-	w.t.Fatalf("no project in %s", dir)
-	return ""
 }
 
 // filled says whether dir holds a file somewhere.
@@ -148,7 +137,7 @@ func TestPackagesInTheSandbox(t *testing.T) {
 		t.Errorf("PK4: node_modules/ out of git, uv.lock in it: %q", line("PK4"))
 	}
 	shared := w.places.Packages()
-	own := filepath.Join(w.places.Cache, "agents", "packages", w.projectID(w.project))
+	own := w.places.AgentPackages(project.ReadID(w.project))
 	if !strings.Contains(line("PK5"), filepath.Join(shared, "pnpm-store")) || !strings.Contains(line("PK5"), filepath.Join(own, "npm-cache")) {
 		t.Errorf("PK5: pnpm's store and npm's cache: %q", line("PK5"))
 	}

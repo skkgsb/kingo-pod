@@ -124,13 +124,13 @@ func projectPath(name string) (string, bool) {
 // area is the folder of the project that a course file p lies in: "."
 // for a package file.
 func area(p string) string {
-	if strings.HasPrefix(p, "course-material/") {
-		return "course-material"
-	}
-	if !strings.Contains(p, "/") {
+	top, _, ok := strings.Cut(p, "/")
+	switch {
+	case !ok:
 		return "."
+	case top == "course-material":
+		return top
 	}
-	top, _, _ := strings.Cut(p, "/")
 	return top + "/from-kingo-pod"
 }
 
@@ -219,10 +219,12 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 	next := map[string]string{}
 	real := map[string]bool{}
 	for _, p := range slices.Sorted(maps.Keys(want)) {
-		material := area(p) == "course-material"
-		// the package files: the student's, as course-material/ is,
-		// and writable, for uv add and pnpm add
-		students := material || area(p) == "."
+		a := area(p)
+		material := a == "course-material"
+		// a package file: the student's, as course-material/ is, and
+		// writable, for uv add and pnpm add
+		pkg := a == "."
+		students := material || pkg
 		perm := fs.FileMode(0o644)
 		if material {
 			perm = 0o444 // it belongs to the course: copy it to change it
@@ -286,7 +288,7 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 				}
 				continue
 			}
-			if area(p) == "." && sum == had[p] {
+			if pkg && sum == had[p] {
 				// a package file the new version did not change: the
 				// student's uv add or pnpm add stays (code review of part T)
 				next[p] = sum

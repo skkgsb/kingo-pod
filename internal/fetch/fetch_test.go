@@ -301,9 +301,9 @@ func TestGetTreeRefusesWaysOut(t *testing.T) {
 		// each link stays inside on paper, together they lead out (/code-review, 30 Nov)
 		"chain of links": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/x/y", link: ".."},
 			{name: "pkg/z", link: "x/y/.."}, {name: "pkg/z/evil", body: "x", mode: 0o644}},
-		// a link that goes up first is made last, in a folder that is no link
+		// a link with .. is made last, and must stay in as os.Root follows it
 		"up from a linked folder": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/deep/er/f", body: "f", mode: 0o644},
-			{name: "pkg/s", link: "deep/er"}, {name: "pkg/s/t", link: "../.."}},
+			{name: "pkg/s", link: "deep/er"}, {name: "pkg/s/t", link: "../../.."}},
 		"up to nothing":     {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/bin/npm", link: "../lib/npm-cli.js"}},
 		"up and down again": {{name: "pkg/main", body: "m", mode: 0o755}, {name: "pkg/bin/x", link: "../a/../../evil"}},
 	} {

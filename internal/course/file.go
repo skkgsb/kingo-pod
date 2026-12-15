@@ -528,9 +528,9 @@ func checkPath(name string, dir bool) string {
 		}
 	}
 	switch {
-	case (name == SpecFile || slices.Contains(PackageFiles, name)) && dir:
+	case topFile(name) && dir:
 		return "must be a file"
-	case name == SpecFile || slices.Contains(PackageFiles, name):
+	case topFile(name):
 		return ""
 	case !slices.Contains(Parts, parts[0]):
 		return "is no part of a course. A course holds " + SpecFile + ", " + strings.Join(Parts, "/, ") + "/, and the files " + strings.Join(PackageFiles, ", ")
