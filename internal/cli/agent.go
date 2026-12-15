@@ -649,7 +649,7 @@ func (a *App) writeTools(ctx context.Context, psql string) (string, []string, bo
 	p := tools.Paths{Psql: psql}
 	var read []string
 	failed := false
-	for _, name := range slices.Concat(versions.Tools, versions.Packages) {
+	for _, name := range slices.Concat(versions.Tools, versions.PackageTools) {
 		it, err := versions.Item(name, versions.Platform())
 		if err != nil {
 			fmt.Fprintf(a.Err, "! %v, so the agent does not have it.\n", err)

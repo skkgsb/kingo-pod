@@ -126,11 +126,11 @@ VARIANTLIST
 # "… (course v2.0.0)".
 
 # Python and JavaScript packages for the course: put pyproject.toml and
-# uv.lock (from uv add), or package.json and pnpm-lock.yaml (from pnpm add),
-# next to this file. kingo-pod puts them at the top of each student's
+# uv.lock (from uv init --bare, then uv add), or package.json and
+# pnpm-lock.yaml (from pnpm add, with pnpm 12), next to this file. kingo-pod puts them at the top of each student's
 # project, where the agent's uv and pnpm find them, in git and writable. A
-# new version of the course replaces them; a copy the student changed goes
-# to kingo-saved/ first.
+# new version of the course that changes one replaces it; a copy the
+# student changed goes to kingo-saved/ first.
 
 # Commands for the students' terminal go into [commands]. kp check runs
 # commands/check.sh with sh, with the student's rights and outside the

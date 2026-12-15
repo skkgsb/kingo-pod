@@ -49,8 +49,8 @@ func libreOfficeProbe() string {
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "LO5=$(command -v soffice)"; ` +
 		`echo "GCC=$(cd "$TMPDIR" && printf '#include <dlfcn.h>\n#include <sys/socket.h>\nint kingo(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n' > kingo.c && gcc -shared -fPIC -o kingo.so kingo.c -ldl 2>&1 | tr '\n' ' ' | tail -c 400; test -s kingo.so && echo BUILT)"; ` +
-		`echo "UV=$(uv run --with openpyxl==3.1.5 python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
-		`echo "LO6=$(uv run --with openpyxl==3.1.5 python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
+		`echo "UV=$(uv run --no-project --with openpyxl==3.1.5 python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO6=$(uv run --no-project --with openpyxl==3.1.5 python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
 		`echo "LO7=$(python3 check.py book 2>&1 | tail -c 200)"; ` +
 		`echo "LO8=$(python3 skills/docx/scripts/accept_changes.py changes.docx out/accepted.docx 2>&1 | tr '\n' ' ' | tail -c 300; python3 check.py accepted 2>&1 | tail -c 200)"; ` +
 		`echo "LO9=$(soffice --headless --convert-to docx --outdir out old.doc 2>&1 | tr '\n' ' ' | tail -c 200; python3 check.py old 2>&1 | tail -c 200)"; ` +

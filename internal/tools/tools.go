@@ -219,7 +219,7 @@ To turn documents and slides into PDF (soffice) and pictures (pdftoppm), or to r
 // JavaScript packages (part T), in ai-briefing/from-kingo-pod/.
 const PackagesBriefing = `# Python and JavaScript packages
 
-For Python, use uv. ` + "`uv add <package>`" + ` puts a package into this project (pyproject.toml and uv.lock; ` + "`uv init --bare`" + ` first if there is no pyproject.toml), ` + "`uv run <script.py>`" + ` runs a script with the project's packages, and ` + "`uvx <tool>`" + ` runs a tool without installing it. A script that is no part of the project, such as a skill's: ` + "`uv run --with <package> python <script.py>`" + `.
+For Python, use uv. ` + "`uv add <package>`" + ` puts a package into this project (pyproject.toml and uv.lock; ` + "`uv init --bare`" + ` first if there is no pyproject.toml), ` + "`uv run <script.py>`" + ` runs a script with the project's packages, and ` + "`uvx <tool>`" + ` runs a tool without installing it. A script that is no part of the project, such as a skill's: ` + "`uv run --no-project --with <package> python <script.py>`" + `.
 
 For JavaScript, use pnpm: ` + "`pnpm add <package>`" + `, ` + "`pnpm install`" + `, ` + "`pnpm dev`" + `, and ` + "`pnx <tool>`" + ` in place of npx. node, npm and npx are here too.
 

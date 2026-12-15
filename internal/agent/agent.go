@@ -94,7 +94,7 @@ const OfficeVar = "KINGO_LIBREOFFICE_URL"
 // container answered. Since part S the office skills of Anthropic run as
 // they are: soffice runs their two macros in the container, and under
 // Linux their soffice.py builds its helper with the gcc kp offers.
-const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it and writes what comes back: soffice --headless --convert-to pdf --outdir <folder> <file> makes a PDF, and --convert-to docx, pptx or xlsx turns an old .doc, .ppt or .xls into the new format. It also runs the two macros of Anthropic's office skills, so the xlsx skill's recalc.py recalculates a workbook's formulas and the docx skill's accept_changes.py accepts tracked changes, also through a skill's scripts/office/soffice.py; no other macro runs. Without the skill, soffice --headless 'vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application' <file>.xlsx recalculates a workbook in place, but LibreOffice then writes the whole file anew, where recalc.py writes back only the values. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Run a skill's Python scripts with uv and the packages they need, for example: uv run --with openpyxl python <skill>/scripts/recalc.py <file>.xlsx. If pdftoppm or gcc (which a skill's soffice.py needs under Linux) is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
+const libreOfficeNote = "This project gives you LibreOffice. It runs in a container of its own, outside this sandbox, and the command soffice here sends a file to it and writes what comes back: soffice --headless --convert-to pdf --outdir <folder> <file> makes a PDF, and --convert-to docx, pptx or xlsx turns an old .doc, .ppt or .xls into the new format. It also runs the two macros of Anthropic's office skills, so the xlsx skill's recalc.py recalculates a workbook's formulas and the docx skill's accept_changes.py accepts tracked changes, also through a skill's scripts/office/soffice.py; no other macro runs. Without the skill, soffice --headless 'vnd.sun.star.script:Standard.Module1.RecalculateAndSave?language=Basic&location=application' <file>.xlsx recalculates a workbook in place, but LibreOffice then writes the whole file anew, where recalc.py writes back only the values. pdftoppm makes pictures of the pages (pdftoppm -png -r 80 <file>.pdf <folder>/page), so that you can check them by eye. Run a skill's Python scripts with uv and the packages they need, for example: uv run --no-project --with openpyxl python <skill>/scripts/recalc.py <file>.xlsx. If pdftoppm or gcc (which a skill's soffice.py needs under Linux) is missing, do not look for a way around it. Tell the student: kingo-pod names the command that installs them when it starts you."
 
 // libreOfficeDownNote is the same when the container did not answer:
 // kingo-pod said why before the start.
@@ -258,6 +258,11 @@ type Plan struct {
 	Links       map[string]string // link → target, made before the start if missing
 	Dirs        []string          // made before the start: nono grants only folders that exist
 	Remove      []string          // taken away before the start, in the project or the agent's folder
+	// Shared are folders that the agents of every project write
+	// (places.Packages): Prepare makes the folders of Dirs in them through
+	// os.Root, as in the project, so that a link that one project's agent
+	// put there leads no start of another astray.
+	Shared []string
 	// inner are the flags of kp sandbox-exec for this agent: the start
 	// goes through it with them, also on a Mac; nonoFlags more of nono's
 	inner, nonoFlags []string
@@ -463,7 +468,7 @@ func Build(r Request, e Env) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	packages(e, key, &p, set, inside)
+	packageFolders(e, key, &p, set, inside)
 	if prov.Local {
 		// A model on this laptop, without a key (part L3): the agent asks
 		// it at its port, which the sandbox opens as it opens the apps'
@@ -578,8 +583,8 @@ func Build(r Request, e Env) (Plan, error) {
 	return p, nil
 }
 
-// packages points uv, pnpm and npm to their folders (part T): one for
-// every project, places.Packages, with uv's cache, uv's Pythons, pnpm's
+// packageFolders points uv, pnpm and npm to their folders (part T): one
+// for every project, places.Packages, with uv's cache, uv's Pythons, pnpm's
 // store and pnpm's cache, which save the space and the downloads, as on a
 // laptop without kingo-pod (Frank, 15 Dec 2026: "Alles geteilt, wie ohne
 // kp"); pnpm's cache, its packages' metadata, because pnpm 12 checks them
@@ -592,33 +597,41 @@ func Build(r Request, e Env) (Plan, error) {
 // write the shared folder, and so change a package or a Python that the
 // projects use. Set also without kingo's uv and pnpm: a student's own then
 // finds the same folders.
-func packages(e Env, id string, p *Plan, set, inside map[string]string) {
+func packageFolders(e Env, id string, p *Plan, set, inside map[string]string) {
 	shared := e.Places.Packages()
 	own := filepath.Join(e.Places.Cache, "agents", "packages", id)
-	dirs := map[string]string{
-		"UV_CACHE_DIR":          filepath.Join(shared, "uv-cache"),
-		"UV_PYTHON_INSTALL_DIR": filepath.Join(shared, "uv-python"),
-		"PNPM_CONFIG_STORE_DIR": filepath.Join(shared, "pnpm-store"),
-		"PNPM_CONFIG_CACHE_DIR": filepath.Join(shared, "pnpm-cache"),
-		"UV_TOOL_DIR":           filepath.Join(own, "uv-tools"),
-		"UV_TOOL_BIN_DIR":       filepath.Join(own, "bin"),
-		"UV_PYTHON_BIN_DIR":     filepath.Join(own, "bin"),
-		"PNPM_HOME":             filepath.Join(own, "pnpm"),
-		"PNPM_CONFIG_HOME":      filepath.Join(own, "pnpm-config"),
-		"PNPM_CONFIG_STATE_DIR": filepath.Join(own, "pnpm-state"),
-		"npm_config_cache":      filepath.Join(own, "npm-cache"),
+	bin := filepath.Join(own, "bin")
+	for _, v := range [][2]string{
+		{"UV_CACHE_DIR", filepath.Join(shared, "uv-cache")},
+		{"UV_PYTHON_INSTALL_DIR", filepath.Join(shared, "uv-python")},
+		{"PNPM_CONFIG_STORE_DIR", filepath.Join(shared, "pnpm-store")},
+		{"PNPM_CONFIG_CACHE_DIR", filepath.Join(shared, "pnpm-cache")},
+		{"UV_TOOL_DIR", filepath.Join(own, "uv-tools")},
+		{"UV_TOOL_BIN_DIR", bin},
+		{"UV_PYTHON_BIN_DIR", bin},
+		{"PNPM_HOME", filepath.Join(own, "pnpm")},
+		{"PNPM_CONFIG_HOME", filepath.Join(own, "pnpm-config")},
+		{"PNPM_CONFIG_STATE_DIR", filepath.Join(own, "pnpm-state")},
+		{"npm_config_cache", filepath.Join(own, "npm-cache")},
+	} {
+		set[v[0]] = v[1]
+		if !slices.Contains(p.Dirs, v[1]) {
+			p.Dirs = append(p.Dirs, v[1])
+		}
 	}
-	for k, d := range dirs {
-		set[k] = d
-		p.Dirs = append(p.Dirs, d)
+	if e.GOOS == "linux" {
+		// pnpm's locks for a store that several pnpm share: in
+		// $XDG_RUNTIME_DIR, else /tmp, which under Linux the sandbox lets
+		// programs write but not read (pnpm's docs, storeDir); a Mac's
+		// sandbox reads /tmp. Other programs keep their runtime files
+		// there too, where every project's agent reaches them; their
+		// sockets are of no use under Linux, where kp locks Unix sockets.
+		// Inside the sandbox only: nono has its own use for the variable.
+		locks := filepath.Join(shared, "pnpm-locks")
+		inside["XDG_RUNTIME_DIR"] = locks
+		p.Dirs = append(p.Dirs, locks)
 	}
-	// pnpm's locks for a store that several pnpm share: in
-	// $XDG_RUNTIME_DIR, else /tmp, which under Linux the sandbox lets
-	// programs write but not read (pnpm's docs, storeDir). Inside the
-	// sandbox only: nono has its own use for the variable.
-	locks := filepath.Join(shared, "pnpm-locks")
-	inside["XDG_RUNTIME_DIR"] = locks
-	p.Dirs = append(p.Dirs, locks)
+	p.Shared = append(p.Shared, shared)
 	p.Profile.Writable = append(p.Profile.Writable, shared, own)
 	if e.Tools != "" {
 		// an empty file for the logins of npm and pnpm: ~/.npmrc, where
@@ -1218,7 +1231,12 @@ func (p Plan) Prepare() error {
 			r.Close()
 		}
 	}()
-	for _, top := range []string{p.Dir, p.Profile.ConfigDir} {
+	for _, top := range slices.Concat([]string{p.Dir, p.Profile.ConfigDir}, p.Shared) {
+		if slices.Contains(p.Shared, top) {
+			if err := os.MkdirAll(top, 0o700); err != nil {
+				return err
+			}
+		}
 		r, err := os.OpenRoot(top)
 		if err != nil {
 			return err

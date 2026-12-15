@@ -309,7 +309,7 @@ func TestKoReadsBriefingAndSkills(t *testing.T) {
 	for _, x := range conf["instructions"].([]any) {
 		got = append(got, x.(string))
 	}
-	want := []string{filepath.Join(dir, "ai-briefing", "from-kingo-pod", "look-at-pages.md"), filepath.Join(dir, "ai-briefing", "from-kingo-pod", "packages.md"), filepath.Join(dir, "ai-briefing", "team", "rules.md"), filepath.Join(dir, "ai-memory", "notes-for-next-session.md")}
+	want := []string{filepath.Join(dir, "ai-briefing", "from-kingo-pod", "look-at-pages.md"), filepath.Join(dir, "ai-briefing", "from-kingo-pod", "uv-and-pnpm.md"), filepath.Join(dir, "ai-briefing", "team", "rules.md"), filepath.Join(dir, "ai-memory", "notes-for-next-session.md")}
 	if !slices.Equal(got, want) {
 		t.Errorf("instructions %v", got)
 	}

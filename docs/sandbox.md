@@ -507,7 +507,7 @@ The agent learns of it in its start note, also when the container did not
 start; without it, the briefing tells the agent to name `kp projects
 libreoffice on` instead of looking for a way around the sandbox. The start
 note also tells the agent to run a skill's Python scripts with uv and the
-packages they need (`uv run --with openpyxl python …`; see "Packages: uv
+packages they need (`uv run --no-project --with openpyxl python …`; see "Packages: uv
 and pnpm").
 
 - What this leaves open. The agent can send any file it can read to the
@@ -586,7 +586,7 @@ pnpm 12.29.0 (with `pnx`, which is `pnpm dlx`) and Node.js 26.15.0 with
 npm and npx, in fixed versions with their SHA-256, like the agents. Small
 scripts in kingo-pod's tools folder start them and come first on the
 agent's PATH, before any the student has. kingo-pod's
-`ai-briefing/from-kingo-pod/packages.md` in each project tells the agent:
+`ai-briefing/from-kingo-pod/uv-and-pnpm.md` in each project tells the agent:
 Python with uv, JavaScript with pnpm, nothing installed globally.
 
 Where they keep what they get:
@@ -596,10 +596,14 @@ Where they keep what they get:
   pnpm's store (`PNPM_CONFIG_STORE_DIR`), pnpm's cache with the packages'
   metadata (`PNPM_CONFIG_CACHE_DIR`: pnpm 12 checks it also when it
   installs from its lock file, and without it the second project would
-  need the internet again), and pnpm's locks for its store
-  (`XDG_RUNTIME_DIR` inside the sandbox; pnpm puts them in `/tmp`
-  otherwise, which under Linux the sandbox lets programs write but not
-  read). A package comes once, whichever project gets it first.
+  need the internet again), and under Linux pnpm's locks for its store
+  (`XDG_RUNTIME_DIR` inside the sandbox: pnpm puts them in `/tmp`
+  otherwise, which there the sandbox lets programs write but not read; on
+  a Mac they stay in `/tmp`). Other programs that keep runtime files in
+  `XDG_RUNTIME_DIR` put them there too, where every project's agent
+  reaches them; a socket there is of no use, as kingo-pod locks Unix
+  sockets under Linux. A package comes once, whichever project gets it
+  first.
   `kp status` shows the folder's size, `kp uninstall` deletes it.
 - **One folder per project,** `~/.cache/kingo-pod/agents/packages/<project>`:
   uv's tools and the commands of tools and Pythons, pnpm's global
@@ -616,9 +620,10 @@ Where they keep what they get:
 A course may put `pyproject.toml`, `uv.lock`, `package.json`,
 `pnpm-lock.yaml` and `pnpm-workspace.yaml` at the top of its folder.
 kingo-pod puts them at the top of each project, writable and in git, where
-`uv add` and `pnpm add` change them. A new version of the course replaces
-them, after it put a copy that the student changed into `kingo-saved/`, as
-for `course-material/`. `node_modules/` stays out of git (kingo-pod's
+`uv add` and `pnpm add` change them. A new version of the course that
+changes one replaces it, after it put a copy that the student changed into
+`kingo-saved/`, as for `course-material/`; one that the version leaves as
+it was stays the student's. `node_modules/` stays out of git (kingo-pod's
 `.gitignore` block); a `.venv` too.
 
 - What this leaves open. Every agent may write the one folder, from every

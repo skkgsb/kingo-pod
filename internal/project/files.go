@@ -108,7 +108,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 		filepath.Join(helpSkillDir, "SKILL.md"):                            helpSkill,
 		filepath.Join(helpSkillDir, helpGuide):                             docs.StudentGuide,
 		filepath.Join("ai-briefing", "from-kingo-pod", "look-at-pages.md"): tools.Briefing,
-		filepath.Join("ai-briefing", "from-kingo-pod", "packages.md"):      tools.PackagesBriefing,
+		filepath.Join("ai-briefing", "from-kingo-pod", "uv-and-pnpm.md"):   tools.PackagesBriefing,
 	}
 	if c != nil && len(c.Apps) > 0 {
 		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill

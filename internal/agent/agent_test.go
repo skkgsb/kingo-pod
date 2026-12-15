@@ -202,7 +202,7 @@ func TestTheProjectsBrowser(t *testing.T) {
 // uv, pnpm and npm keep what saves space in one folder for every project,
 // the rest in a folder of the project; never in the student's own; npm
 // and pnpm read an empty file for logins; pnpm's locks go where the
-// sandbox may read them (part T).
+// sandbox may read them (part T): under Linux, where /tmp is not.
 func TestPackagesFolders(t *testing.T) {
 	e := testEnv(t)
 	e.GOOS, e.Tools = "linux", filepath.Join(e.Places.Share, "programs", "tools", "abc")
@@ -233,8 +233,55 @@ func TestPackagesFolders(t *testing.T) {
 		if !slices.Contains(p.Argv, "XDG_RUNTIME_DIR="+shared+"/pnpm-locks") || slices.ContainsFunc(p.Env, func(kv string) bool { return strings.HasPrefix(kv, "XDG_RUNTIME_DIR=") }) {
 			t.Errorf("%s: pnpm's locks: %v", agent, p.Argv)
 		}
+		if len(slices.Compact(slices.Sorted(slices.Values(p.Dirs)))) != len(p.Dirs) || !slices.Equal(p.Shared, []string{shared}) {
+			t.Errorf("%s: dirs %v, shared %v", agent, p.Dirs, p.Shared)
+		}
 		if env := strings.Join(p.Env, "\n"); strings.Contains(env, e.Places.Home+"/.cache/uv") || strings.Contains(env, "Library/pnpm") {
 			t.Errorf("%s: the student's own folders:\n%s", agent, env)
 		}
+	}
+}
+
+// On a Mac pnpm's locks stay in /tmp, which the sandbox reads there:
+// XDG_RUNTIME_DIR stays the student's (part T, code review).
+func TestPackagesLocksOnAMac(t *testing.T) {
+	e := testEnv(t)
+	p, err := Build(Request{Agent: "claude", KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(e.Places.Home, "practice")}, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(p.Argv, func(a string) bool { return strings.HasPrefix(a, "XDG_RUNTIME_DIR=") }) {
+		t.Errorf("argv: %v", p.Argv)
+	}
+}
+
+// A link or a file that one project's agent put into the shared folder:
+// Prepare makes a real folder in place of the link, and names the file,
+// without following either (part T, code review).
+func TestPrepareSharedFolders(t *testing.T) {
+	h, outside := t.TempDir(), t.TempDir()
+	shared := filepath.Join(h, "cache", "packages")
+	os.MkdirAll(shared, 0o700)
+	os.Symlink(outside, filepath.Join(shared, "uv-cache"))
+	p := Plan{
+		Dir: filepath.Join(h, "practice"), ProfilesDir: filepath.Join(h, "state"),
+		Dirs:    []string{filepath.Join(shared, "uv-cache", "x"), filepath.Join(shared, "pnpm-store")},
+		Shared:  []string{shared},
+		Profile: sandbox.Spec{Name: "kingo-claude-x", Agent: "claude", ConfigDir: filepath.Join(h, "agents", "claude", "abcdefghij")},
+	}
+	os.MkdirAll(p.Dir, 0o755)
+	if err := p.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(filepath.Join(shared, "uv-cache")); err != nil || !fi.IsDir() {
+		t.Errorf("uv-cache: %v %v", fi, err)
+	}
+	if left, _ := os.ReadDir(outside); len(left) != 0 {
+		t.Errorf("kingo-pod made something outside: %v", left)
+	}
+	os.RemoveAll(filepath.Join(shared, "pnpm-store"))
+	os.WriteFile(filepath.Join(shared, "pnpm-store"), nil, 0o644)
+	if err := p.Prepare(); err == nil || !strings.Contains(err.Error(), "pnpm-store is a file") {
+		t.Errorf("a file for a folder: %v", err)
 	}
 }

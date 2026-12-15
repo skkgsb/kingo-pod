@@ -172,6 +172,10 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 				}
 				lk.kingoSize += n
 			}
+		})
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, wait)
+			defer cancel()
 			if n, done := dirSize(ctx, a.Places.Packages()); done {
 				lk.packagesSize = n
 			}

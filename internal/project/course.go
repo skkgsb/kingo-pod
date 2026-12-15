@@ -286,6 +286,12 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 				}
 				continue
 			}
+			if area(p) == "." && sum == had[p] {
+				// a package file the new version did not change: the
+				// student's uv add or pnpm add stays (code review of part T)
+				next[p] = sum
+				continue
+			}
 			if had[p] != cur {
 				if err := save(p); err != nil {
 					return out, notes, err
