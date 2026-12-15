@@ -27,6 +27,9 @@ func TestSplitStart(t *testing.T) {
 		{[]string{"--yolo", "~/p", "--login", "--continue", "-p", "hi"}, startLine{want: "~/p", yolo: true, login: true, cont: true, rest: []string{"-p", "hi"}}},
 		// after the agent's first option, all is the agent's
 		{[]string{"~/p", "--model", "x", "--yolo"}, startLine{want: "~/p", rest: []string{"--model", "x", "--yolo"}}},
+		// --nono, whose value begins with -- (part Q)
+		{[]string{"--nono", "--read=/opt/data --open-port=8080", "~/p", "-p", "hi"}, startLine{want: "~/p", nono: "--read=/opt/data --open-port=8080", rest: []string{"-p", "hi"}}},
+		{[]string{"~/p", "--nono=--allow-gpu", "--yolo"}, startLine{want: "~/p", nono: "--allow-gpu", yolo: true}},
 	} {
 		if s, err := splitStart(c.args); err != nil || !reflect.DeepEqual(s, c.want) {
 			t.Errorf("%q: %+v %v", c.args, s, err)
@@ -35,6 +38,19 @@ func TestSplitStart(t *testing.T) {
 	for _, args := range [][]string{{"--read"}, {"--write", "-p"}, {"--read="}, {"~/p", "--write", ""}} {
 		if _, err := splitStart(args); err == nil || !strings.Contains(err.Error(), "needs a folder") {
 			t.Errorf("%q: %v", args, err)
+		}
+	}
+	for want, args := range map[string][]string{
+		"needs flags of nono's":       {"~/p", "--nono"},
+		"is not a flag":               {"--nono", "--read /opt/data"},
+		"kingo-pod sets --profile":    {"--nono=--profile=x"},
+		"--nono goes only once":       {"--nono", "--allow-gpu", "--nono", "--read=/a"},
+		"a value goes after =":        {"--nono", "/opt/data"},
+		"no bare --":                  {"--nono=--"},
+		"quote or a \\ that does not": {"--nono", "--read='/opt"},
+	} {
+		if _, err := splitStart(args); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", args, err, want)
 		}
 	}
 }

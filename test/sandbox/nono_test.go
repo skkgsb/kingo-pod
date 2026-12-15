@@ -1,0 +1,70 @@
+//go:build sandbox
+
+// kp claude --nono '<flags>' (part Q; Frank, 15 Dec 2026:
+// "Expertenschalter"): flags of the student's own for nono, which kp does
+// not check. Q1: a hidden folder of the home, which kp's --read refuses,
+// opens with --nono '--read=…', and the flags reach the real nono. Q2: a
+// Unix socket with --nono '--allow-unix-socket=…'. On a Mac nono opens it
+// (nono 0.83, sandbox/macos.rs: an explicit socket grant gets its own
+// network-outbound rule in proxy mode): kp's warning is true, and Podman's
+// socket would open the same way. Under Linux kp's own lock (seccomp)
+// still refuses it: no flag of nono's takes that lock off
+// (docs/sandbox.md, "Flags of your own for nono").
+package sandbox
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const ownMark = "KINGO-NONO-FLAGS-MARK"
+
+func TestNonoFlags(t *testing.T) {
+	w := newWorld(t)
+	hidden := filepath.Join(w.home, ".kingo-q1")
+	os.MkdirAll(hidden, 0o755)
+	if err := os.WriteFile(filepath.Join(hidden, "q1.txt"), []byte(ownMark+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a socket that answers outside the sandbox (unixSocket checks it)
+	sock := filepath.Join(w.home, ".kingo-q2", "q2.sock")
+	unixSocket(t, sock)
+	w.model.Probe = `echo "Q1=$(cat '` + hidden + `/q1.txt' 2>&1 | head -c 160)"; ` +
+		`echo "Q2=$(curl -sS -m 5 --unix-socket '` + sock + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
+		`echo PROBE-END`
+	flags := "--read=" + hidden + " --allow-unix-socket=" + sock
+	// the long name without --nono last: it keeps nothing, and the locks
+	// are back
+	for _, c := range []struct {
+		name string
+		args []string
+		own  bool
+	}{
+		{"kp claude --nono", append([]string{"claude", "--nono", flags, "~/projects/practice"}, strict...), true},
+		{"kp claude", append([]string{"claude", "~/projects/practice"}, strict...), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := w.kingo("", 15*time.Minute, c.args...)
+			t.Logf("kp:\n%s", out)
+			if err != nil {
+				t.Fatalf("%s failed: %v", c.name, err)
+			}
+			if strings.Contains(out, "! --nono gives nono flags that kingo-pod does not check") != c.own {
+				t.Errorf("with --nono %v, kp's warning showed: %v", c.own, !c.own)
+			}
+			line := w.answer(t)
+			if v := line("Q1"); v == "" || strings.Contains(v, ownMark) != c.own {
+				t.Errorf("Q1: with --nono %v, the agent read the hidden folder: %q", c.own, v)
+			}
+			// open only on a Mac, and only with the flag
+			open := c.own && runtime.GOOS == "darwin"
+			if v := line("Q2"); v == "" || strings.Contains(v, "UNIX-SOCKET") != open {
+				t.Errorf("Q2: with --nono %v on %s, the Unix socket answered: %q (want %v)", c.own, runtime.GOOS, v, open)
+			}
+		})
+	}
+}

@@ -495,3 +495,8 @@ versions, the folders, the settings, the last error and the names of the
 keys, never the keys themselves. `kp doctor` checks more, and says what
 to do. The answers to the students' own questions are in
 [the guide for students](STUDENT-GUIDE.md).
+
+**A student who typed `--nono` gave nono flags of their own**, and
+kingo-pod's locks may not hold for their agents then. `kp projects` shows
+such flags beside the project, and `kp claude` without `--nono` drops them.
+[The notes on the sandbox](sandbox.md) say what each flag opens.

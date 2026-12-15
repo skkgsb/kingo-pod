@@ -8,6 +8,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
 // More folders for a project (plan of step 3, part 3g): kept with the
@@ -22,11 +23,13 @@ const noCopy = "kingo-pod keeps no copy of this folder, because its commits and 
 
 // startLine is what kpc takes from the start of its arguments: the
 // project's folder, --read and --write with theirs, --key with the name of
-// a key, and --yolo, --login and --continue. The rest goes to the agent.
+// a key, --nono with flags of nono's, and --yolo, --login and --continue.
+// The rest goes to the agent.
 type startLine struct {
 	want              string   // the project's folder
 	read, write       []string // --read, --write
 	key               string   // --key: the agent takes this key here from now on
+	nono              string   // --nono: flags of nono's, as typed (sandbox.OwnFlags; part Q)
 	yolo, login, cont bool     // --yolo, --login, --continue
 	rest              []string // the agent's
 }
@@ -48,6 +51,20 @@ func splitStart(args []string) (startLine, error) {
 			continue
 		}
 		name, value, eq := strings.Cut(a, "=")
+		if name == "--nono" {
+			// its value begins with --, so it is always the next word
+			if args = args[1:]; !eq && len(args) > 0 {
+				value, args = args[0], args[1:]
+			}
+			switch _, err := sandbox.OwnFlags(value); {
+			case s.nono != "":
+				return startLine{}, usageError{"--nono goes only once in a start: put all of nono's flags in one word, for example: kp claude --nono '--read=/opt/data --open-port=8080'"}
+			case err != nil:
+				return startLine{}, usageError{err.Error()}
+			}
+			s.nono = value
+			continue
+		}
 		if name != "--read" && name != "--write" && name != "--key" {
 			if !took && !strings.HasPrefix(a, "-") {
 				s.want, took, args = a, true, args[1:]

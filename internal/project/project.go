@@ -49,7 +49,9 @@ type Project struct {
 	// AgentSwitches are kp's switches of each agent's last start in this
 	// project ("claude" → ["--yolo", "--continue"]), which its shortcut
 	// takes again (part O; Frank, 14 Dec 2026: "set kpc to what was picked
-	// last"). An agent whose last start had none has no entry.
+	// last"), and --nono with its flags as one ("--nono=--read=/opt/data";
+	// part Q). An agent whose last start had none has no entry. Here, not
+	// in the project, where the agent could write flags for its next start.
 	AgentSwitches map[string][]string `toml:"agent-switches,omitempty"`
 	// AgentsMD is the SHA-256 of the AGENTS.md kingo wrote last: a file
 	// that differs was changed by someone else (Ensure).

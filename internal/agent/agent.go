@@ -79,6 +79,10 @@ type Request struct {
 	// container of its own (apps.OfficeUp); Env.Apps holds its address in
 	// OfficeVar when it answered at this start.
 	LibreOffice bool
+	// Nono are the student's own flags for nono (kp claude --nono;
+	// sandbox.OwnFlags, part Q), after kp's: kp does not check what they
+	// open.
+	Nono []string
 }
 
 // OfficeVar holds the address of LibreOffice's container for the command
@@ -547,6 +551,7 @@ func Build(r Request, e Env) (Plan, error) {
 	inner := e.GOOS == "linux" || p.inner != nil
 	argv = append(argv, "--read-file", e.Kingo)
 	argv = append(argv, p.nonoFlags...)
+	argv = append(argv, r.Nono...)
 	if !e.NonoList {
 		argv = append(argv, "--no-diagnostics")
 	}

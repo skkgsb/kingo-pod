@@ -492,8 +492,8 @@ func projectKeysLine(p project.Project, f *keys.File, ms *models) string {
 
 // choicesLine says what single agents take in p because the student chose
 // it with --key or --login, and the switches their shortcuts take again
-// (part O): " · kpc: ollama --yolo · kpo: claude · kpx: --continue", or
-// "".
+// (parts O and Q): " · kpc: ollama --yolo · kpo: claude · kpx: --continue
+// --nono '--read=/opt/data'", or "".
 func choicesLine(p project.Project, f *keys.File) string {
 	var s string
 	for _, sc := range shortcut.All {
@@ -503,7 +503,10 @@ func choicesLine(p project.Project, f *keys.File) string {
 		} else if k := keptKey(f, &p, sc.Agent); k != nil {
 			took = append(took, k.Name)
 		}
-		if took = append(took, p.AgentSwitches[sc.Agent]...); len(took) > 0 {
+		for _, sw := range p.AgentSwitches[sc.Agent] {
+			took = append(took, showSwitch(sw))
+		}
+		if len(took) > 0 {
 			s += " · " + sc.Name + ": " + strings.Join(took, " ")
 		}
 	}
