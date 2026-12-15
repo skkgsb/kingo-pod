@@ -77,7 +77,7 @@ func (f *fakeModel) saw(s string) bool {
 }
 
 // Hermes as an app of a course (part V): kp up starts its gateway apart
-// from the course's apps, with no port, the course's key in its .env and
+// from the course's network, with no port, the course's key in its .env and
 // kingo-pod's model; it reaches the internet and its folder, which belongs
 // to the student, not PostgreSQL; its file system is read-only. kp hermes
 // runs Hermes' command: with a model at an address it answers, and a cron
@@ -98,12 +98,13 @@ func TestHermesInPodman(t *testing.T) {
 	}
 	t.Logf("the image: %s", w.podmanOut(t, "images", "--filter", "reference=docker.io/nousresearch/hermes-agent", "--format", "{{.Repository}} {{.Size}}"))
 
-	// apart: no port, a network of its own, the key not in its settings
+	// apart: no port, no network of the course's, the key not in its
+	// settings
 	if ports, _ := w.podman("", "port", box); ports != "" {
 		t.Errorf("ports: %s", ports)
 	}
-	if nets := w.podmanOut(t, "inspect", "--format", "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", box); strings.TrimSpace(nets) != box {
-		t.Errorf("networks: %s", nets)
+	if mode := w.podmanOut(t, "inspect", "--format", "{{.HostConfig.NetworkMode}}", box); mode != "slirp4netns" && mode != "pasta" {
+		t.Errorf("its network: %s", mode)
 	}
 	if conf := w.podmanOut(t, "inspect", "--format", "{{.Config.Env}} {{.Config.Cmd}} {{.HostConfig.ReadonlyRootfs}}", box); strings.Contains(conf, fakeKey) || !strings.Contains(conf, "gateway run") || !strings.HasSuffix(conf, "true") {
 		t.Errorf("its settings: %s", conf)

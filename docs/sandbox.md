@@ -654,9 +654,20 @@ of its own, from Nous's own image (part V; Frank, 15 Dec 2026: "Pro Kurs,
 wie n8n", and "hermes läuft separat; claude code braucht keine
 verbindung"):
 
-- **A network of its own, with a way out:** Telegram, the model's provider
-  and the web. Not the course's network: it reaches none of the course's
-  apps, and they not it.
+- **Not the course's network:** Podman's own way out for a container
+  alone (slirp4netns, pasta in Podman 5), to Telegram, the model's
+  provider and the web. A network of its own was not enough: Podman
+  passed packets from it to PostgreSQL in the course's network (CI run
+  49555117683). Without a network of the course's, Hermes finds none of
+  the course's apps by their addresses, and they not it. The apps'
+  ports on the laptop listen on 127.0.0.1 only, which Podman's way out
+  does not reach from a container (slirp4netns without
+  `allow_host_loopback`; the CI tries PostgreSQL). Two cases stay open.
+  Under rootful Podman (kp run as root), a container without a network
+  joins Podman's own bridge, which reaches the course's. **On a Mac,**
+  Podman's machine forwards host.containers.internal to the Mac, where
+  the apps' ports listen; whether Hermes reaches them there, and so
+  Langflow without a login, the hand test checks.
 - **No port on the laptop:** Telegram needs none (long polling), and its
   API on 8642 stays on the container's own loopback. No agent of the
   sandbox reaches it; `kp hermes` runs `podman exec` from outside.

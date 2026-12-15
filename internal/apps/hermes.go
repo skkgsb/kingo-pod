@@ -23,8 +23,9 @@ import (
 //   - its gateway (gateway run): s6 in the image keeps it running and
 //     starts it again after a crash; the cron jobs run inside it, which
 //     looks each minute for one that is due, at the laptop's time (TZ);
-//   - in a network of its own with a way out (App.Apart): Telegram, the
-//     model's provider and the web, none of the course's apps;
+//   - apart from the course's network, with Podman's own way out for a
+//     container alone (App.Apart): Telegram, the model's provider and the
+//     web, none of the course's apps;
 //   - no port on the laptop: Telegram needs none (long polling), and its
 //     API on 8642 stays on the container's own loopback;
 //   - a file system it can only read, beside its volume and its folder,

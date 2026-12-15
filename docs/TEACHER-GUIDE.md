@@ -354,9 +354,9 @@ Without `hermes` in `for`, Hermes gets no key from the course, and each
 student has to give it one. Without `model`, it takes kingo-pod's own.
 
 **Hermes runs apart from the other apps.** It reaches the internet and a
-folder of its own on the laptop, `~/hermes/<course>`. It reaches none of
-the course's apps, no project, and no port on the laptop. No agent in
-kingo-pod's sandbox reaches it either. It runs while the course's apps run. Hermes needs about 2 GB of memory beside the other apps.
+folder of its own on the laptop, `~/hermes/<course>`, but no project and
+not the network of the course's apps. No agent in kingo-pod's sandbox
+reaches it either. It runs while the course's apps run. Hermes needs about 2 GB of memory beside the other apps.
 
 **Tell your students what it holds.** Hermes keeps the key as plain text
 in its storage, runs commands and reaches the internet, so a web page or a

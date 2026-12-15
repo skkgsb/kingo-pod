@@ -20,8 +20,8 @@ func hermesCourse(t *testing.T) Course {
 		Workspace: filepath.Join(t.TempDir(), "hermes", "om-2027")}
 }
 
-// Hermes runs apart (part V): in a network of its own, with no address in
-// the course's, no names of the other apps and none of its own for them,
+// Hermes runs apart (part V): in no network of the course's, with no
+// address there, no names of the other apps and none of its own for them,
 // no port on the laptop; its volume and its folder; as the student under
 // rootless Podman; with its locks.
 func TestHermesRunArgs(t *testing.T) {
@@ -33,7 +33,7 @@ func TestHermesRunArgs(t *testing.T) {
 	args, env := m.runArgs(c, hermes, Secrets{}, true, ips)
 	line := strings.Join(args, " ") + " "
 	for _, want := range []string{
-		"--network kingo-pod-om-2027-hermes ", "-v kingo-pod-om-2027-hermes:/opt/data ",
+		"-v kingo-pod-om-2027-hermes:/opt/data ",
 		"-v " + c.Workspace + ":/opt/data/workspace ", "--userns keep-id:uid=10000,gid=10000 ",
 		"--read-only --cap-drop all --cap-add CHOWN,DAC_OVERRIDE,FOWNER,SETUID,SETGID,KILL --security-opt no-new-privileges --shm-size 1g ",
 	} {
@@ -41,7 +41,7 @@ func TestHermesRunArgs(t *testing.T) {
 			t.Errorf("no %q in %s", want, line)
 		}
 	}
-	for _, not := range []string{"--ip", "--add-host", " -p "} {
+	for _, not := range []string{"--network", "--ip", "--add-host", " -p "} {
 		if strings.Contains(line, not) {
 			t.Errorf("%q in %s", not, line)
 		}
@@ -62,8 +62,8 @@ func TestHermesRunArgs(t *testing.T) {
 	}
 }
 
-// Up makes Hermes' network and folder before its start, and runs its
-// gateway; without a key for it, it says so.
+// Up makes Hermes' folder before its start, and runs its gateway; without
+// a key for it, it says so.
 func TestUpStartsHermes(t *testing.T) {
 	c := hermesCourse(t)
 	f := &fake{ps: "[]", missing: map[string]bool{}}
@@ -73,8 +73,8 @@ func TestUpStartsHermes(t *testing.T) {
 	if err := m.Up(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.called("network", "create", "--ignore", "--label", labelCourse+"=om-2027", "kingo-pod-om-2027-hermes")) != 1 {
-		t.Errorf("no network of its own: %v", f.called("network"))
+	if got := f.called("network", "create"); len(got) != 1 || got[0][len(got[0])-1] != "kingo-pod-om-2027" {
+		t.Errorf("networks: %v", got)
 	}
 	if fi, err := os.Stat(c.Workspace); err != nil || !fi.IsDir() {
 		t.Errorf("its folder: %v", err)
@@ -231,24 +231,5 @@ func TestHermesContainer(t *testing.T) {
 	}
 	if got := HermesExec("box", false, nil); !slices.Equal(got, []string{"exec", "-i", "box", hermesBin}) {
 		t.Errorf("exec: %v", got)
-	}
-}
-
-// Remove deletes Hermes' network too, not its folder on the laptop.
-func TestRemoveDeletesHermesNetwork(t *testing.T) {
-	f := &fake{ps: "[]"}
-	m := newManager(t, f)
-	dir := filepath.Join(t.TempDir(), "hermes", "om-2027")
-	os.MkdirAll(dir, 0o755)
-	if err := m.Remove(context.Background(), "om-2027"); err != nil {
-		t.Fatal(err)
-	}
-	for _, net := range []string{"kingo-pod-om-2027", "kingo-pod-om-2027-hermes"} {
-		if len(f.called("network", "rm", net)) != 1 {
-			t.Errorf("%s stays: %v", net, f.calls)
-		}
-	}
-	if _, err := os.Stat(dir); err != nil {
-		t.Errorf("its folder: %v", err)
 	}
 }

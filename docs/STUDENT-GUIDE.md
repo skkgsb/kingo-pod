@@ -547,9 +547,9 @@ without one, Windows may stop Ubuntu, and Hermes with it.
 - **It holds your key as plain text,** in its own storage in Podman, and
   your bot's token too.
 - **It runs commands and reaches the internet.** It cannot reach your
-  other files, your projects or the course's other apps. A web page or a
-  message can trick it into sending your key somewhere, or into doing
-  what you did not ask. Keep other secrets away from it.
+  other files or your projects. A web page or a message can trick it into
+  sending your key somewhere, or into doing what you did not ask. Keep
+  other secrets away from it.
 - **Its web search sends what it searches to other companies,** such as
   Exa and Firecrawl.
 

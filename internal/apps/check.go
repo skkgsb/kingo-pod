@@ -150,7 +150,7 @@ func (m *Manager) Leftovers(ctx context.Context, name string) (names, volumes []
 }
 
 // Remove deletes the apps of the course name and their data: its
-// containers, its volumes (workflows, flows, its database), its networks,
+// containers, its volumes (workflows, flows, its database), its network,
 // and kingo's file with their passwords; not Hermes' folder on the laptop
 // (part V). What is not there is no error.
 // Then their images go, unless a course on the laptop needs them (part U).
@@ -174,20 +174,12 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 			return err
 		}
 	}
-	c := Course{Name: name}
-	nets := []string{c.Network()}
-	for _, a := range table {
-		if a.Apart {
-			nets = append(nets, c.ApartNetwork(a))
-		}
-	}
-	for _, net := range nets {
-		if have, err := exists(ctx, m.Podman, "network", net); err != nil {
+	net := Course{Name: name}.Network()
+	if have, err := exists(ctx, m.Podman, "network", net); err != nil {
+		return err
+	} else if have {
+		if _, err := output(ctx, m.Podman, nil, "network", "rm", net); err != nil {
 			return err
-		} else if have {
-			if _, err := output(ctx, m.Podman, nil, "network", "rm", net); err != nil {
-				return err
-			}
 		}
 	}
 	if err := os.Remove(m.Secrets); err != nil && !errors.Is(err, os.ErrNotExist) {

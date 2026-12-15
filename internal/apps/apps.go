@@ -64,9 +64,11 @@ type App struct {
 	// every project, so that no agent of kp's sandbox reaches it
 	// (Course.Workspace): "/opt/data/workspace"; "": none.
 	Workspace string
-	// Apart: the app runs in a network of its own with a way out, not in
-	// the course's: it reaches none of the course's apps, and they not it
-	// (part V).
+	// Apart: the app runs in no network of the course's, but with Podman's
+	// own way out for a container alone (slirp4netns, pasta in Podman 5):
+	// it reaches none of the course's apps, and they not it. A network of
+	// its own did not keep it apart: Podman passes packets between its
+	// networks (CI run 49555117683, part V).
 	Apart bool
 	// Classroom are the tables the app keeps in classroom that change by
 	// themselves, which a backup does not count. Set: the app lives in
@@ -531,10 +533,6 @@ func (c Course) Volume(app string) string { return c.Container(app) }
 // Network is the course's own network, in which the apps find one another
 // by their names (NetworkHost) and their containers'.
 func (c Course) Network() string { return "kingo-pod-" + c.Name }
-
-// ApartNetwork is the network of its own of the app a apart (App.Apart):
-// named as its container.
-func (c Course) ApartNetwork(a App) string { return c.Container(a.Name) }
 
 // HostPort is where app answers on the laptop: its standard port plus the
 // course's offset, so that two courses do not take the same ports (Skizze,

@@ -279,7 +279,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err != nil {
 		return err
 	}
-	if err := m.apart(ctx, c); err != nil {
+	if err := m.workspaces(c); err != nil {
 		return err
 	}
 	// began: the apps that started or restarted now, PostgreSQL first, as
@@ -553,15 +553,10 @@ func (m *Manager) network(ctx context.Context, c Course) (map[string]string, err
 	return nil, fmt.Errorf("the network %s has no IPv4 subnet that kingo-pod can use. Podman shows these subnets: %q", c.Network(), strings.TrimSpace(string(out)))
 }
 
-// apart makes what an app apart needs before its start (part V): its own
-// network, with a way out, and its folder on the laptop (Workspace).
-func (m *Manager) apart(ctx context.Context, c Course) error {
+// workspaces makes the folder on the laptop of each app with one
+// (App.Workspace, part V) before its start.
+func (m *Manager) workspaces(c Course) error {
 	for _, a := range c.Apps() {
-		if a.Apart {
-			if _, err := output(ctx, m.Podman, nil, "network", "create", "--ignore", "--label", labelCourse+"="+c.Name, c.ApartNetwork(a)); err != nil {
-				return err
-			}
-		}
 		if a.Workspace != "" && c.Workspace != "" {
 			if err := os.MkdirAll(c.Workspace, 0o755); err != nil {
 				return err
@@ -583,9 +578,7 @@ func (m *Manager) apart(ctx context.Context, c Course) error {
 func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[string]string) (args, env []string) {
 	args = []string{"run", "-d", "--name", c.Container(a.Name),
 		"--label", labelCourse + "=" + c.Name, "--label", labelApp + "=" + a.Name}
-	if a.Apart {
-		args = append(args, "--network", c.ApartNetwork(a))
-	} else {
+	if !a.Apart { // apart: Podman's own way out for a container alone
 		args = append(args, "--network", c.Network(), "--ip", ips[a.Name])
 	}
 	// its time to stop also for a podman stop or restart kingo does not
