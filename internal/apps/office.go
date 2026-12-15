@@ -59,8 +59,8 @@ const labelOffice = "io.kp.office"
 // the digest of its index: Gotenberg 9.14.0-libreoffice (amd64 386 MB,
 // arm64 381 MB to download; Docker Hub, 15 Dec 2026) and a few MB on top.
 // MIT license.
-var officeImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc", Tag: "9.14.0-kingo2",
-	Digest: "sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a"}
+var officeImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc", Tag: "9.14.0-kingo3",
+	Digest: "sha256:3d19ce7e202df698414cd086e0e2d5970c8c0a008c0bdb48ec1ea13c2447a565"}
 
 // officeCommand is Gotenberg with its locks (gotenberg.dev, "Configuration"):
 // no downloads from an address in a request, no webhooks, no request of

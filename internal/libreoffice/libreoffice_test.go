@@ -41,3 +41,12 @@ func TestLacks(t *testing.T) {
 		t.Errorf("mac: %q", got)
 	}
 }
+
+// dpkg-query's answer for the packages: installed, removed with its
+// settings left (rc), and one of them for two architectures.
+func TestInstalledIn(t *testing.T) {
+	got := installedIn("poppler-utils ii \ngcc rc \nlibc6-dev ii \nlibc6-dev un \n")
+	if !got["poppler-utils"] || got["gcc"] || !got["libc6-dev"] || got["python3-venv"] {
+		t.Errorf("installed: %v", got)
+	}
+}

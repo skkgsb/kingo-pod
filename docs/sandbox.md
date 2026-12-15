@@ -466,11 +466,12 @@ in a container of its own:
   file to kingo-office with the macro's name. kingo-office runs its own
   copy of the two macros, in a LibreOffice of its own with a fresh profile,
   one file at a time (beside Gotenberg's LibreOffice, in the same 2 GB),
-  for at most 300 s; any other macro `soffice` refuses. The skills give
-  LibreOffice 30 s, and `accept_changes.py` says it succeeded also when
-  that ran out; kingo-office makes its profile when it starts, so that a
-  file starts LibreOffice only once.
-  A macro the agent writes never runs. The skill's macro file goes after
+  for at most 300 s. It runs no other macro, also not for an agent that
+  sends a file to its port with `curl` itself; `soffice` refuses one
+  before it sends anything. The skills give LibreOffice 30 s, and
+  `accept_changes.py` says it succeeded also when that ran out; the image
+  holds kingo-office's profile with the macros already, so that a file
+  starts LibreOffice only once. A macro the agent writes never runs. The skill's macro file goes after
   each call: the docx skill keeps its profile in `/tmp`, which under Linux
   the agent may write but not read (below), so it could not read it back
   the next time.

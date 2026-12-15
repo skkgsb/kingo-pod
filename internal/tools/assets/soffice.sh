@@ -70,6 +70,7 @@ fi
 if [ -n "$macro" ]; then
 	name=${macro#vnd.sun.star.script:}
 	name=${name%%\?*}
+	short=${name##*.}
 	case $name in
 	Standard.Module1.RecalculateAndSave | Standard.Module1.AcceptAllTrackedChanges) ;;
 	*)
@@ -119,16 +120,15 @@ send() {
 	return 1
 }
 
-# ${…+…}: bash 3.2, on a Mac, takes an empty array for unset under set -u
 if [ -n "$macro" ]; then
 	if [ ${#files[@]} -eq 0 ]; then
-		echo "soffice: the macro ${name##*.} needs a file to run on." >&2
+		echo "soffice: the macro $short needs a file to run on." >&2
 		exit 2
 	fi
 	status=0
 	for f in "${files[@]}"; do
-		if ! send "$f" "/forms/kingo/macro/${name##*.}" "$f"; then
-			echo "soffice: LibreOffice could not run ${name##*.} on $f." >&2
+		if ! send "$f" "/forms/kingo/macro/$short" "$f"; then
+			echo "soffice: LibreOffice could not run $short on $f." >&2
 			status=1
 		fi
 	done
@@ -145,6 +145,7 @@ docx | pptx | xlsx) route=/forms/kingo/convert/$format ;;
 	;;
 esac
 status=0
+# ${…+…}: bash 3.2, on a Mac, takes an empty array for unset under set -u
 for f in ${files[@]+"${files[@]}"}; do
 	base=${f##*/}
 	out=$outdir/${base%.*}.$format

@@ -58,7 +58,7 @@ func libreOfficeProbe() string {
 }
 
 // deck is a presentation of one slide as one XML file (flat ODF), which
-// LibreOffice turns into deck.pptx outside the sandbox.
+// LibreOffice turns into deck.pptx outside the sandbox (runnerSoffice).
 const deck = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
  xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
@@ -86,23 +86,16 @@ const deck = `<?xml version="1.0" encoding="UTF-8"?>
 </office:document>
 `
 
-// makeDeck writes deck.pptx into the project with LibreOffice of the
-// runner, outside the sandbox.
-func makeDeck(t *testing.T, project string) {
+// runnerSoffice writes src with its content and turns it into format in
+// dir with LibreOffice of the runner, outside the sandbox.
+func runnerSoffice(t *testing.T, dir, src, content, format string) {
 	t.Helper()
-	src := filepath.Join(t.TempDir(), "deck.fodp")
-	if err := os.WriteFile(src, []byte(deck), 0o644); err != nil {
+	path := filepath.Join(t.TempDir(), src)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runnerSoffice(t, src, "pptx", project, "deck.pptx")
-}
-
-// runnerSoffice turns src into format in dir with LibreOffice of the
-// runner, outside the sandbox, which must make the file want.
-func runnerSoffice(t *testing.T, src, format, dir, want string) {
-	t.Helper()
-	cmd := exec.Command("soffice", "-env:UserInstallation=file://"+t.TempDir(), "--headless", "--convert-to", format, "--outdir", dir, src)
-	out, err := cmd.CombinedOutput()
+	want := strings.TrimSuffix(src, filepath.Ext(src)) + "." + format
+	out, err := exec.Command("soffice", "-env:UserInstallation=file://"+t.TempDir(), "--headless", "--convert-to", format, "--outdir", dir, path).CombinedOutput()
 	if fi, serr := os.Stat(filepath.Join(dir, want)); err != nil || serr != nil || fi.Size() == 0 {
 		t.Fatalf("soffice outside the sandbox made no %s: %v %v\n%s", want, err, serr, out)
 	}
@@ -142,7 +135,7 @@ func officeStandIn(t *testing.T) {
 	}{
 		"/forms/libreoffice/convert":                 {"deck.pptx", onePagePDF()},
 		"/forms/kingo/macro/RecalculateAndSave":      {"book.xlsx", book(t, "5", "#DIV/0!")},
-		"/forms/kingo/macro/AcceptAllTrackedChanges": {"accepted.docx", document(t, "Kept text"+accepted)},
+		"/forms/kingo/macro/AcceptAllTrackedChanges": {"accepted.docx", document(t, accepted)},
 		"/forms/kingo/convert/docx":                  {"old.doc", document(t, "")},
 	}
 	fakeapps.Serve(t, apps.OfficePort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,16 +164,12 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	if stand {
 		env = append(env, "KINGO_TEST_OFFICE=stand-in")
 		officeStandIn(t)
-		for name, data := range map[string]string{"deck.pptx": "a deck", "old.doc": "an old document"} {
-			if err := os.WriteFile(filepath.Join(w.project, name), []byte(data), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+		writeFiles(t, w.project, map[string][]byte{"deck.pptx": []byte("a deck"), "old.doc": []byte("an old document")})
 	} else {
 		// rootless Podman's folder, as the job's podman-setup.sh set it
 		env = append(env, "XDG_RUNTIME_DIR="+os.Getenv("XDG_RUNTIME_DIR"))
-		makeDeck(t, w.project)
-		makeOld(t, w.project)
+		runnerSoffice(t, w.project, "deck.fodp", deck, "pptx")
+		runnerSoffice(t, w.project, "old.fodt", oldDoc, "doc")
 	}
 	officeFiles(t, w.project)
 	start := func(name string) (string, func(string) string) {

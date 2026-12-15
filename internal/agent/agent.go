@@ -481,17 +481,6 @@ func Build(r Request, e Env) (Plan, error) {
 	// the more folders of this start (Request.Read, Write): nono opens them
 	p.Profile.Readable = append(p.Profile.Readable, r.Read...)
 	p.Profile.Writable = append(p.Profile.Writable, r.Write...)
-	if e.GOOS == "linux" {
-		// gcc's own programs (cc1, collect2) and C's headers, in folders
-		// that nono's Linux group does not open: without them gcc stops,
-		// also when a skill's soffice.py builds its helper (part S). Files
-		// of the system, which the agent only reads
-		for _, dir := range gccFolders {
-			if isDir(dir) {
-				p.Profile.Readable = append(p.Profile.Readable, dir)
-			}
-		}
-	}
 	if e.Tools != "" {
 		// look and clickthrough on the PATH, before the student's own; no
 		// empty part at its end, which a shell takes for this folder
@@ -590,10 +579,6 @@ func Build(r Request, e Env) (Plan, error) {
 
 // envPorts is ports as launch.sh reads them: "5678 7860".
 func envPorts(ports []int) string { return strings.Trim(fmt.Sprint(ports), "[]") }
-
-// gccFolders are where gcc keeps the programs it runs (cc1, collect2)
-// under Debian and Ubuntu, and C's headers.
-var gccFolders = []string{"/usr/libexec/gcc", "/usr/include"}
 
 // fontDirs are where the student's own fonts are.
 func fontDirs(e Env) []string {

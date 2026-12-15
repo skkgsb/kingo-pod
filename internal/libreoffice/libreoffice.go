@@ -53,12 +53,28 @@ func Missing(ctx context.Context, goos string) []string {
 	onPath := func(cmd string) bool { _, err := exec.LookPath(cmd); return err == nil }
 	var installed func(string) bool
 	if onPath("dpkg-query") {
-		installed = func(name string) bool {
-			out, err := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}", name).Output()
-			return err == nil && strings.HasPrefix(string(out), "ii")
+		// one dpkg-query for all: it names each package it knows with its
+		// state and leaves out, with exit status 1, one it does not know
+		args := []string{"-W", "-f=${Package} ${db:Status-Abbrev}\n"}
+		for _, p := range packages {
+			args = append(args, p.name)
 		}
+		out, _ := exec.CommandContext(ctx, "dpkg-query", args...).Output()
+		ok := installedIn(string(out))
+		installed = func(name string) bool { return ok[name] }
 	}
 	return missing(goos, installed, onPath)
+}
+
+// installedIn are the packages that dpkg-query's lines ("<name> <state>")
+// name as installed (ii), for one architecture or another.
+func installedIn(out string) map[string]bool {
+	ok := map[string]bool{}
+	for line := range strings.Lines(out) {
+		name, state, _ := strings.Cut(line, " ")
+		ok[name] = ok[name] || strings.HasPrefix(state, "ii")
+	}
+	return ok
 }
 
 func missing(goos string, installed, onPath func(string) bool) []string {
