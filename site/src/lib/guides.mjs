@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 
-// The guides are the files docs/*-GUIDE.md, read where they live. Each is
-// named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
-export const GUIDES = "*-GUIDE.md";
+// The guides are the files docs/*-GUIDE.md and the quickstarts
+// docs/*-QUICKSTART.md, read where they live. Each is named after its file:
+// docs/STUDENT-GUIDE.md is /student-guide/, docs/STUDENT-QUICKSTART.md is
+// /student-quickstart/.
+const KINDS = ["GUIDE", "QUICKSTART"];
+export const GUIDES = KINDS.map((kind) => `*-${kind}.md`);
+const GUIDE = new RegExp(`-(${KINDS.join("|")})$`);
 
 // The figures of the guides, made by site/scripts/figures.py.
 const IMG = new URL("../../../docs/img/", import.meta.url);
@@ -16,6 +20,7 @@ export const guideUrl = (name) => `${BASE}${name.toLowerCase()}/`;
 
 const el = (tagName, properties, ...children) => ({ type: "element", tagName, properties, children });
 const text = (value) => ({ type: "text", value });
+const raw = (value) => ({ type: "raw", value });
 const solid = (c) => c.type !== "text" || c.value.trim(); // not only blanks
 const first = (node) => node.children.find(solid);
 
@@ -29,7 +34,8 @@ function laptopOf(words) {
 
 // What the website changes in a guide, which stays plain markdown for
 // GitHub: the "Jump to:" lines give way to the page's own list; a shell
-// line becomes a box with a Copy button, as on the landing page; a link to
+// line becomes a box with a Copy button, as on the landing page, and may
+// break after a /, so that a long line does not break within a word; a link to
 // another file of docs/ goes to its page here, or else to GitHub; a figure
 // of docs/img goes into the page; and a part for one laptop is marked, so that the switch at the top shows only
 // the parts for the reader's laptop (site/README.md has the rules). A
@@ -49,10 +55,9 @@ export const guidesPlugin = {
       visit(node, ctx) {
         const code = first(node);
         if (code?.data?.lang === "sh" || code?.data?.lang === "powershell") {
-          ctx.replaceNode(
-            node,
-            el("div", { className: ["cmd"] }, el("code", {}, text(ctx.textContent(code).trimEnd())), el("button", { type: "button" }, text("Copy"))),
-          );
+          const line = ctx.textContent(code).trimEnd().split(/(?<=\/)(?!\/)/);
+          const parts = line.flatMap((part, i) => (i ? [el("wbr", {}), text(part)] : [text(part)]));
+          ctx.replaceNode(node, el("div", { className: ["cmd"] }, el("code", {}, ...parts), el("button", { type: "button" }, text("Copy"))));
         }
       },
     },
@@ -60,7 +65,7 @@ export const guidesPlugin = {
       filter: ["a"],
       visit(node, ctx) {
         const m = String(node.properties.href ?? "").match(/^([\w.-]+)\.md(#.*)?$/);
-        if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
+        if (m) ctx.setProperty(node, "href", GUIDE.test(m[1]) ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
     {
@@ -76,14 +81,32 @@ export const guidesPlugin = {
   // A heading for one laptop marks its whole section, up to the next heading
   // of the same rank or higher; in the text for both, walk() marks the
   // paragraphs, items and rows for one laptop. A chapter is a "##" heading
-  // of the guide itself, not one in a quote or a list.
+  // of the guide itself, not one in a quote or a list. A step is a "###"
+  // heading with its number, as "### 1. Install kingo-pod" in a quickstart:
+  // it becomes a card, up to the next "##" or "###" heading, with the
+  // number in a hexagon, as the steps of the landing page have it (.card
+  // and .sh in src/styles/site.css).
   after(root, ctx) {
-    let laptop, rank;
+    let laptop, rank, step;
     const seen = { parts: false, words: [] };
     for (const node of root.children) {
       if (node.type !== "element") continue;
-      if (node.tagName === "h2") ctx.insertBefore(node, { type: "raw", value: CHAPTER });
       const r = Number(/^h([1-6])$/.exec(node.tagName)?.[1]);
+      if (step && r && r <= 3) {
+        ctx.insertBefore(node, raw("</section>"));
+        step = false;
+      }
+      if (node.tagName === "h2") ctx.insertBefore(node, raw(CHAPTER));
+      const words = r === 3 && first(node);
+      const no = words?.type === "text" && /^(\d+)\.\s+/.exec(words.value);
+      if (no) {
+        ctx.insertBefore(node, raw('<section class="card">'));
+        ctx.setProperty(node, "className", ["sh"]);
+        ctx.insertBefore(words, raw(`<svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">${no[1]}</text></svg>`));
+        ctx.insertBefore(words, el("span", { className: ["no"] }, text(no[0]))); // for the list of parts, the heading's id and a screen reader
+        ctx.replaceNode(words, text(words.value.slice(no[0].length)));
+        step = true;
+      }
       if (r && (!laptop || r <= rank)) {
         laptop = laptopOf(ctx.textContent(node));
         rank = r;
@@ -93,6 +116,7 @@ export const guidesPlugin = {
         seen.parts = true;
       } else walk(node, ctx, seen);
     }
+    if (step) ctx.appendChild(root, raw("</section>"));
     if (seen.parts && seen.words.length) {
       throw new Error(`text for both laptops names one: "${seen.words[0]}"; give it a part of its own (site/README.md, "Mac or Windows")`);
     }
@@ -106,7 +130,7 @@ export const guidesPlugin = {
 // two); the alt text says what it shows. walk() checks its words as any
 // other text.
 function figure(name, alt) {
-  const svg = (file) => ({ type: "raw", value: readFileSync(new URL(file, IMG), "utf8") });
+  const svg = (file) => raw(readFileSync(new URL(file, IMG), "utf8"));
   return el(
     "figure",
     { className: ["figure"], role: "img", ariaLabel: alt },
@@ -188,4 +212,22 @@ export function chapters(html, headings, name) {
     });
   }
   return pages;
+}
+
+// A link to a part of another guide, as STUDENT-GUIDE.md#before-you-start
+// from a quickstart, goes to the page of that part, as a link within a
+// guide does, and a link to no heading of that guide stops the build. Takes
+// every guide with its name and its pages, as chapters() made them.
+export function linkGuides(guides) {
+  for (const guide of guides) {
+    for (const page of guide.pages) {
+      page.html = page.html.replace(/(<a\b[^>]*?\bhref=")([^"#]+)#([^"]+)"/g, (link, start, url, id) => {
+        const other = guides.find((g) => g.pages[0].url === url);
+        if (!other) return link;
+        const to = other.pages.find((p) => p.ids.includes(id));
+        if (!to) throw new Error(`${guide.name}: a link to ${url}#${id}, which is no heading there`);
+        return `${start}${to.url}${id === to.slug ? "" : `#${id}`}"`;
+      });
+    }
+  }
 }

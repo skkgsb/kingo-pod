@@ -1,8 +1,11 @@
 ---
 import Page from "../layouts/Page.astro";
+import { guideUrl } from "../lib/guides.mjs";
 
-const guide = `${import.meta.env.BASE_URL}student-guide/`;
-const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
+const guide = guideUrl("STUDENT-GUIDE");
+const teacherGuide = guideUrl("TEACHER-GUIDE");
+const quickstart = guideUrl("STUDENT-QUICKSTART");
+const teacherQuickstart = guideUrl("TEACHER-QUICKSTART");
 ---
 
 <Page pick>
@@ -59,14 +62,14 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
           <div class="step" id="install">
             <div class="sh"><svg viewBox="-20 -20 40 40" aria-hidden="true"><use href="#hx"/><text y="7">1</text></svg><h3>Install it once</h3></div>
             <p data-os="mac">A course with apps, such as n8n, needs Podman first: <a href={`${guide}#on-a-mac-podman-once`}>the guide shows how to install it</a>. Then open Terminal, paste this line, and answer its questions:</p>
-            <div data-os="mac"><div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div></div>
+            <div data-os="mac"><div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://<wbr>raw.githubusercontent.com/<wbr>skkgsb/<wbr>kingo-pod/<wbr>main/<wbr>install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div></div>
             <p class="tail" data-os="mac">Then, in a new Terminal window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course, skip it: <code>kpc</code> opens your playground, a project of your own.</p>
             <ol class="mini" data-os="win">
               <li>Turn on Ubuntu. In PowerShell, paste:
                 <div class="cmd sm"><code><span class="nw">wsl --install</span> <span class="nw">-d Ubuntu-24.04</span></code><button type="button">Copy</button></div>
                 If Windows asks you to restart, restart.</li>
               <li>Open Ubuntu 24.04, paste this line with a right-click, and answer its questions:
-                <div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div>
+                <div class="cmd sm"><code><span class="nw">curl -fsSL</span> https://<wbr>raw.githubusercontent.com/<wbr>skkgsb/<wbr>kingo-pod/<wbr>main/<wbr>install.sh <span class="nw">| sh</span></code><button type="button">Copy</button></div>
                 Then, in a new Ubuntu window, paste the line for your course from your teacher: <code>kp install …</code>. Without a course, skip it: <code>kpc</code> opens your playground, a project of your own.</li>
             </ol>
             <p class="small">Your laptop should have 8 GB of memory. Never put <code>sudo</code> in front of the line.</p>
@@ -99,8 +102,8 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
 
         </div>
         <div class="more" id="guide">
-          <p><b>Everything else is in the guide.</b> Every step in detail, all commands, and what to do for each error.</p>
-          <a class="btn" href={guide}>Open the guide for students →</a>
+          <p><b>The quickstart has these steps on one page. The guide has everything:</b> every step in detail, all commands, and what to do for each error.</p>
+          <div class="btns"><a class="btn" href={quickstart}>Open the quickstart →</a><a class="btn" href={guide}>Open the guide →</a></div>
         </div>
       </div>
     </section>
@@ -128,8 +131,8 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
           </div>
         </div>
         <div class="more">
-          <p><b>Everything else is in the guide for teachers.</b> Keys and the model, apps, commands for your students, new versions, your signing key and a password.</p>
-          <a class="btn" href={teacherGuide}>Open the guide for teachers →</a>
+          <p><b>The quickstart has the steps to your first course on one page. The guide for teachers has everything:</b> keys and the model, apps, commands for your students, new versions, your signing key and a password.</p>
+          <div class="btns"><a class="btn" href={teacherQuickstart}>Open the quickstart →</a><a class="btn" href={teacherGuide}>Open the guide →</a></div>
         </div>
       </div>
     </section>

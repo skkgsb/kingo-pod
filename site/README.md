@@ -8,8 +8,13 @@ title, the text before the first chapter and the first chapter, and
 `/student-guide/<the chapter's heading>/` for each other chapter. So a new
 heading for a chapter gives its page a new address, and the old address is
 gone; an address of the old single page with `#` goes to the right page.
-`.github/workflows/pages.yml` builds it on every push that changes a guide
-or `site/`, and publishes it from `main`.
+The quickstarts `docs/*-QUICKSTART.md` are guides too, of one page each, as
+they have no `##` heading: `docs/STUDENT-QUICKSTART.md` is
+`/student-quickstart/`. A link to a part of another guide, as
+`STUDENT-GUIDE.md#before-you-start`, goes to the page of that part, and the
+build stops at one that names no heading there (`linkGuides`).
+`.github/workflows/pages.yml` builds it on every push that changes a guide,
+a quickstart or `site/`, and publishes it from `main`.
 
 The guides live in `../docs`, nowhere else, and Astro reads them there.
 `src/lib/guides.mjs` changes them on the way: the `# Title` line becomes the
@@ -43,6 +48,12 @@ the other laptop shows that laptop, for the visit.
 **Chapters.** A chapter is a `##` heading of the guide itself; one in a
 quote or a list is none. The build stops at a chapter for one laptop (give
 it a `###` heading) and at a link with `#` to no heading of the guide.
+
+**Steps.** A `###` heading with its number, as `### 1. Install kingo-pod`,
+opens a step: on the website, a card with the number in a hexagon, as on
+the landing page, up to the next `##` or `###` heading (`after` in
+`src/lib/guides.mjs`). The quickstarts are made of them; the guides have
+none. A part for one laptop inside a step gets a `####` heading.
 
 **Figures.** `scripts/figures.py` draws the figures of the guides and
 writes them to `../docs/img`: `<name>.svg`, 860 wide, and
