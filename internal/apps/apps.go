@@ -233,9 +233,9 @@ var table = []App{
 	// reaches it through Telegram and kp hermes. Its volume holds all it
 	// keeps, the key and Telegram's token too; no backup takes it. Its
 	// user is UID 10000 (Hermes' Dockerfile). Memory: Hermes' docs ask for
-	// 2 GB, more with its browser.
+	// 2 GB, more with its browser. Disk: 3.36 GB (CI run 49552705674).
 	{Name: "hermes", Label: "Hermes", Data: "/opt/data", Workspace: "/opt/data/workspace", Apart: true,
-		KeepID: "10000:10000", Keys: true, Memory: 2048, Disk: 3600, Stop: 30},
+		KeepID: "10000:10000", Keys: true, Memory: 2048, Disk: 3360, Stop: 30},
 }
 
 // ItemApps are the apps that hold items (see App.Item).

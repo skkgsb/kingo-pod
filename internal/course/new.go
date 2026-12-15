@@ -45,11 +45,12 @@ changes = "First version."
 # These are the keys the course needs. kingo-pod asks each student once for
 # each key, checks the key, and keeps it on the laptop, outside the project.
 # for says who uses the key: "agents" (Claude Code, OpenCode and Codex),
-# "langflow" or "n8n".
+# "langflow", "n8n" or "hermes".
 # The agents never see the key itself. Langflow gets it as a global
 # variable named like the kind of the key, for example "openrouter", and
 # n8n as a credential named like its provider, "OpenRouter (your key)". A
-# flow or a workflow can read the key there.
+# flow or a workflow can read the key there. Hermes keeps it in its own
+# storage, with the model named here.
 # With the OpenRouter key, the agents take KINGOMODEL. To give them
 # another model, name it by its ID on openrouter.ai/models, with how many
 # tokens it holds (its context there); kp course build checks both:

@@ -200,6 +200,13 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   uninstall` deletes the old ones too, and with `--keys-and-data` every
   image of kingo-pod that no container holds; on a Mac only while
   Podman's machine runs.
+- Hermes Agent by Nous Research as an app of a course (part V):
+  `[apps] on = ["hermes"]`. Its gateway answers in Telegram and runs cron
+  jobs while the course's apps run, in a container apart: a network of its
+  own with a way out, no port, read-only, its folder `~/hermes/<course>`
+  outside every project. It gets the project's key like n8n, through stdin
+  into its `.env`; `kp hermes <words>` runs Hermes' own command in it.
+  `internal/apps/hermes.go`; the gaps are in `docs/sandbox.md`.
 - `kp up` starts them by hand, for the course of the project you are
   in; `kp down` stops them, and their data stays; `kp logs [<app>]`
   shows what they wrote last.

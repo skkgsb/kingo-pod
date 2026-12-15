@@ -111,10 +111,16 @@ func TestHermesInPodman(t *testing.T) {
 	if n, err := w.podman("", "exec", "-u", "hermes", box, "grep", "-c", "^OPENROUTER_API_KEY="+fakeKey+"$", "/opt/data/.env"); err != nil || n != "1" {
 		t.Errorf("the key in .env: %s %v", n, err)
 	}
+	// the lines of model in Hermes' config.yaml, as kp hermes config get
+	// says them: provider, model and address ("" for one not set)
 	model := func() string {
 		t.Helper()
-		return w.podmanOut(t, "exec", "-u", "hermes", box, "/opt/hermes/.venv/bin/python", "-c",
-			"import yaml; m = yaml.safe_load(open('/opt/data/config.yaml'))['model']; print(m.get('provider'), m.get('default'), m.get('base_url'))")
+		var got []string
+		for _, key := range []string{"model.provider", "model.default", "model.base_url"} {
+			_, out, _ := w.kingo(dir, "hermes", "config", "get", key)
+			got = append(got, strings.TrimSpace(out))
+		}
+		return strings.Join(got, " ")
 	}
 	if got := model(); got != "openrouter "+keys.KingoModel+" https://openrouter.ai/api/v1" {
 		t.Errorf("the model: %s", got)

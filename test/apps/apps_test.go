@@ -131,7 +131,13 @@ func (w *world) courseApps(name, lines string) string {
 	data, _ := os.ReadFile(spec)
 	text := strings.Replace(string(data), "# port-offset = ", "port-offset = ", 1)
 	text = strings.Replace(text, "# [apps]\n# on = [\"n8n\", \"langflow\"]\n# from = \"2.0.0\"\n", "[apps]\n"+lines, 1)
-	text = strings.Replace(text, `openrouter = { for = ["agents"] }`, `openrouter = { for = ["agents", "n8n", "langflow", "hermes"] }`, 1)
+	// Hermes only where it runs: the last release does not know it
+	// (apps-upgrade)
+	who := `"agents", "n8n", "langflow"`
+	if strings.Contains(lines, `"hermes"`) {
+		who += `, "hermes"`
+	}
+	text = strings.Replace(text, `openrouter = { for = ["agents"] }`, `openrouter = { for = [`+who+`] }`, 1)
 	// a command of the course (part 4i), which reaches the apps, and puts
 	// a file of the course where the apps see it (Workshop I's data, part
 	// 7a)

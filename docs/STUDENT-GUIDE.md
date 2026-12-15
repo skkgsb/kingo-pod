@@ -474,6 +474,7 @@ The addresses stay the same for the whole course.
 | `kp down` | stop the apps; their data stays |
 | `kp logs` | show what the apps wrote last, to find an error |
 | `kp mailbox` | set up the mailbox of the course's mail app, if your course has one |
+| `kp hermes` | chat with Hermes, or run another of its commands, if your course has it |
 
 **Only one course's apps run at a time.** Their data stays when you stop them,
 when you close the terminal and when you restart the laptop.
@@ -483,6 +484,76 @@ such as a CSV file, a PDF or a database: a workflow or a flow can read them
 there. Inside the apps, the folder is called `/files-for-apps`. **Keep
 private files out of it:** whatever runs in the apps can read, change and
 delete what is in this folder.
+
+### Hermes, an agent in Telegram
+
+**If your course has Hermes, it runs with the course's apps.** Hermes
+Agent, by Nous Research, is an agent of its own: it answers you in
+Telegram, and it runs jobs at times you choose, such as every morning at
+8:00. It works while the apps of its course run, also with the terminal
+closed.
+
+**Make a Telegram bot first.** In Telegram, write to @BotFather, send
+`/newbot` and answer its two questions. It gives you your bot's token.
+Then write to @userinfobot: it gives you your user ID, a number.
+
+**Then give both to Hermes:**
+
+```sh
+kp hermes gateway setup
+```
+
+Pick Telegram, and type the token and your user ID. **Name only
+yourself:** whoever you name can steer Hermes, and with it your key.
+
+**Restart Hermes:** in `kp apps`, pick Hermes, then Restart. Then write to
+your bot in Telegram, and send it `/sethome`: Hermes sends the results of
+its jobs to that chat.
+
+**Ask it for a job in plain words,** for example: "Every morning at 8:00,
+send me three headlines about AI." Hermes takes the time of your laptop.
+`kp hermes cron list` shows its jobs.
+
+**Chat with Hermes in the terminal too:**
+
+```sh
+kp hermes
+```
+
+Every word after `kp hermes` goes to Hermes itself, so
+[Hermes' own guide](https://hermes-agent.nousresearch.com/) holds for the
+rest: where it writes `hermes`, type `kp hermes`.
+
+**Hermes keeps its files in `~/hermes/` and your course's name,** such as
+`~/hermes/ai-mba-2027`. Inside Hermes, this folder is
+`/opt/data/workspace`. The agents of your projects cannot see it.
+
+**Hermes uses your project's key for the model,** as n8n does: as a rule,
+the course's key. It takes the model your course names, else kingo-pod's
+own. `kp hermes model` picks another. kingo-pod sets its own again only
+when the key or the course's model changes.
+
+**Hermes works only while your laptop is awake and the apps of its course
+run.** A job at 8:00 runs only if your laptop is on and awake at 8:00.
+`kp down` stops Hermes, and so do the apps of another course. After a
+restart of the laptop, `kpc` or `kp up` in the course's project starts it
+again.
+
+**On Windows,** keep an Ubuntu window open while Hermes should work:
+without one, Windows may stop Ubuntu, and Hermes with it.
+
+**Know what Hermes can do:**
+
+- **It holds your key as plain text,** in its own storage in Podman, and
+  your bot's token too.
+- **It runs commands and reaches the internet.** It cannot reach your
+  other files, your projects or the course's other apps. A web page or a
+  message can trick it into sending your key somewhere, or into doing
+  what you did not ask. Keep other secrets away from it.
+- **Its web search sends what it searches to other companies,** such as
+  Exa and Firecrawl.
+
+**On a Mac,** Touch ID does not guard the key that Hermes holds.
 
 ## Your project folder
 
@@ -922,6 +993,6 @@ workflows, flows and the course's database) goes only when you type the
 course's name. Otherwise it stays in Podman, in case you install kingo-pod
 again. Old versions of the apps go too. If you delete kingo-pod's
 data too, the downloaded apps go as well, except those of a course whose
-data you keep.
+data you keep. Hermes' folder in `~/hermes` stays.
 
 **On a Mac,** it also takes out its right-click entries.
