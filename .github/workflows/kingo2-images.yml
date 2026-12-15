@@ -143,10 +143,12 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           # the layers not in the image that apps.toml pins for this
-          # image (its last pin), and their size
+          # image (its last pin), and their size; LibreOffice's image is
+          # pinned in office.go, its Digest on the line after its Repo
           name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kingo-pod-$IMAGE"
           digest=$(cat "digests/$ARCH")
           pinned=$(awk -v r="\"$name\"" '$1 == "repo" { mine = ($3 == r) } mine && $1 == "digest" { p = $3 } END { gsub(/"/, "", p); print p }' internal/apps/apps.toml)
+          pinned=${pinned:-$(grep -A1 -F "Repo: \"$name\"" internal/apps/office.go | grep -o -E 'sha256:[0-9a-f]{64}' || true)}
           pin=${pinned:+$name@$pinned}
           old='[]'
           if [ -n "$pin" ]; then

@@ -48,32 +48,24 @@ stem=$(basename "$file"); stem=${stem%.*}
 mkdir -p "$outdir" && { cat "$file"; echo "+$to"; } > "$outdir/$stem.$to"
 `
 
-// newOffice is kingo-office with the stand-in for LibreOffice, working in
-// a folder of its own.
-func newOffice(t *testing.T, timeout time.Duration) *office {
+// server is kingo-office with the stand-in for LibreOffice and its
+// template, as the image's Dockerfile makes it, and one for Gotenberg that
+// answers every request with "gotenberg <path>".
+func server(t *testing.T, timeout time.Duration) (*httptest.Server, *office) {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "soffice")
 	if err := os.WriteFile(bin, []byte(fakeSoffice), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &office{soffice: bin, work: t.TempDir(), timeout: timeout, maxFile: 1 << 10, jobs: make(chan struct{}, 1)}
-}
-
-// serve serves o, with a stand-in for Gotenberg that answers every request
-// with "gotenberg <path>".
-func serve(t *testing.T, o *office) *httptest.Server {
-	t.Helper()
+	o := &office{soffice: bin, work: t.TempDir(), template: filepath.Join(t.TempDir(), "profile"),
+		timeout: timeout, maxFile: 1 << 10, jobs: make(chan struct{}, 1)}
+	if err := o.makeTemplate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	gotenberg := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "gotenberg "+r.URL.Path) })
 	s := httptest.NewServer(o.routes(gotenberg))
 	t.Cleanup(s.Close)
-	return s
-}
-
-// server is kingo-office as it serves, and its folder.
-func server(t *testing.T, timeout time.Duration) (*httptest.Server, string) {
-	t.Helper()
-	o := newOffice(t, timeout)
-	return serve(t, o), o.work
+	return s, o
 }
 
 // send posts a file of that name and content to path, in the form field
@@ -98,43 +90,21 @@ func send(t *testing.T, s *httptest.Server, path, field, name, content string) (
 }
 
 func TestMacrosRunOnTheFile(t *testing.T) {
-	s, work := server(t, 10*time.Second)
+	s, o := server(t, 10*time.Second)
 	for _, name := range macros {
 		code, body, file := send(t, s, "/forms/kingo/macro/"+name, "files", "book.xlsx", "cells\n")
 		if code != http.StatusOK || body != "cells\n+"+name+"\n" || !strings.Contains(file, `filename=book.xlsx`) {
 			t.Errorf("%s: %d %q %q", name, code, body, file)
 		}
 	}
-	// the profile the requests copied holds both macros, and no request
-	// leaves its folder behind
-	b, err := os.ReadFile(filepath.Join(work, "kingo-office-profile", "user", "basic", "Standard", "Module1.xba"))
+	// the profile the requests copied holds both macros, and neither the
+	// template nor a request leaves its folder behind
+	b, err := os.ReadFile(filepath.Join(o.template, "user", "basic", "Standard", "Module1.xba"))
 	if err != nil || !strings.Contains(string(b), "Sub RecalculateAndSave()") || !strings.Contains(string(b), "Sub AcceptAllTrackedChanges()") {
 		t.Errorf("the profile's Module1: %v\n%s", err, b)
 	}
-	if left, _ := filepath.Glob(filepath.Join(work, "job-*")); len(left) > 0 {
+	if left, _ := os.ReadDir(o.work); len(left) > 0 {
 		t.Errorf("folders left behind: %v", left)
-	}
-}
-
-// warm makes the template, so that the first request runs LibreOffice
-// once, and leaves no folder behind.
-func TestWarm(t *testing.T) {
-	o := newOffice(t, 10*time.Second)
-	o.warm()
-	if o.template == "" {
-		t.Fatal("no template after warm")
-	}
-	if left, _ := filepath.Glob(filepath.Join(o.work, "job-*")); len(left) > 0 {
-		t.Errorf("folders left behind: %v", left)
-	}
-	// the stand-in now makes no profile: the request must take the template
-	o.soffice = o.soffice + "-without-init"
-	if err := os.WriteFile(o.soffice, []byte(strings.Replace(fakeSoffice, "--terminate_after_init)", "--terminate_after_init) exit 1;;\n  --no-such-switch)", 1)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	code, body, _ := send(t, serve(t, o), "/forms/kingo/macro/AcceptAllTrackedChanges", "files", "changes.docx", "words\n")
-	if code != http.StatusOK || body != "words\n+AcceptAllTrackedChanges\n" {
-		t.Errorf("the first request after warm: %d %q", code, body)
 	}
 }
 
@@ -190,12 +160,12 @@ func TestTooLongIsStopped(t *testing.T) {
 }
 
 func TestTheFileStaysInItsFolder(t *testing.T) {
-	s, work := server(t, 10*time.Second)
+	s, o := server(t, 10*time.Second)
 	code, body, file := send(t, s, "/forms/kingo/macro/RecalculateAndSave", "files", "../../out.xlsx", "cells\n")
 	if code != http.StatusOK || !strings.Contains(file, "filename=out.xlsx") {
 		t.Errorf("a name with folders: %d %q %q", code, body, file)
 	}
-	for _, d := range []string{work, filepath.Dir(work)} {
+	for _, d := range []string{o.work, filepath.Dir(o.work)} {
 		if _, err := os.Stat(filepath.Join(d, "out.xlsx")); err == nil {
 			t.Errorf("the file landed in %s", d)
 		}

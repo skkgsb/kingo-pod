@@ -94,8 +94,8 @@ type office struct {
 	// Gotenberg's own LibreOffice runs beside it, in the same container
 	// and its memory.
 	jobs chan struct{}
-	// template is the profile with the macros, made at the start (warm),
-	// or at the first request if that failed; only while holding jobs.
+	// template is the profile with the macros, which each request copies
+	// (templateDir in the image).
 	template string
 }
 
@@ -162,8 +162,8 @@ func (o *office) handle(w http.ResponseWriter, r *http.Request, what string, arg
 		http.Error(w, err.Error(), code)
 		return
 	}
-	profile, err := o.profile(ctx, dir)
-	if err != nil {
+	profile := filepath.Join(dir, "profile")
+	if err := os.CopyFS(profile, os.DirFS(o.template)); err != nil {
 		log.Printf("%s: %v", what, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -237,57 +237,30 @@ func receive(r *http.Request, dir string) (string, error) {
 	}
 }
 
-// profile copies the profile with the macros into dir, making it first
-// if the start could not.
-func (o *office) profile(ctx context.Context, dir string) (string, error) {
-	if o.template == "" {
-		if err := o.makeTemplate(ctx, dir); err != nil {
-			return "", err
-		}
-	}
-	p := filepath.Join(dir, "profile")
-	return p, os.CopyFS(p, os.DirFS(o.template))
-}
+// templateDir is where the image keeps the profile with the macros,
+// made when it is built (kingo-office --make-template): a request then
+// starts LibreOffice once, and the skills wait 30 s for it
+// (accept_changes.py then says it succeeded all the same).
+const templateDir = "/opt/kingo-office/profile"
 
-// makeTemplate makes the profile with the macros, LibreOffice running in
-// dir: LibreOffice makes a profile with an empty Module1, which the macros
+// makeTemplate makes the profile with the macros at o.template:
+// LibreOffice makes a profile with an empty Module1, which the macros
 // replace, as the skills do.
-func (o *office) makeTemplate(ctx context.Context, dir string) error {
-	t := filepath.Join(o.work, "kingo-office-profile")
-	if err := os.RemoveAll(t); err != nil {
+func (o *office) makeTemplate(ctx context.Context) error {
+	dir, err := os.MkdirTemp(o.work, "template-")
+	if err != nil {
 		return err
 	}
-	out, err := o.run(ctx, dir, t, "--terminate_after_init")
-	basic := filepath.Join(t, "user", "basic", "Standard")
+	defer os.RemoveAll(dir)
+	out, err := o.run(ctx, dir, o.template, "--terminate_after_init")
+	basic := filepath.Join(o.template, "user", "basic", "Standard")
 	if _, serr := os.Stat(basic); serr != nil {
 		return fmt.Errorf("LibreOffice made no profile (%v): %s", cmp.Or(err, serr), out)
 	}
-	if err := errors.Join(
+	return errors.Join(
 		os.WriteFile(filepath.Join(basic, "Module1.xba"), []byte(module), 0o644),
 		os.WriteFile(filepath.Join(basic, "script.xlb"), []byte(script), 0o644),
-	); err != nil {
-		return err
-	}
-	o.template = t
-	return nil
-}
-
-// warm makes the template at the start, while Gotenberg starts too, so
-// that a request starts LibreOffice once, not twice: the skills wait 30 s
-// for it, and accept_changes.py then says it succeeded all the same.
-func (o *office) warm() {
-	o.jobs <- struct{}{}
-	defer func() { <-o.jobs }()
-	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
-	defer cancel()
-	dir, err := os.MkdirTemp(o.work, "job-")
-	if err == nil {
-		defer os.RemoveAll(dir)
-		err = o.makeTemplate(ctx, dir)
-	}
-	if err != nil {
-		log.Printf("the profile with the macros: %v (the first request tries again)", err)
-	}
+	)
 }
 
 // run runs LibreOffice with the profile and args, in dir, which is also its
@@ -307,6 +280,24 @@ func (o *office) run(ctx context.Context, dir, profile string, args ...string) (
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("kingo-office: ")
+	o := &office{
+		soffice:  cmp.Or(os.Getenv("LIBREOFFICE_BIN_PATH"), "soffice"), // soffice.bin, as Gotenberg's image sets it
+		work:     os.TempDir(),
+		template: templateDir,
+		timeout:  300 * time.Second, // as kp's --api-timeout for Gotenberg
+		maxFile:  200 << 20,
+		jobs:     make(chan struct{}, 1),
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--make-template" {
+		// in the image's Dockerfile
+		ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
+		err := o.makeTemplate(ctx)
+		cancel()
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) < 2 {
 		log.Fatal("give it Gotenberg's command line: kingo-office gotenberg [flags]")
 	}
@@ -318,14 +309,6 @@ func main() {
 	ended := make(chan error, 1)
 	go func() { ended <- gotenberg.Wait() }()
 
-	o := &office{
-		soffice: cmp.Or(os.Getenv("LIBREOFFICE_BIN_PATH"), "soffice"), // soffice.bin, as Gotenberg's image sets it
-		work:    os.TempDir(),
-		timeout: 300 * time.Second, // as kp's --api-timeout for Gotenberg
-		maxFile: 200 << 20,
-		jobs:    make(chan struct{}, 1),
-	}
-	go o.warm()
 	back := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "127.0.0.1:" + gotenbergPort})
 	srv := &http.Server{Addr: ":3000", Handler: o.routes(back), ReadHeaderTimeout: time.Minute}
 	go func() {

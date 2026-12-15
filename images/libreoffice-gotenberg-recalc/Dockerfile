@@ -15,6 +15,12 @@ RUN go vet ./... && go test ./... \
 FROM docker.io/gotenberg/gotenberg:9.14.0-libreoffice@sha256:47e3d92917b6a9916709ce9cf1512a56739f849c87d79e9fc81795e74422a6b9
 LABEL org.opencontainers.image.description="LibreOffice for kingo-pod's agents: Gotenberg 9.14.0 for PDFs, and kingo-office, which recalculates workbooks, accepts tracked changes and makes docx, pptx and xlsx."
 COPY --link --from=server /kingo-office /usr/bin/kingo-office
+# the profile with the two macros, made once here, by LibreOffice as
+# Gotenberg's user: each request copies it (server/main.go, templateDir)
+USER root
+RUN install -d -o gotenberg -g gotenberg /opt/kingo-office
+USER gotenberg
+RUN ["/usr/bin/kingo-office", "--make-template"]
 # tini, as Gotenberg's own image; kp's run line names Gotenberg and its
 # flags, which kingo-office starts
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/bin/kingo-office"]
