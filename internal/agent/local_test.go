@@ -101,7 +101,7 @@ func TestLocalModel(t *testing.T) {
 	}
 
 	// Codex: the server's address in its config, no key, and no address of
-	// nono's proxy to fetch inside the sandbox (CodexArgv)
+	// nono's proxy to fetch inside the sandbox (codexArgv)
 	p = build("codex")
 	var codex map[string]any
 	if err := toml.Unmarshal(file(p, "codex", "config.toml"), &codex); err != nil {

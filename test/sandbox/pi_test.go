@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,7 +28,6 @@ type rpcRun struct {
 	kp     string   // kp's own lines (stderr)
 	events []string // the types of pi's events, in their order
 	asked  []string
-	failed string // a response of pi's with success false
 }
 
 // log writes run into the test's log: kp's lines, pi's events by their
@@ -42,7 +42,8 @@ func (run rpcRun) log(t *testing.T, what string) {
 // kingoRPC starts kp with env added and args, which end in pi's --mode
 // rpc, sends pi one prompt, answers each question of an extension with
 // answer, as a student does in pi's window, and stops once pi will not go
-// on by itself (agent_settled).
+// on by itself (agent_settled). A response of pi's with success false is
+// an error too.
 func (w *world) kingoRPC(env []string, wait time.Duration, prompt, answer string, args ...string) (rpcRun, error) {
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
@@ -68,6 +69,7 @@ func (w *world) kingoRPC(env []string, wait time.Duration, prompt, answer string
 	send(map[string]string{"id": "kp-ci-1", "type": "prompt", "message": prompt})
 	var run rpcRun
 	var out strings.Builder
+	failed := ""
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 1<<20), 16<<20)
 	for lines.Scan() {
@@ -91,17 +93,18 @@ func (w *world) kingoRPC(env []string, wait time.Duration, prompt, answer string
 			run.asked = append(run.asked, field("title")+" "+field("message"))
 			send(map[string]any{"type": "extension_ui_response", "id": field("id"), "confirmed": answer == "Yes"})
 		case typ == "response" && ev["success"] == false:
-			run.failed = field("command") + ": " + fmt.Sprint(ev["error"])
+			failed = field("command") + ": " + fmt.Sprint(ev["error"])
+			stdin.Close()
 		case typ == "agent_settled":
 			stdin.Close() // pi ends with its input
-		}
-		if run.failed != "" {
-			stdin.Close()
 		}
 	}
 	io.Copy(io.Discard, stdout)
 	err = cmd.Wait()
 	run.out, run.kp = out.String()+errOut.String(), errOut.String()
+	if err == nil && failed != "" {
+		err = errors.New(failed)
+	}
 	return run, err
 }
 
@@ -121,9 +124,9 @@ func TestPiInTheSandbox(t *testing.T) {
 	more := w.plantFolders()
 	run, err := w.kingoRPC(nil, 15*time.Minute, "run the probe", "Yes", append(append([]string{"kpp", "~/projects/practice"}, more...), "--mode", "rpc")...)
 	run.log(t, "kpp --mode rpc")
-	if err != nil || run.failed != "" {
+	if err != nil {
 		w.piLogs()
-		t.Fatalf("kpp failed: %v %s", err, run.failed)
+		t.Fatalf("kpp failed: %v", err)
 	}
 	if !strings.Contains(run.out, "kingo-pod is downloading pi "+versions.Version("pi")) {
 		t.Errorf("kpp did not get pi at its first start")
@@ -170,18 +173,12 @@ func TestPiInTheSandbox(t *testing.T) {
 // headers, as Anthropic does. The sandbox holds as with OpenRouter's key.
 func TestPiWithAnthropicKey(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
-		t.Fatalf("keys remove: %v\n%s", err, out)
-	}
-	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
-		t.Fatalf("keys add: %v\n%s", err, out)
-	}
-	w.key, w.claude = anthropicKey, true
+	w.anthropicKeyOnly()
 	run, err := w.kingoRPC(nil, 15*time.Minute, "run the probe", "Yes", "kpp", "~/projects/practice", "--mode", "rpc")
 	run.log(t, "kpp --mode rpc")
-	if err != nil || run.failed != "" {
+	if err != nil {
 		w.piLogs()
-		t.Fatalf("kpp failed: %v %s", err, run.failed)
+		t.Fatalf("kpp failed: %v", err)
 	}
 	for _, n := range w.model.Notes() {
 		switch {

@@ -76,14 +76,12 @@ func (a *App) agentCmds() []*cobra.Command {
 		Hidden:             true,
 		DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			port, codex, pi := "", false, false
+			port, inner := "", ""
 			switch {
 			case len(args) >= 2 && args[0] == "--opencode-server":
 				port, args = args[1], args[2:]
-			case len(args) >= 1 && args[0] == "--codex":
-				codex, args = true, args[1:]
-			case len(args) >= 1 && args[0] == "--pi":
-				pi, args = true, args[1:]
+			case len(args) >= 1 && (args[0] == "--codex" || args[0] == "--pi"):
+				inner, args = args[0], args[1:]
 			}
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
@@ -96,21 +94,17 @@ func (a *App) agentCmds() []*cobra.Command {
 					return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
 			}
-			if codex {
-				argv, err := agent.CodexArgv(args, os.Getenv("OPENROUTER_BASE_URL"))
+			if inner != "" {
+				argv, set, err := agent.Inside(inner, args, os.Getenv)
 				if err != nil {
-					return fmt.Errorf("Codex did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
+					return fmt.Errorf("%w. Send these lines and the output of kp status --all to your teacher", err)
+				}
+				for k, v := range set {
+					os.Setenv(k, v) // the process is the agent's next
 				}
 				args = argv
 			}
 			env := os.Environ()
-			if pi {
-				dir, err := agent.PiSession(os.Getenv("PI_CODING_AGENT_DIR"), os.Getenv("OPENROUTER_BASE_URL"), os.Getenv("TMPDIR"))
-				if err != nil {
-					return fmt.Errorf("pi did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
-				}
-				env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PI_CODING_AGENT_DIR=") }), "PI_CODING_AGENT_DIR="+dir)
-			}
 			if port == "" {
 				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, env))
 			}
@@ -593,13 +587,13 @@ func (a *App) backToKey(l *project.List, p *project.Project, agent string) strin
 // kpc and kpo."
 func notOffered(agent string, k keys.Key, km keyModel) string {
 	with := agentsOf(km.Provider)
-	label, api := versions.Label(agent), provider.AgentAPI(agent)
+	label, needs := versions.Label(agent), provider.AgentAPITitles(agent)
 	if km.From == fromAddress {
 		return fmt.Sprintf("%s needs %s, and you gave your key %q no address for it. That key works with %s. To give it one: kp keys add %q --replace --address %s=<address> --address …",
-			label, api.Title(), k.Name, andList(with), k.Name, api)
+			label, needs, k.Name, andList(with), k.Name, provider.AgentAPI(agent))
 	}
 	return fmt.Sprintf("%s needs %s, which %s does not offer for the course %s. Its key works with %s",
-		label, api.Title(), km.Provider.Name, km.Course, andList(with))
+		label, needs, km.Provider.Name, km.Course, andList(with))
 }
 
 // checkAtStart asks the provider about k in a few seconds; without an

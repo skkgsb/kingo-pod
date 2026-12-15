@@ -340,7 +340,7 @@ func (a *App) askAPIs(address string) (map[string]string, error) {
 	at := map[string]string{}
 	for _, api := range provider.APIs {
 		yes, err := a.confirmAsked(fmt.Sprintf("Does the model server offer %s, for %s?", api.Title(), agentShortcut(api)),
-			fmt.Sprintf("Then %s sends its requests to %s%s.", agentShortcut(api), provider.CleanBase(api, offered[string(api)]), api.Path()))
+			fmt.Sprintf("Then the requests of %s go to %s%s.", agentShortcut(api), provider.CleanBase(api, offered[string(api)]), api.Path()))
 		if err != nil {
 			return nil, err
 		}

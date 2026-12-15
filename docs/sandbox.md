@@ -669,6 +669,10 @@ What stays open:
   with everything pi may do in the sandbox. It can take the questions out.
 - **pi with a subscription** (ChatGPT, GitHub Copilot) is not there: it
   would need nono to keep the login outside, as for Claude Code.
+- **pi's own commands** (`kpp install`, `kpp config`, …) run, but what
+  they change does not last: kingo-pod writes pi's settings anew at each
+  start, and with a key each start has its own copy of pi's folder. A
+  package that pi installs would not load anyway (`--no-extensions`).
 
 ## Hermes: an agent outside the sandbox
 

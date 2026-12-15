@@ -759,19 +759,26 @@ func (w *world) practice(change func(*project.Project)) {
 	}
 }
 
+// anthropicKeyOnly gives the world an Anthropic key in place of the
+// course key.
+func (w *world) anthropicKeyOnly() {
+	w.t.Helper()
+	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
+		w.t.Fatalf("keys remove: %v\n%s", err, out)
+	}
+	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
+		w.t.Fatalf("keys add: %v\n%s", err, out)
+	}
+	w.key, w.claude = anthropicKey, true
+}
+
 // kc with an Anthropic key: Claude Code asks for Claude's models, nono
 // puts the key into the requests as Bearer, as for OpenRouter's, and the
 // sandbox holds as there (plan of step 3, part 3k). Then kpc without the
 // switch asks before the command (askFirst).
 func TestClaudeCodeWithAnthropicKey(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
-		t.Fatalf("keys remove: %v\n%s", err, out)
-	}
-	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
-		t.Fatalf("keys add: %v\n%s", err, out)
-	}
-	w.key, w.claude = anthropicKey, true
+	w.anthropicKeyOnly()
 	// Claude Code's own switch, which wins over the mode in kp's settings
 	// as --permission-mode does (strict); kp says so, and the laptop stays
 	// closed (Frank, 12 Dec 2026)

@@ -41,7 +41,7 @@ var piAnthropicModels = []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude
 // piBase stands in models.json for the address of nono's proxy, which nono
 // sets only inside the sandbox (OPENROUTER_BASE_URL); pi reads no variable
 // in baseUrl, only in apiKey and headers (models.md), so kp sandbox-exec
-// --pi puts the address there (PiSession).
+// --pi puts the address there (piSession).
 const piBase = "$OPENROUTER_BASE_URL"
 
 // piCommands are pi's own commands (cli.md), which go to pi as they are,
@@ -57,20 +57,25 @@ var piCommands = []string{"install", "remove", "uninstall", "list", "update", "c
 // change workflows (code review of part W). A tool call that an extension
 // blocks does not run (extensions.md, tool_call); without a window to ask
 // in (pi -p) it blocks, and so does a command kingo-pod could not check.
-// KINGO_PATH is kingo-pod's path, BROWSER_TOOLS the beginning of the
-// browser's tools and RUN_CODE_TOOL its tool that runs code, as JSON.
+// pi() writes the lines of piConsts between piAsk and piAskBody.
 const piAsk = `// kingo-pod writes this file at each start of pi (kpp, kp pi).
 // pi asks nothing of its own: this asks before each tool that may change something, unless pi started with --yolo,
 // and lets no server start on every network card, where the whole Wi-Fi reaches it (kingo-pod listen-check).
 import { spawnSync } from "node:child_process"
 
-const KINGO = KINGO_PATH
-const ASK = process.env.KINGO_ASK !== "0"
-// pi's tools that only read (docs/cli.md), and the browser's
-// (mcp__<server>__<tool>, docs/mcp.md) but the one that runs code
+`
+
+// piConsts are kingo-pod's path, the beginning of the browser's tools and
+// its tool that runs code, each as JSON.
+const piConsts = `// kingo-pod's path, and the browser's tools (mcp__<server>__<tool>, docs/mcp.md) and the one of them that runs code
+const KINGO = %s
+const BROWSER = %s
+const RUN_CODE = BROWSER + %s
+`
+
+const piAskBody = `const ASK = process.env.KINGO_ASK !== "0"
+// pi's tools that only read (docs/cli.md), and the browser's but the one that runs code
 const READING = ["read", "grep", "find", "ls"]
-const BROWSER = BROWSER_TOOLS
-const RUN_CODE = RUN_CODE_TOOL
 const quiet = (name) => READING.includes(name) || name.startsWith(BROWSER) && name !== RUN_CODE
 const YES = "Yes"
 const ALL = "Yes, and do not ask again in this session"
@@ -125,21 +130,21 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	own := filepath.Join(p.ProfilesDir, "pi")
 	p.Dirs = append(p.Dirs, own)
 	kingo, _ := json.Marshal(e.Kingo)
-	browser := "mcp__" + tools.MCPServer + "__"
-	runCode, _ := json.Marshal(browser + tools.RunCode)
-	prefix, _ := json.Marshal(browser)
+	browser, _ := json.Marshal("mcp__" + tools.MCPServer + "__")
+	runCode, _ := json.Marshal(tools.RunCode)
 	ext := filepath.Join(own, "kingo-pod.ts")
-	p.Files[ext] = []byte(strings.NewReplacer("KINGO_PATH", string(kingo), "RUN_CODE_TOOL", string(runCode), "BROWSER_TOOLS", string(prefix)).Replace(piAsk))
+	p.Files[ext] = []byte(piAsk + fmt.Sprintf(piConsts, kingo, browser, runCode) + "\n" + piAskBody)
 	// pi follows no @ in AGENTS.md: kingo-pod gives it the briefing's text,
 	// as for Codex, with what holds for this start, and pi looks for no
 	// AGENTS.md or CLAUDE.md of its own (--no-context-files)
 	briefing := filepath.Join(own, "briefing.md")
-	p.Files[briefing] = []byte(codexBriefing(r, e))
+	p.Files[briefing] = []byte(agentBriefing(r, e))
 
 	// the key's provider and model (piModels), the project's skills, and
 	// no settings of the project's own (.pi/), where the agent could ease
 	// its next session (--no-approve)
-	conf, model := piModels(r)
+	api := r.keyProvider().APIFor("pi")
+	conf, model := piModels(r, api)
 	models, err := json.MarshalIndent(conf, "", "  ")
 	if err != nil {
 		return nil, err
@@ -154,18 +159,9 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	p.Files[filepath.Join(f.cfg, "settings.json")] = append(settings, '\n')
 	// the apps' MCP servers and the project's browser, as tools of their
 	// own (exposure direct, mcp.md), not through Code Mode, which would
-	// call them from code the model writes; the token of an app's server
-	// by its variable, never in the file
-	servers := map[string]any{}
-	if e.Apps != nil {
-		for name, m := range e.Apps.MCP {
-			servers[name] = map[string]any{"url": m.URL, "exposure": "direct",
-				"headers": map[string]string{"Authorization": "Bearer ${" + m.TokenVar + "}"}}
-		}
-	}
-	if e.BrowserMCP != "" {
-		servers[tools.MCPServer] = map[string]any{"command": e.BrowserMCP, "args": []string{}, "exposure": "direct"}
-	}
+	// call them from code the model writes
+	direct := map[string]any{"exposure": "direct"}
+	servers := mcpServers(e, direct, direct)
 	mcp, err := json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
 	if err != nil {
 		return nil, err
@@ -173,11 +169,11 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	p.Files[filepath.Join(f.cfg, "mcp.json")] = append(mcp, '\n')
 	p.Profile = routeProfile("pi", r, e, f)
 	p.Profile.Readable = append(p.Profile.Readable, own)
-	if r.keyProvider().APIFor("pi") == provider.Messages {
-		p.Profile.KeyHeader = "x-api-key" // piModels
+	if api == provider.Messages {
+		p.Profile.KeyHeader = "x-api-key" // piModels says why
 	}
 	if !r.keyProvider().Local {
-		p.inner = []string{"--pi"} // the address of nono's proxy (PiSession)
+		p.inner = []string{"--pi"} // the address of nono's proxy (piSession)
 	}
 	if len(r.Args) > 0 && slices.Contains(piCommands, r.Args[0]) {
 		return r.Args, nil
@@ -187,7 +183,7 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	// -e, which loads also then, cli.md)
 	argv := []string{"--no-approve", "--no-extensions", "-e", ext, "--no-context-files",
 		"--append-system-prompt", briefing, "--provider", piProvider}
-	if !hasOption(r.Args, "--model") {
+	if _, given := optionValue(r.Args, "--model"); !given {
 		argv = append(argv, "--model", model) // else the student's (kpp --model <ID>)
 	}
 	if len(servers) > 0 {
@@ -199,18 +195,18 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	return append(argv, r.Args...), nil
 }
 
-// piModels is pi's models.json (models.md): kingo-pod's provider with the
-// key's model, or an Anthropic key's (piAnthropicModels), and where to
-// compact (contextWindow); and the model kpp starts with. nono's stand-in
+// piModels is pi's models.json (models.md) for pi's API api: kingo-pod's
+// provider with the key's model, or an Anthropic key's
+// (piAnthropicModels), and where to compact (contextWindow); and the
+// model kpp starts with. nono's stand-in
 // for the key is in OPENROUTER_API_KEY, which pi sends where the API wants
 // a key, and nono's proxy puts the key in its place: Authorization: Bearer
 // for the Chat Completions API, x-api-key for Anthropic's Messages API
 // (pi() tells nono). pi's authHeader, its Bearer for the Messages API,
 // still sent x-api-key too, which Anthropic refuses (CI run 49580318880).
 // A model on this laptop takes no key, and pi asks it at its port itself.
-func piModels(r Request) (conf map[string]any, model string) {
+func piModels(r Request, api provider.API) (conf map[string]any, model string) {
 	prov := r.keyProvider()
-	api := prov.APIFor("pi")
 	ids := []string{r.model()}
 	p := map[string]any{"api": "openai-completions", "baseUrl": piBase, "apiKey": "$OPENROUTER_API_KEY"}
 	if api == provider.Messages {
@@ -224,7 +220,8 @@ func piModels(r Request) (conf map[string]any, model string) {
 	}
 	// the student's model (kpp --model <ID>): pi takes only one its list
 	// of kingo-pod's provider names
-	if m := strings.TrimPrefix(optionValue(r.Args, "--model"), piProvider+"/"); m != "" && !slices.Contains(ids, m) {
+	m, _ := optionValue(r.Args, "--model")
+	if m = strings.TrimPrefix(m, piProvider+"/"); m != "" && !slices.Contains(ids, m) {
 		ids = append(ids, m)
 	}
 	var models []any
@@ -235,40 +232,32 @@ func piModels(r Request) (conf map[string]any, model string) {
 	return map[string]any{"providers": map[string]any{piProvider: p}}, ids[0]
 }
 
-// hasOption reports whether args name the option, as it is or with =,
-// before a --.
-func hasOption(args []string, option string) bool {
-	for _, a := range agentOptions(args) {
-		if a == option || strings.HasPrefix(a, option+"=") {
-			return true
-		}
-	}
-	return false
-}
-
-// optionValue is the value of the option in args, after it or after =,
-// before a --; "" for none.
-func optionValue(args []string, option string) string {
+// optionValue is the value of the option in args before a --, after it
+// or after =, the last one's for an option given twice; given also for
+// an option without a value.
+func optionValue(args []string, option string) (value string, given bool) {
 	args = agentOptions(args)
 	for i, a := range args {
-		if v, ok := strings.CutPrefix(a, option+"="); ok {
-			return v
-		}
-		if a == option && i+1 < len(args) {
-			return args[i+1]
+		if v, eq := strings.CutPrefix(a, option+"="); eq {
+			value, given = v, true
+		} else if a == option {
+			value, given = "", true
+			if i+1 < len(args) {
+				value = args[i+1]
+			}
 		}
 	}
-	return ""
+	return value, given
 }
 
-// PiSession is the agent folder of this start of pi: a new folder in
-// tmp with kingo-pod's files of the project's, cfg, and in its models.json
+// piSession is the agent folder of this start of pi: a new folder in
+// tmp with the files of the project's, cfg, and in its models.json
 // the address of nono's proxy (OPENROUTER_BASE_URL, which nono sets only
 // inside the sandbox) in place of piBase. Two starts in one project have
 // two proxies, and one models.json for both would send one start's
 // requests to the other's (code review of part W). Such folders of
 // starts a week ago go.
-func PiSession(cfg, base, tmp string) (string, error) {
+func piSession(cfg, base, tmp string) (string, error) {
 	if err := checkProxyBase(base); err != nil {
 		return "", err
 	}
@@ -300,18 +289,26 @@ func PiSession(cfg, base, tmp string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	files, err := os.ReadDir(cfg)
+	if err != nil {
+		return "", err
+	}
 	dir, err := os.MkdirTemp(tmp, "pi-")
 	if err != nil {
 		return "", err
 	}
-	files := map[string][]byte{"models.json": append(models, '\n')}
-	for _, name := range []string{"settings.json", "mcp.json"} {
-		if data, err := os.ReadFile(filepath.Join(cfg, name)); err == nil {
-			files[name] = data
+	models = append(models, '\n')
+	for _, file := range files {
+		data := models
+		if name := file.Name(); name != "models.json" {
+			if !file.Type().IsRegular() {
+				continue
+			}
+			if data, err = os.ReadFile(filepath.Join(cfg, name)); err != nil {
+				return "", err
+			}
 		}
-	}
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, file.Name()), data, 0o600); err != nil {
 			return "", err
 		}
 	}

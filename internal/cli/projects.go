@@ -23,6 +23,8 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
+	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // projectsCmd is `kingo projects`: the list is the menu; `new` and `remove`
@@ -872,11 +874,11 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	if hasOffice {
 		office.label = "Take LibreOffice from its agents"
 	}
-	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), []choice{
-		{"Open with Claude Code", "claude"},
-		{"Open with OpenCode", "opencode"},
-		{"Open with Codex", "codex"},
-		{"Open with pi", "pi"},
+	var open []choice
+	for _, sc := range shortcut.All {
+		open = append(open, choice{"Open with " + versions.Label(sc.Agent), sc.Agent})
+	}
+	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), append(open, []choice{
 		{"Show the folder", "show"},
 		{"Pack into one file", "pack"},
 		{"Load a packed file", "load"},
@@ -885,13 +887,14 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		browser,
 		office,
 		{"Remove …", "remove"},
-	})
+	}...))
 	if err != nil {
 		return err
 	}
-	switch what {
-	case "claude", "opencode", "codex", "pi":
+	if shortcut.Plain(what) != "" {
 		return a.startAgent(ctx, what, []string{p.Dir}, true) // as kpc there
+	}
+	switch what {
 	case "show":
 		fmt.Fprintln(a.Out, p.Dir)
 		if err := a.Open(p.Dir); err != nil {

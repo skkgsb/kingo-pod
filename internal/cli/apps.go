@@ -106,12 +106,7 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.Out, "dry run: kingo-pod would run %s\n", strings.Join(argv, " "))
 		return nil
 	}
-	// Hermes' commands after its gateway is up: a chat needs it, and a
-	// change of its settings while it starts may be lost, as its start
-	// writes them too (CI run 49578463436: the model the test had set was
-	// gone after kp down and kp up). Not hermes gateway …, which sets the
-	// gateway up or looks at it, also when it does not start, nor --help.
-	if len(args) == 0 || args[0] != "gateway" && !strings.HasPrefix(args[0], "-") {
+	if apps.HermesWaits(args) {
 		m.WaitForHermes(ctx, name)
 	}
 	code, err := a.Spawn(a.cwd(), path, argv, a.Environ())

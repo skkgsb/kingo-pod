@@ -70,16 +70,9 @@ func (p Provider) APIFor(agent string) API {
 	return ""
 }
 
-// AgentOf is the agent kp names for a ("codex"): the first of those that
-// speak it first, OpenCode for Chat; "" for none.
-func AgentOf(a API) string {
-	for _, agent := range []string{"claude", "opencode", "codex", "pi"} {
-		if AgentAPI(agent) == a {
-			return agent
-		}
-	}
-	return ""
-}
+// AgentSpeaks reports whether the agent speaks a: pi speaks Chat and
+// Messages.
+func AgentSpeaks(agent string, a API) bool { return slices.Contains(agentAPIs[agent], a) }
 
 // agentNames: the name of the agent that speaks each API.
 var agentNames = map[API]string{Messages: "Claude Code", Chat: "OpenCode", Responses: "Codex"}

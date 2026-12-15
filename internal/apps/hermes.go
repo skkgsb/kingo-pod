@@ -69,6 +69,16 @@ var hermesArgs = []string{"--read-only", "--cap-drop", "all", "--cap-add", "CHOW
 // user itself (docker/hermes-exec-shim.sh).
 const hermesBin = "/opt/hermes/bin/hermes"
 
+// HermesWaits reports whether kp hermes waits for Hermes' gateway
+// (WaitForHermes) before Hermes' command with args: a chat needs it, and
+// a change of its settings while it starts may be lost, as its start
+// writes them too (CI run 49578463436: the model the test had set was
+// gone after kp down and kp up). Not hermes gateway …, which sets the
+// gateway up or looks at it, also when it does not start, nor --help.
+func HermesWaits(args []string) bool {
+	return len(args) == 0 || args[0] != "gateway" && !strings.HasPrefix(args[0], "-")
+}
+
 // HermesExec is the podman command line that runs Hermes' command with
 // args in the container name: with a terminal when tty, as kp hermes
 // does in one.
@@ -221,7 +231,6 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 			m.say("! Hermes got no key for a model from kingo-pod: the project has none that Hermes can use." + how)
 			return nil
 		}
-		m.WaitForHermes(ctx, name) // hermesPut says why
 		if err := m.hermesEnv(ctx, name, "", "", gave); err != nil {
 			return err
 		}
@@ -243,9 +252,7 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 
 // hermesPut writes the key k and the route r into the course c's Hermes,
 // in place of the key in the variable gave that kp gave it before, and
-// starts it again. It writes once Hermes' gateway is up: its start writes
-// the settings too, and a line kp wrote meanwhile may be gone (CI run
-// 49578463436, with the test's own lines).
+// starts it again.
 func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute, gave string) error {
 	name := c.Container("hermes")
 	v, err := k.open(ctx)
@@ -255,7 +262,6 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 	if !hermesKeyText.MatchString(v) {
 		return fmt.Errorf("Hermes cannot take your %s key: it holds a character other than letters, digits and . _ ~ + / = : -", k.Kind)
 	}
-	m.WaitForHermes(ctx, name)
 	drop := slices.DeleteFunc([]string{gave}, func(n string) bool { return n == "" || n == r.Env })
 	if err := m.hermesEnv(ctx, name, r.Env, v, drop...); err != nil {
 		return err
@@ -268,7 +274,11 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 
 // hermesEnv runs hermesEnvScript in the container name: the line set=key
 // into Hermes' .env, the key through stdin, and the lines of drop out.
+// kp's every change of Hermes begins here, once Hermes' gateway is up:
+// its start writes the settings too, and a line kp wrote meanwhile may be
+// gone (CI run 49578463436, with the test's own lines).
 func (m *Manager) hermesEnv(ctx context.Context, name, set, key string, drop ...string) error {
+	m.WaitForHermes(ctx, name)
 	_, err := output(ctx, m.Podman, strings.NewReader(key), slices.Concat([]string{"exec", "-i", "-u", "hermes", name, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript, set}, drop)...)
 	return err
 }

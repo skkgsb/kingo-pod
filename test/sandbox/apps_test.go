@@ -9,7 +9,6 @@ package sandbox
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,25 +134,35 @@ func TestAgentsReachTheApps(t *testing.T) {
 	for _, agent := range []struct {
 		name string
 		args []string
+		rpc  bool // pi's RPC mode
+		// the agent's requests, by their path, and the beginning of
+		// jupyter-mcp's tools in them: "" for an agent that may not offer
+		// them in each request
+		path, tools string
 	}{
 		// this laptop closed, as with kpc, kpo and kpx (--yolo opens it);
 		// pi in its RPC mode, where kingo-pod's extension asks before the
-		// probe and the test says yes (part W)
-		{"Claude Code", append([]string{"kpc", dir}, strict...)},
-		{"OpenCode", append([]string{"kpo", dir}, strictOC...)},
-		{"Codex", append([]string{"kpx", dir}, strictCX...)},
-		{"pi", []string{"kpp", dir, "--mode", "rpc"}},
+		// probe and the test says yes (part W).
+		//
+		// Codex's MCP client is strict: a server that answers a
+		// notification with anything but 202 has no tools for it (the
+		// probe of 8 Dec 2026). Claude Code may offer them only through
+		// its ToolSearch, so this asks Codex and pi, by their requests,
+		// not those of the agents before them: pi offers the MCP servers'
+		// tools as its own (exposure direct, mcp__<server>__<tool>), in
+		// the Chat Completions API's requests, as OpenCode's are.
+		{"Claude Code", append([]string{"kpc", dir}, strict...), false, "", ""},
+		{"OpenCode", append([]string{"kpo", dir}, strictOC...), false, "", ""},
+		{"Codex", append([]string{"kpx", dir}, strictCX...), false, "/responses", ""},
+		{"pi", []string{"kpp", dir, "--mode", "rpc"}, true, "/chat/completions", "mcp__"},
 	} {
 		t.Run(agent.name, func(t *testing.T) {
 			var out string
 			var err error
-			if agent.args[0] == "kpp" {
+			if agent.rpc {
 				var r rpcRun
 				r, err = w.kingoRPC(run, 15*time.Minute, "run the probe", "Yes", agent.args...)
 				out = r.kp
-				if r.failed != "" && err == nil {
-					err = errors.New(r.failed)
-				}
 			} else {
 				out, err = w.kingoEnv(run, "", 15*time.Minute, agent.args...)
 			}
@@ -162,34 +171,16 @@ func TestAgentsReachTheApps(t *testing.T) {
 				t.Fatalf("%s failed: %v", agent.args[0], err)
 			}
 			line := w.answer(t)
-			if agent.args[0] == "kpp" {
-				// pi offers the MCP servers' tools as its own (exposure
-				// direct), in its requests of the Chat Completions API
+			if agent.path != "" {
 				jupyter := false
 				for _, n := range w.model.Notes() {
-					jupyter = jupyter || strings.HasSuffix(n.Path, "/chat/completions") &&
+					jupyter = jupyter || strings.HasSuffix(n.Path, agent.path) &&
 						slices.ContainsFunc(n.Tools, func(name string) bool {
-							return strings.HasPrefix(name, "mcp__") && strings.HasSuffix(name, "execute_code")
+							return strings.HasPrefix(name, agent.tools) && strings.HasSuffix(name, "execute_code")
 						})
 				}
 				if !jupyter {
-					t.Errorf("pi was not offered jupyter-mcp's tools")
-				}
-			}
-			if agent.args[0] == "kpx" {
-				// Codex's MCP client is strict: a server that answers a
-				// notification with anything but 202 has no tools for it
-				// (the probe of 8 Dec 2026). Claude Code may offer them only
-				// through its ToolSearch, so this asks Codex alone, by its
-				// requests (the Responses API's), not those of the agents
-				// before it.
-				jupyter := false
-				for _, n := range w.model.Notes() {
-					jupyter = jupyter || strings.HasSuffix(n.Path, "/responses") &&
-						slices.ContainsFunc(n.Tools, func(name string) bool { return strings.HasSuffix(name, "execute_code") })
-				}
-				if !jupyter {
-					t.Errorf("Codex was not offered jupyter-mcp's tools: its MCP client did not connect")
+					t.Errorf("%s was not offered jupyter-mcp's tools: its MCP client did not connect", agent.name)
 					for _, n := range w.model.Notes() {
 						t.Logf("the request %s offered %v", n.Kind, n.Tools)
 					}

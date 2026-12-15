@@ -29,18 +29,7 @@ func TestPiStart(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "rules.md"), []byte("The team's rule: BRIEFING-MARK\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, project.NotesFile), []byte("We stopped at NOTES-MARK\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# This project\n\nAGENTS-MARK\n"), 0o644)
-	build := func(r Request) Plan {
-		t.Helper()
-		r.Agent, r.KeyID, r.ID, r.Dir = "pi", "course-key", "abcdefghij", dir
-		if r.Provider.Kind == "" {
-			r.Provider = provider.OpenRouter
-		}
-		p, err := Build(r, e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
+	build := func(r Request) Plan { t.Helper(); return piPlan(t, e, dir, r) }
 	p := build(Request{})
 	cfg := filepath.Join(e.Places.Share, "agents", "pi", "abcdefghij")
 	own := filepath.Join(e.Places.State, "sandbox", "abcdefghij", "pi")
@@ -67,7 +56,7 @@ func TestPiStart(t *testing.T) {
 	if !slices.Contains(p.Profile.Readable, own) || strings.HasPrefix(own, cfg) || slices.ContainsFunc(p.Profile.Writable, func(w string) bool { return strings.HasPrefix(own, w) }) {
 		t.Errorf("kingo-pod's files for pi: %v %v", p.Profile.Readable, p.Profile.Writable)
 	}
-	if js := string(p.Files[ext]); !strings.Contains(js, `const KINGO = "/opt/kp dir/kp"`) || strings.Contains(js, "KINGO_PATH") || !strings.Contains(js, `process.env.KINGO_ASK !== "0"`) {
+	if js := string(p.Files[ext]); !strings.Contains(js, `const KINGO = "/opt/kp dir/kp"`) || strings.Contains(js, "%!") || !strings.Contains(js, `process.env.KINGO_ASK !== "0"`) {
 		t.Errorf("the extension:\n%s", js)
 	}
 	for _, mark := range []string{"each start of pi", "AGENTS-MARK", "BRIEFING-MARK", "NOTES-MARK"} {
@@ -107,10 +96,7 @@ func TestPiStart(t *testing.T) {
 	p = build(Request{Provider: provider.Anthropic})
 	json.Unmarshal(p.Files[filepath.Join(cfg, "models.json")], &models)
 	kp = models.Providers["kingo-pod"]
-	var ids []string
-	for _, m := range kp["models"].([]any) {
-		ids = append(ids, m.(map[string]any)["id"].(string))
-	}
+	ids := modelIDs(kp)
 	if kp["api"] != "anthropic-messages" || kp["authHeader"] != nil || kp["baseUrl"] != "$OPENROUTER_BASE_URL" || p.Profile.KeyHeader != "x-api-key" ||
 		!slices.Equal(ids, []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"}) {
 		t.Errorf("Anthropic's models.json: %v", kp)
@@ -144,7 +130,7 @@ func TestPiStart(t *testing.T) {
 	if !strings.Contains(strings.Join(pa.Argv, " "), " -e builtin:mcp") || strings.Contains(strings.Join(p.Argv, " "), "builtin:mcp") {
 		t.Errorf("builtin:mcp: %q", pa.Argv)
 	}
-	if js := string(pa.Files[ext]); !strings.Contains(js, `const RUN_CODE = "mcp__browser__browser_run_code_unsafe"`) || !strings.Contains(js, `const BROWSER = "mcp__browser__"`) || !strings.Contains(js, "could not check this command") {
+	if js := string(pa.Files[ext]); !strings.Contains(js, `const RUN_CODE = BROWSER + "browser_run_code_unsafe"`) || !strings.Contains(js, `const BROWSER = "mcp__browser__"`) || !strings.Contains(js, "could not check this command") {
 		t.Errorf("the extension's tool that runs code:\n%s", pa.Files[ext])
 	}
 
@@ -169,12 +155,12 @@ func TestPiStart(t *testing.T) {
 // refuses what is no address.
 func TestPiSession(t *testing.T) {
 	cfg, tmp := t.TempDir(), t.TempDir()
-	conf, _ := piModels(Request{Provider: provider.OpenRouter})
+	conf, _ := piModels(Request{Provider: provider.OpenRouter}, provider.Chat)
 	data, _ := json.Marshal(conf)
 	os.WriteFile(filepath.Join(cfg, "models.json"), data, 0o600)
 	os.WriteFile(filepath.Join(cfg, "mcp.json"), []byte(`{"mcpServers":{}}`), 0o600)
 	for _, bad := range []string{"", "ftp://x", `http://a"b`} {
-		if _, err := PiSession(cfg, bad, tmp); err == nil {
+		if _, err := piSession(cfg, bad, tmp); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
 	}
@@ -182,11 +168,11 @@ func TestPiSession(t *testing.T) {
 	os.Mkdir(old, 0o700)
 	week := time.Now().Add(-8 * 24 * time.Hour)
 	os.Chtimes(old, week, week)
-	a, err := PiSession(cfg, "http://127.0.0.1:40123/openrouter", tmp)
+	a, err := piSession(cfg, "http://127.0.0.1:40123/openrouter", tmp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := PiSession(cfg, "http://127.0.0.1:40999/openrouter", tmp)
+	b, err := piSession(cfg, "http://127.0.0.1:40999/openrouter", tmp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,35 +197,45 @@ func TestPiLine(t *testing.T) {
 	e := testEnv(t)
 	dir := filepath.Join(e.Places.Home, "practice")
 	os.MkdirAll(dir, 0o755)
-	build := func(r Request) Plan {
-		t.Helper()
-		r.Agent, r.KeyID, r.ID, r.Dir = "pi", "k", "abcdefghij", dir
-		if r.Provider.Kind == "" {
-			r.Provider = provider.OpenRouter
-		}
-		p, err := Build(r, e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
+	build := func(r Request) Plan { t.Helper(); return piPlan(t, e, dir, r) }
 	if p := build(Request{Args: []string{"install", "npm:foo"}}); !strings.HasSuffix(strings.Join(p.Argv, " "), e.Program+" install npm:foo") {
 		t.Errorf("pi install: %q", p.Argv)
 	}
-	conf, _ := piModels(Request{Provider: provider.OpenRouter, Args: []string{"--model=openai/gpt-5"}})
-	var ids []string
-	for _, m := range conf["providers"].(map[string]any)["kingo-pod"].(map[string]any)["models"].([]any) {
-		ids = append(ids, m.(map[string]any)["id"].(string))
-	}
-	if !slices.Equal(ids, []string{keys.KingoModel, "openai/gpt-5"}) {
-		t.Errorf("the student's model: %v", ids)
+	conf, _ := piModels(Request{Provider: provider.OpenRouter, Args: []string{"--model=a/first", "--model", "openai/gpt-5"}}, provider.Chat)
+	if ids := modelIDs(conf["providers"].(map[string]any)["kingo-pod"].(map[string]any)); !slices.Equal(ids, []string{keys.KingoModel, "openai/gpt-5"}) {
+		t.Errorf("the student's model, the last --model: %v", ids)
 	}
 	messages, err := provider.Local("lm", "lm", map[string]string{"anthropic": "http://localhost:1234"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf, _ = piModels(Request{Provider: messages, Model: keys.Model{ID: "m", Context: keys.MinLocalContext}})
+	conf, _ = piModels(Request{Provider: messages, Model: keys.Model{ID: "m", Context: keys.MinLocalContext}}, provider.Messages)
 	if kp := conf["providers"].(map[string]any)["kingo-pod"].(map[string]any); kp["api"] != "anthropic-messages" || kp["baseUrl"] != messages.Base(provider.Messages) || kp["baseUrl"] == "" {
 		t.Errorf("Messages only, on this laptop: %v", kp)
 	}
+}
+
+// piPlan is pi's plan for r in the project dir, with OpenRouter's key
+// unless r names another provider.
+func piPlan(t *testing.T, e Env, dir string, r Request) Plan {
+	t.Helper()
+	r.Agent, r.KeyID, r.ID, r.Dir = "pi", "course-key", "abcdefghij", dir
+	if r.Provider.Kind == "" {
+		r.Provider = provider.OpenRouter
+	}
+	p, err := Build(r, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// modelIDs are the IDs of the models of kp, kingo-pod's provider in pi's
+// models.json.
+func modelIDs(kp map[string]any) []string {
+	var ids []string
+	for _, m := range kp["models"].([]any) {
+		ids = append(ids, m.(map[string]any)["id"].(string))
+	}
+	return ids
 }

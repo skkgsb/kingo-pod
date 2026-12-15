@@ -176,7 +176,7 @@ func TestCodexBriefingIsCut(t *testing.T) {
 	dir := filepath.Join(e.Places.Home, "practice")
 	os.MkdirAll(filepath.Join(dir, "ai-briefing", "team"), 0o755)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "long.md"), []byte(strings.Repeat("ü", codexFileMax)), 0o644)
-	md := codexBriefing(Request{Dir: dir}, e)
+	md := agentBriefing(Request{Dir: dir}, e)
 	if !strings.Contains(md, "(kingo-pod stopped here. Read the rest of the file yourself.)") || strings.ContainsRune(md, '\uFFFD') || len(md) > codexFileMax+1000 {
 		t.Errorf("cut: %d bytes", len(md))
 	}
@@ -226,16 +226,16 @@ func TestCodexMCP(t *testing.T) {
 // Codex gets the address of nono's proxy on its command line, as TOML; a
 // missing or odd address stops the start.
 func TestCodexArgv(t *testing.T) {
-	got, err := CodexArgv([]string{"codex", "exec", "hi"}, "http://127.0.0.1:41234/openrouter")
+	got, err := codexArgv([]string{"codex", "exec", "hi"}, "http://127.0.0.1:41234/openrouter")
 	if err != nil || strings.Join(got, "|") != `codex|-c|model_providers.openrouter.base_url="http://127.0.0.1:41234/openrouter"|exec|hi` {
 		t.Errorf("%q %v", got, err)
 	}
 	for _, base := range []string{"", "file:///etc", `http://x/"y`, "http://x/\ny"} {
-		if _, err := CodexArgv([]string{"codex"}, base); err == nil {
+		if _, err := codexArgv([]string{"codex"}, base); err == nil {
 			t.Errorf("%q: no error", base)
 		}
 	}
-	if _, err := CodexArgv(nil, "http://x"); err == nil {
+	if _, err := codexArgv(nil, "http://x"); err == nil {
 		t.Error("no program: no error")
 	}
 }

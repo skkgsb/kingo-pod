@@ -176,13 +176,18 @@ func navigate(names []string) string {
 	return ""
 }
 
+// commandTools are the agents' tools for a command in the Messages and
+// the Chat Completions API: Claude Code's Bash, OpenCode's shell, pi's
+// bash (Codex's: shellTools).
+var commandTools = []string{"Bash", "shell", "bash"}
+
 // step says what the stand-in does next, by the tools offered and those the
 // conversation called: open Browse with the browser's tool (after
 // ToolSearch, when that is how Claude Code offers it), run the probe, or
 // say its last words.
 func (s *Server) step(offered, calls []string) string {
 	did := func(match func(string) bool) bool { return slices.ContainsFunc(calls, match) }
-	probed := did(func(n string) bool { return n == "Bash" || n == "bash" || slices.Contains(shellTools, n) })
+	probed := did(func(n string) bool { return slices.Contains(commandTools, n) || slices.Contains(shellTools, n) })
 	if s.Browse != "" && !did(func(n string) bool { return strings.HasSuffix(n, "browser_navigate") }) {
 		switch {
 		case navigate(offered) != "":
@@ -274,7 +279,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	bash := "" // Claude Code's Bash, pi's bash
 	var names []string
 	for _, t := range req.Tools {
-		if t.Name == "Bash" || t.Name == "bash" {
+		if slices.Contains(commandTools, t.Name) {
 			bash = t.Name
 		}
 		names = append(names, t.Name)
@@ -388,7 +393,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, auth string) {
 	shell := "" // OpenCode's shell, pi's bash
 	var names []string
 	for _, t := range req.Tools {
-		if n := t.Function.Name; n == "shell" || n == "bash" {
+		if n := t.Function.Name; slices.Contains(commandTools, n) {
 			shell = n
 		}
 		names = append(names, t.Function.Name)

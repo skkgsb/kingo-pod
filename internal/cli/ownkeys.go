@@ -10,6 +10,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // A key of one's own at a provider the student names by the address of
@@ -143,7 +144,7 @@ func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
 	if _, known := provider.Builtin(k.Kind); known || ms.named(k, nil).From != noModel {
 		return nil, nil
 	}
-	yes, err := a.confirmWith(fmt.Sprintf("Do kpc, kpo, kpx or kpp use this key for %s?", k.Kind),
+	yes, err := a.confirmWith(fmt.Sprintf("Do %s use this key for %s?", orList(shortcut.Names()), k.Kind),
 		"kingo-pod then asks for the address of each API of the provider, from its docs, and the model; n8n then takes the key at that address too. Say no for a key that only Langflow uses.")
 	if err != nil || !yes {
 		return nil, err
@@ -208,8 +209,29 @@ func eachAddress() string {
 	return strings.Join(each, ", ")
 }
 
-// agentShortcut is the shortcut of the agent that speaks api: "kpc".
-func agentShortcut(api provider.API) string { return shortcut.Plain(provider.AgentOf(api)) }
+// agentShortcut names the shortcuts of the agents that speak api first:
+// "kpo and kpp" (pi takes Anthropic's Messages API only where there is
+// no Chat Completions API).
+func agentShortcut(api provider.API) string {
+	var names []string
+	for _, sc := range shortcut.All {
+		if provider.AgentAPI(sc.Agent) == api {
+			names = append(names, sc.Name)
+		}
+	}
+	return andList(names)
+}
+
+// agentsSpeaking are the shortcuts and the names of the agents that speak
+// api (yes) or do not, in the order of the shortcuts.
+func agentsSpeaking(api provider.API, yes bool) (shortcuts, labels []string) {
+	for _, sc := range shortcut.All {
+		if provider.AgentSpeaks(sc.Agent, api) == yes {
+			shortcuts, labels = append(shortcuts, sc.Name), append(labels, versions.Label(sc.Agent))
+		}
+	}
+	return shortcuts, labels
+}
 
 // agentsOf are the shortcuts of the agents that speak one of p's APIs,
 // in the order of the shortcuts: "kpc", "kpo", "kpp".
