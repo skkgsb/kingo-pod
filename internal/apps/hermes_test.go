@@ -186,6 +186,11 @@ func TestSetUpHermes(t *testing.T) {
 	if !slices.EqualFunc(f.called("restart"), [][]string{{"restart", "-t", "30", box}}, slices.Equal) {
 		t.Errorf("restart: %v", f.calls)
 	}
+	// it writes once the gateway is up: its start writes the settings too
+	waited := slices.IndexFunc(f.calls, func(c []string) bool { return slices.Contains(c, "ensure") })
+	if wrote := slices.IndexFunc(f.calls, func(c []string) bool { return slices.Contains(c, hermesEnvScript) }); waited < 0 || waited > wrote {
+		t.Errorf("no wait before the key: %v", f.calls)
+	}
 
 	// as it was: only the look into .env
 	f = &fake{}

@@ -220,6 +220,7 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 			m.say("! Hermes got no key for a model from kingo-pod: the project has none that Hermes can use." + how)
 			return nil
 		}
+		m.WaitForHermes(ctx, name) // hermesPut says why
 		if err := m.hermesEnv(ctx, name, "", "", gave); err != nil {
 			return err
 		}
@@ -241,7 +242,9 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 
 // hermesPut writes the key k and the route r into the course c's Hermes,
 // in place of the key in the variable gave that kp gave it before, and
-// starts it again.
+// starts it again. It writes once Hermes' gateway is up: its start writes
+// the settings too, and a line kp wrote meanwhile may be gone (CI run
+// 49578463436, with the test's own lines).
 func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute, gave string) error {
 	name := c.Container("hermes")
 	v, err := k.open(ctx)
@@ -251,6 +254,7 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 	if !hermesKeyText.MatchString(v) {
 		return fmt.Errorf("Hermes cannot take your %s key: it holds a character other than letters, digits and . _ ~ + / = : -", k.Kind)
 	}
+	m.WaitForHermes(ctx, name)
 	drop := slices.DeleteFunc([]string{gave}, func(n string) bool { return n == "" || n == r.Env })
 	if err := m.hermesEnv(ctx, name, r.Env, v, drop...); err != nil {
 		return err
@@ -283,10 +287,10 @@ var hermesWait, hermesEvery = 2 * time.Minute, 2 * time.Second
 // WaitForHermes waits until the gateway of the Hermes in the container
 // name is ready, and says so when it waits, and when in vain: right after
 // a start, Hermes' chat finds no gateway yet ("service_manager_unavailable",
-// CI run 49558237166). kp hermes waits before a chat; kp up and the agents
-// wait for none: no agent reaches Hermes, and a setup of the student's own,
-// such as a wrong token for Telegram, can keep its gateway down for good
-// (Hermes' docs, "Gateway internals": exit 78).
+// CI run 49558237166). kp hermes waits before Hermes' commands; kp up and
+// the agents wait for none: no agent reaches Hermes, and a setup of the
+// student's own, such as a wrong token for Telegram, can keep its gateway
+// down for good (Hermes' docs, "Gateway internals": exit 78).
 func (m *Manager) WaitForHermes(ctx context.Context, name string) {
 	deadline := time.Now().Add(hermesWait)
 	for asked := 0; ; asked++ {
