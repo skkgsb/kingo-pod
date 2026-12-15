@@ -15,6 +15,10 @@ import (
 type hooks struct {
 	// env is the app's environment, besides TZ.
 	env func(r runCtx) map[string]string
+	// args are more options of podman run (Hermes' locks); command is
+	// what the app's container runs, after its image; none: as its image
+	// says.
+	args, command []string
 	// files are files the app reads, by their place in its container, with
 	// what they hold: kingo-pod writes them beside the secrets file before
 	// each start and mounts each read-only.

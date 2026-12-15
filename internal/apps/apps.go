@@ -60,6 +60,16 @@ type App struct {
 	// where it sees it: "mail-case:/opt/case"; "": none. A course holds it
 	// as one of its parts (course.Parts).
 	CourseFolder string
+	// Workspace is where the app sees its folder on the laptop, outside
+	// every project, so that no agent of kp's sandbox reaches it
+	// (Course.Workspace): "/opt/data/workspace"; "": none.
+	Workspace string
+	// Apart: the app runs in no network of the course's, but with Podman's
+	// own way out for a container alone (slirp4netns, pasta in Podman 5):
+	// it reaches none of the course's apps, and they not it. A network of
+	// its own did not keep it apart: Podman passes packets between its
+	// networks (CI run 49555117683, part V).
+	Apart bool
 	// Classroom are the tables the app keeps in classroom that change by
 	// themselves, which a backup does not count. Set: the app lives in
 	// classroom, and kingo-pod sets it up again once classroom came back.
@@ -75,7 +85,9 @@ type App struct {
 	// as the app. A backup dumps it, and kp undo brings it back.
 	DB bool
 	// Keys: the app gets the project's keys for models (Skizze, "Keys für
-	// Langflow und n8n"). Never an app in which the agent can run code.
+	// Langflow und n8n"). Never an app in which the agent can run code:
+	// Hermes runs code, but no agent of kp's sandbox reaches it (Apart, no
+	// port, its Workspace outside every project).
 	Keys bool
 	// Anew says what starting the app anew means, as the student reads it
 	// in kp undo ("an empty n8n: …"); Holds what kp undo brings back of it
@@ -217,6 +229,15 @@ var table = []App{
 		// its search index: a table with a new name at each rebuild, which
 		// pg_dump may find dropped while it dumps; Metabase builds it again
 		Skip: []string{"search_index__*"}},
+	// Hermes Agent by Nous Research (part V; hermes.go): an agent of its
+	// own, which answers in Telegram and runs cron jobs while the course's
+	// apps run. Apart from them, with no port on the laptop: the student
+	// reaches it through Telegram and kp hermes. Its volume holds all it
+	// keeps, the key and Telegram's token too; no backup takes it. Its
+	// user is UID 10000 (Hermes' Dockerfile). Memory: Hermes' docs ask for
+	// 2 GB, more with its browser. Disk: 3.36 GB (CI run 49552705674).
+	{Name: "hermes", Label: "Hermes", Data: "/opt/data", Workspace: "/opt/data/workspace", Apart: true,
+		KeepID: "10000:10000", Keys: true, Memory: 2048, Disk: 3360, Stop: 30},
 }
 
 // ItemApps are the apps that hold items (see App.Item).
@@ -370,6 +391,10 @@ type Course struct {
 	// Source is the course's folder, as kingo-pod keeps the course: its
 	// folders the apps read are in it (App.CourseFolder). "" for none.
 	Source string
+	// Workspace is the course's folder on the laptop for the app with a
+	// Workspace (Hermes): ~/hermes/<course>, outside every project. ""
+	// for none: the app gets no folder.
+	Workspace string
 }
 
 // Key is a key of the project that apps get: in n8n a credential, in
@@ -389,6 +414,11 @@ type Key struct {
 	Sum  string
 	Open func(ctx context.Context) (string, error)
 	Apps []string // which apps get it: "n8n", "langflow"
+	// Model is the model the project's agents take with the key: its ID
+	// at the provider ("z-ai/glm-5.3-flash"); "" for kingo-pod's own with
+	// an OpenRouter key (keys.KingoModel), else for none named. Hermes
+	// takes it (part V).
+	Model string
 }
 
 // shown is what stands for the key where an app gets it, until the

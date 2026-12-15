@@ -151,7 +151,8 @@ func (m *Manager) Leftovers(ctx context.Context, name string) (names, volumes []
 
 // Remove deletes the apps of the course name and their data: its
 // containers, its volumes (workflows, flows, its database), its network,
-// and kingo's file with their passwords. What is not there is no error.
+// and kingo's file with their passwords; not Hermes' folder on the laptop
+// (part V). What is not there is no error.
 // Then their images go, unless a course on the laptop needs them (part U).
 func (m *Manager) Remove(ctx context.Context, name string) error {
 	release, err := m.Hold()

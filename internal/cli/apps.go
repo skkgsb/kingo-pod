@@ -64,7 +64,59 @@ func (a *App) appsCmds() []*cobra.Command {
 			return a.appsMenu(c.Context(), firstArg(args))
 		},
 	}
-	return []*cobra.Command{menu, up, down, logs}
+	hermes := &cobra.Command{
+		Use:   "hermes [<words for Hermes>...]",
+		Short: "chat with Hermes, set up its Telegram bot and cron jobs",
+		Long: "Runs Hermes' own command in its container, with the words after kp hermes:\n" +
+			"kp hermes chats with it, kp hermes gateway setup sets up its Telegram bot, and\n" +
+			"kp hermes cron list shows its jobs. Hermes runs with the apps of a course that\n" +
+			"has it. Its own guide holds for the rest: hermes-agent.nousresearch.com",
+		DisableFlagParsing: true,
+		RunE: func(c *cobra.Command, args []string) error {
+			return a.hermes(c.Context(), args)
+		},
+	}
+	return []*cobra.Command{menu, up, down, logs, hermes}
+}
+
+// hermes runs Hermes' command with args in the container of the Hermes
+// that runs (part V), in the terminal when there is one. Its exit code is
+// kp's.
+func (a *App) hermes(ctx context.Context, args []string) error {
+	m, err := a.manager("")
+	if errors.Is(err, apps.ErrNoPodman) {
+		return errors.New("Hermes runs in Podman, which is not on this laptop")
+	}
+	if err != nil {
+		return err
+	}
+	name, err := m.Hermes(ctx)
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		return errors.New("Hermes is not running. It runs with the apps of a course that has it: go to the course's project and run kp up")
+	}
+	path := "podman" // a stand-in's, which a.Spawn's stand-in takes
+	if p, ok := m.Podman.(apps.Podman); ok {
+		path = p.Path
+	}
+	argv := append([]string{"podman"}, apps.HermesExec(name, a.interactive(), args)...)
+	if a.DryRun() {
+		fmt.Fprintf(a.Out, "dry run: kingo-pod would run %s\n", strings.Join(argv, " "))
+		return nil
+	}
+	if len(args) == 0 || args[0] == "chat" { // a chat needs Hermes' gateway
+		m.WaitForHermes(ctx, name)
+	}
+	code, err := a.Spawn(a.cwd(), path, argv, a.Environ())
+	if err != nil {
+		return fmt.Errorf("kingo-pod could not run Hermes: %w", err)
+	}
+	if code != 0 {
+		return exitCode(code)
+	}
+	return nil
 }
 
 // agentApps is the way to the apps of p's course for the agent, once kingo
@@ -485,7 +537,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c := specApps(p.Course, &cur.Spec)
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
-	c.Source = cur.Dir
+	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
 	return c, nil
 }
 
@@ -524,7 +576,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
 			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),
-				Open: func(ctx context.Context) (string, error) { return a.keyValue(ctx, f, k) }})
+				Model: ms.of(k, p).ID, Open: func(ctx context.Context) (string, error) { return a.keyValue(ctx, f, k) }})
 		}
 	}
 	return out, nil

@@ -106,6 +106,10 @@ func (p Places) WrittenLists() string { return filepath.Join(p.Share, "written")
 // look at a course's project (Skizze, "Kurs machen").
 func (p Places) Preview(name string) string { return filepath.Join(p.Home, "kingo-pod-preview", name) }
 
+// Hermes is the folder of Hermes in the course name, outside every project,
+// which no agent of kp's sandbox reaches (part V): ~/hermes/<course>.
+func (p Places) Hermes(name string) string { return filepath.Join(p.Home, "hermes", name) }
+
 // Program is the path of the kingo program itself.
 func (p Places) Program() string { return filepath.Join(p.Bin, "kp") }
 

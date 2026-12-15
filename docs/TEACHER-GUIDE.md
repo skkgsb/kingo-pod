@@ -275,6 +275,7 @@ need Podman for apps; kingo-pod tells them how to get it.
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt) | 4.6 GB |
 | `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data | 3.4 GB |
 | `mail` | a mailbox for a mail assistant in n8n | 0.1 GB |
+| `hermes` | Hermes Agent: answers in Telegram, runs jobs at set times | 3.4 GB |
 
 PostgreSQL takes 0.5 GB.
 
@@ -335,6 +336,37 @@ People found ways around n8n's locks several times in 2026, and each was
 fixed before the n8n that kingo-pod runs. A proxy that keeps the keys out
 of the apps would close these ways, and kingo-pod has none.
 [The notes on the sandbox](sandbox.md) have the details.
+
+### Hermes
+
+**Name `hermes` in `[apps] on`** for an agent that answers your students in
+Telegram and runs jobs at set times, such as a summary every morning. It is
+Hermes Agent by Nous Research, version 1.0.4, in a container of its own.
+Each student makes their own Telegram bot; the student guide shows how.
+
+**Give it the course's key in the key's line:**
+
+```toml
+openrouter = { for = ["agents", "hermes"] }
+```
+
+Hermes takes the model the line names for the agents (part "Keys and the
+model"), else kingo-pod's own; with Anthropic's key, Claude Sonnet 4.6. A
+provider of your own it takes at its address of `openai-chat`, when the
+line is for the agents too. Without `hermes` in `for`, Hermes gets no key
+from the course, and each student has to give it one. When a project no
+longer has a key for Hermes, kingo-pod takes its key out of Hermes at the
+next `kp up`.
+
+**Hermes runs apart from the other apps.** It reaches the internet and a
+folder of its own on the laptop, `~/hermes/<course>`, but no project and
+not the network of the course's apps. No agent in kingo-pod's sandbox
+reaches it either. It runs while the course's apps run. Hermes needs about 2 GB of memory beside the other apps.
+
+**Tell your students what it holds.** Hermes keeps the key as plain text
+in its storage, runs commands and reaches the internet, so a web page or a
+message can make it send the key away. Give it a key with a small limit,
+as for n8n. Its web search sends what it searches to other companies.
 
 ## Commands for your students
 

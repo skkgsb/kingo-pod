@@ -645,6 +645,55 @@ it was stays the student's. `node_modules/` stays out of git (kingo-pod's
   a program of a project in their own terminal, as for everything an agent
   writes into a project.
 
+## Hermes: an agent outside the sandbox
+
+Hermes Agent by Nous Research cannot run in the sandbox: its gateway binds
+a Unix socket, which kingo-pod's lock refuses under Linux (Yanbo's road
+blockers, 15 Dec 2026). So it runs as an app of a course, in a container
+of its own, from Nous's own image (part V; Frank, 15 Dec 2026: "Pro Kurs,
+wie n8n", and "hermes läuft separat; claude code braucht keine
+verbindung"):
+
+- **Not the course's network:** Podman's own way out for a container
+  alone (slirp4netns, pasta in Podman 5), to Telegram, the model's
+  provider and the web. A network of its own was not enough: Podman
+  passed packets from it to PostgreSQL in the course's network (CI run
+  49555117683). Without a network of the course's, Hermes finds none of
+  the course's apps by their addresses, and they not it. The apps'
+  ports on the laptop listen on 127.0.0.1 only, which Podman's way out
+  does not reach from a container (slirp4netns without
+  `allow_host_loopback`; the CI tries PostgreSQL). Two cases stay open.
+  Under rootful Podman (kp run as root), a container without a network
+  joins Podman's own bridge, which reaches the course's. **On a Mac,**
+  Podman's machine forwards host.containers.internal to the Mac, where
+  the apps' ports listen; whether Hermes reaches them there, and so
+  Langflow without a login, the hand test checks.
+- **No port on the laptop:** Telegram needs none (long polling), and its
+  API on 8642 stays on the container's own loopback. No agent of the
+  sandbox reaches it; `kp hermes` runs `podman exec` from outside.
+- **Its folder `~/hermes/<course>`,** outside every project, at
+  `/opt/data/workspace`. The sandbox does not give it to an agent, unless
+  the student names it with `--read` or `--write`.
+- **Read-only, with few capabilities:** its file system can only be read,
+  beside its volume, its folder and Podman's `/tmp` and `/run` in memory;
+  of root's capabilities it keeps those its start needs to hand everything
+  to its user, UID 10000 (CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID,
+  KILL), and no new privileges.
+
+What stays open, and the guides say so:
+
+- **The key in plain text.** kingo-pod puts the project's key into
+  Hermes' `.env` in its volume, through stdin, never on a command line.
+  Hermes runs all the time, so the key stays there, also one that
+  Touch ID guards for the agents. The Telegram token lies there too.
+- **Commands and the internet.** Hermes runs commands in its container
+  and reaches the internet: a web page or a message that tricks it can
+  send the key away. Whoever the student names in Telegram can steer it.
+- **Its web search** sends what it searches to Exa, Parallel, Firecrawl or
+  Keenable, unless the student gives it a key of its own for search.
+- **Downloads at each start:** Hermes gets its plugins anew at each start,
+  in versions kingo-pod does not pin. Its image is pinned by its digest.
+
 ## /tmp: what stays shared
 
 `/tmp` is the one place every program on the laptop shares, and nono treats

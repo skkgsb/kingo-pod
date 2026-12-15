@@ -131,7 +131,13 @@ func (w *world) courseApps(name, lines string) string {
 	data, _ := os.ReadFile(spec)
 	text := strings.Replace(string(data), "# port-offset = ", "port-offset = ", 1)
 	text = strings.Replace(text, "# [apps]\n# on = [\"n8n\", \"langflow\"]\n# from = \"2.0.0\"\n", "[apps]\n"+lines, 1)
-	text = strings.Replace(text, `openrouter = { for = ["agents"] }`, `openrouter = { for = ["agents", "n8n", "langflow"] }`, 1)
+	// Hermes only where it runs: the last release does not know it
+	// (apps-upgrade)
+	who := `"agents", "n8n", "langflow"`
+	if strings.Contains(lines, `"hermes"`) {
+		who += `, "hermes"`
+	}
+	text = strings.Replace(text, `openrouter = { for = ["agents"] }`, `openrouter = { for = [`+who+`] }`, 1)
 	// a command of the course (part 4i), which reaches the apps, and puts
 	// a file of the course where the apps see it (Workshop I's data, part
 	// 7a)
@@ -157,9 +163,10 @@ func box(c, app string) string { return apps.Course{Name: c}.Container(app) }
 
 // allApps are every app a course of the set 2.0.0 can choose:
 // TestAppsInPodman and TestAppsLifecycleInPodman run all of them, but
-// Metabase, which has a test and a job of its own (TestMetabaseInPodman):
-// its JVM's start would lengthen every up of the lifecycle test.
-var allApps = slices.DeleteFunc(apps.Choosable("2.0.0"), func(a string) bool { return a == "metabase" })
+// Metabase and Hermes, which have a test and a job of their own
+// (TestMetabaseInPodman, TestHermesInPodman): Metabase's JVM would
+// lengthen every up of the lifecycle test, and Hermes' image is 1.2 GB.
+var allApps = slices.DeleteFunc(apps.Choosable("2.0.0"), func(a string) bool { return a == "metabase" || a == "hermes" })
 
 // startAllApps makes the course apps-2027 with every app (ports +2028), as
 // a preview with a key, and starts them (up): what kp up said, c, the

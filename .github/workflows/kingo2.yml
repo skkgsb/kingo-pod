@@ -238,7 +238,8 @@ jobs:
   # which stay as they are when this kingo-pod starts them (apps-upgrade,
   # test/apps/upgrade_test.go; plan of step 6, part 6-0), Metabase in
   # a course of its own (apps-metabase, part 7b), and an old image that
-  # goes beside a named one that stays (apps-images, part U).
+  # goes beside a named one that stays (apps-images, part U), and Hermes
+  # with a stand-in for a model and a cron job (apps-hermes, part V).
   apps:
     name: ${{ matrix.name }}
     strategy:
@@ -251,6 +252,7 @@ jobs:
           - {name: apps-upgrade, test: TestUpAfterTheLastRelease, timeout: 30}
           - {name: apps-metabase, test: TestMetabaseInPodman, timeout: 25}
           - {name: apps-images, test: TestOldImagesGoInPodman, timeout: 15}
+          - {name: apps-hermes, test: TestHermesInPodman, timeout: 25}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     steps:

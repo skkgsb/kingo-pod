@@ -245,6 +245,14 @@ func forN8n(s Spec, kind string) bool {
 	return !s.Keys[kind].Named() || api != ""
 }
 
+// forHermes reports whether Hermes can take the key of the kind
+// (apps.HermesTakes), with the model its line names: one only a line for
+// the agents can name (checkModel).
+func forHermes(s Spec, kind string) bool {
+	p, _ := s.Provider(kind)
+	return apps.HermesTakes(p, s.Keys[kind].Model)
+}
+
 // forAgents reports whether the agents can use a key of the kind: its
 // provider, one kp knows or the one the line names, speaks an agent's API.
 func forAgents(s Spec, kind string) bool {
@@ -457,6 +465,9 @@ func Parse(data []byte) (Spec, error) {
 			case t == "n8n" && !forN8n(s, kind):
 				return s, fail(fmt.Sprintf("n8n takes the key %s only at the address of %s (address.%s) or of %s (address.%s), and its line names neither",
 					kind, provider.Chat.Title(), provider.Chat, provider.Messages.Title(), provider.Messages), "keys", kind, "for")
+			case t == "hermes" && !forHermes(s, kind):
+				return s, fail(fmt.Sprintf(`Hermes takes a key of OpenRouter or Anthropic, or one at the address of %s (address.%s) whose line is for the agents too, as Hermes takes the model named there: for = ["agents", "hermes"]. The key %s is neither`,
+					provider.Chat.Title(), provider.Chat, kind), "keys", kind, "for")
 			}
 		}
 		if err := checkModel(kind, use); err != nil {
