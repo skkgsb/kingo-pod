@@ -465,7 +465,11 @@ in a container of its own:
   `soffice` makes only the profile's folder for that macro, and sends the
   file to kingo-office with the macro's name. kingo-office runs its own
   copy of the two macros, in a LibreOffice of its own with a fresh profile,
-  one file at a time, for at most 300 s; any other macro `soffice` refuses.
+  one file at a time (beside Gotenberg's LibreOffice, in the same 2 GB),
+  for at most 300 s; any other macro `soffice` refuses. The skills give
+  LibreOffice 30 s, and `accept_changes.py` says it succeeded also when
+  that ran out; kingo-office makes its profile when it starts, so that a
+  file starts LibreOffice only once.
   A macro the agent writes never runs. The skill's macro file goes after
   each call: the docx skill keeps its profile in `/tmp`, which under Linux
   the agent may write but not read (below), so it could not read it back
@@ -474,8 +478,9 @@ in a container of its own:
   locked and builds a helper with gcc, which it preloads (`LD_PRELOAD`)
   into LibreOffice, here into kingo-pod's `soffice`; without gcc the skill
   stops. So kingo-pod offers `gcc` and `libc6-dev` too, and lets the agent
-  read `/usr/libexec/gcc`, where Ubuntu keeps gcc's own programs (`cc1`,
-  `collect2`): nono's Linux group does not open it, and gcc stopped there.
+  read `/usr/libexec/gcc` and `/usr/include`, where Ubuntu keeps gcc's own
+  programs (`cc1`, `collect2`) and C's headers: nono's Linux group opens
+  neither, and gcc stopped there.
   The lock holds for what the agent builds with them: the kernel keeps it.
   kingo-pod's `soffice` drops the preload before it starts `curl`.
 - The container's network has no way out (`podman network create
@@ -484,9 +489,13 @@ in a container of its own:
   and no folder of the laptop, so a linked file such as `file:///…/.ssh/id_rsa`
   points into the container and finds nothing there. It holds no data:
   Gotenberg keeps each file only while it converts it. It runs without
-  capabilities and new privileges, with at most 2 GB of memory. Gotenberg's
-  own locks come on top: no downloads, no webhooks, no request of
-  LibreOffice's to any address, and macros stay off.
+  capabilities and new privileges, with at most 2 GB of memory. For its
+  PDFs, Gotenberg's own locks come on top: no downloads, no webhooks, no
+  request of LibreOffice's to any address, and macros stay off. What
+  kingo-office runs does not get them, since it starts LibreOffice itself:
+  there a formula such as `WEBSERVICE()` in a workbook reaches the
+  container's own two ports (kingo-office and Gotenberg), which tell it
+  nothing of use, and no other address.
 
 kingo-pod checks before each start what the laptop lacks beside it
 (`poppler-utils`, `python3-venv`, `gcc` and `libc6-dev` with dpkg;

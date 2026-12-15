@@ -41,7 +41,7 @@ func TestSoffice(t *testing.T) {
 	}))
 	defer office.Close()
 
-	work := t.TempDir()
+	work, tmp := t.TempDir(), t.TempDir()
 	write := func(name, content string) string {
 		path := filepath.Join(work, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -63,7 +63,7 @@ func TestSoffice(t *testing.T) {
 		mu.Unlock()
 		cmd := exec.Command(filepath.Join(dir, "bin", "soffice"), args...)
 		cmd.Dir = work
-		cmd.Env = []string{"PATH=/usr/bin:/bin", "LD_PRELOAD=" + filepath.Join(work, "no-shim.so")}
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "TMPDIR=" + tmp, "LD_PRELOAD=" + filepath.Join(work, "no-shim.so")}
 		if withURL {
 			cmd.Env = append(cmd.Env, "KINGO_LIBREOFFICE_URL="+office.URL)
 		}
@@ -85,6 +85,14 @@ func TestSoffice(t *testing.T) {
 	}
 	if fi, err := os.Stat(filepath.Join(profile, "user", "basic", "Standard")); err != nil || !fi.IsDir() {
 		t.Errorf("no folder for the macro in %s: %v", address, err)
+	}
+	// file://localhost/…, and a \ in the address, which stays one
+	odd := filepath.Join(work, `x\tz`, "profile")
+	if out, code := soffice(false, "--terminate_after_init", "-env:UserInstallation=file://localhost"+odd); code != 0 {
+		t.Errorf("--terminate_after_init at file://localhost%s: %d %s", odd, code, out)
+	}
+	if fi, err := os.Stat(filepath.Join(odd, "user", "basic", "Standard")); err != nil || !fi.IsDir() {
+		t.Errorf("no folder for the macro in %s: %v", odd, err)
 	}
 
 	// a PDF from Gotenberg, docx (with LibreOffice's filter) from kingo-office
@@ -109,8 +117,8 @@ func TestSoffice(t *testing.T) {
 	if _, err := os.Stat(module); err == nil {
 		t.Errorf("the skill's macro is still in its profile")
 	}
-	if left, _ := filepath.Glob(filepath.Join(work, "copy", "*.part.*")); len(left) > 0 {
-		t.Errorf("left behind: %v", left)
+	if left, _ := os.ReadDir(tmp); len(left) > 0 {
+		t.Errorf("left behind in TMPDIR: %v", left)
 	}
 
 	// what does not run here
@@ -139,8 +147,8 @@ func TestSoffice(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "LibreOffice could not") || read("out/bad.pdf") != "" {
 		t.Errorf("a file LibreOffice fails at: %d %q", code, out)
 	}
-	if left, _ := filepath.Glob(filepath.Join(work, "out", "*.part.*")); len(left) > 0 {
-		t.Errorf("left behind: %v", left)
+	if left, _ := os.ReadDir(tmp); len(left) > 0 {
+		t.Errorf("left behind in TMPDIR: %v", left)
 	}
 	// LD_PRELOAD, set by the skills, does not reach curl: under Linux the
 	// loader names a preload it cannot load, once per program

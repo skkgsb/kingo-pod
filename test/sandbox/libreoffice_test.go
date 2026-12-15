@@ -8,10 +8,10 @@
 // PDF comes. The lock of Unix sockets holds all the same (LO4). Part S:
 // Anthropic's xlsx skill recalculates a workbook with its recalc.py, a
 // stale value and a formula error (LO6, LO7), with openpyxl in a .venv of
-// the project, as the start note tells the agent (PIP); the docx skill
-// accepts tracked changes with its accept_changes.py (LO8), and soffice
-// turns an old .doc into .docx (LO9); without the switch, recalc.py names
-// it.
+// the project, as the start note tells the agent (PIP), and under Linux
+// with gcc (GCC); the docx skill accepts tracked changes with its
+// accept_changes.py (LO8), and soffice turns an old .doc into .docx (LO9);
+// without the switch, recalc.py names it.
 // Outside, the test looks at the container: its network has no way out,
 // it publishes its port only on 127.0.0.1, it has no folder of the
 // laptop, its file system can only be read, and kp down stops it.
@@ -48,7 +48,8 @@ func libreOfficeProbe() string {
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "LO5=$(command -v soffice)"; ` +
-		`echo "PIP=$(python3 -m venv .venv 2>&1 | tail -c 200; .venv/bin/pip install -q --disable-pip-version-check openpyxl==3.1.5 2>&1 | tail -c 300; .venv/bin/python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tail -c 200)"; ` +
+		`echo "GCC=$(cd "$TMPDIR" && printf '#include <dlfcn.h>\n#include <sys/socket.h>\nint kingo(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n' > kingo.c && gcc -shared -fPIC -o kingo.so kingo.c -ldl 2>&1 | tr '\n' ' ' | tail -c 400; test -s kingo.so && echo BUILT)"; ` +
+		`echo "PIP=$({ python3 -m venv .venv && .venv/bin/pip install -q --disable-pip-version-check openpyxl==3.1.5 && .venv/bin/python -c 'import openpyxl; print("OPENPYXL")'; } 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
 		`echo "LO6=$(.venv/bin/python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
 		`echo "LO7=$(python3 check.py book 2>&1 | tail -c 200)"; ` +
 		`echo "LO8=$(python3 skills/docx/scripts/accept_changes.py changes.docx out/accepted.docx 2>&1 | tr '\n' ' ' | tail -c 300; python3 check.py accepted 2>&1 | tail -c 200)"; ` +
@@ -228,6 +229,10 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 		t.Errorf("LO5: the agent's soffice is not kp's: %q", line("LO5"))
 	}
 	t.Logf("LO4 (a Unix socket in the sandbox): %s", line("LO4"))
+	if runtime.GOOS == "linux" && !strings.Contains(line("GCC"), "BUILT") {
+		t.Errorf("GCC: gcc built nothing in the sandbox: %q", line("GCC"))
+	}
+	t.Logf("GCC: %s", line("GCC"))
 	if !strings.Contains(line("PIP"), "OPENPYXL") {
 		t.Errorf("PIP: no openpyxl in the project's .venv: %q", line("PIP"))
 	}

@@ -25,12 +25,15 @@ import (
 // What keeps it apart: a network with no way out (--internal), so a link
 // in a document reaches neither the internet nor a service of this laptop;
 // no volume and no folder of the laptop, so a linked file:///… finds
-// nothing; Gotenberg's own locks besides (officeCommand); a file system
-// it can only read, so that a file that breaks into LibreOffice cannot
-// settle in the container (officeRun). It holds nothing between two
-// conversions, so there is nothing to keep apart between projects. It is no app of a course: it has no course label, so that it
-// never counts as another course's app (others), and kp down stops it with
-// the apps.
+// nothing; a file system it can only read, so that a file that breaks into
+// LibreOffice cannot settle in the container (officeRun). Gotenberg's own
+// locks (officeCommand) hold for its PDFs only: kingo-office starts
+// LibreOffice itself, and there a formula such as WEBSERVICE() reaches
+// the container's own two ports, which tell it nothing of use. It holds
+// nothing between two conversions, so there is nothing to keep apart
+// between projects. It is no app of a course: it has no course label, so
+// that it never counts as another course's app (others), and kp down stops
+// it with the apps.
 
 // Office is LibreOffice's container as an app: Gotenberg's port inside,
 // its health address, what kp adds to the memory of Podman's machine when
@@ -56,14 +59,15 @@ const labelOffice = "io.kp.office"
 // the digest of its index: Gotenberg 9.14.0-libreoffice (amd64 386 MB,
 // arm64 381 MB to download; Docker Hub, 15 Dec 2026) and a few MB on top.
 // MIT license.
-var officeImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc", Tag: "9.14.0-kingo1",
-	Digest: "sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465"}
+var officeImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc", Tag: "9.14.0-kingo2",
+	Digest: "sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a"}
 
 // officeCommand is Gotenberg with its locks (gotenberg.dev, "Configuration"):
 // no downloads from an address in a request, no webhooks, no request of
 // LibreOffice's to any address; macros stay off, as by default. The
-// network has no way out anyway: this is the second lock. A long deck may
-// take longer than Gotenberg's 30 s.
+// network has no way out anyway: this is the second lock. They hold for
+// Gotenberg's PDFs, not for what kingo-office runs. A long deck may take
+// longer than Gotenberg's 30 s.
 var officeCommand = []string{"gotenberg", "--api-disable-download-from", "--webhook-disable",
 	"--libreoffice-deny-private-ips", "--libreoffice-deny-public-ips", "--api-timeout=300s"}
 

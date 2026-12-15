@@ -40,12 +40,16 @@ for arg; do
 	esac
 done
 
-# profileDir is the folder of the profile's file:// address, %-decoded as
-# Python's Path.as_uri() writes it; "" without one
+# profileDir is the folder of the profile's file:// address (also
+# file://localhost/…), %-decoded as Python's Path.as_uri() writes it; ""
+# without one. A \ of the address stays one: printf %b reads only the
+# %-codes as escapes.
 profileDir() {
 	case $profile in
 	file://*)
 		local p=${profile#file://}
+		p=${p#localhost}
+		p=${p//\\/\\\\}
 		printf '%b' "${p//\%/\\x}"
 		;;
 	esac
@@ -89,14 +93,16 @@ if [ -z "$url" ]; then
 fi
 
 # send posts the file $1 to the container's route $2 and writes the
-# answer to $3, or names what went wrong
+# answer to $3, or names what went wrong. The answer comes into TMPDIR
+# first: a skill that gives up kills this script but not its curl, which
+# then leaves its file there, not beside the student's.
 send() {
 	local in=$1 route=$2 out=$3 tmp quoted
 	if [ ! -f "$in" ]; then
 		echo "soffice: $in is not a file." >&2
 		return 1
 	fi
-	tmp=$out.part.$$
+	tmp=${TMPDIR:-/tmp}/soffice.$$.${out##*/}
 	mkdir -p "$(dirname "$out")" || return 1
 	# curl's -F takes the file's name between quotes, with \ and " escaped
 	quoted=${in//\\/\\\\}
