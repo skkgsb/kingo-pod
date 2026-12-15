@@ -438,8 +438,8 @@ func (a *App) localAtStart(ctx context.Context, ms *models, name string, km keyM
 	if err := a.checkLocal(ctx, km); err != nil {
 		return err
 	}
-	api := provider.AgentAPI(agent)
-	if !km.Provider.Speaks(api) {
+	api := km.Provider.APIFor(agent)
+	if api == "" {
 		return nil // Build says what the server does not offer
 	}
 	base := km.Provider.Base(api)

@@ -531,10 +531,9 @@ func namedAfterCourse(k keys.Key, courses map[string]*course.Spec) string {
 }
 
 // canUse says whether the agent can use a key in here: its provider
-// (providerOf) speaks the agent's API.
+// (providerOf) speaks one of the agent's APIs.
 func (m *models) canUse(agent string, here *project.Project) func(keys.Key) bool {
-	api := provider.AgentAPI(agent)
-	return func(k keys.Key) bool { return m.providerOf(k, here).Speaks(api) }
+	return func(k keys.Key) bool { return m.providerOf(k, here).APIFor(agent) != "" }
 }
 
 // agentKinds are the kinds of p's keys (in f) that one agent or another

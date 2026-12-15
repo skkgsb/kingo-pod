@@ -540,5 +540,5 @@ func agentsKind(p project.Project, kinds []string) string {
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
 // and Codex cannot take; add is the command that adds an OpenRouter key.
 func errOnlyAnthropic(agentName, add string) error {
-	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + add)
+	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code and pi take your Anthropic key, so you can start them with kpc or kpp. Or add an OpenRouter key: " + add)
 }

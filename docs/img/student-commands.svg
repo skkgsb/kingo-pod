@@ -73,5 +73,5 @@ svg:root .paper { fill: var(--bg); }
 <path class="arr" d="M282 232 L330 232" marker-end="url(#ah-student-commands)"/>
 <text x="344" y="238" class="t" text-anchor="start">asks first again</text>
 <text x="660" y="238" class="s ink" text-anchor="start">nothing</text>
-<text x="20" y="292" class="s ink" text-anchor="start"><tspan class="m">kpo</tspan> and <tspan class="m">kpx</tspan> do the same for OpenCode and Codex.</text>
+<text x="20" y="292" class="s ink" text-anchor="start"><tspan class="m">kpo</tspan>, <tspan class="m">kpx</tspan> and <tspan class="m">kpp</tspan> do the same for OpenCode, Codex and pi.</text>
 </svg>

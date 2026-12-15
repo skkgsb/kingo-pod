@@ -399,14 +399,14 @@ func Build(r Request, e Env) (Plan, error) {
 	}
 	name := versions.Label(r.Agent)
 	prov := r.keyProvider()
-	api := provider.AgentAPI(r.Agent)
+	api := prov.APIFor(r.Agent)
 	switch {
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
-	case !prov.Speaks(api):
-		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
+	case api == "":
+		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, provider.AgentAPI(r.Agent).Title(), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("a login and an Anthropic key take Claude's models, not a model that kingo-pod names")
 	case prov.Named() && r.Model.ID == "":
@@ -1135,7 +1135,7 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 func routeProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
 	return sandbox.Spec{
 		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
-		Upstream: upstream(e, r.keyProvider().Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, r.keyProvider().Base(r.keyProvider().APIFor(agent))), UpstreamCA: e.UpstreamCA,
 	}
 }
 

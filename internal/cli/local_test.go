@@ -142,7 +142,7 @@ func TestLocalModel(t *testing.T) {
 		t.Fatalf("keys add: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "keys add", r.out, "✓ ollama: qwen3-coder:30b on this laptop, without a key.\n",
-		"  With it, kpc, kpo and kpx take the model qwen3-coder:30b on this laptop, at port "+port+".\n",
+		"  With it, kpc, kpo, kpx and kpp take the model qwen3-coder:30b on this laptop, at port "+port+".\n",
 		"  Ollama must hold 65536 tokens too: set it in Ollama's Settings (Context length). kingo-pod cannot set it there.")
 	for _, asked := range ollama.asked {
 		if strings.HasSuffix(asked, " ") == false {
@@ -281,7 +281,7 @@ func TestLocalServers(t *testing.T) {
 		t.Fatalf("an older Ollama: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "an older Ollama", r.out, "! Ollama 0.13.0 does not offer Anthropic's Messages API yet, so kpc cannot use it.",
-		"! Ollama 0.13.0 does not offer OpenAI's Responses API yet, so kpx cannot use it.", "  With it, kpo takes the model llama3.2:3b on this laptop")
+		"! Ollama 0.13.0 does not offer OpenAI's Responses API yet, so kpx cannot use it.", "  With it, kpo and kpp take the model llama3.2:3b on this laptop")
 
 	lms := newFakeServer(t, "", "qwen/qwen3-coder-30b")
 	r = l.run("", "keys", "add", "lm studio", "--address", lms.address(), "--model", "qwen/qwen3-coder-30b", "--context", "65536")
@@ -289,7 +289,7 @@ func TestLocalServers(t *testing.T) {
 		t.Fatalf("LM Studio: %d %s %s", r.code, r.out, r.err)
 	}
 	contains(t, "LM Studio", r.out, "✓ lm studio: qwen/qwen3-coder-30b on this laptop, without a key.\n",
-		"  With it, kpc, kpo and kpx take the model", "  The model server must hold 65536 tokens too.",
+		"  With it, kpc, kpo, kpx and kpp take the model", "  The model server must hold 65536 tokens too.",
 		"  kingo-pod takes it that the model server offers all three APIs at "+lms.address()+", as Ollama, LM Studio and llama.cpp do.")
 	if f, _ := keys.Load(l.places.KeysFile()); func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
 		t.Errorf("its kind: %+v", f)

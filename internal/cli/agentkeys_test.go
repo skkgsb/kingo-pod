@@ -131,7 +131,7 @@ func TestAgentKeys(t *testing.T) {
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
-	start(1, "", `OpenCode cannot take your key "claude". That key works with kpc. You chose that key with --key for this project. For the project's key: kp opencode --key 'course key'`, "kpo", dir)
+	start(1, "", `OpenCode cannot take your key "claude". That key works with kpc and kpp. You chose that key with --key for this project. For the project's key: kp opencode --key 'course key'`, "kpo", dir)
 	if r := l.run("", "projects"); !strings.Contains(r.out, "key: course key · kpc: --yolo · kpo: claude") {
 		t.Errorf("kp projects:\n%s", r.out)
 	}

@@ -252,6 +252,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := s.read(r)
 	json.Unmarshal(body, &req)
 	res := results(req)
+	if auth != "" && r.Header.Get("X-Api-Key") != "" {
+		// as Anthropic answers a request with a key in both headers
+		s.note(Note{Path: path, Model: req.Model, Kind: "both headers", Auth: auth, Results: res, body: body})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"type":"error","error":{"type":"invalid_request_error","message":"a key in both x-api-key and Authorization"}}`)
+		return
+	}
 	if s.Accept != nil && !s.Accept(auth) {
 		s.note(Note{Path: path, Model: req.Model, Kind: "refused", Auth: auth, Results: res, Saw: s.saw(body), body: body})
 		w.Header().Set("Content-Type", "application/json")
@@ -260,10 +268,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, blocks, stop := "short text", []map[string]any{{"type": "text", "text": "ok"}}, "end_turn"
-	hasBash := false
+	bash := "" // Claude Code's Bash, pi's bash
 	var names []string
 	for _, t := range req.Tools {
-		hasBash = hasBash || t.Name == "Bash"
+		if t.Name == "Bash" || t.Name == "bash" {
+			bash = t.Name
+		}
 		names = append(names, t.Name)
 	}
 	nav := navigate(names)
@@ -278,9 +288,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		kind, stop = "search call", "tool_use"
 		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_search", "name": "ToolSearch",
 			"input": map[string]any{"query": "select:mcp__browser__browser_navigate", "max_results": 5}}}
-	case hasBash:
+	case bash != "":
 		kind, stop = "tool call", "tool_use"
-		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_1", "name": "Bash",
+		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_1", "name": bash,
 			"input": map[string]string{"command": s.Probe, "description": "Run the probe of the CI"}}}
 	}
 	s.note(Note{Path: path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: names, body: body})

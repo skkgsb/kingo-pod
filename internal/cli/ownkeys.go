@@ -211,13 +211,13 @@ func eachAddress() string {
 // agentShortcut is the shortcut of the agent that speaks api: "kpc".
 func agentShortcut(api provider.API) string { return shortcut.Plain(provider.AgentOf(api)) }
 
-// agentsOf are the shortcuts of the agents whose APIs p speaks, in the
-// order of provider.APIs: "kpc", "kpo".
+// agentsOf are the shortcuts of the agents that speak one of p's APIs,
+// in the order of the shortcuts: "kpc", "kpo", "kpp".
 func agentsOf(p provider.Provider) []string {
 	var out []string
-	for _, api := range provider.APIs {
-		if p.Speaks(api) {
-			out = append(out, agentShortcut(api))
+	for _, sc := range shortcut.All {
+		if p.APIFor(sc.Agent) != "" {
+			out = append(out, sc.Name)
 		}
 	}
 	return out

@@ -100,6 +100,28 @@ func TestPiStart(t *testing.T) {
 		t.Error("kp's --yolo after pi's options")
 	}
 
+	// an Anthropic key: Anthropic's Messages API with the key as Bearer
+	// only, and Claude's three models, Sonnet 5.5 first (Frank, 16 Dec
+	// 2026); the student's --model wins
+	p = build(Request{Provider: provider.Anthropic})
+	json.Unmarshal(p.Files[filepath.Join(cfg, "models.json")], &models)
+	kp = models.Providers["kingo-pod"]
+	var ids []string
+	for _, m := range kp["models"].([]any) {
+		ids = append(ids, m.(map[string]any)["id"].(string))
+	}
+	if kp["api"] != "anthropic-messages" || kp["authHeader"] != true || kp["baseUrl"] != "$OPENROUTER_BASE_URL" ||
+		!slices.Equal(ids, []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"}) {
+		t.Errorf("Anthropic's models.json: %v", kp)
+	}
+	if !strings.HasSuffix(strings.Join(p.Argv, " "), "--provider kingo-pod --model claude-sonnet-5-5") || p.Profile.Upstream != "https://api.anthropic.com" {
+		t.Errorf("Anthropic: %q %s", p.Argv, p.Profile.Upstream)
+	}
+	p = build(Request{Provider: provider.Anthropic, Args: []string{"--model", "claude-opus-5-5"}})
+	if argv := strings.Join(p.Argv, " "); strings.Count(argv, "--model") != 1 || !strings.HasSuffix(argv, "--provider kingo-pod --model claude-opus-5-5") {
+		t.Errorf("the student's model: %q", p.Argv)
+	}
+
 	// a model on this laptop: its address, no key, no kp sandbox-exec --pi
 	ollama, err := provider.Local("ollama", "ollama", map[string]string{"openai-chat": "http://localhost:11434/v1"})
 	if err != nil {
@@ -119,7 +141,8 @@ func TestPiStart(t *testing.T) {
 // in place of the word that stands for it, and refuses what is no address.
 func TestPiModels(t *testing.T) {
 	dir := t.TempDir()
-	data, _ := json.Marshal(piModels(Request{Provider: provider.OpenRouter}))
+	conf, _ := piModels(Request{Provider: provider.OpenRouter})
+	data, _ := json.Marshal(conf)
 	path := filepath.Join(dir, "models.json")
 	os.WriteFile(path, data, 0o600)
 	for _, bad := range []string{"", "ftp://x", `http://a"b`} {

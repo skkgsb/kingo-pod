@@ -18,7 +18,8 @@ import (
 	"strings"
 )
 
-// API is a way to ask a provider's models. Each agent speaks one.
+// API is a way to ask a provider's models. Each agent speaks one; pi
+// two (APIFor).
 type API string
 
 const (
@@ -34,18 +35,36 @@ const (
 // APIs are the APIs kp knows, in the order it names them.
 var APIs = []API{Messages, Chat, Responses}
 
-// agentAPIs: the API of each agent. pi speaks Chat, as OpenCode does
-// (part W).
-var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Responses, "pi": Chat}
+// agentAPIs: the APIs of each agent, the one it takes first first. pi
+// speaks Chat, as OpenCode does, and Messages with a provider that offers
+// no Chat, such as Anthropic (part W).
+var agentAPIs = map[string][]API{"claude": {Messages}, "opencode": {Chat}, "codex": {Responses}, "pi": {Chat, Messages}}
 
-// AgentAPI is the API the agent speaks, "" for a name kp does not know.
-func AgentAPI(agent string) API { return agentAPIs[agent] }
+// AgentAPI is the API the agent speaks first, "" for a name kp does not
+// know: the one a sentence names when a provider offers none of them.
+func AgentAPI(agent string) API {
+	if apis := agentAPIs[agent]; len(apis) > 0 {
+		return apis[0]
+	}
+	return ""
+}
+
+// APIFor is the API the agent speaks with p: the first of the agent's that
+// p speaks, "" for none.
+func (p Provider) APIFor(agent string) API {
+	for _, a := range agentAPIs[agent] {
+		if p.Speaks(a) {
+			return a
+		}
+	}
+	return ""
+}
 
 // AgentOf is the agent kp names for a ("codex"): the first of those that
-// speak it, OpenCode for Chat; "" for none.
+// speak it first, OpenCode for Chat; "" for none.
 func AgentOf(a API) string {
 	for _, agent := range []string{"claude", "opencode", "codex", "pi"} {
-		if agentAPIs[agent] == a {
+		if AgentAPI(agent) == a {
 			return agent
 		}
 	}
@@ -185,7 +204,8 @@ var (
 		Kind: "openrouter", Name: "OpenRouter", Address: "https://openrouter.ai/api",
 		Prefix: "sk-or-", Check: CreditCheck,
 	}, Messages, Chat, Responses)
-	// Anthropic: kp gives its API keys to Claude Code only (kingo 1.4).
+	// Anthropic: kp gives its API keys to the agents that speak its
+	// Messages API, Claude Code (kingo 1.4) and pi (part W).
 	// sk-ant-api: its API keys; a login's tokens begin sk-ant- too, which
 	// keys.KindOf refuses.
 	Anthropic = builtin(Provider{

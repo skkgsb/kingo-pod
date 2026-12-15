@@ -567,7 +567,7 @@ def student_start(narrow):
 
 
 # kpc as last time: the long command chooses, kpc starts so again ------------------------
-# (part O; internal/shortcut: kpc, kpo, kpx)
+# (part O; internal/shortcut: kpc, kpo, kpx, kpp)
 
 # a row: what the student types, what Claude Code does then, and what
 # kingo-pod keeps for the next kpc in the project
@@ -575,7 +575,7 @@ AGAIN = [("kp claude --yolo", "acts without asking", "`--yolo`"),
          ("kpc", "acts without asking again", "`--yolo`"),
          ("kp claude", "asks first", "nothing"),
          ("kpc", "asks first again", "nothing")]
-SAME = ["`kpo` and `kpx` do the same", "for OpenCode and Codex."]
+SAME = ["`kpo`, `kpx` and `kpp` do the same", "for OpenCode, Codex and pi."]
 
 
 def command_box(cx, ry, w, h, name, cls="code"):

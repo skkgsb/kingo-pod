@@ -72,7 +72,7 @@ func TestStartWithNamedProvider(t *testing.T) {
 
 	// Codex: KT does not offer its API
 	r := l.run("", "kpx", p.Dir)
-	if r.code == 0 || !strings.Contains(r.err, "Codex needs OpenAI's Responses API, which KT does not offer for the course ai-mba-2027. Its key works with kpc and kpo") {
+	if r.code == 0 || !strings.Contains(r.err, "Codex needs OpenAI's Responses API, which KT does not offer for the course ai-mba-2027. Its key works with kpc, kpo and kpp") {
 		t.Errorf("kpx: %d %s %s", r.code, r.out, r.err)
 	}
 

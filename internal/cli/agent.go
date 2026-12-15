@@ -537,16 +537,15 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 // read the course that says where the key goes; models.toml no longer
 // says where a model on this laptop is; the provider that its course
 // names does not offer the agent's API (plan "Anbieter mit
-// Adresse"); Anthropic's keys are for Claude Code only. Else there is no
-// key yet.
+// Adresse"); Anthropic's keys are for Claude Code and pi only. Else there
+// is no key yet.
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
-	api := provider.AgentAPI(agent)
 	for _, k := range f.Keys {
 		if err := ms.whyNot(p, agent, k); err != nil {
 			return err
 		}
 	}
-	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
+	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && provider.Anthropic.APIFor(agent) == "" {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
 	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
@@ -565,7 +564,7 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 		return errors.New(lostLocal(k))
 	case km.CourseErr != nil:
 		return unreadCourse(k, km)
-	case km.Provider.Named() && !km.Provider.Speaks(provider.AgentAPI(agent)):
+	case km.Provider.Named() && km.Provider.APIFor(agent) == "":
 		return errors.New(notOffered(agent, k, km))
 	}
 	return nil

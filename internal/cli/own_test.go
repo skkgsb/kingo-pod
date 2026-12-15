@@ -65,7 +65,7 @@ func TestOwnProvider(t *testing.T) {
 	l.asked = nil
 	r := add(ownKey+"\n", append(ds, "--model", "deepseek-chat")...)
 	if r.code != 0 || !strings.Contains(r.out, "✓ kingo-pod saved your deepseek key \"my deepseek key\"") || !strings.Contains(r.out, "  deepseek accepts it.\n") ||
-		!strings.Contains(r.out, "  With it, kpc and kpo take the model deepseek-chat at api.deepseek.example.com.\n") ||
+		!strings.Contains(r.out, "  With it, kpc, kpo and kpp take the model deepseek-chat at api.deepseek.example.com.\n") ||
 		strings.Join(l.asked, " ") != "/api.deepseek.example.com/v1/models" {
 		t.Fatalf("keys add: %d %s %s %v", r.code, r.out, r.err, l.asked)
 	}
@@ -112,7 +112,7 @@ func TestOwnProvider(t *testing.T) {
 	if conf["model"] != "kingo-pod/deepseek-chat" || ours["name"] != "deepseek" {
 		t.Errorf("kpo's config: %v", conf)
 	}
-	if r := l.run("", "kpx", dir); r.code == 0 || !strings.Contains(r.err, `Codex needs OpenAI's Responses API, and you gave your key "my deepseek key" no address for it. That key works with kpc and kpo. To give it one: kp keys add "my deepseek key" --replace --address openai-responses=<address>`) {
+	if r := l.run("", "kpx", dir); r.code == 0 || !strings.Contains(r.err, `Codex needs OpenAI's Responses API, and you gave your key "my deepseek key" no address for it. That key works with kpc, kpo and kpp. To give it one: kp keys add "my deepseek key" --replace --address openai-responses=<address>`) {
 		t.Errorf("kpx: %d %s %s", r.code, r.out, r.err)
 	}
 	l.cwd = dir
@@ -136,7 +136,7 @@ func TestOwnProvider(t *testing.T) {
 
 	// one address for all three APIs, and the kind from its server
 	r = add(ownKey+"\n", "all of it", "--address", "https://api.all.example.com/v1", "--model", "glm-5", "--context", "200000")
-	if r.code != 0 || !strings.Contains(r.out, "saved your example key") || !strings.Contains(r.out, "  With it, kpc, kpo and kpx take the model glm-5 at api.all.example.com.\n") ||
+	if r.code != 0 || !strings.Contains(r.out, "saved your example key") || !strings.Contains(r.out, "  With it, kpc, kpo, kpx and kpp take the model glm-5 at api.all.example.com.\n") ||
 		!strings.Contains(r.out, "  kingo-pod takes https://api.all.example.com/v1 for all three APIs.") {
 		t.Errorf("one address: %d %s %s", r.code, r.out, r.err)
 	}

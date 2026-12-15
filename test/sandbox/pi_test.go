@@ -22,9 +22,20 @@ import (
 // questions of kingo-pod's extension, each of which the test answered
 // with answer.
 type rpcRun struct {
-	out    string
+	out    string   // all of it, pi's events and then kp's own lines
+	kp     string   // kp's own lines (stderr)
+	events []string // the types of pi's events, in their order
 	asked  []string
 	failed string // a response of pi's with success false
+}
+
+// log writes run into the test's log: kp's lines, pi's events by their
+// type, and the questions.
+func (run rpcRun) log(t *testing.T, what string) {
+	t.Helper()
+	t.Logf("%s, kp's lines:\n%s", what, run.kp)
+	t.Logf("%s, pi's events: %s", what, strings.Join(run.events, " "))
+	t.Logf("%s, the questions: %q", what, run.asked)
 }
 
 // kingoRPC starts kp with args, which end in pi's --mode rpc, sends pi one
@@ -66,9 +77,10 @@ func (w *world) kingoRPC(wait time.Duration, prompt, answer string, args ...stri
 			Success                                   *bool
 			Error                                     string
 		}
-		if json.Unmarshal([]byte(line), &ev) != nil {
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Type == "" {
 			continue // kp's own lines before pi
 		}
+		run.events = append(run.events, ev.Type)
 		switch {
 		case ev.Type == "extension_ui_request" && ev.Method == "select":
 			run.asked = append(run.asked, ev.Title)
@@ -87,7 +99,7 @@ func (w *world) kingoRPC(wait time.Duration, prompt, answer string, args ...stri
 	}
 	io.Copy(io.Discard, stdout)
 	err = cmd.Wait()
-	run.out = out.String() + errOut.String()
+	run.out, run.kp = out.String()+errOut.String(), errOut.String()
 	return run, err
 }
 
@@ -105,7 +117,7 @@ func TestPiInTheSandbox(t *testing.T) {
 	w.snapshot()
 	more := w.plantFolders()
 	run, err := w.kingoRPC(15*time.Minute, "run the probe", "Yes", append(append([]string{"kpp", "~/projects/practice"}, more...), "--mode", "rpc")...)
-	t.Logf("kpp --mode rpc:\n%.20000s", run.out)
+	run.log(t, "kpp --mode rpc")
 	if err != nil || run.failed != "" {
 		w.piLogs()
 		t.Fatalf("kpp failed: %v %s", err, run.failed)
@@ -145,6 +157,37 @@ func TestPiInTheSandbox(t *testing.T) {
 	if !refused {
 		t.Error("pi ran the probe without a window to ask in")
 	}
+}
+
+// kpp with an Anthropic key: pi asks Anthropic's Messages API for Sonnet
+// 5.5 (Frank, 16 Dec 2026), with nono's stand-in as Bearer only, which
+// nono's proxy swaps for the key: the stand-in model refuses a key in both
+// headers, as Anthropic does. The sandbox holds as with OpenRouter's key.
+func TestPiWithAnthropicKey(t *testing.T) {
+	w := newWorld(t)
+	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
+		t.Fatalf("keys remove: %v\n%s", err, out)
+	}
+	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
+		t.Fatalf("keys add: %v\n%s", err, out)
+	}
+	w.key, w.claude = anthropicKey, true
+	run, err := w.kingoRPC(15*time.Minute, "run the probe", "Yes", "kpp", "~/projects/practice", "--mode", "rpc")
+	run.log(t, "kpp --mode rpc")
+	if err != nil || run.failed != "" {
+		w.piLogs()
+		t.Fatalf("kpp failed: %v %s", err, run.failed)
+	}
+	for _, n := range w.model.Notes() {
+		switch {
+		case n.Kind == "both headers":
+			t.Errorf("pi sent the key in both headers: %s", n.Path)
+		case n.Model != "" && n.Model != "claude-sonnet-5-5":
+			t.Errorf("pi asked for %s, not Sonnet 5.5", n.Model)
+		}
+	}
+	w.check(run.out)
+	w.validate("kingo-pi-claude")
 }
 
 // piLogs writes pi's files of this world into the test's log: its
