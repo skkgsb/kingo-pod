@@ -11,8 +11,9 @@ import (
 
 // Two images an earlier kingo-pod pinned (rc.19's Mail, before the move to
 // skkgsb), small and public: kp up deletes the one without a name once
-// the apps run, and keeps the other, which someone named, as Kingo 1.x
-// names its images. The course's own images stay (part U). Should
+// the apps run, and keeps the other, which someone named in kingo-pod's
+// own repository, so only its tag keeps it (rule 2), as Kingo 1.x names
+// pgvector's. The course's own images stay (part U). Should
 // ghcr.io/frankhuettner's packages go one day, take two other pins of
 // formerImages.
 const (
@@ -25,7 +26,8 @@ func TestOldImagesGoInPodman(t *testing.T) {
 	for _, ref := range []string{oldMail, namedMail} {
 		w.podmanOut(t, "pull", "-q", ref)
 	}
-	w.podmanOut(t, "tag", namedMail, "localhost/someone-else:1")
+	named := "ghcr.io/frankhuettner/kingo-pod-mail:someone-else"
+	w.podmanOut(t, "tag", namedMail, named)
 	// what kingo-pod reads of them: their names, by digest and by tag
 	t.Logf("podman images --format json:\n%s", w.podmanOut(t, "images", "--format", "json"))
 	dir := w.course("images-2027", "qdrant")
@@ -37,7 +39,7 @@ func TestOldImagesGoInPodman(t *testing.T) {
 	if _, err := w.podman("", "image", "exists", oldMail); err == nil {
 		t.Error("the old image without a name is still here")
 	}
-	for _, ref := range []string{namedMail, "localhost/someone-else:1"} {
+	for _, ref := range []string{namedMail, named} {
 		if out, err := w.podman("", "image", "exists", ref); err != nil {
 			t.Errorf("%s is gone: %v %s", ref, err, out)
 		}

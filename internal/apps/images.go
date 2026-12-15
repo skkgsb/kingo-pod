@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -66,45 +65,48 @@ var formerImages = []string{
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465",    // 9.14.0-kingo1
 }
 
+// pinnedImages are the references of the images this kingo-pod pins:
+// LibreOffice's and every set's.
+func pinnedImages() map[string]bool {
+	pinned := map[string]bool{officeImage.Ref(): true}
+	for _, set := range sets {
+		for _, img := range set {
+			pinned[img.Ref()] = true
+		}
+	}
+	return pinned
+}
+
 // ownImages are the references of every image this kingo-pod or an
 // earlier one pinned (rule 1).
 func ownImages() map[string]bool {
-	own := map[string]bool{officeImage.Ref(): true}
-	for _, set := range sets {
-		for img := range maps.Values(set) {
-			own[img.Ref()] = true
-		}
-	}
+	own := pinnedImages()
 	for _, ref := range formerImages {
 		own[ref] = true
 	}
 	return own
 }
 
-// imageRow is an image as podman images --format json shows it.
+// imageRow is an image as podman images --format json shows it: a tag
+// is in Names (RepoTags stays null), beside the names by digest; each
+// name by digest is in RepoDigests, by the index's digest and by the
+// platform manifest's (CI run 49537539861, Podman 4.9.3).
 type imageRow struct {
 	ID          string   `json:"Id"`
-	RepoTags    []string `json:"RepoTags"`
 	RepoDigests []string `json:"RepoDigests"`
 	Names       []string `json:"Names"`
 	Containers  int      `json:"Containers"`
 }
 
-// tagged reports whether someone gave the image a name (rule 2). A name
-// with a digest is no tag; what Podman shows for none, <none>, is none.
+// tagged reports whether someone gave the image a name (rule 2): a name
+// without a digest.
 func (r imageRow) tagged() bool {
-	for _, name := range append(r.RepoTags, r.Names...) {
-		if !strings.Contains(name, "@") && !strings.Contains(name, "<none>") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Names, func(name string) bool { return !strings.Contains(name, "@") })
 }
 
 // mine reports whether kingo-pod pinned the image (rule 1): one of its
 // names is a pin of own, and each of its names is in a repository of such
-// a pin (Podman names an image by the digest of the index kingo-pod
-// pulled and by that of the platform's manifest).
+// a pin.
 func (r imageRow) mine(own map[string]bool) bool {
 	repos := map[string]bool{}
 	for _, d := range r.RepoDigests {
@@ -125,67 +127,63 @@ func (r imageRow) mine(own map[string]bool) bool {
 }
 
 // pruneImages deletes kingo-pod's images that keep does not name, by the
-// four rules, and says how many went. Podman's errors leave the image
-// where it is: the next time tries again. How much room they free it does
-// not say: an old version shares most of its layers with the new one,
-// which stay.
-func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) (n int) {
+// four rules, and says how many went, as one line; nothing when none went.
+// Not the room: an old version shares most of its layers with the new one.
+// Podman's errors leave an image where it is, for the next time.
+func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
 	out, err := output(ctx, m.Podman, nil, "images", "--format", "json")
 	if err != nil {
-		return 0
+		return
 	}
 	var rows []imageRow
 	if json.Unmarshal(out, &rows) != nil {
-		return 0
+		return
 	}
-	own := ownImages()
+	own, n := ownImages(), 0
 	for _, r := range rows {
 		if r.Containers > 0 || r.tagged() || !r.mine(own) || slices.ContainsFunc(r.RepoDigests, func(d string) bool { return keep[d] }) {
 			continue
 		}
-		if _, err := output(ctx, m.Podman, nil, "rmi", r.ID); err != nil {
-			continue // a container took it since, or Podman could not
+		if _, err := output(ctx, m.Podman, nil, "rmi", r.ID); err == nil { // else a container took it since
+			n++
 		}
-		n++
 	}
-	return n
+	switch {
+	case n == 1:
+		m.say("✓ kingo-pod deleted 1 image of the apps that nothing needs any more.")
+	case n > 1:
+		m.say("✓ kingo-pod deleted %d images of the apps that nothing needs any more.", n)
+	}
 }
 
-// needed names the images kingo-pod keeps (rule 3): LibreOffice's and
-// those the courses on this laptop need. ok is false without Needed or
-// when Needed cannot tell: then nothing goes.
-func (m *Manager) needed() (keep map[string]bool, ok bool) {
-	if m.Needed == nil {
-		return nil, false
-	}
-	need, err := m.Needed()
-	if err != nil {
-		return nil, false
-	}
-	keep = map[string]bool{officeImage.Ref(): true}
-	for _, img := range need {
-		keep[img.Ref()] = true
-	}
-	return keep, true
-}
-
-// pruneOld deletes the images that nothing on this laptop needs any more,
-// after the apps or LibreOffice started on the images they need now; it
-// says one line when some went, nothing otherwise.
+// pruneOld deletes the images that nothing on this laptop needs any more:
+// all but LibreOffice's and those of the courses Needed names (rule 3).
+// Without Needed, or when it cannot tell, nothing goes.
 func (m *Manager) pruneOld(ctx context.Context) {
-	if keep, ok := m.needed(); ok {
-		m.sayDeleted(m.pruneImages(ctx, keep))
+	if m.Needed == nil {
+		return
 	}
+	courses, err := m.Needed()
+	if err != nil {
+		return
+	}
+	keep := map[string]bool{officeImage.Ref(): true}
+	for _, c := range courses {
+		for _, a := range c.Apps() {
+			img, err := c.Image(a.Name)
+			if err != nil { // app versions this kingo-pod does not know
+				return
+			}
+			keep[img.Ref()] = true
+		}
+	}
+	m.pruneImages(ctx, keep)
 }
-
-// ErrMachineStopped: Podman's machine does not run, so the images in it
-// stay (a Mac; kp uninstall does not start it for them).
-var ErrMachineStopped = errors.New("Podman's machine does not run")
 
 // RemoveImages deletes kingo-pod's images at kp uninstall: the old ones,
 // and with all every one that no container holds, LibreOffice's too. It
 // says one line when some went. While Podman's machine stands still,
-// nothing goes: ErrMachineStopped.
+// nothing goes, and it says so.
 func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -196,27 +194,14 @@ func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 	case err != nil:
 		return err
 	case down == "stopped":
-		return ErrMachineStopped
+		return errors.New("Podman's machine does not run")
 	case down == "none": // no machine, no images
 		return nil
 	}
-	keep := map[string]bool{}
-	if !all {
-		var ok bool
-		if keep, ok = m.needed(); !ok {
-			return nil
-		}
+	if all {
+		m.pruneImages(ctx, nil)
+	} else {
+		m.pruneOld(ctx)
 	}
-	m.sayDeleted(m.pruneImages(ctx, keep))
 	return nil
-}
-
-// sayDeleted says how many images went; nothing when none went.
-func (m *Manager) sayDeleted(n int) {
-	switch {
-	case n == 1:
-		m.say("✓ kingo-pod deleted 1 image of the apps that nothing needs any more.")
-	case n > 1:
-		m.say("✓ kingo-pod deleted %d images of the apps that nothing needs any more.", n)
-	}
 }

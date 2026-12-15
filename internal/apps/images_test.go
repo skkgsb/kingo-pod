@@ -35,7 +35,7 @@ func row(id, ref string) imageRow {
 func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 	postgres := sets["2.0.0"]["postgres"].Ref()
 	tagged := row("tagged", formerImages[1])
-	tagged.RepoTags = []string{"docker.io/langflowai/langflow:1.13.2"}
+	tagged.Names = []string{formerImages[1], "docker.io/langflowai/langflow:1.13.2"}
 	held := row("held", formerImages[2])
 	held.Containers = 1
 	// the same image pulled by someone else by a name of their own
@@ -59,7 +59,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 	var said []string
 	m := newManager(t, f)
 	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
-	m.Needed = func() ([]Image, error) { return []Image{sets["2.0.0"]["postgres"]}, nil }
+	m.Needed = func() ([]Course, error) { return []Course{{Name: "om-2027", From: "2.0.0"}}, nil } // PostgreSQL
 	m.pruneOld(context.Background())
 	if got := f.called("rmi"); !slices.EqualFunc(got, [][]string{{"rmi", "old"}, {"rmi", "busy"}, {"rmi", "two"}}, slices.Equal) {
 		t.Errorf("rmi: %v", got)
@@ -69,10 +69,14 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 	}
 }
 
-// Without Needed, or when it cannot tell, no image goes and Podman is not
-// asked.
+// Without Needed, or when it cannot tell (a course it cannot read, app
+// versions it does not know), no image goes and Podman is not asked.
 func TestPruneImagesWhenUnsure(t *testing.T) {
-	for _, needed := range []func() ([]Image, error){nil, func() ([]Image, error) { return nil, errors.New("unreadable") }} {
+	for _, needed := range []func() ([]Course, error){
+		nil,
+		func() ([]Course, error) { return nil, errors.New("unreadable") },
+		func() ([]Course, error) { return []Course{{Name: "new-2028", On: []string{"n8n"}, From: "9.9.9"}}, nil }, // app versions it does not know
+	} {
 		f := &fake{images: imagesJSON(t, row("old", formerImages[0]))}
 		m := newManager(t, f)
 		m.Needed = needed
@@ -98,7 +102,7 @@ func TestRemoveImages(t *testing.T) {
 		m := newManager(t, f)
 		var said []string
 		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
-		m.Needed = func() ([]Image, error) { return []Image{sets["2.0.0"]["postgres"]}, nil }
+		m.Needed = func() ([]Course, error) { return []Course{{Name: "om-2027", From: "2.0.0"}}, nil } // PostgreSQL
 		if err := m.RemoveImages(context.Background(), tc.all); err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +119,7 @@ func TestRemoveImages(t *testing.T) {
 	}
 }
 
-// A name with a digest, and Podman's <none>, are no tag.
+// A name with a digest is no tag.
 func TestTagged(t *testing.T) {
 	for _, tc := range []struct {
 		r    imageRow
@@ -123,9 +127,7 @@ func TestTagged(t *testing.T) {
 	}{
 		{imageRow{}, false},
 		{imageRow{Names: []string{"docker.io/n8nio/n8n@sha256:" + strings.Repeat("b", 64)}}, false},
-		{imageRow{RepoTags: []string{"<none>:<none>"}}, false},
-		{imageRow{RepoTags: []string{"docker.io/pgvector/pgvector:pg16-trixie"}}, true},
-		{imageRow{Names: []string{"localhost/someone-else:1"}}, true},
+		{imageRow{Names: []string{"docker.io/pgvector/pgvector@sha256:" + strings.Repeat("b", 64), "docker.io/pgvector/pgvector:pg16-trixie"}}, true},
 	} {
 		if got := tc.r.tagged(); got != tc.want {
 			t.Errorf("%+v: tagged %v", tc.r, got)
@@ -149,11 +151,11 @@ func pinsIn(text string) []string {
 	return out
 }
 
-// Every image the last release pinned is pinned now or in formerImages:
-// a pin that changes must leave its digest there, or kingo-pod no longer
-// knows the old image as its own and leaves it on every laptop (part U).
-// It needs git and the last release's tag, which the CI's test job
-// fetches; without them it says why and checks nothing.
+// Every image a release pinned is pinned now or in formerImages: a pin
+// that changes must leave its digest there, or kingo-pod no longer knows
+// the old image as its own and leaves it on every laptop (part U). It
+// needs git and the releases' tags, which the CI's test job fetches; in
+// the CI it fails without them, elsewhere it says why and checks nothing.
 func TestFormerImagesKept(t *testing.T) {
 	// the patterns read today's files as they are, or this test would
 	// pass on a change of their form
@@ -165,34 +167,35 @@ func TestFormerImagesKept(t *testing.T) {
 		}
 		now += string(data) + "\n"
 	}
-	want := map[string]bool{officeImage.Ref(): true}
-	for _, set := range sets {
-		for img := range maps.Values(set) {
-			want[img.Ref()] = true
-		}
-	}
-	if got := pinsIn(now); !maps.Equal(want, setOf(got)) {
-		t.Fatalf("the patterns find %v in today's files, which pin %v", got, slices.Sorted(maps.Keys(want)))
+	if got := setOf(pinsIn(now)); !maps.Equal(pinnedImages(), got) {
+		t.Fatalf("the patterns find %v in today's files, which pin %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(pinnedImages())))
 	}
 
-	// from the commit before: on a release's own commit, HEAD's tag is
-	// today's files
-	tag, err := exec.Command("git", "describe", "--tags", "--abbrev=0", "--match", "v2.*", "HEAD^").Output()
-	if err != nil {
+	out, err := exec.Command("git", "tag", "--list", "v2.*").Output()
+	tags := strings.Fields(string(out))
+	if err != nil || len(tags) == 0 {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("git knows no release of kingo-pod 2: %v (the test job fetches the tags)", err)
+		}
 		t.Skipf("git knows no release of kingo-pod 2 here: %v", err)
 	}
-	last := strings.TrimSpace(string(tag))
-	own := ownImages()
-	for _, name := range []string{"apps.toml", "office.go"} {
-		data, err := exec.Command("git", "show", last+":internal/apps/"+name).Output()
-		if err != nil {
-			continue // the release had no such file yet
-		}
-		for _, ref := range pinsIn(string(data)) {
-			if !own[ref] {
-				t.Errorf("%s pinned %s in %s, which is neither pinned now nor in formerImages", last, ref, name)
+	own, found := ownImages(), 0
+	for _, tag := range tags {
+		for _, name := range []string{"apps.toml", "office.go"} {
+			data, err := exec.Command("git", "show", tag+":internal/apps/"+name).Output()
+			if err != nil {
+				continue // the release had no such file yet
+			}
+			for _, ref := range pinsIn(string(data)) {
+				found++
+				if !own[ref] {
+					t.Errorf("%s pinned %s in %s, which is neither pinned now nor in formerImages", tag, ref, name)
+				}
 			}
 		}
+	}
+	if found == 0 {
+		t.Errorf("no pin in the files of %d releases: did their form change?", len(tags))
 	}
 }
 
@@ -204,22 +207,24 @@ func setOf(list []string) map[string]bool {
 	return out
 }
 
-// Up deletes the old images once an app started, after it answers; when
-// every app ran on as it was, it does not ask Podman for its images.
+// Up deletes the old images once an app started, whose container holds
+// the new image; when every app ran on as it was, it does not ask Podman
+// for its images.
 func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 	c := postgresOnly(t)
 	old := imagesJSON(t, row("old", formerImages[0]))
 	first := &fake{ps: "[]", missing: map[string]bool{}, images: old}
 	m := newManager(t, first)
-	m.Needed = func() ([]Image, error) { return nil, nil }
+	m.Needed = func() ([]Course, error) { return nil, nil }
 	if err := m.Up(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
 	if got := first.called("rmi"); len(got) != 1 || got[0][1] != "old" {
 		t.Errorf("rmi after a start: %v", got)
 	}
-	if last := first.calls[len(first.calls)-1]; last[0] != "rmi" {
-		t.Errorf("the last call is %v, not rmi: the apps first", last)
+	run := slices.IndexFunc(first.calls, func(c []string) bool { return c[0] == "run" })
+	if rmi := slices.IndexFunc(first.calls, func(c []string) bool { return c[0] == "rmi" }); rmi < run {
+		t.Errorf("rmi before the container that holds the new image: %v", first.calls)
 	}
 
 	again := &fake{ps: psOf(first, "om-2027", "running"), images: old}
@@ -233,20 +238,33 @@ func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 }
 
 // On a Mac whose Podman machine stands still, kp uninstall deletes no
-// image and says why (ErrMachineStopped); without a machine there is none.
+// image and says why; without a machine there is none.
 func TestRemoveImagesWithoutTheMachine(t *testing.T) {
 	for _, tc := range []struct {
 		f    *mac
-		want error
-	}{{&mac{exists: true}, ErrMachineStopped}, {&mac{}, nil}} {
+		want bool // an error that says why
+	}{{&mac{exists: true}, true}, {&mac{}, false}} {
 		m := newManager(t, nil)
 		m.Podman, m.GOOS = tc.f, "darwin"
-		m.Needed = func() ([]Image, error) { return nil, nil }
-		if err := m.RemoveImages(context.Background(), true); err != tc.want {
+		if err := m.RemoveImages(context.Background(), true); (err != nil) != tc.want {
 			t.Errorf("machine %+v: %v", tc.f.exists, err)
 		}
 		if tc.f.did("images") != 0 || tc.f.did("rmi") != 0 {
 			t.Errorf("machine %v: calls %v", tc.f.exists, tc.f.calls)
 		}
+	}
+}
+
+// Remove deletes a course's apps, and then the images no other course
+// needs.
+func TestRemoveDeletesTheImagesOfTheApps(t *testing.T) {
+	f := &fake{ps: "[]", images: imagesJSON(t, row("n8n", sets["2.0.0"]["n8n"].Ref()), row("postgres", sets["2.0.0"]["postgres"].Ref()))}
+	m := newManager(t, f)
+	m.Needed = func() ([]Course, error) { return []Course{{Name: "bi-2027", From: "2.0.0"}}, nil } // PostgreSQL only
+	if err := m.Remove(context.Background(), "om-2027"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.called("rmi"); len(got) != 1 || got[0][1] != "n8n" {
+		t.Errorf("rmi: %v", got)
 	}
 }

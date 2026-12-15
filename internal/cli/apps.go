@@ -339,56 +339,39 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
-	m.Needed = a.neededImages
+	m.Needed = a.neededCourses
 	return m, nil
 }
 
-// neededImages are the images of the apps that the courses on this laptop
-// need: of every version kingo-pod keeps of each course, previews too
-// (part U). A version it cannot read, or whose app versions this
-// kingo-pod does not know, is an error: then no image goes.
-func (a *App) neededImages() ([]apps.Image, error) {
-	root := a.Places.Courses()
-	courses, err := os.ReadDir(root)
+// neededCourses are the courses on this laptop whose apps' images stay:
+// every version kingo-pod keeps of each, previews too (part U). One it
+// cannot read is an error: then no image goes.
+func (a *App) neededCourses() ([]apps.Course, error) {
+	courses, err := os.ReadDir(a.Places.Courses())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var out []apps.Image
-	for _, c := range courses {
-		// a folder with a dot first is being filled, or was left by a
-		// preview cut short (fsx.ReplaceDir): no course
-		if !c.IsDir() || strings.HasPrefix(c.Name(), ".") {
+	var out []apps.Course
+	for _, e := range courses {
+		// a dot first: being filled, or left by a preview cut short
+		// (fsx.ReplaceDir)
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
-		vs, err := os.ReadDir(filepath.Join(root, c.Name()))
+		vs, err := course.Versions(a.Places.Courses(), e.Name())
 		if err != nil {
 			return nil, err
 		}
 		for _, v := range vs {
-			if !v.IsDir() || !version.Valid(v.Name()) { // a folder being filled is no version
-				continue
-			}
-			data, err := os.ReadFile(filepath.Join(root, c.Name(), v.Name(), course.SpecFile))
+			c, err := course.At(a.Places.Courses(), e.Name(), v)
 			if err != nil {
 				return nil, err
 			}
-			spec, err := course.Parse(data)
-			if err != nil {
-				return nil, err
-			}
-			if !spec.HasApps() {
-				continue
-			}
-			ac := specApps(c.Name(), &spec)
-			for _, app := range ac.Apps() {
-				img, err := ac.Image(app.Name)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, img)
+			if c.Spec.HasApps() {
+				out = append(out, specApps(e.Name(), &c.Spec))
 			}
 		}
 	}
@@ -910,19 +893,20 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 	if err != nil {
 		return
 	}
-	defer func() {
-		m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines
-		switch err := m.RemoveImages(ctx, all); {
-		case errors.Is(err, apps.ErrMachineStopped):
-			fmt.Fprintln(a.Err, "! Podman's machine does not run, so the images of the apps stay in it.")
-		case err != nil:
-			fmt.Fprintf(a.Err, "! The images of the apps stay in Podman: %v\n", err)
-		}
-	}()
 	// LibreOffice's container holds no data (part P)
 	if err := m.OfficeRemove(ctx); err != nil {
 		fmt.Fprintf(a.Err, "! LibreOffice's container for the agents stays in Podman: %v\n", err)
 	}
+	a.stopCourses(ctx, m, all)
+	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines
+	if err := m.RemoveImages(ctx, all); err != nil {
+		fmt.Fprintf(a.Err, "! The images of the apps stay in Podman: %v.\n", err)
+	}
+}
+
+// stopCourses stops the apps of every course, and with all offers to
+// delete each course's apps and data (uninstallApps).
+func (a *App) stopCourses(ctx context.Context, m *apps.Manager, all bool) {
 	names, err := m.Courses(ctx)
 	if err != nil || len(names) == 0 {
 		return

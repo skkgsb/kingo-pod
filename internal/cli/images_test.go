@@ -4,9 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
@@ -23,15 +23,14 @@ func putSpec(t *testing.T, root, name, ver, body string) {
 	}
 }
 
-// The images the courses on the laptop need: of every version kingo-pod
-// keeps, with a variant, a preview's too; none of a course without apps
-// or of a folder being filled, also one a preview cut short left. A version it cannot read, or of app
-// versions it does not know, is an error (part U).
-func TestNeededImages(t *testing.T) {
+// The courses whose apps' images stay: every version kingo-pod keeps,
+// previews too; none without apps, and no folder being filled, also none
+// a preview cut short left. A version it cannot read is an error (part U).
+func TestNeededCourses(t *testing.T) {
 	l := newLaptop(t)
 	a, _ := l.app()
 	root := a.Places.Courses()
-	if got, err := a.neededImages(); err != nil || len(got) != 0 {
+	if got, err := a.neededCourses(); err != nil || len(got) != 0 {
 		t.Fatalf("no courses: %v %v", got, err)
 	}
 	putSpec(t, root, "om-2027", "1.0.0", "[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n")
@@ -43,40 +42,23 @@ func TestNeededImages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := a.neededImages()
+	got, err := a.neededCourses()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var refs []string
-	for _, img := range got {
-		refs = append(refs, img.Ref())
+	var seen []string
+	for _, c := range got {
+		seen = append(seen, c.Name+" "+strings.Join(c.On, ",")+" "+c.Variants["jupyter"])
 	}
-	ref := func(app string) string {
-		img, err := apps.Course{From: "2.0.0", Variants: map[string]string{"jupyter": "ml"}}.Image(app)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return img.Ref()
-	}
-	for _, app := range []string{"postgres", "n8n", "n8n-runners", "jupyter", "qdrant"} {
-		if !slices.Contains(refs, ref(app)) {
-			t.Errorf("no %s: %v", app, refs)
-		}
-	}
-	plainJupyter, _ := apps.Course{From: "2.0.0"}.Image("jupyter")
-	if slices.Contains(refs, plainJupyter.Ref()) {
-		t.Errorf("Jupyter without the variant, which no course chose: %v", refs)
+	slices.Sort(seen)
+	if want := []string{"om-2027 jupyter ml", "om-2027 n8n ", "om-2027-preview qdrant "}; !slices.Equal(seen, want) {
+		t.Errorf("courses %q, want %q", seen, want)
 	}
 
-	putSpec(t, root, "new-2028", "1.0.0", "[apps]\non = [\"n8n\"]\nfrom = \"9.9.9\"\n")
-	if _, err := a.neededImages(); err == nil {
-		t.Error("a set this kingo-pod does not know: no error")
-	}
-	os.RemoveAll(filepath.Join(root, "new-2028"))
 	if err := os.WriteFile(filepath.Join(root, "om-2027", "1.0.0", course.SpecFile), []byte("version = ["), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.neededImages(); err == nil {
+	if _, err := a.neededCourses(); err == nil {
 		t.Error("an unreadable version: no error")
 	}
 }

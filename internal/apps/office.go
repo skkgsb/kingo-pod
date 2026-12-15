@@ -109,8 +109,8 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 	}
 	args, tail := officeRun(), slices.Concat([]string{officeImage.Ref()}, officeCommand)
 	sum := configSum(slices.Concat(args, tail))
-	anew := now == nil || now.Labels[labelConfig] != sum
-	if !anew {
+	replaced := now != nil && now.Labels[labelConfig] != sum
+	if now != nil && !replaced {
 		if now.State != "running" {
 			if err := m.freePort(ctx, Office, OfficePort); err != nil {
 				return err
@@ -123,7 +123,7 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 		if err := m.officeImage(ctx); err != nil {
 			return err
 		}
-		if now != nil {
+		if replaced {
 			if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", Office.wait(), OfficeContainer); err != nil {
 				return err
 			}
@@ -149,7 +149,7 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
 		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", wait, OfficeContainer)
 	}
-	if anew && now != nil {
+	if replaced {
 		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
 	}
 	return nil
@@ -221,7 +221,7 @@ func (m *Manager) OfficeStop(ctx context.Context) error {
 }
 
 // OfficeRemove deletes LibreOffice's container and network, at kp
-// uninstall; they hold no data. Its image stays, as the apps' do.
+// uninstall; they hold no data. Its image goes with RemoveImages.
 func (m *Manager) OfficeRemove(ctx context.Context) error {
 	release, err := m.Hold()
 	if err != nil {
