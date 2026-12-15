@@ -49,6 +49,16 @@ func AgentAPI(agent string) API {
 	return ""
 }
 
+// AgentAPITitles names the agent's APIs in a sentence: "OpenAI's Chat
+// Completions API or Anthropic's Messages API".
+func AgentAPITitles(agent string) string {
+	var out []string
+	for _, a := range agentAPIs[agent] {
+		out = append(out, a.Title())
+	}
+	return strings.Join(out, " or ")
+}
+
 // APIFor is the API the agent speaks with p: the first of the agent's that
 // p speaks, "" for none.
 func (p Provider) APIFor(agent string) API {

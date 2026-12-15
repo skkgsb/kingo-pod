@@ -280,9 +280,19 @@ func TestWaitForHermes(t *testing.T) {
 		switch {
 		case ready && (len(asked) != 1 || len(said) != 0):
 			t.Errorf("ready: %v %q", f.calls, said)
-		case !ready && (len(asked) < 2 || !slices.Equal(said, []string{"Hermes is starting. kingo-pod waits for it, 300ms at most.", "! Hermes' gateway is not ready after 300ms. See what it does with: kp logs hermes"})):
+		case !ready && (len(asked) < 2 || !slices.Equal(said, []string{"Hermes is starting. kingo-pod waits for it, 300ms at most.", "! Hermes' gateway does not run. See why with: kp logs hermes"})):
 			t.Errorf("not ready: %v %q", f.calls, said)
 		}
+	}
+	// a container that started long ago: its gateway does not start any
+	// more, and kp hermes doctor need not wait for it
+	f := &fake{execFail: []string{"gateway ensure"}, started: time.Now().Add(-time.Hour).Unix()}
+	m := newManager(t, f)
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	m.WaitForHermes(context.Background(), "box")
+	if len(f.called(ensure...)) != 1 || !slices.Equal(said, []string{"! Hermes' gateway does not run. See why with: kp logs hermes"}) {
+		t.Errorf("long ago: %v %q", f.calls, said)
 	}
 }
 

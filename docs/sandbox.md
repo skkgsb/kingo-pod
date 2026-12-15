@@ -649,14 +649,17 @@ it was stays the student's. `node_modules/` stays out of git (kingo-pod's
 
 pi asks nothing before a command or a change of a file. kingo-pod gives it
 an extension that asks before each of pi's tools that may change
-something, and before the browser's tool that runs code, and that refuses
-a server on every network card (`kp listen-check`); with `--yolo` it does
-not ask. The extension lies in kingo-pod's own folder of the project
+something, the tools of the apps' MCP servers too, and before the
+browser's tool that runs code, as Claude Code does; it refuses a server on
+every network card (`kp listen-check`), and a command it could not check.
+With `--yolo` it does not ask. The extension lies in kingo-pod's own folder of the project
 (`~/.local/state/kingo-pod/sandbox/<project ID>/pi/`), which the agent
 reads but cannot change, and pi starts with `--no-extensions` and
 `--no-approve`: it loads no extension, package or setting from its own
 folder or from the project's `.pi/`, where the agent could put one that
-runs at the next start. The CI's sandbox test runs the real pi in its RPC
+runs at the next start. Each start gets an agent folder of its own, a copy
+that `kp sandbox-exec --pi` makes with the address of its nono proxy, so
+two starts in one project do not mix. The CI's sandbox test runs the real pi in its RPC
 mode: the extension asks before the probe's command, the test says yes,
 and with `-p`, where nobody can answer, the command does not run.
 
@@ -664,8 +667,6 @@ What stays open:
 
 - **An extension the student names** (`kpp -e <file>`) runs inside pi,
   with everything pi may do in the sandbox. It can take the questions out.
-- **The tools of the apps' MCP servers** go without asking, as with
-  OpenCode.
 - **pi with a subscription** (ChatGPT, GitHub Copilot) is not there: it
   would need nono to keep the login outside, as for Claude Code.
 

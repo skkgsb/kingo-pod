@@ -464,7 +464,7 @@ func agentLabel(kind, name string, m keyModel) string {
 	case kind == "openrouter":
 		return fmt.Sprintf("OpenRouter's: %s (key %q)", m, name)
 	case kind == "anthropic":
-		return fmt.Sprintf("Anthropic's: Claude's models, for Claude Code; OpenCode and Codex take OpenRouter's (key %q)", name)
+		return fmt.Sprintf("Anthropic's: Claude's models, for Claude Code and pi; OpenCode and Codex take OpenRouter's (key %q)", name)
 	}
 	return fmt.Sprintf("%s (key %q)", keys.KindName(kind), name)
 }

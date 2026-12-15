@@ -143,7 +143,7 @@ func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
 	if _, known := provider.Builtin(k.Kind); known || ms.named(k, nil).From != noModel {
 		return nil, nil
 	}
-	yes, err := a.confirmWith(fmt.Sprintf("Do kpc, kpo or kpx use this key for %s?", k.Kind),
+	yes, err := a.confirmWith(fmt.Sprintf("Do kpc, kpo, kpx or kpp use this key for %s?", k.Kind),
 		"kingo-pod then asks for the address of each API of the provider, from its docs, and the model; n8n then takes the key at that address too. Say no for a key that only Langflow uses.")
 	if err != nil || !yes {
 		return nil, err

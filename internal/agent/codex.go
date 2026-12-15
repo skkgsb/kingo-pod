@@ -294,6 +294,16 @@ func codexBriefing(r Request, e Env) string {
 	return b.String()
 }
 
+// checkProxyBase checks the address of nono's proxy that nono set inside
+// the sandbox (OPENROUTER_BASE_URL), before it goes into an agent's
+// settings as text (CodexArgv, PiSession).
+func checkProxyBase(base string) error {
+	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") || strings.ContainsAny(base, "\"\\'\n\r\t ") {
+		return fmt.Errorf("the sandbox gave no address for the model (OPENROUTER_BASE_URL is %q)", base)
+	}
+	return nil
+}
+
 // CodexArgv is Codex's command line inside the sandbox, with the address of
 // nono's proxy, which nono sets only there (OPENROUTER_BASE_URL): kingo's
 // provider gets it with -c, which Codex takes before a subcommand too
@@ -302,8 +312,8 @@ func CodexArgv(argv []string, base string) ([]string, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("there is no program to start")
 	}
-	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") || strings.ContainsAny(base, "\"\\'\n\r\t ") {
-		return nil, fmt.Errorf("the sandbox gave no address for the model (OPENROUTER_BASE_URL is %q)", base)
+	if err := checkProxyBase(base); err != nil {
+		return nil, err
 	}
 	return append([]string{argv[0], "-c", "model_providers." + codexProvider + `.base_url="` + base + `"`}, argv[1:]...), nil
 }

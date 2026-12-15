@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -143,7 +144,7 @@ func TestPiStart(t *testing.T) {
 	if !strings.Contains(strings.Join(pa.Argv, " "), " -e builtin:mcp") || strings.Contains(strings.Join(p.Argv, " "), "builtin:mcp") {
 		t.Errorf("builtin:mcp: %q", pa.Argv)
 	}
-	if !strings.Contains(string(pa.Files[ext]), `const RUN_CODE = "mcp__browser__browser_run_code_unsafe"`) {
+	if js := string(pa.Files[ext]); !strings.Contains(js, `const RUN_CODE = "mcp__browser__browser_run_code_unsafe"`) || !strings.Contains(js, `const BROWSER = "mcp__browser__"`) || !strings.Contains(js, "could not check this command") {
 		t.Errorf("the extension's tool that runs code:\n%s", pa.Files[ext])
 	}
 
@@ -162,28 +163,83 @@ func TestPiStart(t *testing.T) {
 	}
 }
 
-// kp sandbox-exec --pi puts the address of nono's proxy into models.json,
-// in place of the word that stands for it, and refuses what is no address.
-func TestPiModels(t *testing.T) {
-	dir := t.TempDir()
+// kp sandbox-exec --pi starts pi with an agent folder of this start: a copy
+// of kingo-pod's files with the address of nono's proxy in models.json, so
+// that two starts in one project keep their own (code review of part W). It
+// refuses what is no address.
+func TestPiSession(t *testing.T) {
+	cfg, tmp := t.TempDir(), t.TempDir()
 	conf, _ := piModels(Request{Provider: provider.OpenRouter})
 	data, _ := json.Marshal(conf)
-	path := filepath.Join(dir, "models.json")
-	os.WriteFile(path, data, 0o600)
+	os.WriteFile(filepath.Join(cfg, "models.json"), data, 0o600)
+	os.WriteFile(filepath.Join(cfg, "mcp.json"), []byte(`{"mcpServers":{}}`), 0o600)
 	for _, bad := range []string{"", "ftp://x", `http://a"b`} {
-		if err := PiModels(dir, bad); err == nil {
+		if _, err := PiSession(cfg, bad, tmp); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
 	}
-	if err := PiModels(dir, "http://127.0.0.1:40123/openrouter"); err != nil {
+	old := filepath.Join(tmp, "pi-old")
+	os.Mkdir(old, 0o700)
+	week := time.Now().Add(-8 * 24 * time.Hour)
+	os.Chtimes(old, week, week)
+	a, err := PiSession(cfg, "http://127.0.0.1:40123/openrouter", tmp)
+	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(path)
-	if !strings.Contains(string(got), `"baseUrl": "http://127.0.0.1:40123/openrouter"`) || strings.Contains(string(got), piBase) {
-		t.Errorf("models.json:\n%s", got)
+	b, err := PiSession(cfg, "http://127.0.0.1:40999/openrouter", tmp)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// twice: the word is gone
-	if err := PiModels(dir, "http://127.0.0.1:40123/openrouter"); err == nil {
-		t.Error("a second time")
+	ma, _ := os.ReadFile(filepath.Join(a, "models.json"))
+	mb, _ := os.ReadFile(filepath.Join(b, "models.json"))
+	shared, _ := os.ReadFile(filepath.Join(cfg, "models.json"))
+	if a == b || !strings.Contains(string(ma), "40123") || !strings.Contains(string(mb), "40999") || !strings.Contains(string(shared), piBase) {
+		t.Errorf("two starts:\n%s\n%s\n%s", ma, mb, shared)
+	}
+	if _, err := os.Stat(filepath.Join(a, "mcp.json")); err != nil {
+		t.Errorf("mcp.json: %v", err)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the folder of a start a week ago is still there")
+	}
+}
+
+// pi's own commands go to it as they are; the student's model joins the
+// list of kingo-pod's provider; a model server on this laptop that offers
+// Anthropic's Messages API only takes it there.
+func TestPiLine(t *testing.T) {
+	e := testEnv(t)
+	dir := filepath.Join(e.Places.Home, "practice")
+	os.MkdirAll(dir, 0o755)
+	build := func(r Request) Plan {
+		t.Helper()
+		r.Agent, r.KeyID, r.ID, r.Dir = "pi", "k", "abcdefghij", dir
+		if r.Provider.Kind == "" {
+			r.Provider = provider.OpenRouter
+		}
+		p, err := Build(r, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := build(Request{Args: []string{"install", "npm:foo"}}); !strings.HasSuffix(strings.Join(p.Argv, " "), e.Program+" install npm:foo") {
+		t.Errorf("pi install: %q", p.Argv)
+	}
+	conf, _ := piModels(Request{Provider: provider.OpenRouter, Args: []string{"--model=openai/gpt-5"}})
+	var ids []string
+	for _, m := range conf["providers"].(map[string]any)["kingo-pod"].(map[string]any)["models"].([]any) {
+		ids = append(ids, m.(map[string]any)["id"].(string))
+	}
+	if !slices.Equal(ids, []string{keys.KingoModel, "openai/gpt-5"}) {
+		t.Errorf("the student's model: %v", ids)
+	}
+	messages, err := provider.Local("lm", "lm", map[string]string{"anthropic": "http://localhost:1234"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf, _ = piModels(Request{Provider: messages, Model: keys.Model{ID: "m", Context: keys.MinLocalContext}})
+	if kp := conf["providers"].(map[string]any)["kingo-pod"].(map[string]any); kp["api"] != "anthropic-messages" || kp["baseUrl"] != messages.Base(provider.Messages) || kp["baseUrl"] == "" {
+		t.Errorf("Messages only, on this laptop: %v", kp)
 	}
 }

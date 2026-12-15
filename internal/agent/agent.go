@@ -406,7 +406,7 @@ func Build(r Request, e Env) (Plan, error) {
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
 	case api == "":
-		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, provider.AgentAPI(r.Agent).Title(), prov.Name)
+		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, provider.AgentAPITitles(r.Agent), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("a login and an Anthropic key take Claude's models, not a model that kingo-pod names")
 	case prov.Named() && r.Model.ID == "":

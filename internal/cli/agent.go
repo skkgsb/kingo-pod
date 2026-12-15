@@ -103,16 +103,19 @@ func (a *App) agentCmds() []*cobra.Command {
 				}
 				args = argv
 			}
+			env := os.Environ()
 			if pi {
-				if err := agent.PiModels(os.Getenv("PI_CODING_AGENT_DIR"), os.Getenv("OPENROUTER_BASE_URL")); err != nil {
+				dir, err := agent.PiSession(os.Getenv("PI_CODING_AGENT_DIR"), os.Getenv("OPENROUTER_BASE_URL"), os.Getenv("TMPDIR"))
+				if err != nil {
 					return fmt.Errorf("pi did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
+				env = append(slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PI_CODING_AGENT_DIR=") }), "PI_CODING_AGENT_DIR="+dir)
 			}
 			if port == "" {
-				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, os.Environ()))
+				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, env))
 			}
 			// the server and OpenCode share a password no other program knows
-			env := append(os.Environ(), "OPENCODE_PASSWORD="+rand.Text())
+			env = append(env, "OPENCODE_PASSWORD="+rand.Text())
 			code, err := sandbox.RunWithServer(agent.OpenCodeServer(args[0], port), args, env)
 			if err != nil {
 				if portTaken(port) {

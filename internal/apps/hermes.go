@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -287,12 +288,22 @@ var hermesWait, hermesEvery = 2 * time.Minute, 2 * time.Second
 // WaitForHermes waits until the gateway of the Hermes in the container
 // name is ready, and says so when it waits, and when in vain: right after
 // a start, Hermes' chat finds no gateway yet ("service_manager_unavailable",
-// CI run 49558237166). kp hermes waits before Hermes' commands; kp up and
-// the agents wait for none: no agent reaches Hermes, and a setup of the
-// student's own, such as a wrong token for Telegram, can keep its gateway
-// down for good (Hermes' docs, "Gateway internals": exit 78).
+// CI run 49558237166), and its start writes its settings, so that a line
+// set meanwhile may be gone (CI run 49578463436). kp hermes waits before
+// Hermes' commands, and kp up before it writes Hermes' key, at the first
+// start and at a change of the key; the agents wait for none. It waits
+// until hermesWait after the container's start at most: a gateway that
+// is not ready then does not start any more, as with a wrong token for
+// Telegram (Hermes' docs, "Gateway internals": exit 78), and kp hermes
+// doctor or logs, which show why, should not wait for it.
 func (m *Manager) WaitForHermes(ctx context.Context, name string) {
 	deadline := time.Now().Add(hermesWait)
+	out, _ := output(ctx, m.Podman, nil, "container", "inspect", "--format", "{{.State.StartedAt.Unix}}", name)
+	if started, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64); err == nil && started > 0 {
+		if end := time.Unix(started, 0).Add(hermesWait); end.Before(deadline) {
+			deadline = end
+		}
+	}
 	for asked := 0; ; asked++ {
 		// "Exit 0 means ready" (Hermes' cli-commands.md of v1.0.4), with
 		// its own deadline, and one for podman's exec, which a stuck
@@ -304,7 +315,7 @@ func (m *Manager) WaitForHermes(ctx context.Context, name string) {
 		case err == nil:
 			return
 		case time.Now().After(deadline):
-			m.say("! Hermes' gateway is not ready after %s. See what it does with: kp logs hermes", hermesWait)
+			m.say("! Hermes' gateway does not run. See why with: kp logs hermes")
 			return
 		case asked == 0:
 			m.say("Hermes is starting. kingo-pod waits for it, %s at most.", hermesWait)
