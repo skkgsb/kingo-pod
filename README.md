@@ -341,6 +341,9 @@ the last one.
 
 ## Undo
 
+`kp undo` is a beta: it has had little testing so far (Frank, 15 Dec 2026),
+and the guide says so.
+
 `kp undo` shows the moments kingo-pod saved, the newest first, with why:
 before a session, before an update, before an undo, saved by you. Pick one,
 then what should go back: everything, your files only, n8n only, Langflow

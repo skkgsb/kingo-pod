@@ -526,6 +526,10 @@ moment** saves how it is now, before you try something risky. The entry
 start of the course. A project without a course has these moments too, for
 its files.
 
+**`kp undo` is still a beta: it has had little testing so far.** Before you
+undo something that matters, copy the files you need to keep somewhere
+else, and check what comes back.
+
 ![kingo-pod saves your project before each session and before an update, and
 when you save a moment yourself. kp undo takes you back to one of them, with
 everything or a part, and saves how it is now first.](img/student-undo.svg)
