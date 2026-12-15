@@ -89,6 +89,9 @@ func TestUpStartsHermes(t *testing.T) {
 	if len(run) < 3 || !slices.Equal(run[len(run)-3:], []string{img, "gateway", "run"}) {
 		t.Errorf("run: %v", run)
 	}
+	if len(f.called("exec", "kingo-pod-om-2027-hermes", hermesBin, "gateway", "ensure")) == 0 || !slices.Contains(said, "✓ Hermes is running") {
+		t.Errorf("no wait for the gateway: %q %v", said, f.calls)
+	}
 	if !slices.ContainsFunc(said, func(s string) bool { return strings.Contains(s, "Hermes got no key for a model") }) {
 		t.Errorf("said: %q", said)
 	}
@@ -172,6 +175,9 @@ func TestSetUpHermes(t *testing.T) {
 	}
 	if !slices.EqualFunc(f.called("restart"), [][]string{{"restart", "-t", "30", box}}, slices.Equal) {
 		t.Errorf("restart: %v", f.calls)
+	}
+	if len(f.called("exec", box, hermesBin, "gateway", "ensure")) != 1 {
+		t.Errorf("no wait for the gateway after the restart: %v", f.calls)
 	}
 
 	// as it was: only the look into .env

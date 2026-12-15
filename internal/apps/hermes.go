@@ -46,6 +46,10 @@ func init() {
 	appHooks["hermes"] = hooks{
 		args:    hermesArgs,
 		command: []string{"gateway", "run"},
+		// "Exit 0 means ready" (Hermes' cli-commands.md of v1.0.4); right
+		// after a start, kp hermes chat found no gateway yet (CI run
+		// 49558237166)
+		ready: []string{hermesBin, "gateway", "ensure", "--timeout", "20"},
 		setUp: func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error {
 			return m.setUpHermes(ctx, c, sec, save)
 		},
@@ -191,7 +195,7 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 	}
 	name := c.Container("hermes")
 	_, err := output(ctx, m.Podman, nil, "exec", "-u", "hermes", name, "grep", "-q", "^"+r.Env+"=", "/opt/data/.env")
-	put := func() error { return m.hermesPut(ctx, name, k, r) }
+	put := func() error { return m.hermesPut(ctx, c, k, r) }
 	err = sec.put(slot("hermes", "model"), sumOf(r, k.Sum), err == nil, put, put, save)
 	if m.skipKey(ctx, "Hermes", err) {
 		return nil
@@ -199,9 +203,10 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 	return err
 }
 
-// hermesPut writes the key k and the route r into Hermes in the container
-// name, and starts it again.
-func (m *Manager) hermesPut(ctx context.Context, name string, k Key, r hermesRoute) error {
+// hermesPut writes the key k and the route r into the course c's Hermes,
+// starts it again, and waits until its gateway is ready.
+func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute) error {
+	name := c.Container("hermes")
 	v, err := k.open(ctx)
 	if err != nil {
 		return err
@@ -216,6 +221,8 @@ func (m *Manager) hermesPut(ctx context.Context, name string, k Key, r hermesRou
 		return err
 	}
 	hermes, _ := Lookup("hermes")
-	_, err = output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), name)
-	return err
+	if _, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), name); err != nil {
+		return err
+	}
+	return m.waitFor(ctx, c, []App{hermes}, false)
 }

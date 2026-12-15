@@ -165,6 +165,14 @@ func TestHermesInPodman(t *testing.T) {
 		}
 	}
 	w.podmanOut(t, "restart", "-t", "30", box)
+	ready := false // as kingo-pod waits after a start (hooks.ready)
+	for end := time.Now().Add(2 * time.Minute); !ready && time.Now().Before(end); time.Sleep(time.Second) {
+		_, err := w.podman("", "exec", box, "/opt/hermes/bin/hermes", "gateway", "ensure", "--timeout", "20")
+		ready = err == nil
+	}
+	if !ready {
+		t.Error("the gateway was not ready within 2 minutes of a restart")
+	}
 	if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
 		t.Errorf("chat: %d %s %s", code, out, e)
 	}

@@ -881,7 +881,7 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 	var late []string
 	var stopped []App
 	for _, a := range apps {
-		if a.Health == "" {
+		if a.Health == "" && appHooks[a.Name].ready == nil {
 			if a.Port == 0 {
 				wg.Go(func() {
 					select {
@@ -914,7 +914,11 @@ func (m *Manager) waitFor(ctx context.Context, c Course, apps []App, say bool) e
 				}
 				return gone
 			}) && !gone {
-				if say {
+				switch {
+				case !say:
+				case a.Port == 0:
+					m.say("✓ %s is running", a.Label)
+				default:
 					m.say("✓ %s is running at http://localhost:%d", a.Label, c.HostPort(a))
 				}
 				return
@@ -951,8 +955,13 @@ func (m *Manager) running(ctx context.Context, name string) bool {
 	return err != nil || strings.TrimSpace(string(out)) != "false"
 }
 
-// answers reports whether a answers on its health address now.
+// answers reports whether a answers on its health address now; an app
+// without one, whether its command for that ends well (hooks.ready).
 func (m *Manager) answers(ctx context.Context, c Course, a App) bool {
+	if ready := appHooks[a.Name].ready; a.Health == "" && ready != nil {
+		_, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", c.Container(a.Name)}, ready)...)
+		return err == nil
+	}
 	return m.answersAt(ctx, c.HostPort(a), a.Health)
 }
 
