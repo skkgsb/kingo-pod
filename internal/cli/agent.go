@@ -71,17 +71,17 @@ func (a *App) agentCmds() []*cobra.Command {
 		},
 	})
 	out = append(out, &cobra.Command{
-		Use:                "sandbox-exec [--opencode-server <port> | --codex] -- <program> …",
+		Use:                "sandbox-exec [--opencode-server <port> | --codex | --pi] -- <program> …",
 		Short:              "start the agent inside the sandbox (nono runs this)",
 		Hidden:             true,
 		DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			port, codex := "", false
+			port, inner := "", ""
 			switch {
 			case len(args) >= 2 && args[0] == "--opencode-server":
 				port, args = args[1], args[2:]
-			case len(args) >= 1 && args[0] == "--codex":
-				codex, args = true, args[1:]
+			case len(args) >= 1 && (args[0] == "--codex" || args[0] == "--pi"):
+				inner, args = args[0], args[1:]
 			}
 			if len(args) > 0 && args[0] == "--" {
 				args = args[1:]
@@ -94,18 +94,22 @@ func (a *App) agentCmds() []*cobra.Command {
 					return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
 			}
-			if codex {
-				argv, err := agent.CodexArgv(args, os.Getenv("OPENROUTER_BASE_URL"))
+			if inner != "" {
+				argv, set, err := agent.Inside(inner, args, os.Getenv)
 				if err != nil {
-					return fmt.Errorf("Codex did not start: %w. Send these lines and the output of kp status --all to your teacher", err)
+					return fmt.Errorf("%w. Send these lines and the output of kp status --all to your teacher", err)
+				}
+				for k, v := range set {
+					os.Setenv(k, v) // the process is the agent's next
 				}
 				args = argv
 			}
+			env := os.Environ()
 			if port == "" {
-				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, os.Environ()))
+				return fmt.Errorf("kingo-pod could not start the agent: %w", sandbox.Exec(args, env))
 			}
 			// the server and OpenCode share a password no other program knows
-			env := append(os.Environ(), "OPENCODE_PASSWORD="+rand.Text())
+			env = append(env, "OPENCODE_PASSWORD="+rand.Text())
 			code, err := sandbox.RunWithServer(agent.OpenCodeServer(args[0], port), args, env)
 			if err != nil {
 				if portTaken(port) {
@@ -530,16 +534,15 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 // read the course that says where the key goes; models.toml no longer
 // says where a model on this laptop is; the provider that its course
 // names does not offer the agent's API (plan "Anbieter mit
-// Adresse"); Anthropic's keys are for Claude Code only. Else there is no
-// key yet.
+// Adresse"); Anthropic's keys are for Claude Code and pi only. Else there
+// is no key yet.
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
-	api := provider.AgentAPI(agent)
 	for _, k := range f.Keys {
 		if err := ms.whyNot(p, agent, k); err != nil {
 			return err
 		}
 	}
-	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && !provider.Anthropic.Speaks(api) {
+	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && provider.Anthropic.APIFor(agent) == "" {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
 	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
@@ -558,7 +561,7 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 		return errors.New(lostLocal(k))
 	case km.CourseErr != nil:
 		return unreadCourse(k, km)
-	case km.Provider.Named() && !km.Provider.Speaks(provider.AgentAPI(agent)):
+	case km.Provider.Named() && km.Provider.APIFor(agent) == "":
 		return errors.New(notOffered(agent, k, km))
 	}
 	return nil
@@ -584,13 +587,13 @@ func (a *App) backToKey(l *project.List, p *project.Project, agent string) strin
 // kpc and kpo."
 func notOffered(agent string, k keys.Key, km keyModel) string {
 	with := agentsOf(km.Provider)
-	label, api := versions.Label(agent), provider.AgentAPI(agent)
+	label, needs := versions.Label(agent), provider.AgentAPITitles(agent)
 	if km.From == fromAddress {
 		return fmt.Sprintf("%s needs %s, and you gave your key %q no address for it. That key works with %s. To give it one: kp keys add %q --replace --address %s=<address> --address …",
-			label, api.Title(), k.Name, andList(with), k.Name, api)
+			label, needs, k.Name, andList(with), k.Name, provider.AgentAPI(agent))
 	}
 	return fmt.Sprintf("%s needs %s, which %s does not offer for the course %s. Its key works with %s",
-		label, api.Title(), km.Provider.Name, km.Course, andList(with))
+		label, needs, km.Provider.Name, km.Course, andList(with))
 }
 
 // checkAtStart asks the provider about k in a few seconds; without an

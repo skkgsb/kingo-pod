@@ -106,7 +106,7 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.Out, "dry run: kingo-pod would run %s\n", strings.Join(argv, " "))
 		return nil
 	}
-	if len(args) == 0 || args[0] == "chat" { // a chat needs Hermes' gateway
+	if apps.HermesWaits(args) {
 		m.WaitForHermes(ctx, name)
 	}
 	code, err := a.Spawn(a.cwd(), path, argv, a.Environ())

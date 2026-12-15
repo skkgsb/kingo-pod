@@ -603,6 +603,17 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	cmd := w.command(ctx, env, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	return out.String(), err
+}
+
+// command is kp with env added, as a student starts it in this world,
+// until ctx ends.
+func (w *world) command(ctx context.Context, env []string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, filepath.Join(w.bin, "kp"), args...)
 	cmd.Dir = w.home
 	cmd.Env = []string{
@@ -624,9 +635,6 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 		"KINGO_TEST_PSQL=kingo-pod",
 	}
 	cmd.Env = append(cmd.Env, env...)
-	cmd.Stdin = strings.NewReader(stdin)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
 	// After wait the context kills kp, which has become nono, with the
 	// agent below it: the whole group, as kp's own probe of the shell
 	// does (internal/shell). An agent that called tools for 20 minutes
@@ -636,8 +644,7 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 30 * time.Second
-	err := cmd.Run()
-	return out.String(), err
+	return cmd
 }
 
 func TestClaudeCodeInTheSandbox(t *testing.T) {
@@ -752,19 +759,26 @@ func (w *world) practice(change func(*project.Project)) {
 	}
 }
 
+// anthropicKeyOnly gives the world an Anthropic key in place of the
+// course key.
+func (w *world) anthropicKeyOnly() {
+	w.t.Helper()
+	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
+		w.t.Fatalf("keys remove: %v\n%s", err, out)
+	}
+	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
+		w.t.Fatalf("keys add: %v\n%s", err, out)
+	}
+	w.key, w.claude = anthropicKey, true
+}
+
 // kc with an Anthropic key: Claude Code asks for Claude's models, nono
 // puts the key into the requests as Bearer, as for OpenRouter's, and the
 // sandbox holds as there (plan of step 3, part 3k). Then kpc without the
 // switch asks before the command (askFirst).
 func TestClaudeCodeWithAnthropicKey(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.kingo("", time.Minute, "keys", "remove", "course key", "--yes"); err != nil {
-		t.Fatalf("keys remove: %v\n%s", err, out)
-	}
-	if out, err := w.kingo(anthropicKey+"\n", time.Minute, "keys", "add", "claude"); err != nil {
-		t.Fatalf("keys add: %v\n%s", err, out)
-	}
-	w.key, w.claude = anthropicKey, true
+	w.anthropicKeyOnly()
 	// Claude Code's own switch, which wins over the mode in kp's settings
 	// as --permission-mode does (strict); kp says so, and the laptop stays
 	// closed (Frank, 12 Dec 2026)
@@ -919,7 +933,7 @@ func (w *world) check(out string) (line func(string) string) {
 	keyInjected := false
 	for _, n := range w.model.Notes() {
 		t.Logf("model saw: %s %s model=%s auth=%.24s… results=%d", n.Kind, n.Path, n.Model, n.Auth, len(n.Results))
-		if n.Kind == "tool call" && n.Auth == "Bearer "+w.key {
+		if n.Kind == "tool call" && (n.Auth == "Bearer "+w.key || n.Auth == "x-api-key "+w.key) {
 			keyInjected = true
 		}
 		if n.Kind == "last words" {

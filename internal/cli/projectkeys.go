@@ -464,7 +464,9 @@ func agentLabel(kind, name string, m keyModel) string {
 	case kind == "openrouter":
 		return fmt.Sprintf("OpenRouter's: %s (key %q)", m, name)
 	case kind == "anthropic":
-		return fmt.Sprintf("Anthropic's: Claude's models, for Claude Code; OpenCode and Codex take OpenRouter's (key %q)", name)
+		_, with := agentsSpeaking(provider.Messages, true)
+		_, without := agentsSpeaking(provider.Messages, false)
+		return fmt.Sprintf("Anthropic's: Claude's models, for %s; %s take OpenRouter's (key %q)", andList(with), andList(without), name)
 	}
 	return fmt.Sprintf("%s (key %q)", keys.KindName(kind), name)
 }
@@ -540,5 +542,7 @@ func agentsKind(p project.Project, kinds []string) string {
 // errOnlyAnthropic: kpo or kpx found only Anthropic keys, which OpenCode
 // and Codex cannot take; add is the command that adds an OpenRouter key.
 func errOnlyAnthropic(agentName, add string) error {
-	return errors.New(versions.Label(agentName) + " takes only an OpenRouter key, and you have none yet. Claude Code takes your Anthropic key, so you can start it with kpc. Or add an OpenRouter key: " + add)
+	shortcuts, labels := agentsSpeaking(provider.Messages, true)
+	return fmt.Errorf("%s takes only an OpenRouter key, and you have none yet. %s take your Anthropic key, so you can start them with %s. Or add an OpenRouter key: %s",
+		versions.Label(agentName), andList(labels), orList(shortcuts), add)
 }

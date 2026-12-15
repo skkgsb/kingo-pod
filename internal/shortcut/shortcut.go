@@ -1,6 +1,6 @@
 // Package shortcut is the one list of kingo-pod's shortcuts (Skizze,
 // "Befehle"): kpc Claude Code, kpo OpenCode, kpx Codex (Frank, 8 Dec
-// 2026). Each starts its agent as its last start in the project did, with
+// 2026), kpp pi (part W; Frank, 16 Dec 2026: "kpp"). Each starts its agent as its last start in the project did, with
 // the same of kp's switches --yolo and --continue; the agent's long name
 // (kp claude) starts with only the switches its line names (part O; Frank,
 // 14 Dec 2026: "i'd have all long like kp claude --... and set kpc to what
@@ -19,16 +19,16 @@ import "strings"
 // Shortcut is one of them.
 type Shortcut struct {
 	Name  string // "kpc"
-	Agent string // "claude", "opencode" or "codex"
+	Agent string // "claude", "opencode", "codex" or "pi"
 }
 
 var agents = []struct {
 	letter, agent string
 	login         bool // the agent takes --login now
-}{{"c", "claude", true}, {"o", "opencode", false}, {"x", "codex", false}}
+}{{"c", "claude", true}, {"o", "opencode", false}, {"x", "codex", false}, {"p", "pi", false}}
 
 // All are the shortcuts, in the order of the right-click menu: kpc, kpo,
-// kpx.
+// kpx, kpp.
 var All = func() []Shortcut {
 	var out []Shortcut
 	for _, a := range agents {

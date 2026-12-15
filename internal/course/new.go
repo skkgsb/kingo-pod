@@ -44,7 +44,7 @@ changes = "First version."
 
 # These are the keys the course needs. kingo-pod asks each student once for
 # each key, checks the key, and keeps it on the laptop, outside the project.
-# for says who uses the key: "agents" (Claude Code, OpenCode and Codex),
+# for says who uses the key: "agents" (Claude Code, OpenCode, Codex and pi),
 # "langflow", "n8n" or "hermes".
 # The agents never see the key itself. Langflow gets it as a global
 # variable named like the kind of the key, for example "openrouter", and

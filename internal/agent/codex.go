@@ -27,13 +27,14 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // codexProvider is the name of kingo's provider in Codex's config, for
 // the key of any provider. nono
 // puts the address of its proxy for the route into OPENROUTER_BASE_URL only
 // when the agent starts, so the address is not in the file:
-// kp sandbox-exec --codex adds it to Codex's command line (CodexArgv).
+// kp sandbox-exec --codex adds it to Codex's command line (codexArgv).
 const codexProvider = "openrouter"
 
 // codexMatcher is the tool name Codex gives its hooks for every tool that
@@ -75,7 +76,7 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	// student's own guidance, which Codex reads always: there kingo puts
 	// the text of the project's AGENTS.md and of those files, as they are
 	// at this start.
-	p.Files[filepath.Join(f.cfg, "AGENTS.md")] = []byte(codexBriefing(r, e))
+	p.Files[filepath.Join(f.cfg, "AGENTS.md")] = []byte(agentBriefing(r, e))
 	// Codex reads CODEX_HOME/AGENTS.override.md in place of AGENTS.md
 	// (codex-home/src/instructions): one the agent wrote would hide
 	// kingo's at every later start.
@@ -88,7 +89,7 @@ func codex(r Request, e Env, f folders, p *Plan, set, inside map[string]string) 
 	p.Files[filepath.Join(f.cfg, "config.toml")] = append([]byte("# kingo-pod writes this file at each start of Codex; what you change here goes then.\n"), data...)
 	p.Profile = routeProfile("codex", r, e, f)
 	if !r.keyProvider().Local {
-		// the address of nono's proxy (CodexArgv); a model on this
+		// the address of nono's proxy (codexArgv); a model on this
 		// laptop has its own in config.toml (codexConfig)
 		p.inner = []string{"--codex"}
 	}
@@ -196,7 +197,7 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 
 // codexModelProvider is kingo's provider in Codex's config.toml: nono's
 // stand-in for the key in OPENROUTER_API_KEY, which its proxy swaps for
-// the key, at the address of nono's proxy (CodexArgv); for a model on
+// the key, at the address of nono's proxy (codexArgv); for a model on
 // this laptop its own address, past nono's proxy (Build), and no key.
 func codexModelProvider(r Request) map[string]any {
 	prov := r.keyProvider()
@@ -244,13 +245,15 @@ func realPath(p string) string {
 	}
 }
 
-// codexBriefing is CODEX_HOME/AGENTS.md: the project's AGENTS.md, the
-// files it names with @ (the briefing, the notes of the last session), and
-// what holds for this start only (startNote). kingo reads the project's
+// agentBriefing is the briefing of an agent that follows no @ in
+// AGENTS.md, Codex's CODEX_HOME/AGENTS.md and pi's --append-system-prompt:
+// the project's AGENTS.md, the files it names with @ (the briefing, the
+// notes of the last session), and what holds for this start only
+// (startNote). kingo reads the project's
 // files outside the sandbox, so never through a link (project.ReadOwn).
-func codexBriefing(r Request, e Env) string {
+func agentBriefing(r Request, e Env) string {
 	var b strings.Builder
-	b.WriteString("<!-- kingo-pod writes this file at each start of Codex. -->\n")
+	fmt.Fprintf(&b, "<!-- kingo-pod writes this file at each start of %s. -->\n", versions.Label(r.Agent))
 	root, err := os.OpenRoot(r.Dir)
 	if err == nil {
 		defer root.Close()
@@ -293,16 +296,16 @@ func codexBriefing(r Request, e Env) string {
 	return b.String()
 }
 
-// CodexArgv is Codex's command line inside the sandbox, with the address of
+// codexArgv is Codex's command line inside the sandbox, with the address of
 // nono's proxy, which nono sets only there (OPENROUTER_BASE_URL): kingo's
 // provider gets it with -c, which Codex takes before a subcommand too
 // (utils/cli/src/config_override.rs: global) and reads as TOML.
-func CodexArgv(argv []string, base string) ([]string, error) {
+func codexArgv(argv []string, base string) ([]string, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("there is no program to start")
 	}
-	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") || strings.ContainsAny(base, "\"\\'\n\r\t ") {
-		return nil, fmt.Errorf("the sandbox gave no address for the model (OPENROUTER_BASE_URL is %q)", base)
+	if err := checkProxyBase(base); err != nil {
+		return nil, err
 	}
 	return append([]string{argv[0], "-c", "model_providers." + codexProvider + `.base_url="` + base + `"`}, argv[1:]...), nil
 }

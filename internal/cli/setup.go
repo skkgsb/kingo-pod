@@ -399,7 +399,7 @@ func (a *App) uninstall(yes, all bool) error {
 			return errors.New("kp uninstall asks before it takes kingo-pod off this laptop. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
 		}
 		ok, err := a.confirmWith("Take kingo-pod off this laptop?",
-			"kingo-pod takes out itself, nono, Claude Code, OpenCode and Codex as kingo-pod got them, its lines for your terminal and its right-click entries. Your projects stay.")
+			"kingo-pod takes out itself, nono, Claude Code, OpenCode, Codex and pi as kingo-pod got them, its lines for your terminal and its right-click entries. Your projects stay.")
 		if err != nil {
 			return err
 		}

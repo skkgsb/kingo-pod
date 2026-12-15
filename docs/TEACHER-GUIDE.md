@@ -557,5 +557,5 @@ kingo-pod's locks may not hold for their agents then. `kp projects` and
 `kp status --all` name such flags beside the project, for each shortcut,
 without their values. Each agent keeps its own, and the agent's long name
 without `--nono` drops them: `kp claude` for `kpc`, `kp opencode` for
-`kpo`, `kp codex` for `kpx`. [The notes on the sandbox](sandbox.md) say
+`kpo`, `kp codex` for `kpx`, `kp pi` for `kpp`. [The notes on the sandbox](sandbox.md) say
 what each flag opens.

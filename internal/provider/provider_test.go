@@ -77,8 +77,8 @@ func TestForAgent(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %v, want %v", agent, got, want)
 		}
-		if a := AgentAPI(agent); a != "" && AgentOf(a) != agent {
-			t.Errorf("%q: AgentOf(%s) = %q", agent, a, AgentOf(a))
+		if a := AgentAPI(agent); a != "" && !AgentSpeaks(agent, a) {
+			t.Errorf("%q does not speak its own %s", agent, a)
 		}
 	}
 	if !slices.Equal(ForAgents(), []string{"openrouter", "anthropic"}) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,6 +68,16 @@ var hermesArgs = []string{"--read-only", "--cap-drop", "all", "--cap-add", "CHOW
 // hermesBin is Hermes' command in its image: as root it drops to Hermes'
 // user itself (docker/hermes-exec-shim.sh).
 const hermesBin = "/opt/hermes/bin/hermes"
+
+// HermesWaits reports whether kp hermes waits for Hermes' gateway
+// (WaitForHermes) before Hermes' command with args: a chat needs it, and
+// a change of its settings while it starts may be lost, as its start
+// writes them too (CI run 49578463436: the model the test had set was
+// gone after kp down and kp up). Not hermes gateway …, which sets the
+// gateway up or looks at it, also when it does not start, nor --help.
+func HermesWaits(args []string) bool {
+	return len(args) == 0 || args[0] != "gateway" && !strings.HasPrefix(args[0], "-")
+}
 
 // HermesExec is the podman command line that runs Hermes' command with
 // args in the container name: with a terminal when tty, as kp hermes
@@ -263,7 +274,11 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 
 // hermesEnv runs hermesEnvScript in the container name: the line set=key
 // into Hermes' .env, the key through stdin, and the lines of drop out.
+// kp's every change of Hermes begins here, once Hermes' gateway is up:
+// its start writes the settings too, and a line kp wrote meanwhile may be
+// gone (CI run 49578463436, with the test's own lines).
 func (m *Manager) hermesEnv(ctx context.Context, name, set, key string, drop ...string) error {
+	m.WaitForHermes(ctx, name)
 	_, err := output(ctx, m.Podman, strings.NewReader(key), slices.Concat([]string{"exec", "-i", "-u", "hermes", name, "/usr/local/bin/python3", "-I", "-c", hermesEnvScript, set}, drop)...)
 	return err
 }
@@ -283,12 +298,22 @@ var hermesWait, hermesEvery = 2 * time.Minute, 2 * time.Second
 // WaitForHermes waits until the gateway of the Hermes in the container
 // name is ready, and says so when it waits, and when in vain: right after
 // a start, Hermes' chat finds no gateway yet ("service_manager_unavailable",
-// CI run 49558237166). kp hermes waits before a chat; kp up and the agents
-// wait for none: no agent reaches Hermes, and a setup of the student's own,
-// such as a wrong token for Telegram, can keep its gateway down for good
-// (Hermes' docs, "Gateway internals": exit 78).
+// CI run 49558237166), and its start writes its settings, so that a line
+// set meanwhile may be gone (CI run 49578463436). kp hermes waits before
+// Hermes' commands, and kp up before it writes Hermes' key, at the first
+// start and at a change of the key; the agents wait for none. It waits
+// until hermesWait after the container's start at most: a gateway that
+// is not ready then does not start any more, as with a wrong token for
+// Telegram (Hermes' docs, "Gateway internals": exit 78), and kp hermes
+// doctor or logs, which show why, should not wait for it.
 func (m *Manager) WaitForHermes(ctx context.Context, name string) {
 	deadline := time.Now().Add(hermesWait)
+	out, _ := output(ctx, m.Podman, nil, "container", "inspect", "--format", "{{.State.StartedAt.Unix}}", name)
+	if started, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64); err == nil && started > 0 {
+		if end := time.Unix(started, 0).Add(hermesWait); end.Before(deadline) {
+			deadline = end
+		}
+	}
 	for asked := 0; ; asked++ {
 		// "Exit 0 means ready" (Hermes' cli-commands.md of v1.0.4), with
 		// its own deadline, and one for podman's exec, which a stuck
@@ -300,7 +325,7 @@ func (m *Manager) WaitForHermes(ctx context.Context, name string) {
 		case err == nil:
 			return
 		case time.Now().After(deadline):
-			m.say("! Hermes' gateway is not ready after %s. See what it does with: kp logs hermes", hermesWait)
+			m.say("! Hermes' gateway does not run. See why with: kp logs hermes")
 			return
 		case asked == 0:
 			m.say("Hermes is starting. kingo-pod waits for it, %s at most.", hermesWait)

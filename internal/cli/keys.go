@@ -43,8 +43,9 @@ func (a *App) keysCmd() *cobra.Command {
 			"With an OpenRouter key, the agents take kingo-pod's model, " + keys.KingoModelName + ",\n" +
 			"unless you choose another with --model.\n" +
 			"For the key of another provider, give with --address where each of its\n" +
-			"APIs is, as its docs say: anthropic=<url> for kpc, openai-chat=<url> for\n" +
-			"kpo, openai-responses=<url> for kpx. A url alone counts for all three.\n" +
+			"APIs is, as its docs say: anthropic=<url> for kpc, openai-chat=<url>\n" +
+			"for kpo and kpp, openai-responses=<url> for kpx. A url alone counts\n" +
+			"for all three.\n" +
 			"Give the model there with --model, the tokens it holds with --context.\n" +
 			"For a model on this laptop, such as in Ollama, press Enter in place of\n" +
 			"a key, or give its address: --address " + ollamaServer + ".",

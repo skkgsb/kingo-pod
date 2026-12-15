@@ -59,20 +59,20 @@ Mac program itself, so macOS shows no warning.
 
 - on a Mac, the right-click entries for a folder in the Finder, under
   Quick Actions, one for each shortcut, all ticked at first: "kingo-pod:
-  Claude Code" (`kpc`), "kingo-pod: OpenCode" (`kpo`) and "kingo-pod:
-  Codex" (`kpx`). Each starts its agent as last time in the folder's
+  Claude Code" (`kpc`), "kingo-pod: OpenCode" (`kpo`), "kingo-pod:
+  Codex" (`kpx`) and "kingo-pod: pi" (`kpp`). Each starts its agent as last time in the folder's
   project. An entry of kp 2.0.0-rc.25 and before (`kpcy`, `kpcyl`, ticked
   at first then) becomes its agent's
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
-Then it gets nono, Claude Code and OpenCode (Codex comes with the first `kpx`), and Chrome without a window,
+Then it gets nono, Claude Code and OpenCode (Codex comes with the first `kpx`, pi with the first `kpp`), and Chrome without a window,
 Node.js and playwright-core for look and clickthrough (about 180 MB; under
 Linux it asks to install the libraries and fonts Chrome needs, with sudo
 apt-get), and writes
 its lines into the file a new terminal reads (`~/.zshrc`; for bash
 `~/.bashrc`, on a Mac `~/.bash_profile`): `~/.local/bin` on the PATH, the
-shortcuts (`kpc`, `kpo`, `kpx`), and Tab completion. It keeps a copy of
+shortcuts (`kpc`, `kpo`, `kpx`, `kpp`), and Tab completion. It keeps a copy of
 the file first, changes nothing outside its two marked lines, and asks
 before it takes a name that means something in your terminal already.
 Last, it makes the playground, `~/projects/kp-playground`: a project of the
@@ -767,6 +767,22 @@ follow the `@` of the project's `AGENTS.md`. kingo-pod writes Codex's
 `config.toml` at each start. Codex's own web search is off: it runs at
 OpenAI, which an OpenRouter key does not reach; the agent reads pages
 with curl, as the others do. Only an OpenRouter key works with Codex.
+
+## pi
+
+`kpp` starts pi (Mario Zechner's and Earendil's small coding agent, MIT, a
+fixed copy, 1.10.0) in the sandbox, as `kpx` starts Codex (part W; Yanbo's
+idea). kingo-pod gets it at the first `kpp` (about 56 MB). pi speaks
+OpenAI's Chat Completions API with an OpenRouter key, a provider at an
+address and a model on your laptop, and Anthropic's Messages API with an
+Anthropic key, where it starts with Claude Sonnet 5.5 (`/model` in pi, or
+`kpp --model <ID>`, picks another). kingo-pod gives it, per project, its
+own folder (`agents/pi/<project ID>/`, pi's `PI_CODING_AGENT_DIR`) with its
+`models.json` and the apps' and the browser's MCP servers, the
+conversations in `ai-sessions/pi/`, the project's skills and the briefing's
+text. pi has no questions of its own: kingo-pod's extension asks before each
+command and each change of a file, unless you start it with `--yolo`.
+pi loads no extension or package by itself, only one you name with `-e`.
 
 ## Touch ID for your keys
 

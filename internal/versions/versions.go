@@ -62,12 +62,12 @@ var Tools = []string{"browser", "node", "playwright", "uv", "pnpm"}
 
 // Names are the programs kingo gets, in the order it names them: the
 // sandbox, the agents, and the Tools.
-var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex"}, Tools)
+var Names = slices.Concat([]string{"nono", "claude", "opencode", "codex", "pi"}, Tools)
 
 // Platform is this laptop's platform, as versions.toml names it.
 func Platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
-// Item returns the download of a program ("nono", "claude", "opencode", "codex")
+// Item returns the download of a program ("nono", "claude", "opencode", "codex", "pi")
 // for a platform.
 func Item(name, platform string) (fetch.Item, error) {
 	p, ok := programs[name]

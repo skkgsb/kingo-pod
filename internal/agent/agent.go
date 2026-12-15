@@ -52,7 +52,7 @@ const localToken = "kingo-pod"
 // Request is what the student asked for: kpc, kpo, kpx or kp claude, kp
 // opencode, kp codex, with kp's switches.
 type Request struct {
-	Agent    string   // "claude", "opencode" or "codex"
+	Agent    string   // "claude", "opencode", "codex" or "pi"
 	Yolo     bool     // --yolo: no questions before commands
 	Login    bool     // --login: the student's own subscription (Claude Code only)
 	Continue bool     // --continue: the project's last session (Frank, 12 Dec 2026)
@@ -345,9 +345,10 @@ func AsklessNote(r Request) string {
 }
 
 // notTheirs are kp's switches that the agent itself does not know:
-// Claude Code neither --yolo nor --login, Codex no --continue, and none of
-// them kpOnly; OpenCode has --yolo, --login and --continue of its own.
-var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}}
+// Claude Code and pi neither --yolo nor --login, Codex no --continue, and
+// none of them kpOnly; OpenCode has --yolo, --login and --continue of its
+// own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}, "pi": {"--yolo", "--login"}}
 
 // kpOnly are kp's switches that no agent has.
 var kpOnly = []string{"--key", "--nono"}
@@ -386,6 +387,62 @@ func agentOptions(args []string) []string {
 	return args
 }
 
+// mcpServers are the apps' MCP servers and the project's browser in the
+// form Claude Code and pi read (mcpServers), with the agent's own fields
+// for an app's server and for the browser's: an app's token by its
+// variable, never in the file; the browser as a program of the agent's
+// own, so it runs inside the sandbox, with the agent's environment.
+func mcpServers(e Env, app, browser map[string]any) map[string]any {
+	servers := map[string]any{}
+	if e.Apps != nil {
+		for name, m := range e.Apps.MCP {
+			s := map[string]any{"url": m.URL, "headers": map[string]string{"Authorization": "Bearer ${" + m.TokenVar + "}"}}
+			maps.Copy(s, app)
+			servers[name] = s
+		}
+	}
+	if e.BrowserMCP != "" {
+		s := map[string]any{"command": e.BrowserMCP, "args": []string{}}
+		maps.Copy(s, browser)
+		servers[tools.MCPServer] = s
+	}
+	return servers
+}
+
+// Inside is the command line argv of the agent of kp sandbox-exec's
+// switch inner (Plan.inner: --codex, --pi) inside the sandbox, and the
+// variables to set there: the address of nono's proxy, which nono sets
+// only there (OPENROUTER_BASE_URL), goes into Codex's line (codexArgv)
+// and pi's agent folder (piSession).
+func Inside(inner string, argv []string, getenv func(string) string) ([]string, map[string]string, error) {
+	base := getenv("OPENROUTER_BASE_URL")
+	switch inner {
+	case "--codex":
+		argv, err := codexArgv(argv, base)
+		if err != nil {
+			return nil, nil, fmt.Errorf("Codex did not start: %w", err)
+		}
+		return argv, nil, nil
+	case "--pi":
+		dir, err := piSession(getenv("PI_CODING_AGENT_DIR"), base, getenv("TMPDIR"))
+		if err != nil {
+			return nil, nil, fmt.Errorf("pi did not start: %w", err)
+		}
+		return argv, map[string]string{"PI_CODING_AGENT_DIR": dir}, nil
+	}
+	return nil, nil, fmt.Errorf("kingo-pod knows no agent of %s", inner)
+}
+
+// checkProxyBase checks the address of nono's proxy that nono set inside
+// the sandbox (OPENROUTER_BASE_URL), before it goes into an agent's
+// settings as text (codexArgv, piSession).
+func checkProxyBase(base string) error {
+	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") || strings.ContainsAny(base, "\"\\'\n\r\t ") {
+		return fmt.Errorf("the sandbox gave no address for the model (OPENROUTER_BASE_URL is %q)", base)
+	}
+	return nil
+}
+
 // Build works out the plan.
 func Build(r Request, e Env) (Plan, error) {
 	if e.Apps != nil && e.BrowserMCP != "" {
@@ -398,14 +455,14 @@ func Build(r Request, e Env) (Plan, error) {
 	}
 	name := versions.Label(r.Agent)
 	prov := r.keyProvider()
-	api := provider.AgentAPI(r.Agent)
+	api := prov.APIFor(r.Agent)
 	switch {
 	case !r.Login && r.KeyID == "":
 		return Plan{}, errors.New("kingo-pod has no key for the model")
 	case prov.Kind == "":
 		return Plan{}, errors.New("kingo-pod knows no provider for the key")
-	case !prov.Speaks(api):
-		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, api.Title(), prov.Name)
+	case api == "":
+		return Plan{}, fmt.Errorf("%s needs %s, which %s does not offer", name, provider.AgentAPITitles(r.Agent), prov.Name)
 	case r.Model.ID != "" && (r.Login || r.anthropic()):
 		return Plan{}, errors.New("a login and an Anthropic key take Claude's models, not a model that kingo-pod names")
 	case prov.Named() && r.Model.ID == "":
@@ -459,6 +516,8 @@ func Build(r Request, e Env) (Plan, error) {
 		agentArgv, err = opencode(r, e, f, &p, set, inside)
 	case "codex":
 		agentArgv, err = codex(r, e, f, &p, set, inside)
+	case "pi":
+		agentArgv, err = pi(r, e, f, &p, set, inside)
 	}
 	if err != nil {
 		return Plan{}, err
@@ -550,8 +609,8 @@ func Build(r Request, e Env) (Plan, error) {
 	argv := []string{e.Nono, "-s", "run", "--profile", p.ProfilePath(), "--allow-cwd"}
 	// kingo runs inside the sandbox too: on Linux for the seccomp lock
 	// (sandbox.LockUnixSockets), where an agent needs it (Plan.inner: for
-	// OpenCode to start its server, for Codex to get the address of nono's
-	// proxy), and for every agent to check a command (listen-check)
+	// OpenCode to start its server, for Codex and pi to get the address of
+	// nono's proxy), and for every agent to check a command (listen-check)
 	inner := e.GOOS == "linux" || p.inner != nil
 	argv = append(argv, "--read-file", e.Kingo)
 	argv = append(argv, p.nonoFlags...)
@@ -812,20 +871,9 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	}
 
 	argv := []string{"--settings", settingsFile}
-	servers := map[string]any{}
-	if e.Apps != nil {
-		// the apps' MCP servers; Claude Code fills ${VAR} in a file of
-		// --mcp-config from its environment (Claude Code Docs, MCP,
-		// "Environment variable expansion")
-		for name, m := range e.Apps.MCP {
-			servers[name] = map[string]any{"type": "http", "url": m.URL, "headers": map[string]string{"Authorization": "Bearer ${" + m.TokenVar + "}"}}
-		}
-	}
-	if e.BrowserMCP != "" {
-		// the project's browser: a server of Claude Code's own (stdio), so
-		// it runs inside the sandbox, with Claude Code's environment
-		servers[tools.MCPServer] = map[string]any{"type": "stdio", "command": e.BrowserMCP, "args": []string{}}
-	}
+	// Claude Code fills ${VAR} in a file of --mcp-config from its
+	// environment (Claude Code Docs, MCP, "Environment variable expansion")
+	servers := mcpServers(e, map[string]any{"type": "http"}, map[string]any{"type": "stdio"})
 	// written at every start, also empty: a start before may have left a
 	// server there (the browser a project had)
 	data, err = json.MarshalIndent(map[string]any{"mcpServers": servers}, "", "  ")
@@ -1132,7 +1180,7 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 func routeProfile(agent string, r Request, e Env, f folders) sandbox.Spec {
 	return sandbox.Spec{
 		Name: "kingo-" + agent + "-" + r.KeyID, Agent: agent, Writable: []string{f.cache},
-		Upstream: upstream(e, r.keyProvider().Base(provider.AgentAPI(agent))), UpstreamCA: e.UpstreamCA,
+		Upstream: upstream(e, r.keyProvider().Base(r.keyProvider().APIFor(agent))), UpstreamCA: e.UpstreamCA,
 	}
 }
 

@@ -502,11 +502,17 @@ func (a *App) selWords(b backup.About, sel undoSel) string {
 }
 
 // andList joins words: "a", "a and b", "a, b and c".
-func andList(words []string) string {
+func andList(words []string) string { return joinList(words, " and ") }
+
+// orList joins words with or: "a, b or c".
+func orList(words []string) string { return joinList(words, " or ") }
+
+// joinList joins words with commas, and the last with last.
+func joinList(words []string, last string) string {
 	if len(words) < 2 {
 		return strings.Join(words, "")
 	}
-	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+	return strings.Join(words[:len(words)-1], ", ") + last + words[len(words)-1]
 }
 
 // saveFirst saves how it is now, before kingo undo changes sel (why: the

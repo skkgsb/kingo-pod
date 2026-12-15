@@ -188,6 +188,7 @@ type fake struct {
 	tries    int
 	inspect  string // what network inspect says; "": a /24
 	stopped  bool   // container inspect says the container does not run
+	started  int64  // container inspect: when the container started (Unix); 0: it says nothing
 	// appSQL answers psql in an app's database, by its name: what the
 	// stand-in for n8n or Metabase prints
 	appSQL  map[string]func(sql string) string
@@ -404,6 +405,10 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		}
 	case args[0] == "network" && args[1] == "inspect":
 		io.WriteString(out, cmp.Or(f.inspect, "10.89.3.0/24 \n"))
+	case args[0] == "container" && args[1] == "inspect" && slices.Contains(args, "{{.State.StartedAt.Unix}}"):
+		if f.started != 0 {
+			fmt.Fprintln(out, f.started)
+		}
 	case args[0] == "container" && args[1] == "inspect":
 		fmt.Fprintln(out, !f.stopped)
 	case len(args) == 3 && args[1] == "exists":

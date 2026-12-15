@@ -1,15 +1,15 @@
 # What the sandbox keeps apart
 
-`kpc`, `kpo` and `kpx` start the coding agent (Claude Code, OpenCode or Codex) inside
+`kpc`, `kpo`, `kpx` and `kpp` start the coding agent (Claude Code, OpenCode, Codex or pi) inside
 [nono](https://github.com/nolabs-ai/nono). This page says what the agent can
 reach there, what it cannot, and what stays shared. Every line under
 "cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
 and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
 browser, and LO1 to LO5 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
-the real nono, Claude Code, OpenCode and Codex; A1 to A14, with the course's apps
+the real nono, Claude Code, OpenCode, Codex and pi; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
 A15 and A16 (see below). These probes start the agents with this laptop
-closed, as `kpc`, `kpo` and `kpx` do at first; O1 to O4 show what `--yolo` opens,
+closed, as `kpc`, `kpo`, `kpx` and `kpp` do at first; O1 to O4 show what `--yolo` opens,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
 see "The open laptop"). With flags of your own for nono (`--nono`), the
 locks on this page may not hold; NF1 and NF2 show two of them
@@ -644,6 +644,35 @@ it was stays the student's. `node_modules/` stays out of git (kingo-pod's
   agent's sandbox. Outside the sandbox it runs only when the student starts
   a program of a project in their own terminal, as for everything an agent
   writes into a project.
+
+## pi: the questions are kingo-pod's
+
+pi asks nothing before a command or a change of a file. kingo-pod gives it
+an extension that asks before each of pi's tools that may change
+something, the tools of the apps' MCP servers too, and before the
+browser's tool that runs code, as Claude Code does; it refuses a server on
+every network card (`kp listen-check`), and a command it could not check.
+With `--yolo` it does not ask. The extension lies in kingo-pod's own folder of the project
+(`~/.local/state/kingo-pod/sandbox/<project ID>/pi/`), which the agent
+reads but cannot change, and pi starts with `--no-extensions` and
+`--no-approve`: it loads no extension, package or setting from its own
+folder or from the project's `.pi/`, where the agent could put one that
+runs at the next start. Each start gets an agent folder of its own, a copy
+that `kp sandbox-exec --pi` makes with the address of its nono proxy, so
+two starts in one project do not mix. The CI's sandbox test runs the real pi in its RPC
+mode: the extension asks before the probe's command, the test says yes,
+and with `-p`, where nobody can answer, the command does not run.
+
+What stays open:
+
+- **An extension the student names** (`kpp -e <file>`) runs inside pi,
+  with everything pi may do in the sandbox. It can take the questions out.
+- **pi with a subscription** (ChatGPT, GitHub Copilot) is not there: it
+  would need nono to keep the login outside, as for Claude Code.
+- **pi's own commands** (`kpp install`, `kpp config`, …) run, but what
+  they change does not last: kingo-pod writes pi's settings anew at each
+  start, and with a key each start has its own copy of pi's folder. A
+  package that pi installs would not load anyway (`--no-extensions`).
 
 ## Hermes: an agent outside the sandbox
 

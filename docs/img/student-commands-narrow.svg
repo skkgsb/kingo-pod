@@ -63,6 +63,6 @@ svg:root .paper { fill: var(--bg); }
 <rect class="row" x="20" y="274" width="320" height="36" rx="8"/>
 <text x="180" y="298" class="tm" text-anchor="middle">kpc</text>
 <text x="20" y="334" class="s" text-anchor="start">asks first again · keeps nothing</text>
-<text x="20" y="366" class="s ink" text-anchor="start"><tspan class="m">kpo</tspan> and <tspan class="m">kpx</tspan> do the same</text>
-<text x="20" y="388" class="s ink" text-anchor="start">for OpenCode and Codex.</text>
+<text x="20" y="366" class="s ink" text-anchor="start"><tspan class="m">kpo</tspan>, <tspan class="m">kpx</tspan> and <tspan class="m">kpp</tspan> do the same</text>
+<text x="20" y="388" class="s ink" text-anchor="start">for OpenCode, Codex and pi.</text>
 </svg>

@@ -18,7 +18,8 @@ import (
 	"strings"
 )
 
-// API is a way to ask a provider's models. Each agent speaks one.
+// API is a way to ask a provider's models. Each agent speaks one; pi
+// two (APIFor).
 type API string
 
 const (
@@ -34,21 +35,44 @@ const (
 // APIs are the APIs kp knows, in the order it names them.
 var APIs = []API{Messages, Chat, Responses}
 
-// agentAPIs: the API of each agent.
-var agentAPIs = map[string]API{"claude": Messages, "opencode": Chat, "codex": Responses}
+// agentAPIs: the APIs of each agent, the one it takes first first. pi
+// speaks Chat, as OpenCode does, and Messages with a provider that offers
+// no Chat, such as Anthropic (part W).
+var agentAPIs = map[string][]API{"claude": {Messages}, "opencode": {Chat}, "codex": {Responses}, "pi": {Chat, Messages}}
 
-// AgentAPI is the API the agent speaks, "" for a name kp does not know.
-func AgentAPI(agent string) API { return agentAPIs[agent] }
+// AgentAPI is the API the agent speaks first, "" for a name kp does not
+// know: the one a sentence names when a provider offers none of them.
+func AgentAPI(agent string) API {
+	if apis := agentAPIs[agent]; len(apis) > 0 {
+		return apis[0]
+	}
+	return ""
+}
 
-// AgentOf is the agent that speaks a ("codex"), "" for none.
-func AgentOf(a API) string {
-	for agent, api := range agentAPIs {
-		if api == a {
-			return agent
+// AgentAPITitles names the agent's APIs in a sentence: "OpenAI's Chat
+// Completions API or Anthropic's Messages API".
+func AgentAPITitles(agent string) string {
+	var out []string
+	for _, a := range agentAPIs[agent] {
+		out = append(out, a.Title())
+	}
+	return strings.Join(out, " or ")
+}
+
+// APIFor is the API the agent speaks with p: the first of the agent's that
+// p speaks, "" for none.
+func (p Provider) APIFor(agent string) API {
+	for _, a := range agentAPIs[agent] {
+		if p.Speaks(a) {
+			return a
 		}
 	}
 	return ""
 }
+
+// AgentSpeaks reports whether the agent speaks a: pi speaks Chat and
+// Messages.
+func AgentSpeaks(agent string, a API) bool { return slices.Contains(agentAPIs[agent], a) }
 
 // agentNames: the name of the agent that speaks each API.
 var agentNames = map[API]string{Messages: "Claude Code", Chat: "OpenCode", Responses: "Codex"}
@@ -183,7 +207,8 @@ var (
 		Kind: "openrouter", Name: "OpenRouter", Address: "https://openrouter.ai/api",
 		Prefix: "sk-or-", Check: CreditCheck,
 	}, Messages, Chat, Responses)
-	// Anthropic: kp gives its API keys to Claude Code only (kingo 1.4).
+	// Anthropic: kp gives its API keys to the agents that speak its
+	// Messages API, Claude Code (kingo 1.4) and pi (part W).
 	// sk-ant-api: its API keys; a login's tokens begin sk-ant- too, which
 	// keys.KindOf refuses.
 	Anthropic = builtin(Provider{
