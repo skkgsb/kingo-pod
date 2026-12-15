@@ -22,17 +22,24 @@ import (
 
 // packages are what the agents need from Ubuntu, each with the command
 // that shows it without dpkg: poppler's pdftoppm for pictures of the
-// pages, and python3-venv, so that an agent can put the Python packages
-// of a skill into a .venv of the project: Ubuntu's python3 comes without
-// pip, and the sandbox cannot write ~/.local. A package without a command
-// counts only where dpkg can tell.
+// pages; python3-venv, so that an agent can put the Python packages of a
+// skill into a .venv of the project (Ubuntu's python3 comes without pip,
+// and the sandbox cannot write ~/.local); and gcc with libc6-dev for the
+// scripts/office/soffice.py of Anthropic's office skills, which builds a
+// helper with gcc when Unix sockets are locked, as kp's lock does under
+// Linux, and stops without it (part S; Frank, 15 Dec 2026: "gcc
+// anbieten"). The lock holds for a program built here too: the kernel
+// keeps it. A package without a command counts only where dpkg can tell.
 var packages = []struct{ name, command string }{
 	{"poppler-utils", "pdftoppm"},
 	{"python3-venv", ""},
+	{"gcc", "gcc"},
+	{"libc6-dev", ""},
 }
 
 // brews are the same on a Mac, from Homebrew: poppler. macOS's python3
-// makes a .venv by itself.
+// makes a .venv by itself, and the skills' soffice.py needs no helper
+// there: nono locks the Unix sockets' connect, not the socket itself.
 var brews = []struct{ name, command string }{
 	{"poppler", "pdftoppm"},
 }
@@ -46,12 +53,28 @@ func Missing(ctx context.Context, goos string) []string {
 	onPath := func(cmd string) bool { _, err := exec.LookPath(cmd); return err == nil }
 	var installed func(string) bool
 	if onPath("dpkg-query") {
-		installed = func(name string) bool {
-			out, err := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}", name).Output()
-			return err == nil && strings.HasPrefix(string(out), "ii")
+		// one dpkg-query for all: it names each package it knows with its
+		// state and leaves out, with exit status 1, one it does not know
+		args := []string{"-W", "-f=${Package} ${db:Status-Abbrev}\n"}
+		for _, p := range packages {
+			args = append(args, p.name)
 		}
+		out, _ := exec.CommandContext(ctx, "dpkg-query", args...).Output()
+		ok := installedIn(string(out))
+		installed = func(name string) bool { return ok[name] }
 	}
 	return missing(goos, installed, onPath)
+}
+
+// installedIn are the packages that dpkg-query's lines ("<name> <state>")
+// name as installed (ii), for one architecture or another.
+func installedIn(out string) map[string]bool {
+	ok := map[string]bool{}
+	for line := range strings.Lines(out) {
+		name, state, _ := strings.Cut(line, " ")
+		ok[name] = ok[name] || strings.HasPrefix(state, "ii")
+	}
+	return ok
 }
 
 func missing(goos string, installed, onPath func(string) bool) []string {

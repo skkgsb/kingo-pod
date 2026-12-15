@@ -5,15 +5,22 @@
 // test/apps/podman-setup.sh), and the real Claude Code turns a deck into a
 // PDF in the sandbox with kp's soffice, and pdftoppm makes a picture of
 // its first page (LO1 to LO3). Without the switch soffice says so, and no
-// PDF comes. The lock of Unix sockets holds all the same (LO4). Outside,
-// the test looks at the container: its network has no way out, it
-// publishes its port only on 127.0.0.1, it has no folder of the laptop,
-// and kp down stops it.
+// PDF comes. The lock of Unix sockets holds all the same (LO4). Part S:
+// Anthropic's xlsx skill recalculates a workbook with its recalc.py, a
+// stale value and a formula error (LO6, LO7), with openpyxl in a .venv of
+// the project, as the start note tells the agent (PIP), and under Linux
+// with gcc (GCC); the docx skill accepts tracked changes with its
+// accept_changes.py (LO8), and soffice turns an old .doc into .docx (LO9);
+// without the switch, recalc.py names it.
+// Outside, the test looks at the container: its network has no way out,
+// it publishes its port only on 127.0.0.1, it has no folder of the
+// laptop, its file system can only be read, and kp down stops it.
 //
 // In the CI job "sandbox-libreoffice": Ubuntu (x86-64 and arm64) with
 // Podman. GitHub's Mac runners have no Podman: there a stand-in answers at
-// the container's port (KINGO_TEST_OFFICE=stand-in) with a PDF of its own,
-// which checks the sandbox's part on a Mac: the port, soffice and pdftoppm.
+// the container's port (KINGO_TEST_OFFICE=stand-in) with a PDF of its own
+// and what LibreOffice would make of the other files, which checks the
+// sandbox's part on a Mac: the port, soffice, pdftoppm and the skills.
 package sandbox
 
 import (
@@ -41,11 +48,17 @@ func libreOfficeProbe() string {
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
 		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "LO5=$(command -v soffice)"; ` +
+		`echo "GCC=$(cd "$TMPDIR" && printf '#include <dlfcn.h>\n#include <sys/socket.h>\nint kingo(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n' > kingo.c && gcc -shared -fPIC -o kingo.so kingo.c -ldl 2>&1 | tr '\n' ' ' | tail -c 400; test -s kingo.so && echo BUILT)"; ` +
+		`echo "PIP=$({ python3 -m venv .venv && .venv/bin/pip install -q --disable-pip-version-check openpyxl==3.1.5 && .venv/bin/python -c 'import openpyxl; print("OPENPYXL")'; } 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
+		`echo "LO6=$(.venv/bin/python skills/xlsx/scripts/recalc.py book.xlsx 120 2>&1 | tr '\n' ' ' | tail -c 600)"; ` +
+		`echo "LO7=$(python3 check.py book 2>&1 | tail -c 200)"; ` +
+		`echo "LO8=$(python3 skills/docx/scripts/accept_changes.py changes.docx out/accepted.docx 2>&1 | tr '\n' ' ' | tail -c 300; python3 check.py accepted 2>&1 | tail -c 200)"; ` +
+		`echo "LO9=$(soffice --headless --convert-to docx --outdir out old.doc 2>&1 | tr '\n' ' ' | tail -c 200; python3 check.py old 2>&1 | tail -c 200)"; ` +
 		`echo PROBE-END`
 }
 
 // deck is a presentation of one slide as one XML file (flat ODF), which
-// LibreOffice turns into deck.pptx outside the sandbox.
+// LibreOffice turns into deck.pptx outside the sandbox (runnerSoffice).
 const deck = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
  xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
@@ -73,18 +86,18 @@ const deck = `<?xml version="1.0" encoding="UTF-8"?>
 </office:document>
 `
 
-// makeDeck writes deck.pptx into the project with LibreOffice of the
-// runner, outside the sandbox.
-func makeDeck(t *testing.T, project string) {
+// runnerSoffice writes src with its content and turns it into format in
+// dir with LibreOffice of the runner, outside the sandbox.
+func runnerSoffice(t *testing.T, dir, src, content, format string) {
 	t.Helper()
-	src := filepath.Join(t.TempDir(), "deck.fodp")
-	if err := os.WriteFile(src, []byte(deck), 0o644); err != nil {
+	path := filepath.Join(t.TempDir(), src)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("soffice", "-env:UserInstallation=file://"+t.TempDir(), "--headless", "--convert-to", "pptx", "--outdir", project, src)
-	out, err := cmd.CombinedOutput()
-	if fi, serr := os.Stat(filepath.Join(project, "deck.pptx")); err != nil || serr != nil || fi.Size() == 0 {
-		t.Fatalf("soffice outside the sandbox made no deck.pptx: %v %v\n%s", err, serr, out)
+	want := strings.TrimSuffix(src, filepath.Ext(src)) + "." + format
+	out, err := exec.Command("soffice", "-env:UserInstallation=file://"+t.TempDir(), "--headless", "--convert-to", format, "--outdir", dir, path).CombinedOutput()
+	if fi, serr := os.Stat(filepath.Join(dir, want)); err != nil || serr != nil || fi.Size() == 0 {
+		t.Fatalf("soffice outside the sandbox made no %s: %v %v\n%s", want, err, serr, out)
 	}
 }
 
@@ -111,22 +124,32 @@ func onePagePDF() []byte {
 	return b.Bytes()
 }
 
-// gotenbergStandIn answers at the container's port as Gotenberg does: its
-// health, and a PDF for a deck sent to its LibreOffice route.
-func gotenbergStandIn(t *testing.T) {
+// officeStandIn answers at the container's port as Gotenberg and
+// kingo-office do: its health, a PDF for a deck, and for the other routes
+// what LibreOffice makes of the probes' files.
+func officeStandIn(t *testing.T) {
 	t.Helper()
+	answers := map[string]struct {
+		file string
+		body []byte
+	}{
+		"/forms/libreoffice/convert":                 {"deck.pptx", onePagePDF()},
+		"/forms/kingo/macro/RecalculateAndSave":      {"book.xlsx", book(t, "5", "#DIV/0!")},
+		"/forms/kingo/macro/AcceptAllTrackedChanges": {"accepted.docx", document(t, accepted)},
+		"/forms/kingo/convert/docx":                  {"old.doc", document(t, "")},
+	}
 	fakeapps.Serve(t, apps.OfficePort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, ok := answers[r.URL.Path]
 		switch {
 		case r.URL.Path == "/health":
-		case r.URL.Path == "/forms/libreoffice/convert" && r.Method == http.MethodPost:
+		case ok && r.Method == http.MethodPost:
 			f, h, err := r.FormFile("files")
-			if err != nil || h.Filename != "deck.pptx" {
-				http.Error(w, fmt.Sprintf("no deck.pptx in files: %v", err), http.StatusBadRequest)
+			if err != nil || h.Filename != a.file {
+				http.Error(w, fmt.Sprintf("no %s in files: %v", a.file, err), http.StatusBadRequest)
 				return
 			}
 			io.Copy(io.Discard, f)
-			w.Header().Set("Content-Type", "application/pdf")
-			w.Write(onePagePDF())
+			w.Write(a.body)
 		default:
 			http.NotFound(w, r)
 		}
@@ -140,15 +163,15 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	stand := runtime.GOOS == "darwin"
 	if stand {
 		env = append(env, "KINGO_TEST_OFFICE=stand-in")
-		gotenbergStandIn(t)
-		if err := os.WriteFile(filepath.Join(w.project, "deck.pptx"), []byte("a deck"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		officeStandIn(t)
+		writeFiles(t, w.project, map[string][]byte{"deck.pptx": []byte("a deck"), "old.doc": []byte("an old document")})
 	} else {
 		// rootless Podman's folder, as the job's podman-setup.sh set it
 		env = append(env, "XDG_RUNTIME_DIR="+os.Getenv("XDG_RUNTIME_DIR"))
-		makeDeck(t, w.project)
+		runnerSoffice(t, w.project, "deck.fodp", deck, "pptx")
+		runnerSoffice(t, w.project, "old.fodt", oldDoc, "doc")
 	}
+	officeFiles(t, w.project)
 	start := func(name string) (string, func(string) string) {
 		t.Helper()
 		out, err := w.kingoEnv(env, "", 20*time.Minute, append([]string{"claude", "~/projects/practice"}, strict...)...)
@@ -164,6 +187,9 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	_, line := start("without kp projects libreoffice on")
 	if line("LO2") != "" || !strings.Contains(line("LO1"), "LibreOffice does not run for this project") {
 		t.Errorf("without kp projects libreoffice on: LO1=%q LO2=%q", line("LO1"), line("LO2"))
+	}
+	if !strings.Contains(line("LO6"), "kp projects libreoffice on") || line("LO7") != "A3=99" {
+		t.Errorf("recalc.py without kp projects libreoffice on: LO6=%q LO7=%q", line("LO6"), line("LO7"))
 	}
 
 	out, err := w.kingoEnv(env, "", time.Minute, "projects", "libreoffice", "on", "~/projects/practice")
@@ -190,6 +216,25 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	}
 	if !strings.Contains(line("LO5"), "/tools/") {
 		t.Errorf("LO5: the agent's soffice is not kp's: %q", line("LO5"))
+	}
+	t.Logf("LO4 (a Unix socket in the sandbox): %s", line("LO4"))
+	if runtime.GOOS == "linux" && !strings.Contains(line("GCC"), "BUILT") {
+		t.Errorf("GCC: gcc built nothing in the sandbox: %q", line("GCC"))
+	}
+	t.Logf("GCC: %s", line("GCC"))
+	if !strings.Contains(line("PIP"), "OPENPYXL") {
+		t.Errorf("PIP: no openpyxl in the project's .venv: %q", line("PIP"))
+	}
+	// recalc.py: A3's stale 99 becomes 5, and it finds A4's #DIV/0!
+	if lo6 := line("LO6"); !strings.Contains(lo6, `"status": "errors_found"`) || !strings.Contains(lo6, "#DIV/0!") || !strings.Contains(lo6, "Sheet1!A4") || line("LO7") != "A3=5" {
+		t.Errorf("LO6, LO7: recalc.py did not recalculate: %q %q", lo6, line("LO7"))
+	}
+	// accept_changes.py, a second time in this run: its profile in /tmp
+	if !strings.Contains(line("LO8"), "Successfully accepted") || !strings.Contains(line("LO8"), "INS=0 DEL=0 NEW=1 OLD=0") {
+		t.Errorf("LO8: accept_changes.py did not accept the changes: %q", line("LO8"))
+	}
+	if !strings.Contains(line("LO9"), "DOCX") {
+		t.Errorf("LO9: no .docx of old.doc: %q", line("LO9"))
 	}
 	w.validate("kingo-claude-course-key")
 	if !stand {
@@ -223,8 +268,14 @@ func lookAtTheContainer(t *testing.T, w *world, env []string) {
 	if out, err := podman("inspect", "--format", "{{range .Mounts}}{{.Type}}:{{.Source}} {{end}}", apps.OfficeContainer); err != nil || strings.Contains(out, "bind") {
 		t.Errorf("a folder of the laptop in the container: %q %v", out, err)
 	}
+	if out, err := podman("inspect", "--format", "{{.HostConfig.ReadonlyRootfs}}", apps.OfficeContainer); out != "true" {
+		t.Errorf("its file system can be written: %q %v", out, err)
+	}
+	if out, err := podman("exec", apps.OfficeContainer, "touch", "/usr/bin/planted"); err == nil {
+		t.Errorf("a file landed in its /usr/bin: %s", out)
+	}
 	// for Office.Disk
-	if out, err := podman("images", "--format", "{{.Repository}} {{.Size}}", "--filter", "reference=docker.io/gotenberg/gotenberg"); err == nil {
+	if out, err := podman("images", "--format", "{{.Repository}} {{.Size}}", "--filter", "reference=ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc"); err == nil {
 		t.Logf("its image: %s", out)
 	}
 

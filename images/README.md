@@ -33,6 +33,7 @@ downloads after `kp update`.
 | `jupyter-python-julia-jump-ipopt` | `jupyter` | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): those of Jupyter's scipy-notebook, Pyomo, HiGHS, PuLP and cyipopt for Python with Ipopt from Debian, Julia with JuMP, HiGHS.jl and Ipopt.jl (precompiled in a stage of their own), and jupyter-mcp as an extension of Jupyter, patched (`shared/patch-mcp.py`) |
 | `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): TensorFlow (`tensorflow-cpu` on amd64) with Keras and the MNIST data, which `mnist.load_data()` then finds without the internet, numpy, pandas, matplotlib (its font cache made in the image), seaborn, scikit-learn, HiGHS, PuLP, Pyomo and jupyter-mcp, patched (`shared/patch-mcp.py`); no Julia, no Ipopt |
 | `mailbox-postgres-sync` | `mail` | the mail service (Alpine with mbsync, notmuch, goimapnotify and Python), from kingo 1.x; a course's mailbox or a person's own |
+| `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | LibreOffice for the agents (parts P and S): Gotenberg's LibreOffice image (`gotenberg/gotenberg:9.14.0-libreoffice`), and in front of it kingo-office (`server/`, Go), which runs the two macros of Anthropic's office skills (recalculate a workbook, accept tracked changes) and turns files into docx, pptx and xlsx; kingo-pod pins it in `internal/apps/office.go`, not in `apps.toml` |
 
 ## Licences
 
@@ -85,6 +86,13 @@ gives them on free of charge, for teaching.
   Yann LeCun and Corinna Cortes, under CC BY-SA 3.0
   (<https://creativecommons.org/licenses/by-sa/3.0/>), from TensorFlow's
   copy that Keras loads.
+- `libreoffice-gotenberg-recalc`: Gotenberg is under the MIT License
+  (<https://github.com/gotenberg/gotenberg/blob/main/LICENSE>), LibreOffice
+  under the Mozilla Public License 2.0 (<https://www.libreoffice.org/about-us/licenses>),
+  Debian's packages under their own free licences (their sources are at
+  <https://sources.debian.org/>). kingo-office is kingo-pod's (MIT); its two
+  macros are those of Anthropic's skills (<https://github.com/anthropics/skills>,
+  Apache-2.0).
 - `mailbox-postgres-sync`: see `mailbox-postgres-sync/README.md`: GPL-3.0-or-later programs (isync, notmuch,
   goimapnotify), whose sources are Alpine's recipes at
   <https://gitlab.alpinelinux.org/alpine/aports>.

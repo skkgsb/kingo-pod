@@ -90,8 +90,8 @@ func TestProfileForTheBrowser(t *testing.T) {
 	if _, ok := plain["unsafe_macos_seatbelt_rules"]; ok {
 		t.Error("a Mac rule without the browser")
 	}
-	if _, ok := plain["platform_overrides"]; ok {
-		t.Error("a port without a dev server")
+	if linux := fmt.Sprint(plain["platform_overrides"]); linux != "map[linux:map[filesystem:map[read:[/usr/libexec/gcc /usr/include]]]]" {
+		t.Errorf("a port without a dev server, or not gcc's folders under Linux: %s", linux)
 	}
 	vars := plain["environment"].(map[string]any)["allow_vars"].([]string)
 	seen := map[string]bool{}
@@ -155,7 +155,7 @@ func TestProfileOpenLaptop(t *testing.T) {
 	if mac := fmt.Sprint(over["macos"]); mac != "map[network:map[open_port:[0]]]" {
 		t.Errorf("macos: %s", mac)
 	}
-	if linux := fmt.Sprint(over["linux"]); linux != "map[network:map[open_port:[5173] open_port_range:[[1 65535]]]]" {
+	if linux := fmt.Sprint(over["linux"]); linux != "map[filesystem:map[read:[/usr/libexec/gcc /usr/include]] network:map[open_port:[5173] open_port_range:[[1 65535]]]]" {
 		t.Errorf("linux: %s", linux)
 	}
 	// closed: neither

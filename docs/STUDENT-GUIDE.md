@@ -378,8 +378,8 @@ takes it away again.
 ### Slides and documents
 
 The agent can turn the slides and documents it makes into PDF files and
-pictures, so that it can check them by eye. For that it needs LibreOffice,
-which is off at first.
+pictures, so that it can check them by eye, and recalculate the formulas of
+a workbook it makes. For that it needs LibreOffice, which is off at first.
 
 **To turn it on**, run `kp projects`, pick the project, and choose
 **Give its agents LibreOffice**. Or name the project in one line:
@@ -408,11 +408,12 @@ brew install poppler
 
 #### LibreOffice on Windows
 
-**Say yes when kingo-pod asks** to install poppler-utils and python3-venv
-in Ubuntu, and type your Ubuntu password. Or install them yourself:
+**Say yes when kingo-pod asks** to install poppler-utils, python3-venv,
+gcc and libc6-dev in Ubuntu, and type your Ubuntu password. Or install them
+yourself:
 
 ```sh
-sudo apt-get install -y poppler-utils python3-venv
+sudo apt-get install -y poppler-utils python3-venv gcc libc6-dev
 ```
 
 ## The apps of your course

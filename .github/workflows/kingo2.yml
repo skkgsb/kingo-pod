@@ -144,13 +144,15 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
 
-  # LibreOffice for the agents (part P, test/sandbox/libreoffice_test.go):
-  # kp starts LibreOffice's container (Gotenberg) in a real Podman, and
-  # Claude Code turns a deck into a PDF and a picture with kp's soffice in
-  # the sandbox. The runner's own LibreOffice only makes the deck, outside
-  # the sandbox. A Mac runner has no Podman: there a stand-in answers at
-  # the container's port, for the sandbox's part. The job installs what kp
-  # projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
+  # LibreOffice for the agents (parts P and S,
+  # test/sandbox/libreoffice_test.go): kp starts LibreOffice's container
+  # (Gotenberg with kingo-office) in a real Podman, and Claude Code turns a
+  # deck into a PDF and a picture with kp's soffice in the sandbox,
+  # recalculates a workbook and accepts tracked changes with Anthropic's
+  # skills, and turns an old .doc into .docx. The runner's own LibreOffice
+  # only makes the deck and the .doc, outside the sandbox. A Mac runner has
+  # no Podman: there a stand-in answers at the container's port, for the
+  # sandbox's part. The job installs what kp projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
   # jobs do: on 26.04 (ubuntu-latest, Podman 5.7.0) kp down stopped the
   # container, but podman stop failed with "rootless netns: kill network
   # process: permission denied" (CI run 49342232095), likely AppArmor
@@ -171,9 +173,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Podman, LibreOffice for the deck, pdftoppm and venv
+      - name: Podman, LibreOffice for the deck and the .doc, pdftoppm, venv and gcc
         if: runner.os == 'Linux'
-        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress poppler-utils python3-venv
+        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils python3-venv gcc libc6-dev
       - name: pdftoppm
         if: runner.os == 'macOS'
         run: brew install poppler

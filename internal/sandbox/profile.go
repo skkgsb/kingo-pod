@@ -130,6 +130,11 @@ func Profile(s Spec) map[string]any {
 			mac = append(mac, fmt.Sprintf(`(allow network-outbound (remote tcp "localhost:%d"))`, port))
 		}
 	}
+	// Under Linux, gcc's own programs (cc1, collect2) and C's headers,
+	// which nono's group system_read_linux_core does not open: without them
+	// gcc stops, also when a skill's soffice.py builds its helper (part S).
+	// Files of the system, read only; nono skips a folder that is not there.
+	linuxFiles := map[string]any{"read": []string{"/usr/libexec/gcc", "/usr/include"}}
 	linux, overrides := map[string]any{}, map[string]any{}
 	if len(s.Ports) > 0 {
 		linux["open_port"] = s.Ports
@@ -144,12 +149,11 @@ func Profile(s Spec) map[string]any {
 		overrides["macos"] = map[string]any{"network": map[string]any{"open_port": []int{0}}}
 		linux["open_port_range"] = [][2]int{{1, 65535}}
 	}
+	overrides["linux"] = map[string]any{"filesystem": linuxFiles}
 	if len(linux) > 0 {
-		overrides["linux"] = map[string]any{"network": linux}
+		overrides["linux"].(map[string]any)["network"] = linux
 	}
-	if len(overrides) > 0 {
-		p["platform_overrides"] = overrides
-	}
+	p["platform_overrides"] = overrides
 	if len(mac) > 0 {
 		p["unsafe_macos_seatbelt_rules"] = mac
 	}

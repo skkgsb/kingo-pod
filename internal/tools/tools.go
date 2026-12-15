@@ -148,7 +148,7 @@ When look or clickthrough says the browser is missing or cannot start, do not tr
 
 A browser you drive step by step (open a page, click, type, read it), with the same locks, comes when the student gives this project a browser: ` + "`kp projects`" + `, then the project, then "Give its agents a browser" (or ` + "`kp projects browser on`" + ` in the project's folder), and a new start. Then you have the tools of the server ` + "`browser`" + `; it opens https pages and the dev server, not files.
 
-To turn documents and slides into PDF (soffice) and pictures (pdftoppm), this project needs LibreOffice, which runs in a container of kingo-pod's, outside the sandbox. Your start note says when the project has it. Without it, do not look for a way around it, such as another LibreOffice or a compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
+To turn documents and slides into PDF (soffice) and pictures (pdftoppm), or to recalculate a workbook's formulas, this project needs LibreOffice, which runs in a container of kingo-pod's, outside the sandbox. Your start note says when the project has it. Without it, do not look for a way around it, such as another LibreOffice or a compiler: tell the student to give this project LibreOffice, with ` + "`kp projects libreoffice on`" + ` in the project's folder, and to start you again.
 `
 
 // MCPServer is the name of browser-mcp among the agent's MCP servers: its

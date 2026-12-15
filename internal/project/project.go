@@ -75,8 +75,9 @@ type Project struct {
 	// every request to the model.
 	Browser bool `toml:"browser,omitempty"`
 	// LibreOffice: the agents turn documents and slides into PDF and
-	// pictures, with LibreOffice in a container of its own (apps.OfficeUp;
-	// part P, Frank, 15 Dec 2026: "Projekt-Schalter + Kurszeile"). A course
+	// pictures and recalculate workbooks, with LibreOffice in a container
+	// of its own (apps.OfficeUp; parts P and S, Frank, 15 Dec 2026:
+	// "Projekt-Schalter + Kurszeile"). A course
 	// may give it to its project as well (course.Agents).
 	LibreOffice bool `toml:"libreoffice,omitempty"`
 }
