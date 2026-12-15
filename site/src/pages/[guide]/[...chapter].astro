@@ -1,17 +1,18 @@
 ---
 import { getCollection } from "astro:content";
 import Page from "../../layouts/Page.astro";
-import { chapters } from "../../lib/guides.mjs";
+import { chapters, linkGuides } from "../../lib/guides.mjs";
 import "../../styles/guide.css";
 
 // Each guide in docs/ (src/lib/guides.mjs), named after its file, as a page
 // per chapter: /student-guide/ and /student-guide/<chapter>/.
 export async function getStaticPaths() {
-  return (await getCollection("guides")).flatMap((entry) => {
+  const guides = (await getCollection("guides")).map((entry) => {
     const { html, metadata } = entry.rendered;
-    const guide = { title: metadata.headings.find((h) => h.depth === 1)?.text, pages: chapters(html, metadata.headings, entry.id) };
-    return guide.pages.map((page, i) => ({ params: { guide: entry.id, chapter: page.slug }, props: { guide, i } }));
+    return { name: entry.id, title: metadata.headings.find((h) => h.depth === 1)?.text, pages: chapters(html, metadata.headings, entry.id) };
   });
+  linkGuides(guides);
+  return guides.flatMap((guide) => guide.pages.map((page, i) => ({ params: { guide: guide.name, chapter: page.slug }, props: { guide, i } })));
 }
 
 const { guide, i } = Astro.props;

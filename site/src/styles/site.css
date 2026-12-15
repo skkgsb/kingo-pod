@@ -100,7 +100,7 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 
 /* The three steps, and the cards for teachers */
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 22px 0 0; align-items: start; }
-.step, .tcol { background: var(--bg-soft); border: 1px solid var(--rule-soft); border-radius: 10px; box-shadow: var(--shadow); }
+.step, .tcol, .card { background: var(--bg-soft); border: 1px solid var(--rule-soft); border-radius: 10px; box-shadow: var(--shadow); }
 .step { padding: 18px 18px 16px; display: flex; flex-direction: column; }
 .sh { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sh svg { width: 34px; height: 34px; flex: none; }

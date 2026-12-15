@@ -10,9 +10,9 @@ heading for a chapter gives its page a new address, and the old address is
 gone; an address of the old single page with `#` goes to the right page.
 The quickstarts `docs/*-QUICKSTART.md` are guides too, of one page each, as
 they have no `##` heading: `docs/STUDENT-QUICKSTART.md` is
-`/student-quickstart/`. `docs/docs_test.go` checks that a link to a part of
-another guide, as in `STUDENT-GUIDE.md#before-you-start`, names one of its
-headings; the build checks only the links within a guide.
+`/student-quickstart/`. A link to a part of another guide, as
+`STUDENT-GUIDE.md#before-you-start`, goes to the page of that part, and the
+build stops at one that names no heading there (`linkGuides`).
 `.github/workflows/pages.yml` builds it on every push that changes a guide,
 a quickstart or `site/`, and publishes it from `main`.
 
