@@ -414,6 +414,109 @@ func TestKpcAsLastTime(t *testing.T) {
 	}
 }
 
+// kp claude --nono '<flags>': nono gets them after kp's own flags, kp warns
+// at every start, and kpc takes them again as it takes --yolo (part Q;
+// Frank, 15 Dec 2026: "Expertenschalter", "kpc übernimmt sie").
+func TestNonoFlags(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	l.env["KINGO_DRY_RUN"] = "1"
+	const flags = "--read=/opt/data --open-port=8080"
+	const inLine = " --read=/opt/data --open-port=8080 --no-diagnostics -- "
+	const warn = "! --nono gives nono flags that kingo-pod does not check: --read=/opt/data --open-port=8080\n  With them, kingo-pod's locks may not hold."
+	const again = "kpc starts Claude Code as last time in this project, with --nono '--read=/opt/data --open-port=8080'. To start without it: kp claude ~/projects/practice\n"
+	// what kpc takes next time: its switches, and its --nono
+	kept := func() ([]string, string) {
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		return p.AgentSwitches["claude"], p.AgentNono["claude"]
+	}
+	r := l.run("", "claude", "--nono", flags, dir)
+	if r.code != 0 || !strings.Contains(r.out, inLine) || !strings.Contains(r.err, warn) || strings.Contains(r.err, "as last time") {
+		t.Errorf("kp claude --nono: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if sw, nono := kept(); sw != nil || nono != flags {
+		t.Errorf("kept %q %q", sw, nono)
+	}
+	// the names, not the values, which may hold a password: kp status
+	// --all shows the same line, and goes to the teacher
+	if r := l.run("", "projects"); !strings.Contains(r.out, "kpc: --nono (--read --open-port)") || strings.Contains(r.out, "/opt/data") {
+		t.Errorf("kp projects:\n%s", r.out)
+	}
+	// kpc: again, with the line that says so, and the warning
+	r = l.run("", "kpc", dir)
+	if r.code != 0 || !strings.Contains(r.out, inLine) || !strings.Contains(r.err, warn) || !strings.Contains(r.err, again) {
+		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
+	}
+	// with --yolo; --nono in the line takes the kept one's place
+	r = l.run("", "kpc", "--nono=--allow-gpu", dir)
+	if r.code != 0 || !strings.Contains(r.out, " --allow-gpu --no-diagnostics -- ") || strings.Contains(r.out, "/opt/data") || strings.Contains(r.err, "as last time") {
+		t.Errorf("kpc --nono: %d %q\n%s", r.code, r.err, r.out)
+	}
+	// with --nono, kp says nothing of what stays closed: the flags may
+	// open it
+	r = l.run("", "kpc", "--yolo", dir)
+	if !strings.Contains(r.err, "With --yolo, the agent asks no questions") || strings.Contains(r.err, "Without --yolo") {
+		t.Errorf("kpc --yolo with --nono: %q", r.err)
+	}
+	if sw, nono := kept(); !slices.Equal(sw, []string{"--yolo"}) || nono != "--allow-gpu" {
+		t.Errorf("kept %q %q", sw, nono)
+	}
+	if r = l.run("", "kpc", dir); !strings.Contains(r.err, "with --yolo and --nono --allow-gpu. To start without them:") {
+		t.Errorf("kpc with both: %q", r.err)
+	}
+	// kp claude without it: no flags, no warning, nothing kept
+	r = l.run("", "claude", dir)
+	if sw, nono := kept(); r.code != 0 || strings.Contains(r.out, "--allow-gpu") || strings.Contains(r.err, "--nono") || sw != nil || nono != "" {
+		t.Errorf("kp claude: %d %q %q %q\n%s", r.code, r.err, sw, nono, r.out)
+	}
+	// OpenCode and Codex too, each for itself
+	for _, agent := range []string{"opencode", "codex"} {
+		if r := l.run("", agent, "--nono", "--allow-gpu", dir); r.code != 0 || !strings.Contains(r.out, " --allow-gpu --no-diagnostics -- ") || !strings.Contains(r.err, "! --nono gives") {
+			t.Errorf("%s: %d %q\n%s", agent, r.code, r.err, r.out)
+		}
+	}
+	// a kept line that kp's rules refuse now: kpc leaves it out, says so,
+	// and keeps the rest
+	list := projects(t, l)
+	p, _ := list.Find(dir, l.places.Home)
+	p.KeepSwitches("claude", []string{"--yolo"})
+	p.KeepNono("claude", "--profile=/tmp/p.json")
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	r = l.run("", "kpc", dir)
+	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod leaves out the --nono of the last start in this project: kingo-pod sets --profile itself, so --nono cannot take it.\n") ||
+		strings.Contains(r.out, "/tmp/p.json") || strings.Contains(r.err, "! --nono gives") || !strings.Contains(r.err, "with --yolo. To start without it:") {
+		t.Errorf("kpc with a refused line: %d %q\n%s", r.code, r.err, r.out)
+	}
+	if sw, nono := kept(); !slices.Equal(sw, []string{"--yolo"}) || nono != "" {
+		t.Errorf("kept %q %q", sw, nono)
+	}
+	// after the agent's own options, kp says where --nono goes
+	if r := l.run("", "claude", dir, "--model", "opus", "--nono", "--allow-gpu"); r.code == 0 || !strings.Contains(r.err, "kingo-pod takes --nono only before the agent's own options") {
+		t.Errorf("--nono after --model: %d %q", r.code, r.err)
+	}
+	// a word that is no flag stops before anything starts
+	if r := l.run("", "claude", "--nono", "--allow-gpu bash", dir); r.code == 0 || !strings.Contains(r.err, `"bash" in --nono is not a flag`) {
+		t.Errorf("a word: %d %q", r.code, r.err)
+	}
+	// the quotes left out of --nono --read ~/data: --read without its
+	// value stops the start, and ~/data does not become the project
+	data := filepath.Join(l.places.Home, "data")
+	os.MkdirAll(data, 0o755)
+	if r := l.run("", "claude", "--nono", "--read", data); r.code == 0 || !strings.Contains(r.err, "--read in --nono needs a value after =") {
+		t.Errorf("--nono --read <folder>: %d %q", r.code, r.err)
+	}
+	if p, _ := projects(t, l).Find(data, l.places.Home); p != nil {
+		t.Errorf("%s became a project: %+v", data, p)
+	}
+	// the agent's own switch for acting without asking, with --nono: no
+	// line that the laptop stays closed
+	if r := l.run("", "claude", "--nono", "--allow-gpu", dir, "--dangerously-skip-permissions"); r.code != 0 || strings.Contains(r.err, "stays closed") {
+		t.Errorf("askless with --nono: %d %q", r.code, r.err)
+	}
+}
+
 // The agents by name, with kp's --yolo, --login and --continue (Frank,
 // 12 Dec 2026). The agents' own switches for acting without asking go on,
 // with a line that says so; the laptop stays closed to them.

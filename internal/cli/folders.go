@@ -8,6 +8,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
 
 // More folders for a project (plan of step 3, part 3g): kept with the
@@ -22,11 +23,14 @@ const noCopy = "kingo-pod keeps no copy of this folder, because its commits and 
 
 // startLine is what kpc takes from the start of its arguments: the
 // project's folder, --read and --write with theirs, --key with the name of
-// a key, and --yolo, --login and --continue. The rest goes to the agent.
+// a key, --nono with flags of nono's, and --yolo, --login and --continue.
+// The rest goes to the agent.
 type startLine struct {
 	want              string   // the project's folder
 	read, write       []string // --read, --write
 	key               string   // --key: the agent takes this key here from now on
+	nono              string   // --nono: flags of nono's, as typed (part Q)
+	nonoFlags         []string // and checked (sandbox.OwnFlags)
 	yolo, login, cont bool     // --yolo, --login, --continue
 	rest              []string // the agent's
 }
@@ -48,10 +52,30 @@ func splitStart(args []string) (startLine, error) {
 			continue
 		}
 		name, value, eq := strings.Cut(a, "=")
+		if name == "--nono" {
+			// its value begins with --, so it is always the next word
+			if args = args[1:]; !eq && len(args) > 0 {
+				value, args = args[0], args[1:]
+			}
+			if s.nono != "" {
+				return startLine{}, usageError{"--nono goes only once in a start: put all of nono's flags in one word, as in --nono '--read=/opt/data --open-port=8080'"}
+			}
+			flags, err := sandbox.OwnFlags(value)
+			if err != nil {
+				return startLine{}, usageError{err.Error()}
+			}
+			s.nono, s.nonoFlags = value, flags
+			continue
+		}
 		if name != "--read" && name != "--write" && name != "--key" {
 			if !took && !strings.HasPrefix(a, "-") {
 				s.want, took, args = a, true, args[1:]
 				continue
+			}
+			if s.nono != "" {
+				if err := leftOut(s.nono, args); err != nil {
+					return startLine{}, err
+				}
 			}
 			s.rest = args
 			return s, nil
@@ -76,6 +100,42 @@ func splitStart(args []string) (startLine, error) {
 		}
 	}
 	return s, nil
+}
+
+// leftOut refuses the agent's words if one is a flag of nono's that no
+// agent has (sandbox.OnlyNonos): kp claude --nono --read=/a
+// --open-port=8080 ~/p, where the shell split nono's flags, would give the
+// second and the folder after it to the agent, and kp would keep --nono
+// for another project. It looks at all of them up to a bare --, as one of
+// the agent's may come first (--verbose). Its line has nono's flags in one
+// word, without kp's command: kpx's are Codex's.
+func leftOut(nono string, words []string) error {
+	if i := slices.Index(words, "--"); i >= 0 {
+		words = words[:i]
+	}
+	line, first := nono, ""
+	for _, w := range words {
+		if sandbox.OnlyNonos(w) {
+			if first == "" {
+				first = w
+			}
+			line += " " + nonoWord(w)
+		}
+	}
+	if first == "" {
+		return nil
+	}
+	return usageError{fmt.Sprintf("%s is a flag of nono's: give all of nono's flags to --nono in one word, in quotes: --nono %s", first, quoteArg(line))}
+}
+
+// nonoWord is w as one word in a line for --nono, which sandbox.OwnFlags
+// splits as a shell does: in "…" if it has a space or a quote.
+func nonoWord(w string) string {
+	if !strings.ContainsAny(w, " \t\n'\"\\$`") {
+		return w
+	}
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
+	return `"` + r.Replace(w) + `"`
 }
 
 // moreFolder checks a folder for p: write says the agent may change it.

@@ -46,7 +46,7 @@ func (a *App) agentCmds() []*cobra.Command {
 			own += " [--login]" // Claude Code only; not with --key
 		}
 		return &cobra.Command{
-			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [what the agent gets]",
+			Use:                name + " [<folder>]" + own + " [--continue] [--read <folder>] [--write <folder>] [--nono '<flags>'] [what the agent gets]",
 			Short:              "start " + agent + " in the sandbox",
 			Hidden:             true, // the help names them in a section of their own
 			DisableFlagParsing: true, // everything after kp's options goes to the agent
@@ -129,14 +129,14 @@ func (a *App) agentCmds() []*cobra.Command {
 }
 
 // startAgent starts the agent name with the start line args; again: as
-// the agent's last start in the project did, with its --yolo and
-// --continue (kpc), else with only those in args (kp claude).
+// the agent's last start in the project did, with its --yolo, --continue
+// and --nono (kpc), else with only those in args (kp claude).
 func (a *App) startAgent(ctx context.Context, name string, args []string, again bool) error {
 	opts, err := splitStart(args)
 	if err != nil {
 		return err
 	}
-	yolo, login, args := opts.yolo, opts.login, opts.rest
+	login, args := opts.login, opts.rest
 	if err := agent.CheckLine(agent.Request{Agent: name, Login: login, Continue: opts.cont, Args: args}); err != nil {
 		return usageError{err.Error()}
 	}
@@ -147,7 +147,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err != nil || p == nil {
 		return err
 	}
-	yolo, opts.cont = a.switchesAgain(p, name, yolo, opts.cont, args, again)
+	opts = a.switchesAgain(p, name, opts, again)
+	yolo, nonoFlags := opts.yolo, opts.nonoFlags
 	// --login is kept like a key (namedKey): the next start without --key
 	// takes the login again (Frank, 13 Dec 2026: "wenn ich zuletzt mit kp
 	// claude --login eingeloggt war, dann sollte kpc auch mit login
@@ -223,7 +224,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
-	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Continue: opts.cont, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write}
+	req := agent.Request{Agent: name, Yolo: yolo, Login: login, Continue: opts.cont, Dir: p.Dir, Args: args, ID: p.ID, Read: read, Write: write, Nono: nonoFlags}
 	if !login {
 		if err := a.checkAtStart(ctx, kf, key, to, checks); err != nil {
 			return err
@@ -370,11 +371,30 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err := plan.Prepare(); err != nil {
 		return err
 	}
-	if yolo {
+	if len(nonoFlags) > 0 {
+		// at every start with them, kpc's too (part Q; Frank, 15 Dec
+		// 2026: "Warnzeilen bei jedem Start")
+		shown := make([]string, len(nonoFlags))
+		for i, f := range nonoFlags {
+			shown[i] = quoteArg(f)
+		}
+		fmt.Fprintln(a.Err, "! --nono gives nono flags that kingo-pod does not check: "+strings.Join(shown, " ")+"\n"+
+			"  With them, kingo-pod's locks may not hold. The agent may read your keys,\n"+
+			"  reach your other projects, or put a program where it runs outside the\n"+
+			"  sandbox. No test of kingo-pod covers these flags.")
+	}
+	// with --nono, kp says nothing of what the agent cannot reach: its
+	// flags may open it
+	switch {
+	case yolo && len(nonoFlags) > 0:
+		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.")
+	case yolo:
 		fmt.Fprintln(a.Err, "  With --yolo, the agent asks no questions, and it can reach every port on this laptop.\n"+
 			"  Without --yolo, it asks before it acts. Then it reaches only your dev server and the apps of the course.")
-	} else if note := agent.AsklessNote(req); note != "" {
-		fmt.Fprintln(a.Err, "  "+note)
+	case len(nonoFlags) == 0:
+		if note := agent.AsklessNote(req); note != "" {
+			fmt.Fprintln(a.Err, "  "+note)
+		}
 	}
 	if a.DryRun() {
 		fmt.Fprint(a.Out, "dry run: kingo-pod would start "+name+", "+plan.Show())
@@ -390,7 +410,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		a.commit(p.Dir, project.MsgBefore, c.OutOfGit()...)
 	}
 	saving := a.sessionBackup(ctx, p, c.OutOfGit(), started)
-	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login)
+	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login, "nono", sandbox.Names(nonoFlags))
 	code, err := a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
 	if err == nil && code == agent.PortTaken && name == "opencode" {
 		// once more, with another port (Frank, 8 Dec: "Beheben")
@@ -419,33 +439,50 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	return nil
 }
 
-// switchesAgain are --yolo and --continue for the agent's start in p: with
-// again (kpc), those of the line and of the agent's last start in p, else
-// those of the line (kp claude). p keeps them for the next kpc. A kept
+// switchesAgain are --yolo, --continue and --nono for the agent's start in
+// p: with again (kpc), those of the line and of the agent's last start in
+// p, else those of the line (kp claude). p keeps them for the next kpc;
+// --nono in AgentNono (part Q; Frank, 15 Dec 2026: "kpc übernimmt sie"),
+// and one in the line takes the kept one's place. A kept
 // --continue skips a start with no session to go on with, or whose line
 // gives the agent a word of its own first, a subcommand or a prompt (kpx
 // exec, kpo models), and stays kept.
-func (a *App) switchesAgain(p *project.Project, name string, yolo, cont bool, args []string, again bool) (bool, bool) {
+func (a *App) switchesAgain(p *project.Project, name string, s startLine, again bool) startLine {
 	var kept []string
+	var keptNono string
 	if again {
-		kept = p.AgentSwitches[name]
+		kept, keptNono = p.AgentSwitches[name], p.AgentNono[name]
+	}
+	fromKept := false
+	if s.nono == "" && keptNono != "" {
+		// checked again, as kp's rules may have grown since; a line they
+		// refuse goes, and the start goes on without it, with every lock
+		if flags, err := sandbox.OwnFlags(keptNono); err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod leaves out the --nono of the last start in this project: %v.\n", err)
+		} else {
+			s.nono, s.nonoFlags, fromKept = keptNono, flags, true
+		}
 	}
 	var keep []string
 	for _, sw := range []struct {
 		flag string
 		on   bool
-	}{{"--yolo", yolo}, {"--continue", cont}} {
+	}{{"--yolo", s.yolo}, {"--continue", s.cont}} {
 		if sw.on || slices.Contains(kept, sw.flag) {
 			keep = append(keep, sw.flag)
 		}
 	}
 	p.KeepSwitches(name, keep)
+	p.KeepNono(name, s.nono)
 	var took []string // what the last start gives this one
-	if !yolo && slices.Contains(kept, "--yolo") {
-		yolo, took = true, append(took, "--yolo")
+	if !s.yolo && slices.Contains(kept, "--yolo") {
+		s.yolo, took = true, append(took, "--yolo")
 	}
-	if !cont && slices.Contains(kept, "--continue") && (len(args) == 0 || strings.HasPrefix(args[0], "-")) && agent.Started(a.Places, name, p.ID) {
-		cont, took = true, append(took, "--continue")
+	if !s.cont && slices.Contains(kept, "--continue") && (len(s.rest) == 0 || strings.HasPrefix(s.rest[0], "-")) && agent.Started(a.Places, name, p.ID) {
+		s.cont, took = true, append(took, "--continue")
+	}
+	if fromKept {
+		took = append(took, "--nono "+quoteArg(s.nono))
 	}
 	if len(took) > 0 {
 		them := "it"
@@ -453,9 +490,9 @@ func (a *App) switchesAgain(p *project.Project, name string, yolo, cont bool, ar
 			them = "them"
 		}
 		fmt.Fprintf(a.Err, "%s starts %s as last time in this project, with %s. To start without %s: kp %s %s\n",
-			shortcut.Plain(name), versions.Label(name), strings.Join(took, " and "), them, name, quoteArg(a.short(p.Dir)))
+			shortcut.Plain(name), versions.Label(name), andList(took), them, name, quoteArg(a.short(p.Dir)))
 	}
-	return yolo, cont
+	return s
 }
 
 // findKey is the project's key for the agent: the project's, the only

@@ -79,6 +79,10 @@ type Request struct {
 	// container of its own (apps.OfficeUp); Env.Apps holds its address in
 	// OfficeVar when it answered at this start.
 	LibreOffice bool
+	// Nono are the student's own flags for nono (kp claude --nono;
+	// sandbox.OwnFlags, part Q), after kp's: kp does not check what they
+	// open.
+	Nono []string
 }
 
 // OfficeVar holds the address of LibreOffice's container for the command
@@ -342,8 +346,11 @@ func AsklessNote(r Request) string {
 
 // notTheirs are kp's switches that the agent itself does not know:
 // Claude Code neither --yolo nor --login, Codex no --continue, and none of
-// them --key; OpenCode has --yolo, --login and --continue of its own.
-var notTheirs = map[string][]string{"claude": {"--yolo", "--login", "--key"}, "opencode": {"--key"}, "codex": {"--continue", "--key"}}
+// them kpOnly; OpenCode has --yolo, --login and --continue of its own.
+var notTheirs = map[string][]string{"claude": {"--yolo", "--login"}, "codex": {"--continue"}}
+
+// kpOnly are kp's switches that no agent has.
+var kpOnly = []string{"--key", "--nono"}
 
 // CheckLine checks what needs no key and no project, so that kp says it
 // before anything else (and Build once more): --login for Claude Code only,
@@ -362,7 +369,7 @@ func CheckLine(r Request) error {
 		return fmt.Errorf("--continue goes only with OpenCode itself or its run, not with opencode %s. For run, name the folder first: kp opencode --continue <folder> run", r.Args[0])
 	}
 	for _, a := range agentOptions(r.Args) {
-		if name, _, _ := strings.Cut(a, "="); slices.Contains(notTheirs[r.Agent], name) {
+		if name, _, _ := strings.Cut(a, "="); slices.Contains(notTheirs[r.Agent], name) || slices.Contains(kpOnly, name) {
 			return fmt.Errorf("kingo-pod takes %s only before the agent's own options: kp %s %s, then the agent's", name, r.Agent, name)
 		}
 	}
@@ -547,6 +554,7 @@ func Build(r Request, e Env) (Plan, error) {
 	inner := e.GOOS == "linux" || p.inner != nil
 	argv = append(argv, "--read-file", e.Kingo)
 	argv = append(argv, p.nonoFlags...)
+	argv = append(argv, r.Nono...)
 	if !e.NonoList {
 		argv = append(argv, "--no-diagnostics")
 	}

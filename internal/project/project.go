@@ -51,6 +51,12 @@ type Project struct {
 	// takes again (part O; Frank, 14 Dec 2026: "set kpc to what was picked
 	// last"). An agent whose last start had none has no entry.
 	AgentSwitches map[string][]string `toml:"agent-switches,omitempty"`
+	// AgentNono is the --nono of each agent's last start in this project,
+	// its flags of nono's as the student typed them ("claude" →
+	// "--read=/opt/data"), which its shortcut takes again too (part Q;
+	// Frank, 15 Dec 2026: "kpc übernimmt sie"). Here, not in the project,
+	// where the agent could write flags for its own next start.
+	AgentNono map[string]string `toml:"agent-nono,omitempty"`
 	// AgentsMD is the SHA-256 of the AGENTS.md kingo wrote last: a file
 	// that differs was changed by someone else (Ensure).
 	AgentsMD string `toml:"agents-md,omitempty"`
@@ -104,6 +110,19 @@ func (p *Project) KeepSwitches(agent string, switches []string) {
 		p.AgentSwitches = map[string][]string{}
 	}
 	p.AgentSwitches[agent] = switches
+}
+
+// KeepNono keeps the --nono of the agent's start in p ("" for none), for
+// its shortcut's next start.
+func (p *Project) KeepNono(agent, line string) {
+	if line == "" {
+		delete(p.AgentNono, agent)
+		return
+	}
+	if p.AgentNono == nil {
+		p.AgentNono = map[string]string{}
+	}
+	p.AgentNono[agent] = line
 }
 
 // Forget takes choice, a key's id or Login, from every agent in p that
