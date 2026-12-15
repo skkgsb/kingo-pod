@@ -7,6 +7,9 @@ package, and put that file on the web. Your students install kingo-pod
 with one line, then your course with another, and each of them gets the
 same setup.
 
+**For the six steps to your first course on one page,** open
+[the quickstart for teachers](TEACHER-QUICKSTART.md).
+
 ![Your course folder becomes one signed file, ai-mba-2027.kp, which kp
 course build makes; you put it on the web, on your website or in a GitHub
 release, and your students install it with kp install and its
@@ -399,6 +402,10 @@ The second installs your course. They type it in a new terminal window:
 ```sh
 kp install https://github.com/<you>/<repository>/releases/latest/download/<course>.kp
 ```
+
+**Send them the quickstart for students too,**
+<https://skkgsb.github.io/kingo-pod/student-quickstart/>. It has both lines
+and the first start of the agent, on one page.
 
 **Share your fingerprint**, for example on your course page or on your
 first slide. Before they say yes, kingo-pod shows your students the

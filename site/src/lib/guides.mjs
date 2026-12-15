@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 
-// The guides are the files docs/*-GUIDE.md, read where they live. Each is
-// named after its file: docs/STUDENT-GUIDE.md is /student-guide/.
-export const GUIDES = "*-GUIDE.md";
+// The guides are the files docs/*-GUIDE.md and the quickstarts
+// docs/*-QUICKSTART.md, read where they live. Each is named after its file:
+// docs/STUDENT-GUIDE.md is /student-guide/, docs/STUDENT-QUICKSTART.md is
+// /student-quickstart/.
+export const GUIDES = ["*-GUIDE.md", "*-QUICKSTART.md"];
+const GUIDE = /-(GUIDE|QUICKSTART)$/;
 
 // The figures of the guides, made by site/scripts/figures.py.
 const IMG = new URL("../../../docs/img/", import.meta.url);
@@ -60,7 +63,7 @@ export const guidesPlugin = {
       filter: ["a"],
       visit(node, ctx) {
         const m = String(node.properties.href ?? "").match(/^([\w.-]+)\.md(#.*)?$/);
-        if (m) ctx.setProperty(node, "href", m[1].endsWith("-GUIDE") ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
+        if (m) ctx.setProperty(node, "href", GUIDE.test(m[1]) ? guideUrl(m[1]) + (m[2] ?? "") : REPO + m[0]);
       },
     },
     {

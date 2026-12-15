@@ -15,6 +15,10 @@ session, so you can always go back.
 You install it once, with one line, and your course with another. After
 that, one short command starts the agent: `kpc`.
 
+**For the four steps on one page, open the quickstart:**
+<https://skkgsb.github.io/kingo-pod/student-quickstart/>. This guide has
+each of them in detail, and all that comes after them.
+
 ![On your laptop, the agent works in a sandbox with your project. The
 course's apps run beside it and share files-for-apps/ with the project. The
 agent looks things up on the web, and kingo-pod adds your key on the way to

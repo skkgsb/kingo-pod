@@ -40,7 +40,7 @@ var markup = regexp.MustCompile(`<[^>]*>`)
 // Releases), so that a move changes all of them (8 Dec 2026: to
 // skkgsb/kingo-pod).
 func TestTheLinesNameThisPlace(t *testing.T) {
-	for _, f := range []string{"../../install.sh", "../../README.md", "../../docs/STUDENT-GUIDE.md", "../../site/src/pages/index.astro"} {
+	for _, f := range []string{"../../install.sh", "../../README.md", "../../docs/STUDENT-GUIDE.md", "../../docs/STUDENT-QUICKSTART.md", "../../docs/TEACHER-QUICKSTART.md", "../../site/src/pages/index.astro"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

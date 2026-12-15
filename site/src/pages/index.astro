@@ -3,6 +3,8 @@ import Page from "../layouts/Page.astro";
 
 const guide = `${import.meta.env.BASE_URL}student-guide/`;
 const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
+const quickstart = `${import.meta.env.BASE_URL}student-quickstart/`;
+const teacherQuickstart = `${import.meta.env.BASE_URL}teacher-quickstart/`;
 ---
 
 <Page pick>
@@ -99,7 +101,7 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
 
         </div>
         <div class="more" id="guide">
-          <p><b>Everything else is in the guide.</b> Every step in detail, all commands, and what to do for each error.</p>
+          <p><b>Everything else is in the guide.</b> Every step in detail, all commands, and what to do for each error. <a href={quickstart}>The quickstart</a> has the first steps on one page.</p>
           <a class="btn" href={guide}>Open the guide for students →</a>
         </div>
       </div>
@@ -128,7 +130,7 @@ const teacherGuide = `${import.meta.env.BASE_URL}teacher-guide/`;
           </div>
         </div>
         <div class="more">
-          <p><b>Everything else is in the guide for teachers.</b> Keys and the model, apps, commands for your students, new versions, your signing key and a password.</p>
+          <p><b>Everything else is in the guide for teachers.</b> Keys and the model, apps, commands for your students, new versions, your signing key and a password. <a href={teacherQuickstart}>The quickstart for teachers</a> has the steps to your first course on one page.</p>
           <a class="btn" href={teacherGuide}>Open the guide for teachers →</a>
         </div>
       </div>

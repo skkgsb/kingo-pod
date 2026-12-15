@@ -2,9 +2,12 @@ package docs
 
 import (
 	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 )
@@ -44,4 +47,70 @@ func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A link from one file of docs/ to a part of another, as in
+// STUDENT-GUIDE.md#before-you-start, goes to a heading of that file. The
+// website's build checks only the links within a guide, and the
+// quickstarts lead into the guides by such links: a heading that changes
+// its words would leave them pointing at nothing.
+func TestLinksToPartsOfOtherFiles(t *testing.T) {
+	files, err := filepath.Glob("*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	parts := map[string][]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text[f] = string(b)
+		code := false
+		for _, line := range strings.Split(text[f], "\n") {
+			if strings.HasPrefix(line, "```") {
+				code = !code
+			}
+			if h := heading.FindStringSubmatch(line); h != nil && !code {
+				parts[f] = append(parts[f], slug(h[1]))
+			}
+		}
+	}
+	checked := 0
+	for _, f := range files {
+		for _, l := range partLink.FindAllStringSubmatch(text[f], -1) {
+			to, part := l[1], l[2]
+			if _, ok := parts[to]; !ok {
+				continue // a file outside docs/
+			}
+			checked++
+			if !slices.Contains(parts[to], part) {
+				t.Errorf("%s links to %s#%s, which is no heading of %s", f, to, part, to)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no link to a part of another file: this test checks nothing")
+	}
+}
+
+var (
+	heading  = regexp.MustCompile(`^#{1,6} (.+)$`)
+	partLink = regexp.MustCompile(`\]\(([\w.-]+\.md)#([\w-]+)\)`)
+)
+
+// slug is the name of a heading in a link, as GitHub and the website make
+// it: small letters, a space as -, and no punctuation.
+func slug(h string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(h) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteRune('-')
+		}
+	}
+	return b.String()
 }

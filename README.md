@@ -7,9 +7,13 @@ onto a student's laptop. It lives in
 this history begins: 2.0 was built there, on the branch `feature/kingo-2.0`,
 until 8 Dec 2026.
 
-**Students:** the guide for you is [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md).
+**Students:** the guide for you is [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md),
+and [docs/STUDENT-QUICKSTART.md](docs/STUDENT-QUICKSTART.md) has the four
+steps to your first session.
 
-**Teachers:** the guide for you is [docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md).
+**Teachers:** the guide for you is [docs/TEACHER-GUIDE.md](docs/TEACHER-GUIDE.md),
+and [docs/TEACHER-QUICKSTART.md](docs/TEACHER-QUICKSTART.md) has the six
+steps to your first course.
 
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:
