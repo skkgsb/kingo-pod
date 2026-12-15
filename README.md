@@ -191,6 +191,15 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   still missing the same way. No download starts without room for the
   images and a fifth more for unpacking (on a Mac, as the Finder counts
   it, with what macOS frees only when it is needed).
+- Old images go by themselves (part U): after an app started, after
+  LibreOffice's container was made anew and after a course's apps were
+  deleted, kingo-pod deletes the images that nothing needs any more, with
+  one line that says how many. Only an image whose digest kingo-pod pinned
+  itself, with no tag, that no course on the laptop needs and no container
+  holds; `internal/apps/images.go` gives the four rules in full. `kp
+  uninstall` deletes the old ones too, and with `--keys-and-data` every
+  image of kingo-pod that no container holds; on a Mac only while
+  Podman's machine runs.
 - `kp up` starts them by hand, for the course of the project you are
   in; `kp down` stops them, and their data stays; `kp logs [<app>]`
   shows what they wrote last.
@@ -340,6 +349,9 @@ and the ones you saved yourself until you delete them. `kp status` shows
 the last one.
 
 ## Undo
+
+`kp undo` is a beta: it has had little testing so far (Frank, 15 Dec 2026),
+and the guide says so.
 
 `kp undo` shows the moments kingo-pod saved, the newest first, with why:
 before a session, before an update, before an undo, saved by you. Pick one,

@@ -97,7 +97,7 @@ way.
 | Command | What it does |
 |---|---|
 | `kp status` | names what needs you, with the command to run |
-| `kp undo` | brings your project back to before a session |
+| `kp undo` | brings your project back to before a session (a beta) |
 | `kp help` | lists every command |
 
 **Still stuck? Send your teacher** what `kp status --all` shows. It holds no

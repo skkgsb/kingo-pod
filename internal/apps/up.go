@@ -58,6 +58,11 @@ type Manager struct {
 	BeforeNewVersions func(ctx context.Context, was Course) error
 	// Lock is the file of the lock of all apps (see Hold); "": none.
 	Lock string
+	// Needed are the courses on this laptop, every version kingo-pod
+	// keeps of each, whose apps' images stay (part U, images.go); an error
+	// when it cannot tell. nil: only kp uninstall with its data deletes
+	// images.
+	Needed func() ([]Course, error)
 }
 
 // sayMu lets one line through Say at a time: the apps start, answer and
@@ -275,8 +280,10 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		return err
 	}
 	// began: the apps that started or restarted now, PostgreSQL first, as
-	// in the table; forPG: the apps stopped for a new PostgreSQL
+	// in the table; forPG: the apps stopped for a new PostgreSQL; started:
+	// one of them started, maybe from a newer image than before
 	began, forPG := map[string]bool{}, map[string]bool{}
+	started := false
 	// what to wait for: not an app without an address that ran on as it
 	// was, beside an app that ran on too; containers saw it run, and it
 	// has nothing to answer
@@ -308,6 +315,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		if err != nil {
 			return fmt.Errorf("%s did not start: %w", a.Label, err)
 		}
+		started = started || began[a.Name]
 		switch {
 		case a.Name == "postgres":
 			if err := m.preparePostgres(ctx, c, sec); err != nil {
@@ -326,6 +334,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		if began[a.Name] || began[a.With] || a.Health != "" || a.Port != 0 {
 			wait = append(wait, a)
 		}
+	}
+	if started { // it may have left an older image (part U); its container holds the new one
+		m.pruneOld(ctx)
 	}
 	if err := m.waitFor(ctx, c, wait, true); err != nil {
 		return err

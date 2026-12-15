@@ -526,6 +526,10 @@ moment** saves how it is now, before you try something risky. The entry
 start of the course. A project without a course has these moments too, for
 its files.
 
+**`kp undo` is still a beta: it has had little testing so far.** Before you
+undo something that matters, copy the files you need to keep somewhere
+else, and check what comes back.
+
 ![kingo-pod saves your project before each session and before an update, and
 when you save a moment yourself. kp undo takes you back to one of them, with
 everything or a part, and saves how it is now first.](img/student-undo.svg)
@@ -570,6 +574,11 @@ kingo-pod asks whether there is a new version, puts in the new files, and
 shows what is new. If you changed a file of the course, kingo-pod keeps your
 version in the folder `kingo-saved/` of your project. A new version that
 brings new apps waits for `kp update`, which saves your project first.
+
+**Old versions of the apps go by themselves.** Once the apps run in their
+new versions, kingo-pod deletes the old ones from Podman and says so. It
+deletes only what kingo-pod downloaded itself and no course on your laptop
+needs. Your data in the apps stays.
 
 ## Keys and models
 
@@ -911,6 +920,8 @@ apps. **Your projects stay.** Then it asks whether to
 delete your keys and kingo-pod's data too. The data in the apps (your
 workflows, flows and the course's database) goes only when you type the
 course's name. Otherwise it stays in Podman, in case you install kingo-pod
-again.
+again. Old versions of the apps go too. If you delete kingo-pod's
+data too, the downloaded apps go as well, except those of a course whose
+data you keep.
 
 **On a Mac,** it also takes out its right-click entries.

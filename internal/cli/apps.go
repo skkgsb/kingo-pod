@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -338,7 +339,43 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
+	m.Needed = a.neededCourses
 	return m, nil
+}
+
+// neededCourses are the courses on this laptop whose apps' images stay:
+// every version kingo-pod keeps of each, previews too (part U). One it
+// cannot read is an error: then no image goes.
+func (a *App) neededCourses() ([]apps.Course, error) {
+	courses, err := os.ReadDir(a.Places.Courses())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []apps.Course
+	for _, e := range courses {
+		// a dot first: being filled, or left by a preview cut short
+		// (fsx.ReplaceDir)
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		vs, err := course.Versions(a.Places.Courses(), e.Name())
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range vs {
+			c, err := course.At(a.Places.Courses(), e.Name(), v)
+			if err != nil {
+				return nil, err
+			}
+			if c.Spec.HasApps() {
+				out = append(out, specApps(e.Name(), &c.Spec))
+			}
+		}
+	}
+	return out, nil
 }
 
 // offerPodman offers to install Podman under Linux (Ubuntu, WSL) for the
@@ -848,7 +885,9 @@ func (a *App) removeApps(ctx context.Context, name string) error {
 // uninstallApps stops the apps of every course and deletes LibreOffice's
 // container, so that nothing of kingo runs on; with all, it offers to delete each course's apps and data, which
 // goes only when the student types the course's name. Their data stays
-// otherwise, for a kingo that comes again.
+// otherwise, for a kingo that comes again. Then the images go that nothing
+// needs any more; with all, every image of kingo-pod that no container
+// holds, LibreOffice's too (part U; Frank, 15 Dec 2026: "Ja, alle löschen").
 func (a *App) uninstallApps(ctx context.Context, all bool) {
 	m, err := a.manager("")
 	if err != nil {
@@ -858,6 +897,16 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 	if err := m.OfficeRemove(ctx); err != nil {
 		fmt.Fprintf(a.Err, "! LibreOffice's container for the agents stays in Podman: %v\n", err)
 	}
+	a.stopCourses(ctx, m, all)
+	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines
+	if err := m.RemoveImages(ctx, all); err != nil {
+		fmt.Fprintf(a.Err, "! The images of the apps stay in Podman: %v.\n", err)
+	}
+}
+
+// stopCourses stops the apps of every course, and with all offers to
+// delete each course's apps and data (uninstallApps).
+func (a *App) stopCourses(ctx context.Context, m *apps.Manager, all bool) {
 	names, err := m.Courses(ctx)
 	if err != nil || len(names) == 0 {
 		return
