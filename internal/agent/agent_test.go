@@ -217,7 +217,7 @@ func TestPackagesFolders(t *testing.T) {
 		for k, want := range map[string]string{
 			"UV_CACHE_DIR": shared + "/uv-cache", "UV_PYTHON_INSTALL_DIR": shared + "/uv-python", "PNPM_CONFIG_STORE_DIR": shared + "/pnpm-store",
 			"UV_TOOL_DIR": own + "/uv-tools", "UV_TOOL_BIN_DIR": own + "/bin", "PNPM_HOME": own + "/pnpm", "PNPM_CONFIG_HOME": own + "/pnpm-config",
-			"PNPM_CONFIG_CACHE_DIR": own + "/pnpm-cache", "npm_config_cache": own + "/npm-cache",
+			"PNPM_CONFIG_CACHE_DIR": shared + "/pnpm-cache", "npm_config_cache": own + "/npm-cache",
 			"npm_config_userconfig": e.Tools + "/npmrc", "PNPM_CONFIG_NPMRC_AUTH_FILE": e.Tools + "/npmrc",
 		} {
 			if !slices.Contains(p.Env, k+"="+want) || !slices.Contains(p.Profile.Vars, k) {

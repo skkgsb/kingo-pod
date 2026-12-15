@@ -593,14 +593,17 @@ Where they keep what they get:
 
 - **One folder for all projects,** `~/.cache/kingo-pod/packages`: uv's
   cache (`UV_CACHE_DIR`), the Pythons uv gets (`UV_PYTHON_INSTALL_DIR`),
-  pnpm's store (`PNPM_CONFIG_STORE_DIR`), and pnpm's locks for that store
+  pnpm's store (`PNPM_CONFIG_STORE_DIR`), pnpm's cache with the packages'
+  metadata (`PNPM_CONFIG_CACHE_DIR`: pnpm 12 checks it also when it
+  installs from its lock file, and without it the second project would
+  need the internet again), and pnpm's locks for its store
   (`XDG_RUNTIME_DIR` inside the sandbox; pnpm puts them in `/tmp`
   otherwise, which under Linux the sandbox lets programs write but not
   read). A package comes once, whichever project gets it first.
   `kp status` shows the folder's size, `kp uninstall` deletes it.
 - **One folder per project,** `~/.cache/kingo-pod/agents/packages/<project>`:
   uv's tools and the commands of tools and Pythons, pnpm's global
-  packages, settings, cache and state, and npm's cache.
+  packages, settings and state, and npm's cache.
 - **Never the student's own:** not `~/.cache/uv`, `~/.local/share/uv` or
   pnpm's store in the home folder. Programs outside kingo-pod use those, and
   they would get what an agent put there.
@@ -619,8 +622,9 @@ for `course-material/`. `node_modules/` stays out of git (kingo-pod's
 `.gitignore` block); a `.venv` too.
 
 - What this leaves open. Every agent may write the one folder, from every
-  project. It can change a package in uv's cache or pnpm's store, or a file
-  of a Python that uv got. Under Linux uv and pnpm link the packages from
+  project. It can change a package in uv's cache or pnpm's store, a file
+  of a Python that uv got, or the metadata in pnpm's cache, which pnpm
+  also keeps the packages of `pnx` in. Under Linux uv and pnpm link the packages from
   there into the projects (hard links, in `.venv` and `node_modules`), so a
   change reaches every project that has the package, the course's project
   too. Every `.venv` runs uv's Python from that folder directly, on a Mac

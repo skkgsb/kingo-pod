@@ -579,10 +579,13 @@ func Build(r Request, e Env) (Plan, error) {
 }
 
 // packages points uv, pnpm and npm to their folders (part T): one for
-// every project, places.Packages, with uv's cache, uv's Pythons and pnpm's
-// store, which save the space and the downloads, as on a laptop without
-// kingo-pod (Frank, 15 Dec 2026: "Alles geteilt, wie ohne kp"); and one
-// of this project for what saves nothing: uv's tools, pnpm's cache, state,
+// every project, places.Packages, with uv's cache, uv's Pythons, pnpm's
+// store and pnpm's cache, which save the space and the downloads, as on a
+// laptop without kingo-pod (Frank, 15 Dec 2026: "Alles geteilt, wie ohne
+// kp"); pnpm's cache, its packages' metadata, because pnpm 12 checks them
+// also for an install from its lock file, which without them needs the
+// internet again (CI run 49499699321: ERR_PNPM_NO_OFFLINE_META). And one
+// of this project for what saves nothing: uv's tools, pnpm's state,
 // settings and global packages, npm's cache. Never the student's own
 // (~/.cache/uv, pnpm's store): their programs outside kingo-pod would get
 // what an agent puts there. The gap (docs/sandbox.md): every agent may
@@ -596,12 +599,12 @@ func packages(e Env, id string, p *Plan, set, inside map[string]string) {
 		"UV_CACHE_DIR":          filepath.Join(shared, "uv-cache"),
 		"UV_PYTHON_INSTALL_DIR": filepath.Join(shared, "uv-python"),
 		"PNPM_CONFIG_STORE_DIR": filepath.Join(shared, "pnpm-store"),
+		"PNPM_CONFIG_CACHE_DIR": filepath.Join(shared, "pnpm-cache"),
 		"UV_TOOL_DIR":           filepath.Join(own, "uv-tools"),
 		"UV_TOOL_BIN_DIR":       filepath.Join(own, "bin"),
 		"UV_PYTHON_BIN_DIR":     filepath.Join(own, "bin"),
 		"PNPM_HOME":             filepath.Join(own, "pnpm"),
 		"PNPM_CONFIG_HOME":      filepath.Join(own, "pnpm-config"),
-		"PNPM_CONFIG_CACHE_DIR": filepath.Join(own, "pnpm-cache"),
 		"PNPM_CONFIG_STATE_DIR": filepath.Join(own, "pnpm-state"),
 		"npm_config_cache":      filepath.Join(own, "npm-cache"),
 	}

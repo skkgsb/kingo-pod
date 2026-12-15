@@ -8,7 +8,7 @@
 // installs the course's (PK1 to PK5). In
 // the second, both work offline, from the folder that the projects share
 // (PK6, PK7). Outside, the test looks at the folders: the shared one holds
-// uv's cache, its Python and pnpm's store, each project its own, and the
+// uv's cache, its Python, pnpm's store and its cache, and the
 // student's home none of uv's, pnpm's or npm's; and the shared folder goes
 // as kp uninstall deletes it.
 //
@@ -168,13 +168,10 @@ func TestPackagesInTheSandbox(t *testing.T) {
 		t.Errorf("PK7: pnpm install offline in the second project: %q", line("PK7"))
 	}
 
-	for _, d := range []string{"uv-cache", "uv-python", "pnpm-store"} {
+	for _, d := range []string{"uv-cache", "uv-python", "pnpm-store", "pnpm-cache"} {
 		if !filled(filepath.Join(shared, d)) {
 			t.Errorf("the shared folder has nothing in %s", d)
 		}
-	}
-	if !filled(filepath.Join(own, "pnpm-cache")) {
-		t.Errorf("the first project's own folder has nothing in pnpm-cache")
 	}
 	// none in the student's own places
 	for _, d := range []string{".cache/uv", ".local/share/uv", ".local/share/pnpm", ".local/state/pnpm", ".cache/pnpm",
