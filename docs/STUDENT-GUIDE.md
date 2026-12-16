@@ -334,6 +334,11 @@ uses a key and shows it in its result or sends it elsewhere. In Langflow,
 it can also run code that reads the stored keys. No workflow needs to show
 or send a key: one that does is very bad design.
 
+**If you link your own mailbox** to the course's mail app (`kp mailbox
+setup --own`), the agent cannot read its mails in the database. n8n and
+Langflow can, though, and the agent can build and run a workflow or a
+flow that reads them and shows them to it.
+
 ### More folders for the agent
 
 **The agent reads and changes only your project folder.** To give it one

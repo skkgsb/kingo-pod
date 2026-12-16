@@ -130,6 +130,14 @@ locks on this page may not hold; NF1 and NF2 show two of them
       tried. Courses need custom components, so kingo-pod does not set
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
       that switch has been got around too.
+    - The mails of an own mailbox (`kp mailbox setup --own`): the role
+      `agent` loses the mail tables while they hold one (`ownMailSQL` in
+      `internal/apps/mail.go`), but n8n's credential
+      (n8n_workshop_mail_n8n) and Langflow's variable
+      `mail_agent_password` (n8n_workshop_mail_agent) read every mail,
+      and keep that right. So a workflow or a custom component of the
+      agent's reads them, as README.md says; not tried. Found by the code
+      review of 17 Dec 2026; a lock is still to be decided.
     - A proxy that holds the keys for the apps, as nono's does for the
       agents, would close the ways to a key in n8n and in Langflow: the
       apps would hold stand-ins only, and a workflow or flow could still
