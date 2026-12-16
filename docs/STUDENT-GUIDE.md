@@ -578,6 +578,13 @@ without one, Windows may stop Ubuntu, and Hermes with it.
 - **Its web search sends what it searches to other companies,** such as
   Exa and Firecrawl.
 
+**On a Mac, Hermes reaches the apps of your course,** and every program
+that answers at a port on your Mac, such as Ollama. Most apps ask it for
+a login, but Langflow does not. So a web page or a message that tricks
+Hermes can make Langflow run code, and that code can read the keys in
+Langflow and change the files in your project's `files-for-apps/`.
+kingo-pod does not close this way yet.
+
 **On a Mac,** Touch ID does not guard the key that Hermes holds.
 
 ## Your project folder

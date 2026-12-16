@@ -363,6 +363,14 @@ folder of its own on the laptop, `~/hermes/<course>`, but no project and
 not the network of the course's apps. No agent in kingo-pod's sandbox
 reaches it either. It runs while the course's apps run. Hermes needs about 2 GB of memory beside the other apps.
 
+**Hermes on a Mac reaches the course's apps after all.** Podman's
+machine passes Hermes' connections on to the Mac, where the apps' ports
+are. So Hermes reaches them, and every other program that answers at a
+port on the Mac, such as Ollama. Langflow answers without a login: a web
+page or a message that tricks Hermes can send Langflow a custom
+component, which reads every key stored in Langflow and changes the
+project's `files-for-apps/`. kingo-pod does not close this way yet.
+
 **Tell your students what it holds.** Hermes keeps the key as plain text
 in its storage, runs commands and reaches the internet, so a web page or a
 message can make it send the key away. Give it a key with a small limit,

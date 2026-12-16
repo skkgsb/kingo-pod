@@ -693,10 +693,23 @@ verbindung"):
   does not reach from a container (slirp4netns without
   `allow_host_loopback`; the CI tries PostgreSQL). Two cases stay open.
   Under rootful Podman (kp run as root), a container without a network
-  joins Podman's own bridge, which reaches the course's. **On a Mac,**
-  Podman's machine forwards host.containers.internal to the Mac, where
-  the apps' ports listen; whether Hermes reaches them there, and so
-  Langflow without a login, the hand test checks.
+  joins Podman's own bridge, which reaches the course's. And no CI job
+  tries Podman 5's pasta yet, which Ubuntu 26.04 brings: the apps jobs
+  run on 24.04, because of the AppArmor case in kingo2.yml.
+- **On a Mac, Hermes reaches the apps' ports** (the hand test of rc.28
+  on a Mac, 16 Dec 2026). Podman's machine passes
+  host.containers.internal, the address of gvproxy's host
+  (192.168.127.254) and 169.254.1.2 on to the Mac's 127.0.0.1, where
+  the apps' ports listen; 10.0.2.2 does not connect. From Hermes'
+  container, n8n's /healthz, Langflow's /health and Jupyter's /api
+  answered 200, and PostgreSQL's port took the connection. n8n,
+  Jupyter, PostgreSQL, Qdrant, CloudBeaver and Metabase still ask for
+  their login, token or key; Langflow does not (`LANGFLOW_AUTO_LOGIN`),
+  so a Hermes that a page or a message tricks can send Langflow a
+  custom component, which reads Langflow's keys and changes
+  files-for-apps/. Every other port on the Mac's loopback is open to it
+  as well, such as Ollama's. Not closed yet; the guides name it
+  (part V2 looks for a lock).
 - **No port on the laptop:** Telegram needs none (long polling), and its
   API on 8642 stays on the container's own loopback. No agent of the
   sandbox reaches it; `kp hermes` runs `podman exec` from outside.
