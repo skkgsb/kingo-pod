@@ -358,10 +358,23 @@ from the course, and each student has to give it one. When a project no
 longer has a key for Hermes, kingo-pod takes its key out of Hermes at the
 next `kp up`.
 
-**Hermes runs apart from the other apps.** It reaches the internet and a
+**Hermes runs apart from the other apps, except on a Mac.** It reaches the internet and a
 folder of its own on the laptop, `~/hermes/<course>`, but no project and
 not the network of the course's apps. No agent in kingo-pod's sandbox
 reaches it either. It runs while the course's apps run. Hermes needs about 2 GB of memory beside the other apps.
+
+**Hermes on a Mac reaches the course's apps after all,** and every other
+port on the Mac, such as Ollama's: Podman's machine passes its
+connections on to the Mac. Langflow answers without a login (see
+[Keys in n8n and Langflow](#keys-in-n8n-and-langflow)), so a web page or
+a message that tricks Hermes can send Langflow a custom component. The
+component can read every key and password stored in Langflow, and with them the
+mails of the course's mail app, and it can read, change and delete what
+is in the project's `files-for-apps/`. Hermes can also start n8n's
+workflows that wait for a webhook. kingo-pod does not close this way
+yet. A course of its own, with only `on = ["hermes"]`, keeps Hermes away
+from Langflow, as only one course's apps run at a time; Hermes then
+stops while your students work in the other course.
 
 **Tell your students what it holds.** Hermes keeps the key as plain text
 in its storage, runs commands and reaches the internet, so a web page or a

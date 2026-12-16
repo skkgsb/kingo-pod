@@ -28,7 +28,8 @@ import (
 //     looks each minute for one that is due, at the laptop's time (TZ);
 //   - apart from the course's network, with Podman's own way out for a
 //     container alone (App.Apart): Telegram, the model's provider and the
-//     web, none of the course's apps;
+//     web, none of the course's apps (on a Mac it still reaches their
+//     ports, through Podman's machine: docs/sandbox.md);
 //   - no port on the laptop: Telegram needs none (long polling), and its
 //     API on 8642 stays on the container's own loopback;
 //   - a file system it can only read, beside its volume and its folder,

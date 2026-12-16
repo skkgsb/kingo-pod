@@ -66,9 +66,10 @@ type App struct {
 	Workspace string
 	// Apart: the app runs in no network of the course's, but with Podman's
 	// own way out for a container alone (slirp4netns, pasta in Podman 5):
-	// it reaches none of the course's apps, and they not it. A network of
-	// its own did not keep it apart: Podman passes packets between its
-	// networks (CI run 49555117683, part V).
+	// it reaches none of the course's apps, and they not it (on a Mac it
+	// still reaches their ports, through Podman's machine: docs/sandbox.md).
+	// A network of its own did not keep it apart: Podman passes packets
+	// between its networks (CI run 49555117683, part V).
 	Apart bool
 	// Classroom are the tables the app keeps in classroom that change by
 	// themselves, which a backup does not count. Set: the app lives in
