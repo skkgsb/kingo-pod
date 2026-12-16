@@ -334,10 +334,13 @@ uses a key and shows it in its result or sends it elsewhere. In Langflow,
 it can also run code that reads the stored keys. No workflow needs to show
 or send a key: one that does is very bad design.
 
-**If you link your own mailbox** to the course's mail app (`kp mailbox
-setup --own`), the agent cannot read its mails in the database. n8n and
-Langflow can, though, and the agent can build and run a workflow or a
-flow that reads them and shows them to it.
+**Link your own mailbox only if the agent may read it.** With `kp mailbox
+setup --own`, kingo-pod keeps the mails away from the agent's own login
+to the database. But n8n and Langflow hold logins that read every mail,
+and the agent can use them: in a workflow or a flow, or with code in
+Langflow that hands it such a login. After `kp mailbox organize on` or
+`kp mailbox drafts on`, a workflow that the agent builds can also mark,
+label and archive your mails, or put drafts into your mailbox.
 
 ### More folders for the agent
 

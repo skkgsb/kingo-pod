@@ -130,14 +130,25 @@ locks on this page may not hold; NF1 and NF2 show two of them
       tried. Courses need custom components, so kingo-pod does not set
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
       that switch has been got around too.
-    - The mails of an own mailbox (`kp mailbox setup --own`): the role
+    - The mails of an own mailbox (`kp mailbox setup --own`). The role
       `agent` loses the mail tables while they hold one (`ownMailSQL` in
-      `internal/apps/mail.go`), but n8n's credential
-      (n8n_workshop_mail_n8n) and Langflow's variable
-      `mail_agent_password` (n8n_workshop_mail_agent) read every mail,
-      and keep that right. So a workflow or a custom component of the
-      agent's reads them, as README.md says; not tried. Found by the code
-      review of 17 Dec 2026; a lock is still to be decided.
+      `internal/apps/mail.go`), but three logins that n8n and Langflow
+      hold keep their rights: n8n's credential (n8n_workshop_mail_n8n)
+      and Langflow's `mail_agent_password` (n8n_workshop_mail_agent)
+      read every mail, `mail_reply_password` (n8n_workshop_mail_reply)
+      the mails' chunks (policy read_external). A workflow or a flow of
+      the agent's reads them with stock nodes and components, so
+      `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` would not close it; a
+      custom component can also hand the agent such a password, with
+      which it logs in to PostgreSQL itself. kingo-pod does not change
+      these passwords, also not at `kp mailbox forget`. After
+      `kp mailbox organize on` or `drafts on`, n8n's login also asks for
+      changes and drafts in the real mailbox (INSERT on changes and
+      outbox). The root README.md says that workflows and flows read the
+      own mails; images/mailbox-postgres-sync/README.md still says the
+      coding agent does not read them, meaning the role `agent` (a change
+      there would build the image anew). Not tried; a lock is still to be
+      decided.
     - A proxy that holds the keys for the apps, as nono's does for the
       agents, would close the ways to a key in n8n and in Langflow: the
       apps would hold stand-ins only, and a workflow or flow could still
