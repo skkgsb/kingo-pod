@@ -583,7 +583,7 @@ func appsSection(names []string) string {
 		b.WriteString("- Metabase is the student's page for charts and dashboards. You do not reach it; use `psql`.\n")
 	}
 	if slices.Contains(names, "mail") {
-		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; a mailbox of the student's own your role cannot read, but n8n's credential `" + apps.CredMail + "` and Langflow's variable `mail_agent_password` can.\n")
+		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; your role cannot read a mailbox of the student's own.\n")
 	}
 	if slices.Contains(names, "langflow") {
 		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use. A flow that uses the key of a provider named by its address needs that address in its component too, such as the base URL of the OpenAI component: take it from the course's flows, or ask the student.\n")

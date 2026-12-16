@@ -514,9 +514,10 @@ in it.** When you pick **Your own mailbox** in `kp mailbox`, n8n and
 Langflow can read its mails, and so can a workflow or a flow that the
 agent builds. If you then turn on **Changes by workflows** or **Drafts by
 workflows**, the agent's workflows can also mark, label and archive your
-mails, or put drafts into your mailbox, and what they asked for before
-happens then. **Forget the account** in `kp mailbox` takes your mails out
-of the course's database again.
+mails, or put drafts into your mailbox; the changes they asked for
+before happen then. **Forget the account** in `kp mailbox` deletes the
+mails that kingo-pod fetched; what workflows and flows made of them
+stays.
 
 ### Hermes, an agent in Telegram
 

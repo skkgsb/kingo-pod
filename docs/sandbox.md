@@ -142,10 +142,17 @@ locks on this page may not hold; NF1 and NF2 show two of them
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` would not close it; a
       custom component can also hand the agent such a password, with
       which it logs in to PostgreSQL itself. kingo-pod does not change
-      these passwords, also not at `kp mailbox forget`. n8n's login
-      may ask for changes and drafts at any time (INSERT on changes and
-      outbox, `approve()`); while `kp mailbox organize` or `drafts` is
-      off they wait, and they run in the real mailbox once it is on.
+      these passwords, also not at `kp mailbox forget`, which deletes
+      what the service fetched (`forgetOwnSQL`) but not what workflows
+      wrote elsewhere. n8n's login may ask for changes and drafts at any
+      time (INSERT on changes and outbox, `approve()`): while
+      `kp mailbox organize` is off, changes wait without a limit and run
+      in the real mailbox once it is on; an approved draft expires after
+      24 hours, unless a workflow approves it again. And `kp mailbox
+      setup --own` saves the account (`mailctl config`, whose sync starts
+      at once) before `MailRights` takes the tables from the role
+      `agent`: until then, or until the next `kp up` if that fails, the
+      role reads the own mails.
       images/mailbox-postgres-sync/README.md:26 still says the coding
       agent does not read the tables, meaning the role `agent` (a change
       there would build the image anew). Not tried; a lock is still to be
