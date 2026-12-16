@@ -575,15 +575,15 @@ without one, Windows may stop Ubuntu, and Hermes with it.
   other files or your projects. A web page or a message can trick it into
   sending your key somewhere, or into doing what you did not ask. Keep
   other secrets away from it.
+- **On a Mac, it also reaches the apps of your course,** and every other
+  port on your Mac, such as Ollama's. Langflow asks it for no login, so a
+  web page or a message that tricks Hermes can make Langflow run code.
+  That code can read the keys in Langflow, and the mails of your course's
+  mail app if it has one, and it can read, change and delete what is in
+  your project's `files-for-apps/`. Hermes can also start your workflows
+  in n8n that wait for a webhook. kingo-pod does not block this yet.
 - **Its web search sends what it searches to other companies,** such as
   Exa and Firecrawl.
-
-**On a Mac, Hermes reaches the apps of your course,** and every program
-that answers at a port on your Mac, such as Ollama. Most apps ask it for
-a login, but Langflow does not. So a web page or a message that tricks
-Hermes can make Langflow run code, and that code can read the keys in
-Langflow and change the files in your project's `files-for-apps/`.
-kingo-pod does not close this way yet.
 
 **On a Mac,** Touch ID does not guard the key that Hermes holds.
 
