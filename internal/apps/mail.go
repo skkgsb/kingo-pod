@@ -210,7 +210,7 @@ func (m *Manager) mailRights(ctx context.Context, c Course, own bool) error {
 		return fmt.Errorf("kingo-pod could not set what the agent reads of the mail: %w", err)
 	}
 	if !own && strings.TrimSpace(string(out)) == "t" {
-		m.say("! The coding agent cannot read the mail tables, because they still hold the mails of an own mailbox. kp mailbox forget removes them.")
+		m.say("! The coding agent's role in PostgreSQL gets no mail tables, because they still hold the mails of an own mailbox; n8n and Langflow still read them. kp mailbox forget removes them.")
 	}
 	return nil
 }

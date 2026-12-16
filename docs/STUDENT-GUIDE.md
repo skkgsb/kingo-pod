@@ -334,14 +334,6 @@ uses a key and shows it in its result or sends it elsewhere. In Langflow,
 it can also run code that reads the stored keys. No workflow needs to show
 or send a key: one that does is very bad design.
 
-**Link your own mailbox only if the agent may read it.** With `kp mailbox
-setup --own`, kingo-pod keeps the mails away from the agent's own login
-to the database. But n8n and Langflow hold logins that read every mail,
-and the agent can use them: in a workflow or a flow, or with code in
-Langflow that hands it such a login. After `kp mailbox organize on` or
-`kp mailbox drafts on`, a workflow that the agent builds can also mark,
-label and archive your mails, or put drafts into your mailbox.
-
 ### More folders for the agent
 
 **The agent reads and changes only your project folder.** To give it one
@@ -505,7 +497,7 @@ The addresses stay the same for the whole course.
 | `kp up` | start the apps of your course |
 | `kp down` | stop the apps; their data stays |
 | `kp logs` | show what the apps wrote last, to find an error |
-| `kp mailbox` | set up the mailbox of the course's mail app, if your course has one |
+| `kp mailbox` | set up the mailbox of the course's mail app, if your course has one: one made for the course, or your own |
 | `kp hermes` | chat with Hermes, or run another of its commands, if your course has it |
 
 **Only one course's apps run at a time.** Their data stays when you stop them,
@@ -516,6 +508,15 @@ such as a CSV file, a PDF or a database: a workflow or a flow can read them
 there. Inside the apps, the folder is called `/files-for-apps`. **Keep
 private files out of it:** whatever runs in the apps can read, change and
 delete what is in this folder.
+
+**Give kingo-pod your own mailbox only if the agent may read every mail
+in it.** When you pick **Your own mailbox** in `kp mailbox`, n8n and
+Langflow can read its mails, and so can a workflow or a flow that the
+agent builds. If you then turn on **Changes by workflows** or **Drafts by
+workflows**, the agent's workflows can also mark, label and archive your
+mails, or put drafts into your mailbox, and what they asked for before
+happens then. **Forget the account** in `kp mailbox` takes your mails out
+of the course's database again.
 
 ### Hermes, an agent in Telegram
 

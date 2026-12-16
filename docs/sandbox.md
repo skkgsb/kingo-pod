@@ -131,22 +131,23 @@ locks on this page may not hold; NF1 and NF2 show two of them
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
       that switch has been got around too.
     - The mails of an own mailbox (`kp mailbox setup --own`). The role
-      `agent` loses the mail tables while they hold one (`ownMailSQL` in
-      `internal/apps/mail.go`), but three logins that n8n and Langflow
-      hold keep their rights: n8n's credential (n8n_workshop_mail_n8n)
-      and Langflow's `mail_agent_password` (n8n_workshop_mail_agent)
-      read every mail, `mail_reply_password` (n8n_workshop_mail_reply)
-      the mails' chunks (policy read_external). A workflow or a flow of
-      the agent's reads them with stock nodes and components, so
+      `agent` loses the mail tables while they hold an own mailbox's
+      mails (`ownMailSQL` in `internal/apps/mail.go`), but three logins
+      that n8n and Langflow hold keep their rights: n8n's credential
+      (n8n_workshop_mail_n8n) and Langflow's `mail_agent_password`
+      (n8n_workshop_mail_agent) read every mail, and
+      `mail_reply_password` (n8n_workshop_mail_reply) reads the mails'
+      chunks (policy read_external). A workflow that the agent builds
+      reads them with n8n's stock Postgres node, so
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` would not close it; a
       custom component can also hand the agent such a password, with
       which it logs in to PostgreSQL itself. kingo-pod does not change
-      these passwords, also not at `kp mailbox forget`. After
-      `kp mailbox organize on` or `drafts on`, n8n's login also asks for
-      changes and drafts in the real mailbox (INSERT on changes and
-      outbox). The root README.md says that workflows and flows read the
-      own mails; images/mailbox-postgres-sync/README.md still says the
-      coding agent does not read them, meaning the role `agent` (a change
+      these passwords, also not at `kp mailbox forget`. n8n's login
+      may ask for changes and drafts at any time (INSERT on changes and
+      outbox, `approve()`); while `kp mailbox organize` or `drafts` is
+      off they wait, and they run in the real mailbox once it is on.
+      images/mailbox-postgres-sync/README.md:26 still says the coding
+      agent does not read the tables, meaning the role `agent` (a change
       there would build the image anew). Not tried; a lock is still to be
       decided.
     - A proxy that holds the keys for the apps, as nono's does for the
