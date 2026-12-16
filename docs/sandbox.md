@@ -130,6 +130,33 @@ locks on this page may not hold; NF1 and NF2 show two of them
       tried. Courses need custom components, so kingo-pod does not set
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
       that switch has been got around too.
+    - The mails of an own mailbox (`kp mailbox setup --own`). The role
+      `agent` loses the mail tables while they hold an own mailbox's
+      mails (`ownMailSQL` in `internal/apps/mail.go`), but three logins
+      that n8n and Langflow hold keep their rights: n8n's credential
+      (n8n_workshop_mail_n8n) and Langflow's `mail_agent_password`
+      (n8n_workshop_mail_agent) read every mail, and
+      `mail_reply_password` (n8n_workshop_mail_reply) reads the mails'
+      chunks (policy read_external). A workflow that the agent builds
+      reads them with n8n's stock Postgres node, so
+      `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` would not close it; a
+      custom component can also hand the agent such a password, with
+      which it logs in to PostgreSQL itself. kingo-pod does not change
+      these passwords, also not at `kp mailbox forget`, which deletes
+      what the service fetched (`forgetOwnSQL`) but not what workflows
+      wrote elsewhere. n8n's login may ask for changes and drafts at any
+      time (INSERT on changes and outbox, `approve()`): while
+      `kp mailbox organize` is off, changes wait without a limit and run
+      in the real mailbox once it is on; an approved draft expires after
+      24 hours, unless a workflow approves it again. And `kp mailbox
+      setup --own` saves the account (`mailctl config`, whose sync starts
+      at once) before `MailRights` takes the tables from the role
+      `agent`: until then, or until the next `kp up` if that fails, the
+      role reads the own mails.
+      images/mailbox-postgres-sync/README.md:26 still says the coding
+      agent does not read the tables, meaning the role `agent` (a change
+      there would build the image anew). Not tried; a lock is still to be
+      decided.
     - A proxy that holds the keys for the apps, as nono's does for the
       agents, would close the ways to a key in n8n and in Langflow: the
       apps would hold stand-ins only, and a workflow or flow could still

@@ -183,7 +183,7 @@ func (a *App) mailSwitch(ctx context.Context, m *apps.Manager, c apps.Course, wh
 	}
 	if state == "on" {
 		what := map[string]string{
-			"organize": "Workflows may then mark, star, label and archive the mails of your own mailbox. Nothing deletes a mail.",
+			"organize": "Workflows may then mark, star, label and archive the mails of your own mailbox, also what they asked for before. Nothing deletes a mail.",
 			"drafts":   "Workflows may then put drafts into your own mailbox. kingo-pod still never sends from it.",
 		}[which]
 		typed, err := a.typedYes(what + " Type yes to turn it on.")

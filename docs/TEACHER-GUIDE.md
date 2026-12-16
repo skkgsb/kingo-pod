@@ -337,6 +337,14 @@ fixed before the n8n that kingo-pod runs. A proxy that keeps the keys out
 of the apps would close these ways, and kingo-pod has none.
 [The notes on the sandbox](sandbox.md) have the details.
 
+**Ask students for their own mailbox only if the agent may read it.**
+With `kp mailbox setup --own`, the agent's own role in PostgreSQL cannot
+read the mails, but n8n and Langflow hold logins that read every mail,
+so a workflow or a flow that the agent builds can read them too, and a
+custom component in Langflow can hand the agent such a login. [The guide
+for students](STUDENT-GUIDE.md#the-apps-of-your-course) says what
+students can turn on there.
+
 ### Hermes
 
 **Name `hermes` in `[apps] on`** for an agent that answers your students in
