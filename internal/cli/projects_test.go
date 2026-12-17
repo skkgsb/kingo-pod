@@ -223,11 +223,20 @@ func TestPlaygroundTakesAnOwnKeyACourseUses(t *testing.T) {
 	installCourse(t, l, cdir, "ai-mba-2027", "1.0.0", "First.", nil)
 	l.env["KINGO_DRY_RUN"] = "1"
 	l.cwd = l.places.Home
+	// the course's project uses "teacher", its only key
+	teacher := keys.Key{Name: "teacher", Kind: "openrouter"}
+	if l := projects(t, l); !slices.ContainsFunc(l.Projects, func(q project.Project) bool {
+		return q.Course != "" && q.Keys["openrouter"] == teacher.ID()
+	}) {
+		t.Fatalf("the course's project does not use teacher: %+v", l.Projects)
+	}
+	// before the playground has it: status does not say kpc asks
+	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  your playground, ~/projects/kp-playground, which it makes first\n") ||
+		!strings.Contains(r.out, "  Your key   teacher: ") || strings.Contains(r.out, "kpc asks before") {
+		t.Errorf("status:\n%s", r.out)
+	}
 	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "kingo-claude-teacher.json") {
 		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
-	}
-	if r := l.run("", "status"); !strings.Contains(r.out, "  Your key   teacher: ") || strings.Contains(r.out, "kpc asks before") {
-		t.Errorf("status:\n%s", r.out)
 	}
 	thesis := newProject(t, l, "thesis")
 	if r := l.run("", "kpc", thesis); r.code != 0 || !strings.Contains(r.out, "in "+thesis+":") {
@@ -243,7 +252,7 @@ func TestPlaygroundTakesAnOwnKeyACourseUses(t *testing.T) {
 		{Name: "OpenRouter work key", Kind: "openrouter"}:        false, // no course of that name
 		{Name: "course key", Kind: "anthropic"}:                  false,
 		{Name: "mine", Kind: "openrouter"}:                       false,
-		{Name: "teacher", Kind: "openrouter"}:                    false, // the course's project uses it
+		teacher:                                                  false, // the course's project uses it
 	} {
 		if got := a.coursesKey(ms, k); got != want {
 			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)

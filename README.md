@@ -579,10 +579,12 @@ space; the playground is, for trying things or as a "digital brain" (Frank,
 start, and counts as used only from then on. When that is the student's
 only key and a course's, `kpc` asks first, once, as the course's budget
 would pay; without a terminal it does not take it (Frank, 12 Dec 2026:
-"Einmal nachfragen"). Only its name makes a key a course's ("OpenRouter
-ai-mba-2027 key", or "KT ai-mba-2027 key" for a provider the course
-names, as `kp install` names a key pasted there): a key of the student's own stays theirs when a course uses it too
-(Frank, 17 Dec 2026: "Name entscheidet"). `kp up`, `kp undo`, `kp
+"Einmal nachfragen"). Only its name makes a key a course's: "OpenRouter
+ai-mba-2027 key" (or a name from before, "OpenRouter course key" or
+"course key"), or "KT ai-mba-2027 key" for a provider the course names,
+as `kp install` names a key pasted there. A key of the student's own
+stays theirs when a course uses it too (Frank, 17 Dec 2026: "Name
+entscheidet"). `kp up`, `kp undo`, `kp
 projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 

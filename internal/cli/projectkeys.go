@@ -194,9 +194,9 @@ func (m *models) keptKeyErr(f *keys.File, p *project.Project, agent string, k ke
 // no error: the project's key counts (pickKey). Such a key goes to the
 // agent only: the project keeps its keys, for the other agents and the
 // apps. A key the agent cannot take stops the start (takeErr); kp asks
-// once before a project takes a course's key that neither it nor one of
-// its agents uses yet (the code review: also in a project of another
-// course); and --key with the project's key ends the choice (Frank, 13
+// once before a project takes a course's key (coursesKey: by its name)
+// that neither it nor one of its agents uses yet (the code review: also in
+// a project of another course); and --key with the project's key ends the choice (Frank, 13
 // Dec 2026: the plan for --key, "Bauen, Login pro Projekt"). chose gets
 // what kp says of a new choice, once the list keeps it.
 func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Project, agent, named string, chose *string) (*keys.Key, error) {
