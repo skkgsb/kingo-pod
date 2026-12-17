@@ -184,7 +184,7 @@ func TestKcNeverTheCourse(t *testing.T) {
 	if r.code == 0 || strings.Contains(r.out, "in "+pg+":") ||
 		!strings.Contains(r.out, "✓ kingo-pod made your playground, ~/projects/kp-playground: a project of your own, for anything.\n") ||
 		!strings.Contains(r.err, "kingo-pod opens your playground, kp-playground (~/projects/kp-playground). Your course opens with: kpc ~/projects/ai-mba-2027\n") ||
-		!strings.Contains(r.err, `the key "course key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal, so start there once. Or add a key of your own: kp keys add "my own OpenRouter key". Or start with kp claude --login, for your Claude subscription`) {
+		!strings.Contains(r.err, `the key "course key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal, so start there once. Or start with kp claude --login, for your Claude subscription`) {
 		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
 	}
 	// as after a yes, or Choose its keys: kpc asks no more
