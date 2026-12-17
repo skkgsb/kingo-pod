@@ -515,8 +515,9 @@ func (a *App) noCourse(p *project.Project, named bool) error {
 		if q == nil || q.Course == "" || slices.Contains(seen, q.Course) || !isDir(q.Dir) {
 			return
 		}
+		seen = append(seen, q.Course)
 		if cur, err := course.Installed(a.Places.Courses(), q.Course); err == nil && cur != nil && cur.Spec.HasApps() {
-			seen, dirs = append(seen, q.Course), append(dirs, quoteArg(a.short(q.Dir)))
+			dirs = append(dirs, quoteArg(a.short(q.Dir)))
 		}
 	}
 	for _, id := range a.used() {

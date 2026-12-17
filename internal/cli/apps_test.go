@@ -378,13 +378,18 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = practice
 	there := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
-	for _, cmd := range [][]string{{"apps"}, {"logs"}, {"up", practice}} {
-		want := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
-		if len(cmd) > 1 {
-			want = there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"
-		}
-		if r := l.run("", cmd...); r.code != 1 || !strings.HasSuffix(r.err, want) {
-			t.Errorf("%v: %d %q", cmd, r.code, r.err)
+	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
+	for _, c := range []struct {
+		cmd  []string
+		tail string
+	}{
+		{[]string{"apps"}, goThere},
+		{[]string{"logs"}, goThere},
+		// the folder was named: a cd would not help
+		{[]string{"up", practice}, there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"},
+	} {
+		if r := l.run("", c.cmd...); r.code != 1 || !strings.HasSuffix(r.err, c.tail) {
+			t.Errorf("%v: %d %q", c.cmd, r.code, r.err)
 		}
 	}
 }
