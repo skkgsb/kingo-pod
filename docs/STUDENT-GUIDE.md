@@ -286,7 +286,8 @@ session, so `kp undo` can bring it back.
 
 **`kpc` keeps `--yolo`.** After one start with it, the agent acts without
 asking at every `kpc` in that project, until you type `kp claude` without
-it.
+it. `kpo`, `kpx` and `kpp` keep it the same way, until `kp opencode`,
+`kp codex` or `kp pi` without it.
 
 **On a Mac,** `--yolo` also lets the agent reach every port on your Mac, so
 that it can test a web app the way a developer does.

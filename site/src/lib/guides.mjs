@@ -23,7 +23,24 @@ const text = (value) => ({ type: "text", value });
 const raw = (value) => ({ type: "raw", value });
 const solid = (c) => c.type !== "text" || c.value.trim(); // not only blanks
 const first = (node) => node.children.find(solid);
-const nowrap = (word) => word.includes("-") && word.length <= 24; // a word of inline code kept on one line
+// A command breaks at its spaces, not within a word such as --yolo or
+// ~/ai-mba-2027, where a browser breaks after a hyphen: such a word of up to
+// 24 characters stays on one line (.nw, src/styles/site.css). A longer one,
+// such as an address, still breaks, and so does a name such as
+// kingo-pod-course.toml in the narrow column of a table: there only an
+// option (.opt: --continue) stays whole (src/styles/guide.css). The rest stays one text, so that walk()
+// sees two-word names such as "Quick Actions" whole.
+const nowrap = (word) => word.includes("-") && word.length <= 24;
+const keepWords = (line) =>
+  line.split(/( +)/).reduce((kids, w) => {
+    const last = kids.at(-1);
+    if (!w) return kids;
+    if (nowrap(w)) kids.push(el("span", { className: w.startsWith("-") ? ["nw", "opt"] : ["nw"] }, text(w)));
+    else if (last?.type === "text") last.value += w;
+    else kids.push(text(w));
+    return kids;
+  }, []);
+const inPre = new WeakSet(); // the code of a block, which the visitor of "code" leaves alone
 
 // Which laptop words name: "on a Mac", or "on Windows" or "under Ubuntu".
 // Words that name both, or neither, are for both.
@@ -55,24 +72,21 @@ export const guidesPlugin = {
       filter: ["pre"],
       visit(node, ctx) {
         const code = first(node);
+        if (code) inPre.add(code);
         if (code?.data?.lang === "sh" || code?.data?.lang === "powershell") {
           const line = ctx.textContent(code).trimEnd().split(/(?<=\/)(?!\/)/);
-          const parts = line.flatMap((part, i) => (i ? [el("wbr", {}), text(part)] : [text(part)]));
+          const parts = line.flatMap((part, i) => (i ? [el("wbr", {}), ...keepWords(part)] : keepWords(part)));
           ctx.replaceNode(node, el("div", { className: ["cmd"] }, el("code", {}, ...parts), el("button", { type: "button" }, text("Copy"))));
         }
       },
     },
     {
-      // Inline code breaks at its spaces, not within a word such as
-      // --yolo or ~/ai-mba-2027, where a browser breaks after a hyphen. A
-      // long word, such as an address, still breaks (src/styles/guide.css).
+      // Inline code keeps its words with a hyphen together (keepWords).
       filter: ["code"],
       visit(node, ctx) {
-        if (node.data?.lang || node.properties.dataNw) return;
-        const words = ctx.textContent(node).split(/( +)/);
-        if (!words.some(nowrap)) return;
-        const kids = words.filter(Boolean).map((w) => (nowrap(w) ? el("span", { className: ["nw"] }, text(w)) : text(w)));
-        ctx.replaceNode(node, el("code", { ...node.properties, dataNw: "" }, ...kids));
+        const line = ctx.textContent(node);
+        if (inPre.has(node) || line.includes("\n") || !line.split(" ").some(nowrap)) return;
+        ctx.replaceNode(node, el("code", node.properties, ...keepWords(line)));
       },
     },
     {

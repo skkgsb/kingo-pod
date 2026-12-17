@@ -135,7 +135,7 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 .cmd { display: flex; align-items: stretch; background: var(--code); border-radius: 8px; margin: 2px 0 4px; overflow: hidden; }
 .cmd code { flex: 1; padding: 7px 11px; font-size: 17px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .cmd.sm code { font-size: 14px; }
-.cmd .nw { white-space: nowrap; }
+.nw { white-space: nowrap; } /* a word kept on one line: the commands here, and those of the guides (src/lib/guides.mjs) */
 .cmd button { border: 0; border-left: 1px solid var(--rule-soft); background: none; color: var(--accent); font: 600 13px var(--sans); padding: 0 11px; cursor: pointer; }
 
 .more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; margin: 22px 0 0; padding: 20px 26px; background: var(--accent-soft); border: 1px solid var(--rule); border-radius: 10px; }

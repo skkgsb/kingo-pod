@@ -63,7 +63,7 @@ Mac program itself, so macOS shows no warning.
   Codex" (`kpx`) and "kingo-pod: pi" (`kpp`). Each starts its agent the
   way it started last time in the folder's project. An entry of kp
   2.0.0-rc.25 and before (`kpcy`, `kpcyl`, ticked at first then) becomes
-  its agent's entry
+  its agent's entry.
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
