@@ -492,7 +492,38 @@ func (a *App) appsCourse(want string) (apps.Course, error) {
 	if err != nil {
 		return apps.Course{}, err
 	}
+	if p.Course == "" {
+		// the project without a course is often the last one, such as
+		// kp-playground: name where the apps are (Frank, 17 Dec 2026)
+		return apps.Course{}, a.noCourse(p)
+	}
 	return a.projectApps(p)
+}
+
+// noCourse says that the project p has no apps, and where the projects of
+// the courses with apps are.
+func (a *App) noCourse(p *project.Project) error {
+	msg := fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
+	l, err := a.loadProjects()
+	if err != nil {
+		return errors.New(msg)
+	}
+	var dirs []string
+	for _, q := range l.Projects {
+		if q.Course == "" {
+			continue
+		}
+		if cur, err := course.Installed(a.Places.Courses(), q.Course); err == nil && cur != nil && cur.Spec.HasApps() {
+			dirs = append(dirs, a.short(q.Dir))
+		}
+	}
+	switch len(dirs) {
+	case 0:
+		return errors.New(msg)
+	case 1:
+		return fmt.Errorf("%s. Your course's apps belong to %s. Go there, then run this again: cd %s", msg, dirs[0], dirs[0])
+	}
+	return fmt.Errorf("%s. Your courses' apps belong to %s. Go to one, then run this again: cd %s", msg, strings.Join(dirs, ", "), dirs[0])
 }
 
 // wantProject is the project want names, else the one the student is in

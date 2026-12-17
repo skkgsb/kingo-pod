@@ -373,6 +373,16 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	if r := l.run("", "up", "~/nowhere"); r.code != 1 || !strings.Contains(r.err, "~/nowhere is not a kingo-pod project") {
 		t.Errorf("no project: %d %s", r.code, r.err)
 	}
+	// a course with apps: the project without one names where they are
+	practice := l.cwd
+	appsCoursePreview(t, l, "ai-mba-2027")
+	l.cwd = practice
+	for _, cmd := range [][]string{{"apps"}, {"logs"}, {"up", practice}} {
+		r := l.run("", cmd...)
+		if want := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"; r.code != 1 || !strings.HasSuffix(r.err, want) {
+			t.Errorf("%v: %d %q", cmd, r.code, r.err)
+		}
+	}
 }
 
 func TestAppsLogs(t *testing.T) {
