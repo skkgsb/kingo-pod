@@ -282,9 +282,12 @@ Codex and pi ask you before each command and each change of a file (Codex runs
 commands that only read without asking), and OpenCode asks before each
 command. With `--yolo`, they do the work and show you what they did. The
 sandbox holds either way, and kingo-pod saves your project before each
-session, so `kp undo` can bring it back. **`kpc` keeps `--yolo`:** after
-one start with it, the agent acts without asking at every `kpc` in that
-project, until you type `kp claude` without it.
+session, so `kp undo` can bring it back.
+
+**`kpc` keeps `--yolo`.** After one start with it, the agent acts without
+asking at every `kpc` in that project, until you type `kp claude` without
+it. `kpo`, `kpx` and `kpp` keep it the same way, until `kp opencode`,
+`kp codex` or `kp pi` without it.
 
 **On a Mac,** `--yolo` also lets the agent reach every port on your Mac, so
 that it can test a web app the way a developer does.

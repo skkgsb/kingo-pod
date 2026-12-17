@@ -37,6 +37,7 @@
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; margin: 14px 0; font-size: 15.5px; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule-soft); }
 .prose th { border-bottom: 2px solid var(--rule); }
+.prose td .nw:not(.opt) { white-space: normal; } /* src/lib/guides.mjs, keepWords */
 /* A chapter's page: the guide's name above (the page's h1), the chapter's heading as the title, back and next below */
 .prose .kicker { margin: 0 0 6px; font-size: 15px; font-weight: 700; }
 .prose .kicker a { color: var(--muted); text-decoration: none; }

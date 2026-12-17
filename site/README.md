@@ -19,8 +19,10 @@ a quickstart or `site/`, and publishes it from `main`.
 The guides live in `../docs`, nowhere else, and Astro reads them there.
 `src/lib/guides.mjs` changes them on the way: the `# Title` line becomes the
 page's title, the `Jump to:` line gives way to the chapters on the left, a shell
-block gets a Copy button, and a link to another file of the repo goes to its
-page here or to GitHub. So a change to a guide is made in `docs/` and shows
+block gets a Copy button, a word of a command with a hyphen (`--yolo`,
+`~/ai-mba-2027`, up to 24 characters) stays on one line, in a box and in
+the text, and a link to another file of the repo
+goes to its page here or to GitHub. So a change to a guide is made in `docs/` and shows
 on the website with the next push.
 
 **Mac or Windows.** The switch at the top shows only the parts for the
