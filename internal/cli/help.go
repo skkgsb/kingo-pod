@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -54,14 +55,16 @@ func (a *App) writeHelp(w io.Writer, root *cobra.Command, all bool) {
 		// "als eigener abschnitt"; for --yolo: "sag auch ('yolo')"); kpc as
 		// last time, the switches after the long name (part O)
 		fmt.Fprintln(w, "Start an agent in your project:")
+		var short, long []string
 		for _, s := range shortcut.All {
 			fmt.Fprintf(w, "  %-7s start %s as last time in this project\n", s.Name, versions.Label(s.Agent))
+			short, long = append(short, s.Name), append(long, "kp "+s.Agent)
 		}
-		fmt.Fprintln(w, "  kp claude, kp opencode, kp codex: start with the switches you type")
+		fmt.Fprintf(w, "  %s: start with the switches you type\n", strings.Join(long, ", "))
 		fmt.Fprintln(w, "  --yolo: the agent acts without asking (kp claude --yolo)")
 		fmt.Fprintln(w, "  --continue: the agent goes on with your last session")
 		fmt.Fprintln(w, "  --nono '<flags>': your own flags for nono, unchecked (docs/sandbox.md)")
-		fmt.Fprintln(w, "  kpc, kpo, kpx take --yolo, --continue and --nono of the last start")
+		fmt.Fprintf(w, "  %s take --yolo, --continue and --nono of the last start\n", strings.Join(short, ", "))
 		fmt.Fprintln(w, "  --read <folder>: the agent may also read this folder, this time")
 		fmt.Fprintln(w, "  --write <folder>: the agent may also change this folder, this time")
 		fmt.Fprintln(w, "  --login: your Claude login, here and next time (kp claude --login)")

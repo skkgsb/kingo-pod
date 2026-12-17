@@ -31,7 +31,7 @@ func Defaults() Settings {
 		TabCompletion: true,
 		Commits:       true,
 		NonoList:      false,
-		RightClick:    shortcut.Names(), // kpc, kpo, kpx (part O)
+		RightClick:    shortcut.Names(), // kpc, kpo, kpx, kpp (part O, part W)
 	}
 }
 

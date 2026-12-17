@@ -134,7 +134,7 @@ the project. The starter names one key:
 openrouter = { for = ["agents"] }
 ```
 
-`for` says who uses the key: `"agents"` (Claude Code, OpenCode and Codex),
+`for` says who uses the key: `"agents"` (Claude Code, OpenCode, Codex and pi),
 `"langflow"` or `"n8n"`. Claude Code uses the key, but never sees it.
 Langflow gets the key as a global variable named like its kind, such as
 `openrouter`. n8n gets it as a credential named like its provider, such as

@@ -484,7 +484,7 @@ from the log.
 
 `kp doctor` checks more, and slower: GitHub and the laptop's clock
 (certificates fail when it is off by more than 5 minutes), the terminal's
-lines, the sandbox (`nono setup --check-only`), Claude Code, OpenCode, Codex,
+lines, the sandbox (`nono setup --check-only`), Claude Code, OpenCode, Codex, pi,
 the key at OpenRouter now, free room, disk encryption, the projects'
 folders, the right-click entries, and for courses with apps: Podman (4.9.3
 or newer, as Ubuntu 24.04 has it), under Linux the IDs that rootless
@@ -709,7 +709,7 @@ the model holds. Without a choice it takes the
 course's model in a course's project and GLM 5.3 Flash elsewhere. kp looks
 the ID up in OpenRouter's list of models, which anyone may read (the
 request carries no key), and refuses a model without tools, one that
-kpc, kpo or kpx cannot reach (one key serves all three), one that holds fewer than
+kpc, kpo, kpx or kpp cannot reach (one key serves all four), one that holds fewer than
 100000 tokens (so that Claude Code always takes kp's window for
 compacting), and one that writes fewer than 32000 in one answer (OpenCode
 asks for that many). For a model that no provider serves with zero data

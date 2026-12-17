@@ -49,8 +49,8 @@ const (
 // ANTHROPIC_AUTH_TOKEN=ollama). OpenCode and Codex send none.
 const localToken = "kingo-pod"
 
-// Request is what the student asked for: kpc, kpo, kpx or kp claude, kp
-// opencode, kp codex, with kp's switches.
+// Request is what the student asked for: kpc, kpo, kpx, kpp or kp claude,
+// kp opencode, kp codex, kp pi, with kp's switches.
 type Request struct {
 	Agent    string   // "claude", "opencode", "codex" or "pi"
 	Yolo     bool     // --yolo: no questions before commands
