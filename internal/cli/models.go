@@ -171,7 +171,7 @@ const (
 	noModel     modelFrom = iota // not an OpenRouter key
 	fromKingo                    // kingo-pod's own: a key of one's own without a choice, outside a course's project
 	fromChoice                   // the student's choice for the key
-	fromCourse                   // a course key: the course's (Course; "" while no course takes it)
+	fromCourse                   // the model or provider comes from a course (Course; "" while no course takes it); whose the key is: coursesKey
 	fromProject                  // a key of one's own without a choice, in the project of the course Course
 	fromBroken                   // unknown: models.toml cannot be read
 	fromAddress                  // a key of one's own at the provider the student named, with the model named with it (models.toml)

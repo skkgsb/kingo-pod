@@ -225,14 +225,13 @@ func TestPlaygroundTakesAnOwnKeyACourseUses(t *testing.T) {
 	l.cwd = l.places.Home
 	// the course's project uses "teacher", its only key
 	teacher := keys.Key{Name: "teacher", Kind: "openrouter"}
-	if l := projects(t, l); !slices.ContainsFunc(l.Projects, func(q project.Project) bool {
-		return q.Course != "" && q.Keys["openrouter"] == teacher.ID()
-	}) {
-		t.Fatalf("the course's project does not use teacher: %+v", l.Projects)
+	if p := projects(t, l).ByCourse("ai-mba-2027"); p == nil || !p.Uses(teacher.Kind, teacher.ID()) {
+		t.Fatalf("the course's project does not use teacher: %+v", p)
 	}
 	// before the playground has it: status does not say kpc asks
-	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  your playground, ~/projects/kp-playground, which it makes first\n") ||
-		!strings.Contains(r.out, "  Your key   teacher: ") || strings.Contains(r.out, "kpc asks before") {
+	r := l.run("", "status")
+	contains(t, "status", r.out, "  kpc opens  your playground, ~/projects/kp-playground, which it makes first\n", "  Your key   teacher: ")
+	if strings.Contains(r.out, "kpc asks before") {
 		t.Errorf("status:\n%s", r.out)
 	}
 	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "kingo-claude-teacher.json") {
