@@ -373,7 +373,7 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 		return nil, nil, err
 	}
 	if !yes {
-		fmt.Fprintln(a.Out, "Nothing changed. kpc and kpo work only in kingo-pod projects. To see yours, run: kp projects")
+		fmt.Fprintln(a.Out, "Nothing changed. The agents work only in kingo-pod projects. To see yours, run: kp projects")
 		return nil, nil, nil
 	}
 	p, err := a.makeProject(l, projectToMake{dir: res.Dir})

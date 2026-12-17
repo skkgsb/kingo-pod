@@ -66,7 +66,8 @@ func TestBareKingoShowsHelp(t *testing.T) {
 		!strings.Contains(help.out, "  kpc, kpo, kpx, kpp take --yolo, --continue and --nono of the last start\n") {
 		t.Errorf("the agents by name:\n%s", help.out)
 	}
-	if !strings.Contains(help.out, "Start an agent in your project:\n  kpc     start Claude Code as last time in this project\n") || strings.Contains(help.out, "kpcy") || strings.Contains(help.out, "sandbox-exec") {
+	if !strings.Contains(help.out, "Start an agent in your project:\n  kpc     start Claude Code as last time in this project\n") ||
+		!strings.Contains(help.out, "\n  kpp     start pi as last time in this project\n") || strings.Contains(help.out, "kpcy") || strings.Contains(help.out, "sandbox-exec") {
 		t.Errorf("help shows the shortcuts wrongly:\n%s", help.out)
 	}
 	for _, line := range strings.Split(help.out, "\n") {

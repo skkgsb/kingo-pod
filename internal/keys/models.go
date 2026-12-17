@@ -278,7 +278,7 @@ func LookUpModel(ctx context.Context, client *http.Client, url, id string) (Mode
 	case !slices.Contains(m.Parameters, "tools"):
 		return Model{}, fmt.Errorf("%s cannot use tools, and the agents work with tools. Choose another model", id)
 	case !m.reachable(): // one key serves every agent
-		return Model{}, fmt.Errorf("the agents cannot talk with %s through OpenRouter: kpc, kpo and kpx need %s, and it serves only %s. Choose another model",
+		return Model{}, fmt.Errorf("the agents cannot talk with %s through OpenRouter: kpc, kpo, kpx and kpp need %s, and it serves only %s. Choose another model",
 			id, strings.Join(agentEndpoints, " and "), strings.Join(m.Endpoints, ", "))
 	case m.context() < MinContext:
 		return Model{}, fmt.Errorf("%s holds only %d tokens, and the agents need at least %d. Choose another model", id, m.context(), MinContext)

@@ -360,7 +360,7 @@ func TestLookUpModel(t *testing.T) {
 		t.Errorf("%+v %v", m, err)
 	}
 	for id, want := range map[string]string{
-		"openai/gpt-oss-20b:batch": "the agents cannot talk with openai/gpt-oss-20b:batch through OpenRouter: kpc, kpo and kpx need /api/v1/messages and /api/v1/chat/completions and /api/v1/responses, and it serves only /api/v1/batches",
+		"openai/gpt-oss-20b:batch": "the agents cannot talk with openai/gpt-oss-20b:batch through OpenRouter: kpc, kpo, kpx and kpp need /api/v1/messages and /api/v1/chat/completions and /api/v1/responses, and it serves only /api/v1/batches",
 		"openai/gpt-oss-20b-chat":  "and it serves only /api/v1/chat/completions",
 		"short/answers":            "short/answers writes at most 16384 tokens in one answer, and the agents may ask for 32000",
 		"openai/gpt-oss-21b":       "openai/gpt-oss-21b cannot use tools",
