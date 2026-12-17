@@ -59,19 +59,18 @@ func (a *App) askFirst(ms *models, l *project.List, p *project.Project, k *keys.
 	if k == nil || p != nil && (p.Course != "" || p.Uses(k.Kind, k.ID()) || !a.isPlayground(l, p)) {
 		return false
 	}
-	return a.coursesKey(ms, l, *k)
+	return a.coursesKey(ms, *k)
 }
 
-// coursesKey reports whether k is a course's: an OpenRouter key under a
-// course key's name (an older key of another kind under such a name is
-// one's own), the key of a provider a course names under the name kp
-// install gave it ("KT ai-mba-2027 key"), or one that a course's project
-// uses.
-func (a *App) coursesKey(ms *models, l *project.List, k keys.Key) bool {
-	id := k.ID()
+// coursesKey reports whether k is a course's, by its name alone: an
+// OpenRouter key under a course key's name (an older key of another kind
+// under such a name is one's own), or the key of a provider a course names
+// under the name kp install gave it ("KT ai-mba-2027 key"). A key of one's
+// own stays one's own when a course uses it too (Frank, 17 Dec 2026: "Name
+// entscheidet").
+func (a *App) coursesKey(ms *models, k keys.Key) bool {
 	_, known := provider.Builtin(k.Kind)
-	return k.Kind == "openrouter" && a.isCourseKey(k.Name) || slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Course != "" && q.Keys[k.Kind] == id }) ||
-		!known && namedAfterCourse(k, ms.courses()) != ""
+	return k.Kind == "openrouter" && a.isCourseKey(k.Name) || !known && namedAfterCourse(k, ms.courses()) != ""
 }
 
 // isPlayground reports whether p is the playground, as kc finds it
@@ -235,7 +234,7 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 	case p.AgentKeys[agent] == k.ID():
 		return &k, nil
 	}
-	ask := !p.Uses(k.Kind, k.ID()) && a.coursesKey(ms, l, k)
+	ask := !p.Uses(k.Kind, k.ID()) && a.coursesKey(ms, k)
 	if ask {
 		if err := a.askCourseKey(f, k, p, agent); err != nil {
 			return nil, err

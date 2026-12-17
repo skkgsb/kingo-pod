@@ -187,6 +187,8 @@ func TestKcNeverTheCourse(t *testing.T) {
 		!strings.Contains(r.err, `the key "course key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal, so start there once. Or start with kp claude --login, for your Claude subscription`) {
 		t.Errorf("the playground: %d %q\n%s", r.code, r.err, r.out)
 	}
+	contains(t, "status", l.run("", "status").out, "  kpc opens  kp-playground, because it is your playground\n",
+		" · kpc asks before your playground uses it, as it is your course's\n")
 	// as after a yes, or Choose its keys: kpc asks no more
 	pickKey(t, l, pg, "course key")
 	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "in "+pg+":") || strings.Contains(r.out, "made your playground") || len(projects(t, l).Projects) != 3 {
@@ -207,10 +209,12 @@ func TestKcNeverTheCourse(t *testing.T) {
 	}
 }
 
-// The playground asks before it takes a course's key, the student's only
-// key: a key that a course's project uses counts, whatever its name.
-// Other projects take the only key as before.
-func TestPlaygroundAsksForACourseKey(t *testing.T) {
+// Only a key's name makes it a course's (Frank, 17 Dec 2026: "Name
+// entscheidet"): the playground takes the student's only key, one of
+// their own, without a question, also when a course's project uses it.
+// The playground's question for a key under a course's name:
+// TestKcNeverTheCourse.
+func TestPlaygroundTakesAnOwnKeyACourseUses(t *testing.T) {
 	l := newLaptop(t)
 	if r := l.run(goodKey+"\n", "keys", "add", "teacher"); r.code != 0 {
 		t.Fatalf("keys add: %q", r.err)
@@ -219,11 +223,10 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 	installCourse(t, l, cdir, "ai-mba-2027", "1.0.0", "First.", nil)
 	l.env["KINGO_DRY_RUN"] = "1"
 	l.cwd = l.places.Home
-	if r := l.run("", "kpc"); r.code == 0 || !strings.Contains(r.err, `the key "teacher" is your course's.`) {
+	if r := l.run("", "kpc"); r.code != 0 || !strings.Contains(r.out, "kingo-claude-teacher.json") {
 		t.Errorf("kpc: %d %q\n%s", r.code, r.err, r.out)
 	}
-	if r := l.run("", "status"); !strings.Contains(r.out, "  kpc opens  kp-playground, because it is your playground\n") ||
-		!strings.Contains(r.out, "  Your key   teacher: ") || !strings.Contains(r.out, " · kpc asks before your playground uses it, as it is your course's\n") {
+	if r := l.run("", "status"); !strings.Contains(r.out, "  Your key   teacher: ") || strings.Contains(r.out, "kpc asks before") {
 		t.Errorf("status:\n%s", r.out)
 	}
 	thesis := newProject(t, l, "thesis")
@@ -240,8 +243,9 @@ func TestPlaygroundAsksForACourseKey(t *testing.T) {
 		{Name: "OpenRouter work key", Kind: "openrouter"}:        false, // no course of that name
 		{Name: "course key", Kind: "anthropic"}:                  false,
 		{Name: "mine", Kind: "openrouter"}:                       false,
+		{Name: "teacher", Kind: "openrouter"}:                    false, // the course's project uses it
 	} {
-		if got := a.coursesKey(ms, list, k); got != want {
+		if got := a.coursesKey(ms, k); got != want {
 			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)
 		}
 	}
