@@ -28,19 +28,18 @@ const first = (node) => node.children.find(solid);
 // 24 characters stays on one line (.nw, src/styles/site.css). A longer one,
 // such as an address, still breaks, and so does a name such as
 // kingo-pod-course.toml in the narrow column of a table: there only an
-// option (.opt: --continue) stays whole (src/styles/guide.css). The rest stays one text, so that walk()
-// sees two-word names such as "Quick Actions" whole.
+// option (.opt: --continue) stays whole (src/styles/guide.css). The rest
+// stays one text, so that walk() sees two-word names such as "Quick
+// Actions" whole.
 const nowrap = (word) => word.includes("-") && word.length <= 24;
 const keepWords = (line) =>
-  line.split(/( +)/).reduce((kids, w) => {
+  line.split(/( +)/).filter(Boolean).reduce((kids, w) => {
     const last = kids.at(-1);
-    if (!w) return kids;
     if (nowrap(w)) kids.push(el("span", { className: w.startsWith("-") ? ["nw", "opt"] : ["nw"] }, text(w)));
     else if (last?.type === "text") last.value += w;
     else kids.push(text(w));
     return kids;
   }, []);
-const inPre = new WeakSet(); // the code of a block, which the visitor of "code" leaves alone
 
 // Which laptop words name: "on a Mac", or "on Windows" or "under Ubuntu".
 // Words that name both, or neither, are for both.
@@ -72,7 +71,6 @@ export const guidesPlugin = {
       filter: ["pre"],
       visit(node, ctx) {
         const code = first(node);
-        if (code) inPre.add(code);
         if (code?.data?.lang === "sh" || code?.data?.lang === "powershell") {
           const line = ctx.textContent(code).trimEnd().split(/(?<=\/)(?!\/)/);
           const parts = line.flatMap((part, i) => (i ? [el("wbr", {}), ...keepWords(part)] : keepWords(part)));
@@ -81,12 +79,14 @@ export const guidesPlugin = {
       },
     },
     {
-      // Inline code keeps its words with a hyphen together (keepWords).
+      // Inline code keeps its words with a hyphen together (keepWords). The
+      // code of a block ends with a newline: it is left alone, as nowrap
+      // would join its lines.
       filter: ["code"],
       visit(node, ctx) {
         const line = ctx.textContent(node);
-        if (inPre.has(node) || line.includes("\n") || !line.split(" ").some(nowrap)) return;
-        ctx.replaceNode(node, el("code", node.properties, ...keepWords(line)));
+        const kids = line.includes("\n") ? [] : keepWords(line);
+        if (kids.some((k) => k.type === "element")) ctx.replaceNode(node, el("code", node.properties, ...kids));
       },
     },
     {
