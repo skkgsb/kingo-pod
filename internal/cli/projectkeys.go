@@ -85,7 +85,7 @@ func (a *App) isPlayground(l *project.List, p *project.Project) bool {
 // of a course, one of f's (askCourseKey). A yes is kept at once, also when
 // the start stops later.
 func (a *App) confirmCourseKey(ms *models, f *keys.File, l *project.List, k keys.Key, p *project.Project, agent string) (*keys.Key, error) {
-	if err := a.askCourseKey(k, p, agent); err != nil {
+	if err := a.askCourseKey(f, k, p, agent); err != nil {
 		return nil, err
 	}
 	ms.giveKey(f, p, k)
@@ -111,12 +111,14 @@ func orLogin(agent string) string {
 	return ". Or start with kp " + agent + " --login, for your Claude subscription"
 }
 
-// askCourseKey asks whether p may use k, the key of a course; without a
-// terminal, it may not. nil: yes.
-func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
-	own := "Add a key of your own: " + addKey(ownKeyName) + orLogin(agent)
+// askCourseKey asks whether p may use k, the key of a course, one of f's;
+// without a terminal, it may not. The key of one's own that it proposes has
+// a name that f does not hold yet: the course's key may bear ownKeyName
+// (the hand test of rc.28: kp install took a key of that name). nil: yes.
+func (a *App) askCourseKey(f *keys.File, k keys.Key, p *project.Project, agent string) error {
+	own := "a key of your own: " + addKey(freeName(f, ownKeyName)) + orLogin(agent)
 	if !a.interactive() {
-		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal. %s", k.Name, p.Name, own)
+		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal, so start there once. Or add %s", k.Name, p.Name, own)
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("The key %q is your course's. Should %s use it too?", k.Name, p.Name),
 		"Your course's budget then pays for your work in "+p.Name+". kingo-pod asks this once.")
@@ -124,7 +126,7 @@ func (a *App) askCourseKey(k keys.Key, p *project.Project, agent string) error {
 	case err != nil:
 		return err
 	case !yes:
-		return errors.New("nothing changed. " + own)
+		return errors.New("nothing changed. Add " + own)
 	}
 	return nil
 }
@@ -237,7 +239,7 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 	}
 	ask := !p.Uses(k.Kind, k.ID()) && a.coursesKey(ms, l, k)
 	if ask {
-		if err := a.askCourseKey(k, p, agent); err != nil {
+		if err := a.askCourseKey(f, k, p, agent); err != nil {
 			return nil, err
 		}
 	}
