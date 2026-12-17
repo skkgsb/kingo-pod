@@ -176,7 +176,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 	next := "kpc"
 	ms, _ := a.loadModels(l, nil)
 	if !slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return ms.providerOf(k, nil).ForAgents() }) {
-		next = addKey(ownKeyName) + ", then kpc" // also a course's KT key counts
+		next = addKey(freeName(f, ownKeyName)) + ", then kpc" // also a course's KT key counts
 	}
 	switch p, why := a.pickOwn(l, ""); why {
 	case usedLast:
