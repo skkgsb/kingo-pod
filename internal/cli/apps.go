@@ -495,35 +495,52 @@ func (a *App) appsCourse(want string) (apps.Course, error) {
 	if p.Course == "" {
 		// the project without a course is often the last one, such as
 		// kp-playground: name where the apps are (Frank, 17 Dec 2026)
-		return apps.Course{}, a.noCourse(p)
+		return apps.Course{}, a.noCourse(p, want != "")
 	}
 	return a.projectApps(p)
 }
 
-// noCourse says that the project p has no apps, and where the projects of
-// the courses with apps are.
-func (a *App) noCourse(p *project.Project) error {
-	msg := fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
+// noCourse says that the project p has no apps, and where those of the
+// courses with apps are: one folder per course, the one used last first,
+// only folders that are there. named: the student named p's folder, so
+// they name the course's folder instead of going there.
+func (a *App) noCourse(p *project.Project, named bool) error {
+	msg := noApps(p)
 	l, err := a.loadProjects()
 	if err != nil {
 		return errors.New(msg)
 	}
-	var dirs []string
-	for _, q := range l.Projects {
-		if q.Course == "" {
-			continue
+	var dirs, seen []string
+	add := func(q *project.Project) {
+		if q == nil || q.Course == "" || slices.Contains(seen, q.Course) || !isDir(q.Dir) {
+			return
 		}
 		if cur, err := course.Installed(a.Places.Courses(), q.Course); err == nil && cur != nil && cur.Spec.HasApps() {
-			dirs = append(dirs, a.short(q.Dir))
+			seen, dirs = append(seen, q.Course), append(dirs, quoteArg(a.short(q.Dir)))
 		}
 	}
-	switch len(dirs) {
-	case 0:
-		return errors.New(msg)
-	case 1:
-		return fmt.Errorf("%s. Your course's apps belong to %s. Go there, then run this again: cd %s", msg, dirs[0], dirs[0])
+	for _, id := range a.used() {
+		add(l.ByID(id))
 	}
-	return fmt.Errorf("%s. Your courses' apps belong to %s. Go to one, then run this again: cd %s", msg, strings.Join(dirs, ", "), dirs[0])
+	for i := range l.Projects {
+		add(&l.Projects[i])
+	}
+	if len(dirs) == 0 {
+		return errors.New(msg)
+	}
+	where, that := "Your course's apps belong to "+dirs[0], "that folder"
+	if len(dirs) > 1 {
+		where, that = "Your courses' apps belong to "+strings.Join(dirs, ", "), "one of them"
+	}
+	if named {
+		return fmt.Errorf("%s. %s. Name %s instead of %s", msg, where, that, quoteArg(a.short(p.Dir)))
+	}
+	return fmt.Errorf("%s. %s. Go there, then run this again: cd %s", msg, where, dirs[0])
+}
+
+// noApps says that the project p has no course, so no apps.
+func noApps(p *project.Project) string {
+	return fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
 }
 
 // wantProject is the project want names, else the one the student is in
@@ -549,7 +566,7 @@ func (a *App) wantProject(want, none string) (*project.Project, error) {
 // project's keys for them.
 func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	if p.Course == "" {
-		return apps.Course{}, fmt.Errorf("the project %s has no course, so it has no apps", p.Name)
+		return apps.Course{}, errors.New(noApps(p))
 	}
 	cur, err := course.Installed(a.Places.Courses(), p.Course)
 	if err != nil {

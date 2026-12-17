@@ -377,9 +377,13 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	practice := l.cwd
 	appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = practice
+	there := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
 	for _, cmd := range [][]string{{"apps"}, {"logs"}, {"up", practice}} {
-		r := l.run("", cmd...)
-		if want := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"; r.code != 1 || !strings.HasSuffix(r.err, want) {
+		want := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
+		if len(cmd) > 1 {
+			want = there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"
+		}
+		if r := l.run("", cmd...); r.code != 1 || !strings.HasSuffix(r.err, want) {
 			t.Errorf("%v: %d %q", cmd, r.code, r.err)
 		}
 	}
