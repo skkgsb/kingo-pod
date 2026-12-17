@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +23,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 )
 
 const goodKey = "sk-or-v1-0123456789abcdef0123456789abcdef3f9a"
@@ -80,6 +83,7 @@ type laptop struct {
 	terminal  [][]string                                                             // programs run in the terminal (sudo apt-get)
 	wsl       bool                                                                   // Linux inside Windows
 	output    func(ctx context.Context, name string, args ...string) ([]byte, error) // App.Output; nil: none
+	pbs       []string                                                               // the lines of NSServicesStatus kingo wrote (pbsStatus)
 	needs     []string                                                               // packages the browser lacks (Linux)
 	office    []string                                                               // what LibreOffice for the agents lacks
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
@@ -186,8 +190,23 @@ func (l *laptop) helper(ctx context.Context, name string, args ...string) ([]byt
 		return []byte("FileVault is Off.\n"), nil
 	case l.output != nil:
 		return l.output(ctx, name, args...)
+	case name == "/usr/bin/defaults" && slices.Equal(args, []string{"read", "pbs", "NSServicesStatus"}):
+		return l.pbsStatus()
 	}
 	return nil, errors.New("exec: " + name + ": not found")
+}
+
+// pbsStatus is what defaults read prints of the lines kingo wrote with
+// defaults write (l.pbs), or its exit 1 while there are none.
+func (l *laptop) pbsStatus() ([]byte, error) {
+	var b strings.Builder
+	for _, key := range l.pbs {
+		fmt.Fprintf(&b, "    %q =     {\n        \"presentation_modes\" =         {\n            ContextMenu = 1;\n        };\n    };\n", key)
+	}
+	if b.Len() == 0 {
+		return nil, exec.Command("false").Run() // defaults: the domain/default pair does not exist
+	}
+	return []byte("{\n" + b.String() + "}\n"), nil
 }
 
 func (l *laptop) run(stdin string, args ...string) result {
@@ -233,6 +252,13 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Root: func() bool { return l.root },
 		Command: func(name string, args ...string) error {
 			l.commands = append(l.commands, append([]string{name}, args...))
+			if name == "/usr/bin/defaults" && len(args) > len(pbsWrite) && slices.Equal(args[:len(pbsWrite)], pbsWrite) {
+				for i := len(pbsWrite); i+1 < len(args); i += 2 {
+					if args[i+1] == rightclick.Status {
+						l.pbs = append(l.pbs, args[i])
+					}
+				}
+			}
 			return nil
 		},
 		Output: l.helper,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -327,11 +328,67 @@ func (a *App) writeRightClick(want []string) {
 // writes them, and tells the Finder when something changed.
 func (a *App) syncRightClick(want []string) (changed bool, err error) {
 	made, removed, err := rightclick.Write(a.Places.Home, a.Places.Program(), want)
-	if err != nil || len(made)+len(removed) == 0 {
+	if err != nil {
 		return false, err
+	}
+	told, err := a.quickActions(want)
+	if err != nil {
+		fmt.Fprintf(a.Err, "! %v\n", err)
+	}
+	if len(made)+len(removed) == 0 && !told {
+		return false, nil
 	}
 	a.Command(pbs, "-update")
 	return true, nil
+}
+
+// quickActions gives each entry in want its line in the preferences of pbs
+// where it has none, or one without a word on the Finder's menu, as a
+// Service of rc.28 may have got in System Settings: without it the Finder
+// shows the entry only under Services in its path bar (rightclick.Status).
+// It runs at each kp setup and kp update, so a line that went is written
+// again. A line with ContextMenu stays, also = 0: someone turned the entry
+// off in System Settings. When kingo cannot read the lines, it writes none.
+// The lines of entries kingo took out stay: they name nothing then.
+func (a *App) quickActions(want []string) (bool, error) {
+	if a.Output == nil || len(want) == 0 {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := a.Output(ctx, "/usr/bin/defaults", "read", "pbs", "NSServicesStatus")
+	var x *exec.ExitError
+	if err != nil && !(errors.As(err, &x) && x.ExitCode() == 1) { // exit 1: no lines yet; a timeout is -1
+		return false, nil
+	}
+	args := slices.Clone(pbsWrite)
+	for _, e := range rightclick.Entries {
+		if k := rightclick.StatusKey(e); slices.Contains(want, e.Name) && !strings.Contains(statusLine(string(out), k), "ContextMenu") {
+			args = append(args, k, rightclick.Status)
+		}
+	}
+	if len(args) == len(pbsWrite) {
+		return false, nil
+	}
+	if err := a.Command("/usr/bin/defaults", args...); err != nil {
+		return false, fmt.Errorf("kingo-pod could not make its right-click entries Quick Actions (%v), so the Finder shows them only under Services. Tick them in the Finder: right-click a folder, then Quick Actions, then Customize", err)
+	}
+	return true, nil
+}
+
+// pbsWrite adds lines to NSServicesStatus: key, value, key, value …
+var pbsWrite = []string{"write", "pbs", "NSServicesStatus", "-dict-add"}
+
+// statusLine is the line of key in what defaults read prints, up to the
+// next line's start ("    };" at the indent of a key, as macOS 27.2
+// prints it); "" when there is none.
+func statusLine(lines, key string) string {
+	_, line, ok := strings.Cut(lines, `"`+key+`" =`)
+	if !ok {
+		return ""
+	}
+	line, _, _ = strings.Cut(line, "\n    };")
+	return line
 }
 
 // rightClick opens Terminal with the shortcut in each folder: a .command

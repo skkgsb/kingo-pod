@@ -5,9 +5,15 @@
 // entry runs `kingo right-click <shortcut> <folder>`, and kingo opens
 // Terminal with the shortcut in that folder.
 //
-// The files follow Apple's own Quick Actions in /System/Library/Services:
-// "Show Map" for the shell script, "Encode Selected Video Files" for what
-// the Finder hands over (macOS 27.2).
+// The files follow what Automator 2.10 writes for a Quick Action (macOS
+// 27.2). Up to 2.0.0-rc.28 they followed Apple's own services in
+// /System/Library/Services, and the Finder showed them only under
+// "Services" in its path bar, not on a folder (Frank's hand test, 17 Dec
+// 2026). A Quick Action needs two things, tried on Frank's Mac: the
+// workflow's metadata of one (presentationMode 15, an icon, the input type
+// twice), and an entry in the preferences of pbs (Status), which Automator
+// writes when it saves one and System Settings when you tick it. The
+// action's nib lives in Base.lproj since macOS 27: en.lproj is empty there.
 package rightclick
 
 import (
@@ -57,6 +63,18 @@ func Dir(home string) string { return filepath.Join(home, "Library", "Services")
 
 // idPrefix marks kingo's own bundles; kingo removes no other.
 const idPrefix = "io.huettner.kp."
+
+// StatusKey is the entry's name in NSServicesStatus, the preferences of
+// pbs ("defaults read pbs NSServicesStatus"): bundle, menu item, message.
+func StatusKey(e Entry) string {
+	return idPrefix + e.Name + " - " + e.Title + " - runWorkflowAsService"
+}
+
+// Status shows the entry in the Finder's menu of a folder under Quick
+// Actions, in its preview pane, the Touch Bar and the Services menu, as
+// Automator writes it for a Quick Action. kingo writes it only where the
+// key is missing, so that what someone changed in System Settings stays.
+const Status = "{ presentation_modes = { ContextMenu = 1; FinderPreview = 1; ServicesMenu = 1; TouchBar = 1; }; }"
 
 // Bundle is the entry's file in Dir: the title, without the colon (the
 // Finder shows a colon in a name as a slash).
@@ -178,6 +196,10 @@ func infoPlist(e Entry) string {
 	<key>NSServices</key>
 	<array>
 		<dict>
+			<key>NSBackgroundColorName</key>
+			<string>background</string>
+			<key>NSIconName</key>
+			<string>NSActionTemplate</string>
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
@@ -213,9 +235,9 @@ func document(e Entry, kingo string) string {
 <plist version="1.0">
 <dict>
 	<key>AMApplicationBuild</key>
-	<string>346</string>
+	<string>533</string>
 	<key>AMApplicationVersion</key>
-	<string>2.3</string>
+	<string>2.10</string>
 	<key>AMDocumentVersion</key>
 	<string>2</string>
 	<key>actions</key>
@@ -384,7 +406,7 @@ func document(e Entry, kingo string) string {
 				<key>location</key>
 				<string>309.500000:631.000000</string>
 				<key>nibPath</key>
-				<string>/System/Library/Automator/Run Shell Script.action/Contents/Resources/en.lproj/main.nib</string>
+				<string>/System/Library/Automator/Run Shell Script.action/Contents/Resources/Base.lproj/main.nib</string>
 			</dict>
 			<key>isViewVisible</key>
 			<true/>
@@ -394,6 +416,27 @@ func document(e Entry, kingo string) string {
 	<dict/>
 	<key>workflowMetaData</key>
 	<dict>
+		<key>applicationBundleID</key>
+		<string>com.apple.finder</string>
+		<key>applicationBundleIDsByPath</key>
+		<dict>
+			<key>/System/Library/CoreServices/Finder.app</key>
+			<string>com.apple.finder</string>
+		</dict>
+		<key>applicationPath</key>
+		<string>/System/Library/CoreServices/Finder.app</string>
+		<key>applicationPaths</key>
+		<array>
+			<string>/System/Library/CoreServices/Finder.app</string>
+		</array>
+		<key>inputTypeIdentifier</key>
+		<string>com.apple.Automator.fileSystemObject.folder</string>
+		<key>outputTypeIdentifier</key>
+		<string>com.apple.Automator.nothing</string>
+		<key>presentationMode</key>
+		<integer>15</integer>
+		<key>processesInput</key>
+		<false/>
 		<key>serviceApplicationBundleID</key>
 		<string>com.apple.finder</string>
 		<key>serviceApplicationPath</key>
@@ -403,7 +446,11 @@ func document(e Entry, kingo string) string {
 		<key>serviceOutputTypeIdentifier</key>
 		<string>com.apple.Automator.nothing</string>
 		<key>serviceProcessesInput</key>
-		<integer>0</integer>
+		<false/>
+		<key>systemImageName</key>
+		<string>NSActionTemplate</string>
+		<key>useAutomaticInputType</key>
+		<false/>
 		<key>workflowTypeIdentifier</key>
 		<string>com.apple.Automator.servicesMenu</string>
 	</dict>
