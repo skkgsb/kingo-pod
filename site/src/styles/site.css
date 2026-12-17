@@ -124,7 +124,9 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 .helps > li > code { justify-self: start; background: var(--code); padding: 2px 8px; border-radius: 5px; font-size: 16px; font-weight: 600; }
 .helps a { font-weight: 600; }
 .helps span { color: var(--muted); }
-.letters { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; margin: 10px 0 0; font-size: 15px; align-items: baseline; }
+/* Command above its explanation: the long commands (kp claude --continue) left the explanation a narrow column */
+.letters { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 10px 0 0; font-size: 15px; justify-items: start; }
+.letters span { margin: 0 0 7px 9px; }
 .letters code { font: 600 16px var(--mono); background: var(--code); padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
 .letters code b { color: var(--accent); font-weight: 800; }
 .other { margin: 10px 0 0; font-size: 14.5px; }

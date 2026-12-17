@@ -60,9 +60,10 @@ Mac program itself, so macOS shows no warning.
 - on a Mac, the right-click entries for a folder in the Finder, under
   Quick Actions, one for each shortcut, all ticked at first: "kingo-pod:
   Claude Code" (`kpc`), "kingo-pod: OpenCode" (`kpo`), "kingo-pod:
-  Codex" (`kpx`) and "kingo-pod: pi" (`kpp`). Each starts its agent as last time in the folder's
-  project. An entry of kp 2.0.0-rc.25 and before (`kpcy`, `kpcyl`, ticked
-  at first then) becomes its agent's
+  Codex" (`kpx`) and "kingo-pod: pi" (`kpp`). Each starts its agent the
+  way it started last time in the folder's project. An entry of kp
+  2.0.0-rc.25 and before (`kpcy`, `kpcyl`, ticked at first then) becomes
+  its agent's entry
 - Tab completion, the commits around each session, the sandbox's list
   after a session
 
@@ -563,7 +564,7 @@ asks before it takes one of their names.
 
 ## Projects
 
-`kpc` and `kpo` work in a project: a folder of your work that kingo-pod knows.
+`kpc`, `kpo`, `kpx` and `kpp` work in a project: a folder of your work that kingo-pod knows.
 `kp projects new ~/projects/thesis` makes one (kingo-pod makes the folder
 if it is not there); `kpc <folder>` with a folder that is none asks once
 whether to make it one. `kp projects` lists them, and opens, removes or
@@ -589,9 +590,9 @@ projects pack` and the course's commands still take the project used last,
 a course's too: "run `kp undo` in a second terminal" finds the course.
 
 The agents have names too (Frank, 12 Dec 2026): `kp claude`, `kp
-opencode` and `kp codex` start with the switches their line names. The
-shortcuts `kpc`, `kpo` and `kpx` start the agent as last time in the
-project (part O; Frank, 14 Dec 2026: "set kpc to what was picked last"):
+opencode`, `kp codex` and `kp pi` start with the switches their line names.
+The shortcuts `kpc`, `kpo`, `kpx` and `kpp` start the agent the way it
+started last time in the project (part O; Frank, 14 Dec 2026: "set kpc to what was picked last"):
 with `--yolo` and `--continue` of the agent's last start there, which kp
 keeps in `projects.toml` (`agent-switches`), and kp says which it takes.
 One list, `internal/shortcut`, makes the commands, the shell's lines, the
@@ -602,7 +603,7 @@ until after v2.0.0 for that, and no course may take their names. The
 guide explains the long form first, then `kpc`. kp takes its own options before the
 agent's: the folder, `--read`, `--write`, `--yolo`, `--login` (Claude Code
 only) and `--continue`, which goes on with
-the project's last session (Claude Code and OpenCode with their own
+the project's last session (Claude Code, OpenCode and pi with their own
 `--continue`, Codex with `resume --last`; at the agent's first start in
 the project, which kp sees by its own folder for the agent and the
 project, kp leaves it out and says so, as Claude Code would stop without
@@ -630,7 +631,7 @@ kingo-pod puts this into the folder:
 | `ai-briefing/from-kingo-pod/`, `ai-skills/from-kingo-pod/` | kingo-pod; the skill `/write-notes-for-next-session` | no |
 | `ai-briefing/team/`, `ai-skills/team/` | you and your team: what the agent should know, your skills | yes |
 | `ai-memory/` | the agent: what it keeps, and `notes-for-next-session.md` | no |
-| `ai-sessions/` | the agents: the conversations of Claude Code, OpenCode and Codex | no |
+| `ai-sessions/` | the agents: the conversations of Claude Code, OpenCode, Codex and pi | no |
 | `.claude/skills/` | kingo-pod: links to the skills in `ai-skills/`, for Claude Code | no |
 | `.gitignore` | kingo-pod, between `# kingo-pod: start` and `# kingo-pod: end`; the rest is yours | yes |
 
@@ -750,10 +751,10 @@ A login made with kingo-pod 2.0.0-rc.25 or before lay in nono's own file
 (`~/.local/state/nono/oauth-capture/providers.json`); the first start of
 Claude Code with the login moves it into `claude-login.json`.
 
-OpenCode with a ChatGPT login (`kpol`) comes after v2.0.0. At the login
+OpenCode with a ChatGPT login comes after v2.0.0. At the login
 OpenCode checks the signature of OpenAI's ID token, and nono replaces that
 token or refuses the answer, in every version so far. Codex with a ChatGPT
-login (`kpxl`) is not there yet either: it needs a test by hand with a
+login is not there yet either: it needs a test by hand with a
 ChatGPT account first.
 
 ## Codex
@@ -829,9 +830,9 @@ opens it; a copy of the file is useless on any other Mac.
 
 ## The sandbox
 
-What an agent started with `kpc`, `kpo` or `kpx` can and cannot reach, and what stays
+What an agent started with `kpc`, `kpo`, `kpx` or `kpp` can and cannot reach, and what stays
 shared (`/tmp` on a Mac): [docs/sandbox.md](docs/sandbox.md). With `--yolo`
-(and with `kpc`, `kpo` or `kpx` after a start with it in the project) the
+(and with `kpc`, `kpo`, `kpx` or `kpp` after a start with it in the project) the
 agent asks nothing, and this laptop is open to it: every
 port, to connect and to listen, and look and clickthrough without their
 locks ("The open laptop" there).

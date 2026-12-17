@@ -23,6 +23,7 @@ const text = (value) => ({ type: "text", value });
 const raw = (value) => ({ type: "raw", value });
 const solid = (c) => c.type !== "text" || c.value.trim(); // not only blanks
 const first = (node) => node.children.find(solid);
+const nowrap = (word) => word.includes("-") && word.length <= 24; // a word of inline code kept on one line
 
 // Which laptop words name: "on a Mac", or "on Windows" or "under Ubuntu".
 // Words that name both, or neither, are for both.
@@ -59,6 +60,19 @@ export const guidesPlugin = {
           const parts = line.flatMap((part, i) => (i ? [el("wbr", {}), text(part)] : [text(part)]));
           ctx.replaceNode(node, el("div", { className: ["cmd"] }, el("code", {}, ...parts), el("button", { type: "button" }, text("Copy"))));
         }
+      },
+    },
+    {
+      // Inline code breaks at its spaces, not within a word such as
+      // --yolo or ~/ai-mba-2027, where a browser breaks after a hyphen. A
+      // long word, such as an address, still breaks (src/styles/guide.css).
+      filter: ["code"],
+      visit(node, ctx) {
+        if (node.data?.lang || node.properties.dataNw) return;
+        const words = ctx.textContent(node).split(/( +)/);
+        if (!words.some(nowrap)) return;
+        const kids = words.filter(Boolean).map((w) => (nowrap(w) ? el("span", { className: ["nw"] }, text(w)) : text(w)));
+        ctx.replaceNode(node, el("code", { ...node.properties, dataNw: "" }, ...kids));
       },
     },
     {
