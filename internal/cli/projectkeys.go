@@ -112,23 +112,19 @@ func orLogin(agent string) string {
 }
 
 // askCourseKey asks whether p may use k, the key of a course, one of f's;
-// without a terminal, it may not, and the way on is a terminal: a key
-// added there would only make kpc ask which one to take (code review). The
-// key of one's own that a no proposes has a name that f does not hold yet:
-// the course's key may bear ownKeyName (the hand test of rc.28: kp install
-// took a key of that name). nil: yes.
+// without a terminal, it may not. A no proposes a key of one's own under a
+// name f does not hold yet: the course's key may bear ownKeyName. nil: yes.
 func (a *App) askCourseKey(f *keys.File, k keys.Key, p *project.Project, agent string) error {
 	if !a.interactive() {
 		return fmt.Errorf("the key %q is your course's. kingo-pod gives it to %s only after it asked you in a terminal, so start there once%s", k.Name, p.Name, orLogin(agent))
 	}
-	own := "a key of your own: " + addKey(freeName(f, ownKeyName)) + orLogin(agent)
 	yes, err := a.confirmWith(fmt.Sprintf("The key %q is your course's. Should %s use it too?", k.Name, p.Name),
 		"Your course's budget then pays for your work in "+p.Name+". kingo-pod asks this once.")
 	switch {
 	case err != nil:
 		return err
 	case !yes:
-		return errors.New("nothing changed. Add " + own)
+		return errors.New("nothing changed. Add a key of your own: " + addKey(freeName(f, ownKeyName)) + orLogin(agent))
 	}
 	return nil
 }

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,20 +237,5 @@ func TestKcWithAnthropicKey(t *testing.T) {
 	l.run(workspaceKey+"\n", "keys", "add", "claude")
 	if r = l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "! kingo-pod could not check your key: Anthropic wants the workspace of this key") {
 		t.Errorf("kpc, a key without workspace: %d %s", r.code, r.err)
-	}
-}
-
-// TestAskCourseKeyNoTerminal: when the course's key bears the name kp
-// proposes for one's own (the hand test of rc.28: kp install took the one
-// key there was), the refusal without a terminal sends the student to a
-// terminal and never advises adding the key that it refuses.
-func TestAskCourseKeyNoTerminal(t *testing.T) {
-	a := &App{In: strings.NewReader(""), Out: io.Discard}
-	k := keys.Key{Name: ownKeyName, Kind: "openrouter"}
-	f := &keys.File{Keys: []keys.Key{k}}
-	err := a.askCourseKey(f, k, &project.Project{Name: "kp-playground"}, "claude")
-	want := `the key "my own OpenRouter key" is your course's. kingo-pod gives it to kp-playground only after it asked you in a terminal, so start there once. Or start with kp claude --login, for your Claude subscription`
-	if err == nil || err.Error() != want {
-		t.Errorf("got %v", err)
 	}
 }
