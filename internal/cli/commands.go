@@ -48,10 +48,10 @@ func (a *App) courseOf(name string) *course.Course {
 	return c
 }
 
-// courseHere is the course of the project kingo picks (pick), and the
+// courseHere is the course of the project kingo picks (pickCourse), and the
 // project; nil if there is none.
 func (a *App) courseHere(l *project.List) (*course.Course, *project.Project) {
-	p := a.pick(l, a.cwd())
+	p := a.pickCourse(l, a.cwd())
 	if p == nil || p.Course == "" {
 		return nil, nil
 	}

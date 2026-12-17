@@ -488,13 +488,13 @@ func (a *App) forCourse(c apps.Course, err error) error {
 
 // appsCourse is the course of the project want (see pick), with its apps.
 func (a *App) appsCourse(want string) (apps.Course, error) {
-	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>")
+	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", a.pickCourse)
 	if err != nil {
 		return apps.Course{}, err
 	}
 	if p.Course == "" {
-		// the project without a course is often the last one, such as
-		// kp-playground: name where the apps are (Frank, 17 Dec 2026)
+		// the student is in a project's folder without a course, or
+		// named one: name where the apps are (Frank, 17 Dec 2026)
 		return apps.Course{}, a.noCourse(p, want != "")
 	}
 	return a.projectApps(p)
@@ -544,9 +544,9 @@ func noApps(p *project.Project) string {
 	return fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
 }
 
-// wantProject is the project want names, else the one the student is in
-// (see pick); none says what to do when there is none.
-func (a *App) wantProject(want, none string) (*project.Project, error) {
+// wantProject is the project want names, else the one pick takes (pick or
+// pickCourse); none says what to do when there is none.
+func (a *App) wantProject(want, none string, pick func(*project.List, string) *project.Project) (*project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, err
@@ -557,7 +557,7 @@ func (a *App) wantProject(want, none string) (*project.Project, error) {
 		}
 		return nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
-	if p := a.pick(l, a.cwd()); p != nil {
+	if p := pick(l, a.cwd()); p != nil {
 		return p, nil
 	}
 	return nil, errors.New(none)

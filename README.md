@@ -435,7 +435,7 @@ mail = { run = "commands/mail.sh", about = "check the course mailbox" }
 `kp mail` then runs `commands/mail.sh` with `sh`, in the folder the
 student is in, with the student's arguments; its exit code is kingo-pod's. It
 runs the command of the course of the project the student is in, else of
-the project used last, a course's too (`kpc` takes one without a course
+the course's project used last (`kpc` takes one without a course
 there); `kingo-pod ai-mba-2027 mail` names the
 course. Tab completes the commands, and `kp help mail` says where one
 comes from.
@@ -585,9 +585,13 @@ ai-mba-2027 key" (or a name from before, "OpenRouter course key" or
 "course key"), or "KT ai-mba-2027 key" for a provider the course names,
 as `kp install` names a key pasted there. A key of the student's own
 stays theirs when a course uses it too (Frank, 17 Dec 2026: "Name
-entscheidet"). `kp up`, `kp undo`, `kp
-projects pack` and the course's commands still take the project used last,
-a course's too: "run `kp undo` in a second terminal" finds the course.
+entscheidet"). `kp undo`, `kp backup` and `kp projects pack` still take
+the project used last, a course's too: "run `kp undo` in a second
+terminal" finds the course. `kp up`, `kp apps`, `kp logs`, `kp mailbox`,
+`kp status` and the course's commands take the course's project used
+last (Frank, 17 Dec 2026), so that a `kpc` in the playground does not
+leave them without a course; in the folder of a project without a course
+they say where the course's project is.
 
 The agents have names too (Frank, 12 Dec 2026): `kp claude`, `kp
 opencode`, `kp codex` and `kp pi` start with the switches their line names.

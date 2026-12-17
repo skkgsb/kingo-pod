@@ -96,7 +96,7 @@ func (u *undoing) backUp(why string, executions bool) toBackUp {
 }
 
 func (a *App) undo(ctx context.Context, want, to, what string, executions bool) error {
-	p, err := a.wantProject(want, backupsBelong)
+	p, err := a.wantProject(want, backupsBelong, a.pick)
 	if err != nil {
 		return err
 	}

@@ -206,7 +206,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
-	lk.c = a.pick(lk.projects, cwd)
+	lk.c = a.pickCourse(lk.projects, cwd)
 	// what kc takes: the login or the key that the student chose for it
 	// (--login, --key), else the project's
 	switch kept := keptKey(lk.keys, lk.p, "claude"); {

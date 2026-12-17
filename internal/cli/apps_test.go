@@ -975,3 +975,51 @@ func TestRemoveTheApps(t *testing.T) {
 		t.Errorf("uninstall stopped nothing: %v", f.calls)
 	}
 }
+
+// TestAppsTakeTheCourseUsedLast: outside a project's folder, after kpc in
+// the playground, the apps and the course's commands take the course's
+// project used last; kp undo and kp backup the project used last of any
+// kind (Frank, 17 Dec 2026: "Ja, Projekt mit Kurs").
+func TestAppsTakeTheCourseUsedLast(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	practice := newProject(t, l, "practice")
+	appsCoursePreview(t, l, "ai-mba-2027")
+	a, _ := l.app()
+	list, err := a.loadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _ := a.here(list, practice)
+	if own == nil || own.Course != "" {
+		t.Fatalf("practice: %+v", own)
+	}
+	var crs *project.Project
+	for i := range list.Projects {
+		if list.Projects[i].Course != "" {
+			crs = &list.Projects[i]
+		}
+	}
+	if crs == nil {
+		t.Fatal("no course's project")
+	}
+	last := filepath.Join(l.places.State, "last-project")
+	l.cwd = l.places.Home
+	for _, used := range []string{own.ID + "\n" + crs.ID + "\n", own.ID + "\n"} {
+		os.WriteFile(last, []byte(used), 0o600)
+		if p := a.pickCourse(list, l.cwd); p == nil || p.ID != crs.ID {
+			t.Errorf("%q: pickCourse took %+v", used, p)
+		}
+		if p := a.pick(list, l.cwd); p == nil || p.ID != own.ID {
+			t.Errorf("%q: pick took %+v", used, p)
+		}
+		if r := l.run("", "logs"); strings.Contains(r.err, "has no course") {
+			t.Errorf("%q: kp logs took the playground: %q", used, r.err)
+		}
+	}
+	// in the folder of the project without a course: that one, and the hint
+	l.cwd = practice
+	if p := a.pickCourse(list, l.cwd); p == nil || p.ID != own.ID {
+		t.Errorf("in its folder: pickCourse took %+v", p)
+	}
+}

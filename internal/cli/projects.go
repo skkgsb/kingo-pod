@@ -215,9 +215,10 @@ const playground = "~/projects/kp-playground"
 func (a *App) saveProjects(l *project.List) error { return l.Save(a.Places.ProjectsFile()) }
 
 // lastFile lists the IDs of the projects used last, the newest first:
-// when the student is in no project's folder, kp up, kp undo and the
-// course's commands take the first (Skizze, "Befehle"), kpc the first
-// without a course. kingo-pod 2.0.0-rc.21 and older wrote one ID.
+// when the student is in no project's folder, kp undo, kp backup and
+// kp projects pack take the first (Skizze, "Befehle"), kpc the first
+// without a course, the apps and the course's commands the first with a
+// course. kingo-pod 2.0.0-rc.21 and older wrote one ID.
 func (a *App) lastFile() string { return filepath.Join(a.Places.State, "last-project") }
 
 func (a *App) used() []string {
@@ -399,7 +400,7 @@ func (r reason) String() string {
 		"it is the project without a course that you used last", "it is your playground"}[r]
 }
 
-// pick is the project kp up, kp undo and the course's commands take
+// pick is the project kp undo, kp backup and kp projects pack take
 // without a folder: the one whose folder the student is in, else the one
 // used last whose folder is there, a course's too; nil if none.
 func (a *App) pick(l *project.List, cwd string) *project.Project {
@@ -408,6 +409,30 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 	}
 	for _, id := range a.used() {
 		if p := l.ByID(id); p != nil && isDir(p.Dir) {
+			return p
+		}
+	}
+	return nil
+}
+
+// pickCourse is the project kp up, kp apps, the course's commands and
+// kp status take for a course: the one whose folder the student is in,
+// with a course or without, else the course's project used last, else the
+// first course's project in the list; never one without a course outside
+// its folder. After kpc the playground is the project used last, and kp
+// apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit Kurs").
+// nil if none.
+func (a *App) pickCourse(l *project.List, cwd string) *project.Project {
+	if p, _ := a.here(l, cwd); p != nil {
+		return p
+	}
+	for _, id := range a.used() {
+		if p := l.ByID(id); p != nil && p.Course != "" && isDir(p.Dir) {
+			return p
+		}
+	}
+	for i := range l.Projects {
+		if p := &l.Projects[i]; p.Course != "" && isDir(p.Dir) {
 			return p
 		}
 	}
