@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,6 +83,16 @@ func TestSetupFirstTime(t *testing.T) {
 	}
 	if !slices.ContainsFunc(l.commands, func(c []string) bool { return slices.Equal(c, []string{pbs, "-update"}) }) {
 		t.Errorf("the Finder was not told: %v", l.commands)
+	}
+	// each entry a Quick Action: its line in the preferences of pbs
+	var status []string
+	for _, c := range l.commands {
+		if len(c) == 7 && slices.Equal(c[:5], []string{"/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add"}) && c[6] == rightclick.Status {
+			status = append(status, c[5])
+		}
+	}
+	if !slices.Equal(status, []string{"io.huettner.kp.kpc - kingo-pod: Claude Code - runWorkflowAsService", "io.huettner.kp.kpo - kingo-pod: OpenCode - runWorkflowAsService", "io.huettner.kp.kpx - kingo-pod: Codex - runWorkflowAsService", "io.huettner.kp.kpp - kingo-pod: pi - runWorkflowAsService"}) {
+		t.Errorf("pbs status: %v", status)
 	}
 	if _, err := os.Stat(l.places.SettingsFile()); err != nil {
 		t.Errorf("no settings: %v", err)
@@ -404,5 +418,29 @@ func TestCodexComesWithTheFirstKpx(t *testing.T) {
 	contains(t, "status --all", r.out, " · Codex "+versions.Version("codex")+" comes with the first kpx · ")
 	if r := l.run("", "update", "--programs"); r.code != 0 || strings.Contains(r.out+r.err, "Codex") {
 		t.Errorf("update --programs: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// A line of pbs that is there stays: someone may have turned the entry off
+// in System Settings. Only the entries kingo made get one.
+func TestQuickActionsKeepALine(t *testing.T) {
+	l := newLaptop(t)
+	l.output = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if name == "/usr/bin/defaults" && slices.Equal(args, []string{"read", "pbs", "NSServicesStatus"}) {
+			return []byte(`{
+    "io.huettner.kp.kpc - kingo-pod: Claude Code - runWorkflowAsService" =     {
+        "presentation_modes" =         {
+            ContextMenu = 0;
+        };
+    };
+}`), nil
+		}
+		return nil, errors.New("exec: " + name + ": not found")
+	}
+	var out, errb bytes.Buffer
+	a := l.newApp("", &out, &errb, slog.New(slog.DiscardHandler))
+	a.quickActions([]string{"kingo-pod: Claude Code", "kingo-pod: pi"})
+	if len(l.commands) != 1 || l.commands[0][5] != "io.huettner.kp.kpp - kingo-pod: pi - runWorkflowAsService" {
+		t.Errorf("commands: %v", l.commands)
 	}
 }

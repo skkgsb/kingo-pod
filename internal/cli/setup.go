@@ -330,8 +330,30 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 	if err != nil || len(made)+len(removed) == 0 {
 		return false, err
 	}
+	a.quickActions(made)
 	a.Command(pbs, "-update")
 	return true, nil
+}
+
+// quickActions gives each entry kingo made its line in the preferences of
+// pbs, where there is none yet: without it the Finder shows the entry only
+// under Services in its path bar (rightclick.Status). A line that is there
+// stays, as someone may have turned the entry off in System Settings. The
+// lines of entries kingo took out stay too: they name nothing then.
+func (a *App) quickActions(made []string) {
+	var have string
+	if a.Output != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		out, _ := a.Output(ctx, "/usr/bin/defaults", "read", "pbs", "NSServicesStatus") // fails while there is none
+		cancel()
+		have = string(out)
+	}
+	for _, e := range rightclick.Entries {
+		key := rightclick.StatusKey(e)
+		if slices.Contains(made, e.Title) && !strings.Contains(have, `"`+key+`"`) {
+			a.Command("/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add", key, rightclick.Status)
+		}
+	}
 }
 
 // rightClick opens Terminal with the shortcut in each folder: a .command
