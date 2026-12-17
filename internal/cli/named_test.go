@@ -113,7 +113,7 @@ func TestStartWithNamedProvider(t *testing.T) {
 		{Name: "KT ai-mba-2027 key", Kind: "naver"}: false,
 		{Name: "KT ai-mba-2028 key", Kind: "kt"}:    false,
 	} {
-		if got := a.coursesKey(ms, list, k); got != want {
+		if got := a.coursesKey(ms, k); got != want {
 			t.Errorf("coursesKey(%q, %s) = %v", k.Name, k.Kind, got)
 		}
 	}
