@@ -23,6 +23,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 )
 
 const goodKey = "sk-or-v1-0123456789abcdef0123456789abcdef3f9a"
@@ -251,9 +252,11 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Root: func() bool { return l.root },
 		Command: func(name string, args ...string) error {
 			l.commands = append(l.commands, append([]string{name}, args...))
-			if name == "/usr/bin/defaults" && len(args) > 4 && slices.Equal(args[:4], []string{"write", "pbs", "NSServicesStatus", "-dict-add"}) {
-				for i := 4; i+1 < len(args); i += 2 {
-					l.pbs = append(l.pbs, args[i])
+			if name == "/usr/bin/defaults" && len(args) > len(pbsWrite) && slices.Equal(args[:len(pbsWrite)], pbsWrite) {
+				for i := len(pbsWrite); i+1 < len(args); i += 2 {
+					if args[i+1] == rightclick.Status {
+						l.pbs = append(l.pbs, args[i])
+					}
 				}
 			}
 			return nil

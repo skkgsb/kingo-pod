@@ -85,17 +85,7 @@ func TestSetupFirstTime(t *testing.T) {
 		t.Errorf("the Finder was not told: %v", l.commands)
 	}
 	// each entry a Quick Action: its line in the preferences of pbs
-	var status []string
-	for _, c := range l.commands {
-		if len(c) > 5 && slices.Equal(c[:5], []string{"/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add"}) {
-			for i := 5; i+1 < len(c); i += 2 {
-				if c[i+1] == rightclick.Status {
-					status = append(status, c[i])
-				}
-			}
-		}
-	}
-	if !slices.Equal(status, []string{"io.huettner.kp.kpc - kingo-pod: Claude Code - runWorkflowAsService", "io.huettner.kp.kpo - kingo-pod: OpenCode - runWorkflowAsService", "io.huettner.kp.kpx - kingo-pod: Codex - runWorkflowAsService", "io.huettner.kp.kpp - kingo-pod: pi - runWorkflowAsService"}) {
+	if status := l.pbs; !slices.Equal(status, []string{"io.huettner.kp.kpc - kingo-pod: Claude Code - runWorkflowAsService", "io.huettner.kp.kpo - kingo-pod: OpenCode - runWorkflowAsService", "io.huettner.kp.kpx - kingo-pod: Codex - runWorkflowAsService", "io.huettner.kp.kpp - kingo-pod: pi - runWorkflowAsService"}) {
 		t.Errorf("pbs status: %v", status)
 	}
 	if _, err := os.Stat(l.places.SettingsFile()); err != nil {

@@ -351,22 +351,23 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 // off in System Settings. When kingo cannot read the lines, it writes none.
 // The lines of entries kingo took out stay: they name nothing then.
 func (a *App) quickActions(want []string) (bool, error) {
-	if a.Output == nil {
+	if a.Output == nil || len(want) == 0 {
 		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := a.Output(ctx, "/usr/bin/defaults", "read", "pbs", "NSServicesStatus")
-	if x, ok := err.(*exec.ExitError); err != nil && !(ok && x.ExitCode() == 1 && ctx.Err() == nil) { // exit 1: no lines yet
+	var x *exec.ExitError
+	if err != nil && !(errors.As(err, &x) && x.ExitCode() == 1) { // exit 1: no lines yet; a timeout is -1
 		return false, nil
 	}
-	args := []string{"write", "pbs", "NSServicesStatus", "-dict-add"}
+	args := slices.Clone(pbsWrite)
 	for _, e := range rightclick.Entries {
-		if slices.Contains(want, e.Name) && !strings.Contains(statusLine(string(out), rightclick.StatusKey(e)), "ContextMenu") {
-			args = append(args, rightclick.StatusKey(e), rightclick.Status)
+		if k := rightclick.StatusKey(e); slices.Contains(want, e.Name) && !strings.Contains(statusLine(string(out), k), "ContextMenu") {
+			args = append(args, k, rightclick.Status)
 		}
 	}
-	if len(args) == 4 {
+	if len(args) == len(pbsWrite) {
 		return false, nil
 	}
 	if err := a.Command("/usr/bin/defaults", args...); err != nil {
@@ -375,8 +376,12 @@ func (a *App) quickActions(want []string) (bool, error) {
 	return true, nil
 }
 
+// pbsWrite adds lines to NSServicesStatus: key, value, key, value …
+var pbsWrite = []string{"write", "pbs", "NSServicesStatus", "-dict-add"}
+
 // statusLine is the line of key in what defaults read prints, up to the
-// next line's start; "" when there is none.
+// next line's start ("    };" at the indent of a key, as macOS 27.2
+// prints it); "" when there is none.
 func statusLine(lines, key string) string {
 	_, line, ok := strings.Cut(lines, `"`+key+`" =`)
 	if !ok {
