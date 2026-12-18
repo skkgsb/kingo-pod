@@ -73,10 +73,6 @@ brings with it (WSL). You turn it on once.
 wsl --install -d Ubuntu-24.04
 ```
 
-**Take Ubuntu 24.04**, as this line does, also when another Ubuntu is
-there already. An older Ubuntu has a Podman that is too old for the apps,
-and kingo-pod says so.
-
 **Follow Windows from there:** restart if it asks you to, then choose a
 user name and a password for Ubuntu.
 [Microsoft's guide to WSL](https://learn.microsoft.com/en-us/windows/wsl/install)
@@ -85,7 +81,8 @@ installs something into Ubuntu.
 
 **Open Ubuntu 24.04** from the Start menu if Ubuntu does not ask in the
 PowerShell window, and later whenever you need it. Take this entry, also
-when an older Ubuntu is there too.
+when an older Ubuntu is there too: an older Ubuntu has a Podman that is too
+old for the apps, and kingo-pod says so.
 
 From now on, everything happens in the **Ubuntu 24.04** window: the install
 line, `kpc` and every `kp` command. Where this guide says terminal, it means

@@ -21,19 +21,24 @@ func (a *App) interactive() bool { return ui.Interactive(a.In, a.Out) }
 
 // newForm is a form whose every menu and question Esc leaves, as the
 // titles say ("Esc to leave"), like Ctrl-C. huh leaves only on Ctrl-C and
-// gives Esc to its filter, which / opens. The menus have no filter, so that
-// Esc means one thing (Frank, 18 Dec 2026): a binding without keys never
-// matches and is never shown.
-func newForm(fields ...huh.Field) *huh.Form {
+// gives Esc to its filter, which / opens. Only a menu with search keeps the
+// filter, where Esc leaves too (the form sees it before the menu); the
+// others have none, so that Esc means one thing (Frank, 18 Dec 2026): a
+// binding without keys never matches and is never shown.
+func newForm(search bool, fields ...huh.Field) *huh.Form {
 	km := huh.NewDefaultKeyMap()
 	km.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
-	km.Select.Filter = key.NewBinding()
-	km.MultiSelect.Filter = key.NewBinding()
+	if !search {
+		km.Select.Filter = key.NewBinding()
+		km.MultiSelect.Filter = key.NewBinding()
+	}
 	return huh.NewForm(huh.NewGroup(fields...)).WithKeyMap(km)
 }
 
-func (a *App) runForm(fields ...huh.Field) error {
-	err := newForm(fields...).WithInput(a.In).WithOutput(a.Out).Run()
+func (a *App) runForm(fields ...huh.Field) error { return a.run(newForm(false, fields...)) }
+
+func (a *App) run(f *huh.Form) error {
+	err := f.WithInput(a.In).WithOutput(a.Out).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
 		return errAborted
 	}
@@ -133,13 +138,25 @@ func (a *App) choose(title string, choices []choice) (string, error) {
 
 // chooseAt is choose with the cursor at the choice whose value is at.
 func (a *App) chooseAt(title string, choices []choice, at string) (string, error) {
+	v := at // huh's Select starts at the option with its value
+	err := a.runForm(menu(title, choices, &v))
+	return v, err
+}
+
+// chooseSearch is choose for a long menu, which / searches.
+func (a *App) chooseSearch(title string, choices []choice) (string, error) {
+	var v string
+	err := a.run(newForm(true, menu(title, choices, &v)))
+	return v, err
+}
+
+// menu is the menu of choices, which puts the one picked into v.
+func menu(title string, choices []choice, v *string) *huh.Select[string] {
 	opts := make([]huh.Option[string], len(choices))
 	for i, c := range choices {
 		opts[i] = huh.NewOption(c.label, c.value)
 	}
-	v := at // huh's Select starts at the option with its value
-	err := a.runForm(huh.NewSelect[string]().Title(title).Options(opts...).Value(&v))
-	return v, err
+	return huh.NewSelect[string]().Title(title).Options(opts...).Value(v)
 }
 
 // when says a time the way students say it: "today 11:40",
