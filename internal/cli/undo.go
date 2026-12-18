@@ -386,7 +386,7 @@ func (a *App) chooseWhat(u *undoing, b backup.About, parts []string) (string, er
 	if err != nil || picked != "one" {
 		return picked, err
 	}
-	return a.choose("Which one?  (/ to search)", items)
+	return a.chooseSearch("Which one?  (/ to search, Esc to leave)", items)
 }
 
 // undoItems are the workflows, flows and files of b that can go back one

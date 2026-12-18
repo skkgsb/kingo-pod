@@ -27,10 +27,8 @@ teacher tells you whether your course has apps. Install Podman as
 wsl --install -d Ubuntu-24.04
 ```
 
-**Restart** if Windows asks you to, then **choose a user name and a
-password** for Ubuntu. You do not see the password as you type it, not
-even as stars. [The guide](STUDENT-GUIDE.md#on-windows-ubuntu-once)
-has the details.
+**Then finish setting up Ubuntu** as
+[the guide](STUDENT-GUIDE.md#on-windows-ubuntu-once) says.
 
 ### 1. Install kingo-pod
 
