@@ -494,9 +494,11 @@ itself.
 `kpc ~/ai-mba-2027`, or with `kpc` alone in that folder. Outside it, `kpc`
 opens a project of the student's own, never the course: the one they used
 last, at first their playground, `~/projects/kp-playground`. Outside a
-project's folder, `kp up`, `kp apps` and the course's commands take the
-course's project the student used last; `kp undo` takes the project
-used last, the course's too.
+project's folder, `kp apps` and the course's commands take the course's
+project the student used last, and `kp logs` and `kp mailbox` the one
+whose apps run. `kp up`, `kp undo` and `kp projects pack` ask which
+project when the student has two or more, with the cursor on the one
+used last.
 
 ## A new version
 

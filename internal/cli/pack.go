@@ -31,7 +31,7 @@ import (
 // packProject packs the project want (see pick) into one file in the
 // student's Downloads.
 func (a *App) packProject(ctx context.Context, want string) error {
-	p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.pick)
+	p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -279,7 +279,7 @@ func nameOf(raw []byte, id string) string { return namedID(bytes.NewReader(raw),
 // (or, without a course, a commit), then the files, the workflows and the
 // flows, with their IDs.
 func (a *App) loadPacked(ctx context.Context, file, want string) error {
-	p, err := a.wantProject(want, "kingo-pod can only load a packed file into a project. Go to its folder, or name it: kp projects load <file> <folder>", a.pick)
+	p, err := a.wantProject(want, "kingo-pod can only load a packed file into a project. Go to its folder, or name it: kp projects load <file> <folder>", quiet(a.pick))
 	if err != nil {
 		return err
 	}

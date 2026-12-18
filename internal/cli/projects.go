@@ -400,9 +400,10 @@ func (r reason) String() string {
 		"it is the project without a course that you used last", "it is your playground"}[r]
 }
 
-// pick is the project kp undo, kp backup and kp projects pack take
-// without a folder: the one whose folder the student is in, else the one
-// used last whose folder is there, a course's too; nil if none.
+// pick is the project kp undo, kp backup and kp projects pack and load
+// take without a folder: the one whose folder the student is in, else the
+// one used last whose folder is there, a course's too; nil if none. kp undo
+// and pack ask first when there are two projects or more (asking).
 func (a *App) pick(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
@@ -421,8 +422,8 @@ func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *proj
 	return nil
 }
 
-// pickCourse is the project kp up, kp apps, the course's commands and
-// kp status take for a course: the one whose folder the student is in,
+// pickCourse is the project kp up (which asks first, see asking), kp
+// apps, the course's commands and kp status take for a course: the one whose folder the student is in,
 // with a course or without (a course that is gone too: its commands say
 // so), else usedCourse; never one without a course outside its folder. After kpc the playground is the project used last,
 // and kp apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit
@@ -437,16 +438,106 @@ func (a *App) pickCourse(l *project.List, cwd string) *project.Project {
 // usedCourse is the project used last whose course is on this laptop, else
 // the first such in the list; nil if none.
 func (a *App) usedCourse(l *project.List) *project.Project {
-	hasCourse := func(p *project.Project) bool { return p.Course != "" && a.courseOf(p.Course) != nil }
-	if p := a.usedFirst(l, hasCourse); p != nil {
+	return a.usedOrFirst(l, func(p *project.Project) bool { return p.Course != "" && a.courseOf(p.Course) != nil })
+}
+
+// usedOrFirst is the project used last whose folder is there and that keep
+// takes, else the first such in the list; nil if none.
+func (a *App) usedOrFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
+	if p := a.usedFirst(l, keep); p != nil {
 		return p
 	}
 	for i := range l.Projects {
-		if p := &l.Projects[i]; isDir(p.Dir) && hasCourse(p) {
+		if p := &l.Projects[i]; isDir(p.Dir) && keep(p) {
 			return p
 		}
 	}
 	return nil
+}
+
+// hasApps: p's course is on this laptop and has apps.
+func (a *App) hasApps(p *project.Project) bool {
+	if p.Course == "" {
+		return false
+	}
+	c := a.courseOf(p.Course)
+	return c != nil && c.Spec.HasApps()
+}
+
+// picker is how a command takes its project when the student names none.
+type picker func(l *project.List, cwd string) (*project.Project, error)
+
+// quiet is a picker that takes what pick takes, without asking.
+func quiet(pick func(*project.List, string) *project.Project) picker {
+	return func(l *project.List, cwd string) (*project.Project, error) { return pick(l, cwd), nil }
+}
+
+// asking is a picker that takes what pick takes, but outside a project's
+// folder, in a terminal, with two projects or more that keep takes (nil:
+// any), it asks which, with the cursor on pick's (Frank, 18 Dec 2026: kp
+// up, kp undo and kp projects pack).
+func (a *App) asking(title string, pick func(*project.List, string) *project.Project, keep func(*project.Project) bool) picker {
+	return func(l *project.List, cwd string) (*project.Project, error) {
+		p := pick(l, cwd)
+		list := a.projectChoices(l, cwd, p, keep)
+		if list == nil || !a.interactive() {
+			return p, nil
+		}
+		id, err := a.chooseAt(title+"  (↑ ↓ Enter, Esc to leave)", list, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		return l.ByID(id), nil
+	}
+}
+
+// projectChoices are the projects that keep takes (nil: any) and whose
+// folders are there, for asking's menu; nil when kingo-pod does not ask:
+// pick took none (p), the student is in a project's folder, or there are
+// fewer than two.
+func (a *App) projectChoices(l *project.List, cwd string, p *project.Project, keep func(*project.Project) bool) []choice {
+	if p == nil {
+		return nil
+	}
+	if h, _ := a.here(l, cwd); h != nil {
+		return nil
+	}
+	var list []choice
+	width := nameWidth(l)
+	for _, q := range l.Projects {
+		if !isDir(q.Dir) || (keep != nil && !keep(&q)) {
+			continue
+		}
+		label := fmt.Sprintf("%-*s %s", width, q.Name, a.short(q.Dir))
+		if q.Course != "" {
+			label += " · course " + q.Course
+		}
+		list = append(list, choice{label, q.ID})
+	}
+	if len(list) < 2 {
+		return nil
+	}
+	return list
+}
+
+// pickRunning is the project kp logs and kp mailbox take without a
+// folder: the one whose folder the student is in, else the one used last
+// of the course whose apps run now (only one course's run at a time), else
+// usedCourse (Frank, 18 Dec 2026).
+func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *project.Project {
+	return func(l *project.List, cwd string) *project.Project {
+		if p, _ := a.here(l, cwd); p != nil {
+			return p
+		}
+		if m, err := a.manager(""); err == nil {
+			if runs, err := m.Runs(ctx); err == nil {
+				if p := a.usedOrFirst(l, func(p *project.Project) bool { return p.Course != "" && slices.Contains(runs, p.Course) }); p != nil {
+					return p
+				}
+			}
+		}
+		return a.usedCourse(l)
+	}
 }
 
 // pickOwn is the project kc opens without a folder, and why: the one whose

@@ -34,8 +34,8 @@ func (a *App) appsCmds() []*cobra.Command {
 		Use:   "up [<folder>]",
 		Short: "start the apps of your course, such as n8n and Langflow",
 		Long: "Starts the apps of the course of a project: the one in the folder you name, else\n" +
-			"the one whose folder you are in, else the course's project you used last. The\n" +
-			"first time, kingo-pod gets them; that takes a while.",
+			"the one whose folder you are in, else the course's project you pick (with one,\n" +
+			"that one). The first time, kingo-pod gets them; that takes a while.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsUp(c.Context(), firstArg(args))
@@ -184,7 +184,7 @@ var labelWidth = func() int {
 
 // appsMenu shows the course's apps; in a terminal, what to do with one.
 func (a *App) appsMenu(ctx context.Context, want string) error {
-	c, err := a.appsCourse(want)
+	c, err := a.appsCourse(want, quiet(a.pickCourse))
 	if err != nil {
 		return err
 	}
@@ -486,10 +486,10 @@ func (a *App) forCourse(c apps.Course, err error) error {
 	return fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Name, a.podmanHow())
 }
 
-// appsCourse is the course of the project want (see pickCourse), with its
-// apps.
-func (a *App) appsCourse(want string) (apps.Course, error) {
-	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", a.pickCourse)
+// appsCourse is the course of the project want, else of the one pick
+// takes, with its apps.
+func (a *App) appsCourse(want string, pick picker) (apps.Course, error) {
+	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", pick)
 	if err != nil {
 		return apps.Course{}, err
 	}
@@ -545,9 +545,9 @@ func noApps(p *project.Project) string {
 	return fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
 }
 
-// wantProject is the project want names, else the one pick takes (pick or
-// pickCourse); none says what to do when there is none.
-func (a *App) wantProject(want, none string, pick func(*project.List, string) *project.Project) (*project.Project, error) {
+// wantProject is the project want names, else the one pick takes; none
+// says what to do when there is none.
+func (a *App) wantProject(want, none string, pick picker) (*project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, err
@@ -558,8 +558,9 @@ func (a *App) wantProject(want, none string, pick func(*project.List, string) *p
 		}
 		return nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
-	if p := pick(l, a.cwd()); p != nil {
-		return p, nil
+	p, err := pick(l, a.cwd())
+	if err != nil || p != nil {
+		return p, err
 	}
 	return nil, errors.New(none)
 }
@@ -646,7 +647,7 @@ func (a *App) unreadModelsNote(c apps.Course) {
 
 // appsUp starts the apps of the course of the project want.
 func (a *App) appsUp(ctx context.Context, want string) error {
-	c, err := a.appsCourse(want)
+	c, err := a.appsCourse(want, a.asking("Start the apps of which project?", a.pickCourse, a.hasApps))
 	if err != nil {
 		return err
 	}
@@ -900,7 +901,7 @@ func (a *App) appsDown(ctx context.Context) error {
 // appsLogs shows what the apps of the course wrote last; in a terminal it
 // goes on showing, until Ctrl-C.
 func (a *App) appsLogs(ctx context.Context, args []string) error {
-	c, err := a.appsCourse("")
+	c, err := a.appsCourse("", quiet(a.pickRunning(ctx)))
 	if err != nil {
 		return err
 	}

@@ -585,13 +585,17 @@ ai-mba-2027 key" (or a name from before, "OpenRouter course key" or
 "course key"), or "KT ai-mba-2027 key" for a provider the course names,
 as `kp install` names a key pasted there. A key of the student's own
 stays theirs when a course uses it too (Frank, 17 Dec 2026: "Name
-entscheidet"). `kp undo`, `kp backup` and `kp projects pack` still take
-the project used last, a course's too: "run `kp undo` in a second
-terminal" finds the course. `kp up`, `kp apps`, `kp logs`, `kp mailbox`,
-`kp status` and the course's commands take the course's project used
-last (Frank, 17 Dec 2026), so that a `kpc` in the playground does not
-leave them without a course; in the folder of a project without a course
-they say where the course's project is.
+entscheidet"). `kp undo`, `kp backup` and `kp projects pack` and `load`
+still take the project used last, a course's too: "run `kp undo` in a
+second terminal" finds the course. `kp apps`, `kp status` and the
+course's commands take the course's project used last (Frank, 17 Dec
+2026), so that a `kpc` in the playground does not leave them without a
+course; in the folder of a project without a course they say where the
+course's project is. `kp logs` and `kp mailbox` take the course whose
+apps run, else the course's project used last. In a terminal, `kp up`
+(with two projects or more whose courses have apps), `kp undo` and
+`kp projects pack` (with two projects or more) ask which one first, with
+the cursor on the one they would take (Frank, 18 Dec 2026).
 
 The agents have names too (Frank, 12 Dec 2026): `kp claude`, `kp
 opencode`, `kp codex` and `kp pi` start with the switches their line names.
