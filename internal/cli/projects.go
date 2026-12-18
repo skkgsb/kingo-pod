@@ -493,8 +493,11 @@ func quiet(pick func(*project.List, string) *project.Project) picker {
 func (a *App) asking(title string, pick func(*project.List, string) *project.Project, keep func(*project.Project) bool) picker {
 	return func(l *project.List, cwd string) (*project.Project, error) {
 		p := pick(l, cwd)
-		list := a.projectChoices(l, cwd, p, keep)
-		if list == nil || !a.interactive() {
+		if h, _ := a.here(l, cwd); h != nil || p == nil || !a.interactive() {
+			return p, nil
+		}
+		list := a.projectChoices(l, keep)
+		if list == nil {
 			return p, nil
 		}
 		id, err := a.chooseAt(title+"  (↑ ↓ Enter, Esc to leave)", list, p.ID)
@@ -508,16 +511,8 @@ func (a *App) asking(title string, pick func(*project.List, string) *project.Pro
 }
 
 // projectChoices are the projects that keep takes (nil: any) and whose
-// folders are there, for asking's menu; nil when kingo-pod does not ask:
-// pick took none (p), the student is in a project's folder, or there are
-// fewer than two.
-func (a *App) projectChoices(l *project.List, cwd string, p *project.Project, keep func(*project.Project) bool) []choice {
-	if p == nil {
-		return nil
-	}
-	if h, _ := a.here(l, cwd); h != nil {
-		return nil
-	}
+// folders are there, for asking's menu; nil if there are fewer than two.
+func (a *App) projectChoices(l *project.List, keep func(*project.Project) bool) []choice {
 	var list []choice
 	width := nameWidth(l)
 	for _, q := range l.Projects {
@@ -544,11 +539,21 @@ func (a *App) projectLabel(width int, p *project.Project) string {
 // pickRunning is the project kp logs and kp mailbox take without a
 // folder: the one whose folder the student is in, else the one used last
 // of the course whose apps run now (only one course's run at a time), else
-// usedCourse (Frank, 18 Dec 2026).
+// usedCourse (Frank, 18 Dec 2026). Podman is asked only when two courses
+// or more have apps.
 func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *project.Project {
 	return func(l *project.List, cwd string) *project.Project {
 		if p, _ := a.here(l, cwd); p != nil {
 			return p
+		}
+		var withApps []string
+		for i := range l.Projects {
+			if p := &l.Projects[i]; !slices.Contains(withApps, p.Course) && a.hasApps(p) {
+				withApps = append(withApps, p.Course)
+			}
+		}
+		if len(withApps) < 2 {
+			return a.usedCourse(l)
 		}
 		if m, err := a.manager(""); err == nil {
 			if runs, err := m.Runs(ctx); err == nil {
