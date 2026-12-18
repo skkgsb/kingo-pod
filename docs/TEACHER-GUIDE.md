@@ -493,8 +493,10 @@ itself.
 **In your workbooks, start the agent with the course's folder**, as in
 `kpc ~/ai-mba-2027`, or with `kpc` alone in that folder. Outside it, `kpc`
 opens a project of the student's own, never the course: the one they used
-last, at first their playground, `~/projects/kp-playground`. `kp up` and
-`kp undo` still take the course when the student used it last.
+last, at first their playground, `~/projects/kp-playground`. Outside a
+project's folder, `kp up`, `kp apps` and the course's commands take the
+course's project the student used last; `kp undo` takes the project
+used last, the course's too.
 
 ## A new version
 

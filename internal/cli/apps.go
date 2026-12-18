@@ -34,8 +34,8 @@ func (a *App) appsCmds() []*cobra.Command {
 		Use:   "up [<folder>]",
 		Short: "start the apps of your course, such as n8n and Langflow",
 		Long: "Starts the apps of the course of a project: the one in the folder you name, else\n" +
-			"the one whose folder you are in, else the one you used last. The first time,\n" +
-			"kingo-pod gets them; that takes a while.",
+			"the one whose folder you are in, else the course's project you used last. The\n" +
+			"first time, kingo-pod gets them; that takes a while.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsUp(c.Context(), firstArg(args))
@@ -486,18 +486,68 @@ func (a *App) forCourse(c apps.Course, err error) error {
 	return fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Name, a.podmanHow())
 }
 
-// appsCourse is the course of the project want (see pick), with its apps.
+// appsCourse is the course of the project want (see pickCourse), with its
+// apps.
 func (a *App) appsCourse(want string) (apps.Course, error) {
-	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>")
+	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", a.pickCourse)
 	if err != nil {
 		return apps.Course{}, err
+	}
+	if p.Course == "" {
+		// the student is in a project's folder without a course, or
+		// named one: name where the apps are (Frank, 17 Dec 2026)
+		return apps.Course{}, a.noCourse(p, want != "")
 	}
 	return a.projectApps(p)
 }
 
-// wantProject is the project want names, else the one the student is in
-// (see pick); none says what to do when there is none.
-func (a *App) wantProject(want, none string) (*project.Project, error) {
+// noCourse says that the project p has no apps, and where those of the
+// courses with apps are: one folder per course, the one used last first,
+// only folders that are there. named: the student named p's folder, so
+// they name the course's folder instead of going there.
+func (a *App) noCourse(p *project.Project, named bool) error {
+	msg := noApps(p)
+	l, err := a.loadProjects()
+	if err != nil {
+		return errors.New(msg)
+	}
+	var dirs, seen []string
+	add := func(q *project.Project) {
+		if q == nil || q.Course == "" || slices.Contains(seen, q.Course) || !isDir(q.Dir) {
+			return
+		}
+		seen = append(seen, q.Course)
+		if cur, err := course.Installed(a.Places.Courses(), q.Course); err == nil && cur != nil && cur.Spec.HasApps() {
+			dirs = append(dirs, quoteArg(a.short(q.Dir)))
+		}
+	}
+	for _, id := range a.used() {
+		add(l.ByID(id))
+	}
+	for i := range l.Projects {
+		add(&l.Projects[i])
+	}
+	if len(dirs) == 0 {
+		return errors.New(msg)
+	}
+	where, that := "Your course's apps belong to "+dirs[0], "that folder"
+	if len(dirs) > 1 {
+		where, that = "Your courses' apps belong to "+strings.Join(dirs, ", "), "one of them"
+	}
+	if named {
+		return fmt.Errorf("%s. %s. Name %s instead of %s", msg, where, that, quoteArg(a.short(p.Dir)))
+	}
+	return fmt.Errorf("%s. %s. Go there, then run this again: cd %s", msg, where, dirs[0])
+}
+
+// noApps says that the project p has no course, so no apps.
+func noApps(p *project.Project) string {
+	return fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
+}
+
+// wantProject is the project want names, else the one pick takes (pick or
+// pickCourse); none says what to do when there is none.
+func (a *App) wantProject(want, none string, pick func(*project.List, string) *project.Project) (*project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, err
@@ -508,7 +558,7 @@ func (a *App) wantProject(want, none string) (*project.Project, error) {
 		}
 		return nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
-	if p := a.pick(l, a.cwd()); p != nil {
+	if p := pick(l, a.cwd()); p != nil {
 		return p, nil
 	}
 	return nil, errors.New(none)
@@ -518,7 +568,7 @@ func (a *App) wantProject(want, none string) (*project.Project, error) {
 // project's keys for them.
 func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	if p.Course == "" {
-		return apps.Course{}, fmt.Errorf("the project %s has no course, so it has no apps", p.Name)
+		return apps.Course{}, errors.New(noApps(p))
 	}
 	cur, err := course.Installed(a.Places.Courses(), p.Course)
 	if err != nil {

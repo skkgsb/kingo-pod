@@ -373,6 +373,25 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	if r := l.run("", "up", "~/nowhere"); r.code != 1 || !strings.Contains(r.err, "~/nowhere is not a kingo-pod project") {
 		t.Errorf("no project: %d %s", r.code, r.err)
 	}
+	// a course with apps: the project without one names where they are
+	practice := l.cwd
+	appsCoursePreview(t, l, "ai-mba-2027")
+	l.cwd = practice
+	there := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
+	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
+	for _, c := range []struct {
+		cmd  []string
+		tail string
+	}{
+		{[]string{"apps"}, goThere},
+		{[]string{"logs"}, goThere},
+		// the folder was named: a cd would not help
+		{[]string{"up", practice}, there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"},
+	} {
+		if r := l.run("", c.cmd...); r.code != 1 || !strings.HasSuffix(r.err, c.tail) {
+			t.Errorf("%v: %d %q", c.cmd, r.code, r.err)
+		}
+	}
 }
 
 func TestAppsLogs(t *testing.T) {
@@ -954,5 +973,63 @@ func TestRemoveTheApps(t *testing.T) {
 	}
 	if !slices.ContainsFunc(f.calls, func(c []string) bool { return c[0] == "stop" }) {
 		t.Errorf("uninstall stopped nothing: %v", f.calls)
+	}
+}
+
+// TestAppsTakeTheCourseUsedLast: outside a project's folder, after kpc in
+// the playground, the apps and the course's commands take the course's
+// project used last; kp undo and kp backup the project used last of any
+// kind (Frank, 17 Dec 2026: "Ja, Projekt mit Kurs").
+func TestAppsTakeTheCourseUsedLast(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	practice := newProject(t, l, "practice")
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	a, _ := l.app()
+	list, err := a.loadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _ := a.here(list, practice)
+	if own == nil || own.Course != "" {
+		t.Fatalf("practice: %+v", own)
+	}
+	crs, _ := a.here(list, dir)
+	if crs == nil || crs.Course == "" {
+		t.Fatalf("the course's project: %+v", crs)
+	}
+	last := filepath.Join(l.places.State, "last-project")
+	l.cwd = l.places.Home
+	for _, used := range []string{own.ID + "\n" + crs.ID + "\n", own.ID + "\n"} {
+		if err := os.WriteFile(last, []byte(used), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if p := a.pickCourse(list, l.cwd); p == nil || p.ID != crs.ID {
+			t.Errorf("%q: pickCourse took %+v", used, p)
+		}
+		if p := a.pick(list, l.cwd); p == nil || p.ID != own.ID {
+			t.Errorf("%q: pick took %+v", used, p)
+		}
+		if c, p := a.courseHere(list); c == nil || p == nil || p.ID != crs.ID {
+			t.Errorf("%q: the course's commands took %+v", used, p)
+		}
+		if r := l.run("", "logs", "langflow"); !strings.Contains(r.err, `the course ai-mba-2027-preview has no app "langflow"`) {
+			t.Errorf("%q: kp logs did not take the course: %d %q", used, r.code, r.err)
+		}
+	}
+	// in the folder of the project without a course: that one, and the hint
+	l.cwd = practice
+	if p := a.pickCourse(list, l.cwd); p == nil || p.ID != own.ID {
+		t.Errorf("in its folder: pickCourse took %+v", p)
+	}
+	if r := l.run("", "status"); !strings.Contains(r.out, "  Course     ai-mba-2027 1.0.0, in ~/kingo-pod-preview/ai-mba-2027") ||
+		!strings.Contains(r.out, "  Apps       not started yet: kp up ~/kingo-pod-preview/ai-mba-2027 starts them\n") {
+		t.Errorf("kp status in the folder without a course shows no course:\n%s", r.out)
+	}
+	// a course that is no longer on the laptop: none to take
+	os.RemoveAll(a.Places.Courses())
+	l.cwd = l.places.Home
+	if p := a.pickCourse(list, l.cwd); p != nil {
+		t.Errorf("without the course: pickCourse took %+v", p)
 	}
 }

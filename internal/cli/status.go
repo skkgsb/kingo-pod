@@ -108,7 +108,8 @@ type looked struct {
 	p       *project.Project // what kc opens without a folder; nil: kc makes the playground
 	why     reason           // and why
 	openErr error            // kc would refuse p's folder
-	c       *project.Project // what kp up takes: its course shows
+	c       *project.Project // its course shows: what kp up takes, else the course used last
+	away    string           // c's folder, when the student is in a project's without a course
 
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
@@ -206,7 +207,14 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
-	lk.c = a.pick(lk.projects, cwd)
+	if p, _ := a.here(lk.projects, cwd); p != nil && p.Course != "" {
+		lk.c = p
+	} else if lk.c = a.usedCourse(lk.projects); lk.c != nil && p != nil {
+		// in the folder of a project without a course, such as the
+		// playground after kpc: kp apps and kpc take the course only
+		// from its folder
+		lk.away = quoteArg(a.short(lk.c.Dir))
+	}
 	// what kc takes: the login or the key that the student chose for it
 	// (--login, --key), else the project's
 	switch kept := keptKey(lk.keys, lk.p, "claude"); {
@@ -446,7 +454,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 			row(r[0], r[1])
 		}
 		if lk.apps != nil {
-			row("Apps", a.appsText(lk.apps))
+			row("Apps", a.appsText(lk.apps, lk.away))
 		}
 	}
 	if lk.p != nil {

@@ -23,9 +23,9 @@ import (
 // machen": "Befehle des Kurses laufen mit den Rechten der Studierenden,
 // nicht in der Sandbox; neue oder geänderte kommen nur mit kingo update";
 // plan of step 4, part 4i). kingo mail runs the file the course names with
-// sh: of the course of the project kingo picks (its folder, else the one
-// used last, a course's too, where kc takes one without a course); kingo
-// ai-mba-2027 mail names the course.
+// sh: of the course of the project kingo picks (pickCourse: its folder,
+// else the course's project used last); kingo ai-mba-2027 mail names the
+// course.
 // kingo's own commands come first. The files stay where kingo keeps the
 // course, which the sandbox does not open: the agent cannot change what
 // runs outside it.
@@ -48,10 +48,10 @@ func (a *App) courseOf(name string) *course.Course {
 	return c
 }
 
-// courseHere is the course of the project kingo picks (pick), and the
+// courseHere is the course of the project kingo picks (pickCourse), and the
 // project; nil if there is none.
 func (a *App) courseHere(l *project.List) (*course.Course, *project.Project) {
-	p := a.pick(l, a.cwd())
+	p := a.pickCourse(l, a.cwd())
 	if p == nil || p.Course == "" {
 		return nil, nil
 	}

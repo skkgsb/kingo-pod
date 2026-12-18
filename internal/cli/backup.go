@@ -294,7 +294,7 @@ func (a *App) backupCmd() *cobra.Command {
 }
 
 func (a *App) backupNow(ctx context.Context, want string, executions bool) error {
-	p, err := a.wantProject(want, backupsBelong)
+	p, err := a.wantProject(want, backupsBelong, a.pick)
 	if err != nil {
 		return err
 	}

@@ -89,13 +89,18 @@ func (a *App) podmanHow() string {
 	return browser.InstallLine([]string{"podman"})
 }
 
-// appsText is the row Apps of status.
-func (a *App) appsText(al *appsLook) string {
+// appsText is the row Apps of status; away is the course's folder when the
+// student is in the folder of a project without a course.
+func (a *App) appsText(al *appsLook, away string) string {
+	cmd, start := "kp apps", "kpc starts them"
+	if away != "" {
+		cmd, start = "cd "+away+" && kp apps", "kp up "+away+" starts them"
+	}
 	switch {
 	case errors.Is(al.err, apps.ErrNoPodman):
 		return "need Podman, which is not on this laptop"
 	case !al.done:
-		return "Podman did not answer in time: kp apps"
+		return "Podman did not answer in time: " + cmd
 	case al.err != nil:
 		return "Podman said: " + al.err.Error()
 	}
@@ -113,9 +118,9 @@ func (a *App) appsText(al *appsLook) string {
 		made = made || s.State != "not made yet"
 	}
 	if !made {
-		return "not started yet: kpc starts them"
+		return "not started yet: " + start
 	}
-	return strings.Join(parts, " · ") + " · kp apps"
+	return strings.Join(parts, " · ") + " · " + cmd
 }
 
 // appsFinding is status's line when the apps need the student: without
@@ -155,7 +160,7 @@ func (a *App) appsRows(al *appsLook) []string {
 		return nil
 	}
 	if al.err != nil || !al.done {
-		return []string{al.c.Name + ": " + a.appsText(al)}
+		return []string{al.c.Name + ": " + a.appsText(al, "")}
 	}
 	out := []string{fmt.Sprintf("%s · the versions of kingo-pod %s · Podman %s", al.c.Name, al.c.From, al.podman)}
 	if mc := al.machine; mc != nil {
