@@ -1006,20 +1006,34 @@ func TestAppsTakeTheCourseUsedLast(t *testing.T) {
 	last := filepath.Join(l.places.State, "last-project")
 	l.cwd = l.places.Home
 	for _, used := range []string{own.ID + "\n" + crs.ID + "\n", own.ID + "\n"} {
-		os.WriteFile(last, []byte(used), 0o600)
+		if err := os.WriteFile(last, []byte(used), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		if p := a.pickCourse(list, l.cwd); p == nil || p.ID != crs.ID {
 			t.Errorf("%q: pickCourse took %+v", used, p)
 		}
 		if p := a.pick(list, l.cwd); p == nil || p.ID != own.ID {
 			t.Errorf("%q: pick took %+v", used, p)
 		}
-		if r := l.run("", "logs"); strings.Contains(r.err, "has no course") {
-			t.Errorf("%q: kp logs took the playground: %q", used, r.err)
+		if c, p := a.courseHere(list); c == nil || p == nil || p.ID != crs.ID {
+			t.Errorf("%q: the course's commands took %+v", used, p)
+		}
+		if r := l.run("", "logs", "langflow"); !strings.Contains(r.err, `the course ai-mba-2027-preview has no app "langflow"`) {
+			t.Errorf("%q: kp logs did not take the course: %d %q", used, r.code, r.err)
 		}
 	}
 	// in the folder of the project without a course: that one, and the hint
 	l.cwd = practice
 	if p := a.pickCourse(list, l.cwd); p == nil || p.ID != own.ID {
 		t.Errorf("in its folder: pickCourse took %+v", p)
+	}
+	if r := l.run("", "status"); !strings.Contains(r.out, "  Course     ai-mba-2027 1.0.0, in ~/kingo-pod-preview/ai-mba-2027") {
+		t.Errorf("kp status in the folder without a course shows no course:\n%s", r.out)
+	}
+	// a course that is no longer on the laptop: none to take
+	os.RemoveAll(a.Places.Courses())
+	l.cwd = l.places.Home
+	if p := a.pickCourse(list, l.cwd); p != nil {
+		t.Errorf("without the course: pickCourse took %+v", p)
 	}
 }

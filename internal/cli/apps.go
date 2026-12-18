@@ -34,8 +34,8 @@ func (a *App) appsCmds() []*cobra.Command {
 		Use:   "up [<folder>]",
 		Short: "start the apps of your course, such as n8n and Langflow",
 		Long: "Starts the apps of the course of a project: the one in the folder you name, else\n" +
-			"the one whose folder you are in, else the one you used last. The first time,\n" +
-			"kingo-pod gets them; that takes a while.",
+			"the one whose folder you are in, else the course's project you used last. The\n" +
+			"first time, kingo-pod gets them; that takes a while.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsUp(c.Context(), firstArg(args))
@@ -486,7 +486,8 @@ func (a *App) forCourse(c apps.Course, err error) error {
 	return fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Name, a.podmanHow())
 }
 
-// appsCourse is the course of the project want (see pick), with its apps.
+// appsCourse is the course of the project want (see pickCourse), with its
+// apps.
 func (a *App) appsCourse(want string) (apps.Course, error) {
 	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", a.pickCourse)
 	if err != nil {

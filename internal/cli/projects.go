@@ -407,8 +407,14 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
 	}
+	return a.usedFirst(l, func(*project.Project) bool { return true })
+}
+
+// usedFirst is the project used last whose folder is there and that keep
+// takes; nil if none.
+func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
 	for _, id := range a.used() {
-		if p := l.ByID(id); p != nil && isDir(p.Dir) {
+		if p := l.ByID(id); p != nil && isDir(p.Dir) && keep(p) {
 			return p
 		}
 	}
@@ -417,22 +423,26 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 
 // pickCourse is the project kp up, kp apps, the course's commands and
 // kp status take for a course: the one whose folder the student is in,
-// with a course or without, else the course's project used last, else the
-// first course's project in the list; never one without a course outside
-// its folder. After kpc the playground is the project used last, and kp
-// apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit Kurs").
-// nil if none.
+// with a course or without, else usedCourse; never one without a course
+// outside its folder. After kpc the playground is the project used last,
+// and kp apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit
+// Kurs"). nil if none.
 func (a *App) pickCourse(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
 	}
-	for _, id := range a.used() {
-		if p := l.ByID(id); p != nil && p.Course != "" && isDir(p.Dir) {
-			return p
-		}
+	return a.usedCourse(l)
+}
+
+// usedCourse is the project used last whose course is on this laptop, else
+// the first such in the list; nil if none.
+func (a *App) usedCourse(l *project.List) *project.Project {
+	hasCourse := func(p *project.Project) bool { return p.Course != "" && a.courseOf(p.Course) != nil }
+	if p := a.usedFirst(l, hasCourse); p != nil {
+		return p
 	}
 	for i := range l.Projects {
-		if p := &l.Projects[i]; p.Course != "" && isDir(p.Dir) {
+		if p := &l.Projects[i]; isDir(p.Dir) && hasCourse(p) {
 			return p
 		}
 	}
@@ -447,10 +457,8 @@ func (a *App) pickOwn(l *project.List, cwd string) (*project.Project, reason) {
 	if p, why := a.here(l, cwd); p != nil {
 		return p, why
 	}
-	for _, id := range a.used() {
-		if p := l.ByID(id); p != nil && p.Course == "" && isDir(p.Dir) {
-			return p, usedLast
-		}
+	if p := a.usedFirst(l, func(p *project.Project) bool { return p.Course == "" }); p != nil {
+		return p, usedLast
 	}
 	if p, _ := a.here(l, a.full(playground)); p != nil && p.Course == "" {
 		return p, inPlayground

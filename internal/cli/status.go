@@ -207,6 +207,11 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
 	lk.c = a.pickCourse(lk.projects, cwd)
+	if lk.c != nil && lk.c.Course == "" {
+		// in a folder without a course, such as the playground after kpc:
+		// status still shows the course
+		lk.c = a.usedCourse(lk.projects)
+	}
 	// what kc takes: the login or the key that the student chose for it
 	// (--login, --key), else the project's
 	switch kept := keptKey(lk.keys, lk.p, "claude"); {
