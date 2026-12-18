@@ -35,7 +35,8 @@ func (a *App) appsCmds() []*cobra.Command {
 		Short: "start the apps of your course, such as n8n and Langflow",
 		Long: "Starts the apps of the course of a project: the one in the folder you name, else\n" +
 			"the one whose folder you are in, else the course's project you pick (with one,\n" +
-			"that one). The first time, kingo-pod gets them; that takes a while.",
+			"that one; without a terminal, the one you used last). The first time,\n" +
+			"kingo-pod gets them; that takes a while.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsUp(c.Context(), firstArg(args))
@@ -517,7 +518,7 @@ func (a *App) noCourse(p *project.Project, named bool) error {
 			return
 		}
 		seen = append(seen, q.Course)
-		if cur, err := course.Installed(a.Places.Courses(), q.Course); err == nil && cur != nil && cur.Spec.HasApps() {
+		if a.hasApps(q) {
 			dirs = append(dirs, quoteArg(a.short(q.Dir)))
 		}
 	}
@@ -647,7 +648,7 @@ func (a *App) unreadModelsNote(c apps.Course) {
 
 // appsUp starts the apps of the course of the project want.
 func (a *App) appsUp(ctx context.Context, want string) error {
-	c, err := a.appsCourse(want, a.asking("Start the apps of which project?", a.pickCourse, a.hasApps))
+	c, err := a.appsCourse(want, a.asking("Start the apps of which project?", a.pickApps, a.hasApps))
 	if err != nil {
 		return err
 	}

@@ -1070,25 +1070,25 @@ func TestProjectMenuAndTheRunningCourse(t *testing.T) {
 	}
 
 	// kp up: the two courses' projects, in the list's order; kp undo and pack: all three
-	if got := values(a.projectChoices(list, home, a.pickCourse(list, home), a.hasApps)); !slices.Equal(got, []string{id(om), id(ai)}) {
+	if got := values(a.projectChoices(list, home, a.pickApps(list, home), a.hasApps)); !slices.Equal(got, []string{id(om), id(ai)}) {
 		t.Errorf("kp up's menu: %v", got)
 	}
 	if got := values(a.projectChoices(list, home, a.pick(list, home), nil)); !slices.Equal(got, []string{id(practice), id(om), id(ai)}) {
 		t.Errorf("kp undo's menu: %v", got)
 	}
 	// no menu in a project's folder, with one project to pick, or with none
-	if got := a.projectChoices(list, ai, a.pickCourse(list, ai), a.hasApps); got != nil {
+	if got := a.projectChoices(list, ai, a.pickApps(list, ai), a.hasApps); got != nil {
 		t.Errorf("a menu in the course's folder: %v", got)
 	}
 	onlyAI := func(p *project.Project) bool { return a.hasApps(p) && p.ID == id(ai) }
-	if got := a.projectChoices(list, home, a.pickCourse(list, home), onlyAI); got != nil {
+	if got := a.projectChoices(list, home, a.pickApps(list, home), onlyAI); got != nil {
 		t.Errorf("a menu with one project: %v", got)
 	}
 	if got := a.projectChoices(list, home, nil, nil); got != nil {
 		t.Errorf("a menu where pick took none: %v", got)
 	}
 	// without a terminal, asking takes pick's: the course's project used last
-	if p, err := a.asking("Start the apps of which project?", a.pickCourse, a.hasApps)(list, home); err != nil || p == nil || p.ID != id(ai) {
+	if p, err := a.asking("Start the apps of which project?", a.pickApps, a.hasApps)(list, home); err != nil || p == nil || p.ID != id(ai) {
 		t.Errorf("asking without a terminal took %+v, %v", p, err)
 	}
 

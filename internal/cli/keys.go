@@ -526,7 +526,7 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	var list []choice
 	width := nameWidth(l)
 	for _, p := range l.Projects {
-		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.short(p.Dir)), p.ID})
+		list = append(list, choice{a.projectLabel(width, &p), p.ID})
 	}
 	picked, err := a.chooseSome(fmt.Sprintf("Which projects should use %q?  (Space ticks, Enter saves)", k.Name), list, nil)
 	if err != nil || len(picked) == 0 {

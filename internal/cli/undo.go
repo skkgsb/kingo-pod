@@ -36,7 +36,8 @@ func (a *App) undoCmd() *cobra.Command {
 			"Pick one, then what should go back: everything, your files, n8n, Langflow,\n" +
 			"or one workflow, flow or file. kingo-pod saves how it is now first, so you can\n" +
 			"undo an undo too. \"the beginning\" starts n8n, Langflow or the course data\n" +
-			"anew. \"+ Save this moment\" saves how it is now.",
+			"anew. \"+ Save this moment\" saves how it is now. Outside a project's folder,\n" +
+			"with two projects or more, it asks first which project.",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: map[string]string{levelKey: Student},
 		RunE: func(c *cobra.Command, args []string) error {
