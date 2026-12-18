@@ -407,14 +407,14 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
 	}
-	return a.usedFirst(l, func(*project.Project) bool { return true })
+	return a.usedFirst(l, nil)
 }
 
 // usedFirst is the project used last whose folder is there and that keep
-// takes; nil if none.
+// takes (nil: any); nil if none.
 func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
 	for _, id := range a.used() {
-		if p := l.ByID(id); p != nil && isDir(p.Dir) && keep(p) {
+		if p := l.ByID(id); p != nil && isDir(p.Dir) && (keep == nil || keep(p)) {
 			return p
 		}
 	}
@@ -423,8 +423,8 @@ func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *proj
 
 // pickCourse is the project kp up, kp apps, the course's commands and
 // kp status take for a course: the one whose folder the student is in,
-// with a course or without, else usedCourse; never one without a course
-// outside its folder. After kpc the playground is the project used last,
+// with a course or without (a course that is gone too: its commands say
+// so), else usedCourse; never one without a course outside its folder. After kpc the playground is the project used last,
 // and kp apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit
 // Kurs"). nil if none.
 func (a *App) pickCourse(l *project.List, cwd string) *project.Project {
@@ -516,17 +516,14 @@ func (a *App) projectAt(l *project.List, want string, np projectToMake) (p *proj
 // it opens a project of the student's own outside a folder: until
 // kingo-pod 2.0.0-rc.21, it opened the course there after kp install.
 func (a *App) courseLine(l *project.List, latest bool) string {
-	for _, id := range a.used() {
-		p := l.ByID(id)
-		switch {
-		case p == nil || !isDir(p.Dir):
-		case p.Course != "":
-			return "kpc " + quoteArg(a.short(p.Dir))
-		case latest:
-			return ""
-		}
+	p := a.usedCourse(l) // the one kp up takes outside a folder
+	if latest && p != a.usedFirst(l, nil) {
+		return ""
 	}
-	return ""
+	if p == nil {
+		return ""
+	}
+	return "kpc " + quoteArg(a.short(p.Dir))
 }
 
 // quoteArg quotes a folder for the shell when it needs it.

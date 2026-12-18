@@ -984,7 +984,7 @@ func TestAppsTakeTheCourseUsedLast(t *testing.T) {
 	l := newLaptop(t)
 	l.podman = &fakePodman{}
 	practice := newProject(t, l, "practice")
-	appsCoursePreview(t, l, "ai-mba-2027")
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
 	a, _ := l.app()
 	list, err := a.loadProjects()
 	if err != nil {
@@ -994,14 +994,9 @@ func TestAppsTakeTheCourseUsedLast(t *testing.T) {
 	if own == nil || own.Course != "" {
 		t.Fatalf("practice: %+v", own)
 	}
-	var crs *project.Project
-	for i := range list.Projects {
-		if list.Projects[i].Course != "" {
-			crs = &list.Projects[i]
-		}
-	}
-	if crs == nil {
-		t.Fatal("no course's project")
+	crs, _ := a.here(list, dir)
+	if crs == nil || crs.Course == "" {
+		t.Fatalf("the course's project: %+v", crs)
 	}
 	last := filepath.Join(l.places.State, "last-project")
 	l.cwd = l.places.Home
@@ -1027,7 +1022,8 @@ func TestAppsTakeTheCourseUsedLast(t *testing.T) {
 	if p := a.pickCourse(list, l.cwd); p == nil || p.ID != own.ID {
 		t.Errorf("in its folder: pickCourse took %+v", p)
 	}
-	if r := l.run("", "status"); !strings.Contains(r.out, "  Course     ai-mba-2027 1.0.0, in ~/kingo-pod-preview/ai-mba-2027") {
+	if r := l.run("", "status"); !strings.Contains(r.out, "  Course     ai-mba-2027 1.0.0, in ~/kingo-pod-preview/ai-mba-2027") ||
+		!strings.Contains(r.out, "  Apps       not started yet: kp up ~/kingo-pod-preview/ai-mba-2027 starts them\n") {
 		t.Errorf("kp status in the folder without a course shows no course:\n%s", r.out)
 	}
 	// a course that is no longer on the laptop: none to take
