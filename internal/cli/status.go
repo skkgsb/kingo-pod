@@ -108,7 +108,7 @@ type looked struct {
 	p       *project.Project // what kc opens without a folder; nil: kc makes the playground
 	why     reason           // and why
 	openErr error            // kc would refuse p's folder
-	c       *project.Project // its course shows: what kp up takes, else the course used last
+	c       *project.Project // its course shows: what kp apps takes (pickCourse)
 	away    string           // c's folder, when the student is in a project's without a course
 
 	key       *keys.Key // the key kc takes without asking

@@ -1033,3 +1033,72 @@ func TestAppsTakeTheCourseUsedLast(t *testing.T) {
 		t.Errorf("without the course: pickCourse took %+v", p)
 	}
 }
+
+// Outside a project's folder, kp up, kp undo and kp projects pack ask which
+// project when there are two or more (in a terminal; without one they take
+// what they took before), and kp logs and kp mailbox take the course whose
+// apps run (Frank, 18 Dec 2026).
+func TestProjectMenuAndTheRunningCourse(t *testing.T) {
+	l := newLaptop(t)
+	f := &fakePodman{ps: "[]"}
+	l.podman = f
+	practice := newProject(t, l, "practice")
+	om, _, _ := appsCoursePreview(t, l, "om-2027")
+	ai, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	a, _ := l.app()
+	list, err := a.loadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(dir string) string {
+		p, _ := a.here(list, dir)
+		if p == nil {
+			t.Fatalf("no project in %s", dir)
+		}
+		return p.ID
+	}
+	used := id(practice) + "\n" + id(ai) + "\n" + id(om) + "\n"
+	if err := os.WriteFile(filepath.Join(l.places.State, "last-project"), []byte(used), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home := l.places.Home
+	values := func(list []choice) (v []string) {
+		for _, c := range list {
+			v = append(v, c.value)
+		}
+		return v
+	}
+
+	// kp up: the two courses' projects, in the list's order; kp undo and pack: all three
+	if got := values(a.projectChoices(list, a.hasApps)); !slices.Equal(got, []string{id(om), id(ai)}) {
+		t.Errorf("kp up's menu: %v", got)
+	}
+	if got := values(a.projectChoices(list, nil)); !slices.Equal(got, []string{id(practice), id(om), id(ai)}) {
+		t.Errorf("kp undo's menu: %v", got)
+	}
+	// no menu with one project to pick
+	onlyAI := func(p *project.Project) bool { return a.hasApps(p) && p.ID == id(ai) }
+	if got := a.projectChoices(list, onlyAI); got != nil {
+		t.Errorf("a menu with one project: %v", got)
+	}
+	// without a terminal, asking takes pick's: the course's project used last
+	if p, err := a.asking("Start the apps of which project?", a.pickApps, a.hasApps)(list, home); err != nil || p == nil || p.ID != id(ai) {
+		t.Errorf("asking without a terminal took %+v, %v", p, err)
+	}
+
+	// kp logs and kp mailbox: the course whose apps run, else the one used last
+	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(ai) {
+		t.Errorf("no apps run: pickRunning took %+v", p)
+	}
+	f.ps = `[{"Names":["kingo-pod-om-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027-preview"}}]`
+	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(om) {
+		t.Errorf("om's apps run: pickRunning took %+v", p)
+	}
+	if p := a.pickRunning(t.Context())(list, practice); p == nil || p.ID != id(practice) {
+		t.Errorf("in practice's folder: pickRunning took %+v", p)
+	}
+	l.cwd = home
+	if r := l.run("", "logs", "langflow"); !strings.Contains(r.err, `the course om-2027-preview has no app "langflow"`) {
+		t.Errorf("kp logs did not take the running course: %d %q", r.code, r.err)
+	}
+}

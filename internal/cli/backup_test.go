@@ -124,7 +124,7 @@ func TestKcBacksUp(t *testing.T) {
 	// before the apps start in new versions (apps.Manager.BeforeNewVersions):
 	// with the project's files; a database it cannot save stops them
 	a, out := l.app()
-	c, err := a.appsCourse(dir)
+	c, err := a.appsCourse(dir, quiet(a.pickCourse))
 	if err != nil {
 		t.Fatal(err)
 	}

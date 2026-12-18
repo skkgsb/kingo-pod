@@ -110,6 +110,15 @@ func others(list []container, c Course) []string {
 	return out
 }
 
+// Runs are the courses whose apps run now: others of no course.
+func (m *Manager) Runs(ctx context.Context) ([]string, error) {
+	list, err := containers(ctx, m.Podman)
+	if err != nil {
+		return nil, err
+	}
+	return others(list, Course{}), nil
+}
+
 // StopAll stops the apps of every course.
 func (m *Manager) StopAll(ctx context.Context) error {
 	release, err := m.Hold()

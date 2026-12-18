@@ -629,7 +629,8 @@ cd ~/ai-mba-2027 && explorer.exe .
 
 **Bring it back with `kp undo`.** kingo-pod saves your project before each
 session: your files, and in a course with apps, n8n's workflows and
-Langflow's flows. `kp undo` shows these moments, the newest first, with the
+Langflow's flows. Outside a project's folder, `kp undo` first asks which
+project, when you have two or more. Then it shows these moments, the newest first, with the
 reason for each. Pick one, then what should go back: everything, your files
 only, n8n only, Langflow only, or one workflow, flow or file. kingo-pod
 saves how it is now first, so you can undo an undo too. **+ Save this
