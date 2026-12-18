@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/huh"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
@@ -18,8 +19,20 @@ var errAborted = errors.New("you stopped. Nothing changed")
 
 func (a *App) interactive() bool { return ui.Interactive(a.In, a.Out) }
 
+// newForm is a form whose every menu and question Esc leaves, as the
+// titles say ("Esc to leave"), like Ctrl-C. huh leaves only on Ctrl-C and
+// gives Esc to its filter, which / opens; the menus are short, so they
+// have no filter: a binding without keys never matches and is never shown.
+func newForm(fields ...huh.Field) *huh.Form {
+	km := huh.NewDefaultKeyMap()
+	km.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
+	km.Select.Filter = key.NewBinding()
+	km.MultiSelect.Filter = key.NewBinding()
+	return huh.NewForm(huh.NewGroup(fields...)).WithKeyMap(km)
+}
+
 func (a *App) runForm(fields ...huh.Field) error {
-	err := huh.NewForm(huh.NewGroup(fields...)).WithInput(a.In).WithOutput(a.Out).Run()
+	err := newForm(fields...).WithInput(a.In).WithOutput(a.Out).Run()
 	if errors.Is(err, huh.ErrUserAborted) {
 		return errAborted
 	}
