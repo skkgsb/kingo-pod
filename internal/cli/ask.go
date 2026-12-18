@@ -14,15 +14,16 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
 )
 
-// errAborted means the student pressed Esc or Ctrl-C in a menu.
+// errAborted means the student pressed Esc or Ctrl-C in a menu or a question.
 var errAborted = errors.New("you stopped. Nothing changed")
 
 func (a *App) interactive() bool { return ui.Interactive(a.In, a.Out) }
 
 // newForm is a form whose every menu and question Esc leaves, as the
 // titles say ("Esc to leave"), like Ctrl-C. huh leaves only on Ctrl-C and
-// gives Esc to its filter, which / opens; the menus are short, so they
-// have no filter: a binding without keys never matches and is never shown.
+// gives Esc to its filter, which / opens. The menus have no filter, so that
+// Esc means one thing (Frank, 18 Dec 2026): a binding without keys never
+// matches and is never shown.
 func newForm(fields ...huh.Field) *huh.Form {
 	km := huh.NewDefaultKeyMap()
 	km.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))

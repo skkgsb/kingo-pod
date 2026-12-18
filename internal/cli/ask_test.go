@@ -56,4 +56,19 @@ func TestEscLeavesAMenu(t *testing.T) {
 	if f.Update(tea.KeyMsg{Type: tea.KeyEsc}); f.State != huh.StateAborted {
 		t.Fatalf("Esc left a multi-select in the state %v, want aborted", f.State)
 	}
+
+	// and every question: a text, a key, a yes or no
+	var text string
+	var yes bool
+	for name, field := range map[string]huh.Field{
+		"text":   huh.NewInput().Value(&text),
+		"secret": huh.NewInput().EchoMode(huh.EchoModePassword).Value(&text),
+		"yes/no": huh.NewConfirm().Value(&yes),
+	} {
+		f = newForm(field)
+		f.Init()
+		if f.Update(tea.KeyMsg{Type: tea.KeyEsc}); f.State != huh.StateAborted {
+			t.Fatalf("Esc left a %s question in the state %v, want aborted", name, f.State)
+		}
+	}
 }

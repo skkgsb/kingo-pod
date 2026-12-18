@@ -83,6 +83,10 @@ user name and a password for Ubuntu.
 shows each step. Remember the password: Ubuntu asks for it when kingo-pod
 installs something into Ubuntu.
 
+**Open Ubuntu 24.04** from the Start menu if Ubuntu does not ask in the
+PowerShell window, and later whenever you need it. Take this entry, also
+when an older Ubuntu is there too.
+
 From now on, everything happens in the **Ubuntu 24.04** window: the install
 line, `kpc` and every `kp` command. Where this guide says terminal, it means
 this window. Your browser stays the one in Windows: it opens the apps at
@@ -664,7 +668,7 @@ teacher.
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
 | **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. Then paste the line for your course into a new Ubuntu window. |
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
-| **On Windows:** WSL does not turn on | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
+| **On Windows:** WSL does not turn on (for example "Virtual Machine Platform" or 0x80370102) | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
