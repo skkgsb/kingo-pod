@@ -64,26 +64,24 @@ itself, with the memory your course needs.
 
 ### On Windows: Ubuntu, once
 
-kingo-pod runs on Windows inside **Ubuntu**, a Linux that Windows brings
-with it (WSL). You turn it on once.
+kingo-pod runs on Windows inside **Ubuntu 24.04**, a Linux that Windows
+brings with it (WSL). You turn it on once.
 
-1. Open **PowerShell** from the Start menu, paste this line and press
-   Enter. If Windows asks for your permission, click **Yes**.
+**Open PowerShell** from the Start menu, paste this line and press Enter:
 
-   ```powershell
-   wsl --install -d Ubuntu-24.04
-   ```
+```powershell
+wsl --install -d Ubuntu-24.04
+```
 
-2. **Restart** if Windows asks you to.
-3. **Choose a Linux user name and a password** when Ubuntu asks. It may
-   ask right in the PowerShell window: then answer there. If it does not ask
-   there, open **Ubuntu 24.04** from the Start menu (take this one, also
-   when an older Ubuntu is there too).
-   - For the user name, take something short, in small letters and
-     without spaces, for example `anna`.
-   - You do not see the password as you type it, not even as stars. That
-     is normal. Remember it: Ubuntu asks for it when kingo-pod installs
-     something into Ubuntu.
+**Take Ubuntu 24.04**, as this line does, also when another Ubuntu is
+there already. An older Ubuntu has a Podman that is too old for the apps,
+and kingo-pod says so.
+
+**Follow Windows from there:** restart if it asks you to, then choose a
+user name and a password for Ubuntu.
+[Microsoft's guide to WSL](https://learn.microsoft.com/en-us/windows/wsl/install)
+shows each step. Remember the password: Ubuntu asks for it when kingo-pod
+installs something into Ubuntu.
 
 From now on, everything happens in the **Ubuntu 24.04** window: the install
 line, `kpc` and every `kp` command. Where this guide says terminal, it means
@@ -92,9 +90,6 @@ their `localhost` addresses.
 
 > **Right-click into the Ubuntu window to paste:** Ctrl+V often does
 > nothing there. On some laptops, Ctrl+Shift+V works too.
-
-**Take Ubuntu 24.04**, as the line above does. An older Ubuntu has a Podman that
-is too old for the apps, and kingo-pod says so.
 
 ## Install kingo-pod and your course
 
@@ -669,7 +664,7 @@ teacher.
 | **Under Ubuntu:** the apps need Podman, which is not on this laptop | `kp up` offers to install it: press Enter for yes. Then run `kp up`. |
 | **On Windows:** kingo-pod installed Podman, but the apps need a newer one | Your Ubuntu is older than 24.04. Install Ubuntu 24.04 (see [On Windows](#on-windows-ubuntu-once)), open **Ubuntu 24.04** from the Start menu, and paste kingo-pod's line there. Then paste the line for your course into a new Ubuntu window. |
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
-| **On Windows:** WSL does not turn on ("Virtual Machine Platform") | Virtualization is off in your laptop's firmware. Restart, open the firmware setup (often F2, F10 or Del while the laptop starts), turn on **Virtualization** (Intel VT-x, AMD-V or SVM), save, and run the PowerShell line again. |
+| **On Windows:** WSL does not turn on | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |

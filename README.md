@@ -37,13 +37,8 @@ Paste this line into a terminal (on Windows: in Ubuntu, WSL):
 curl -fsSL https://raw.githubusercontent.com/skkgsb/kingo-pod/main/install.sh | sh
 ```
 
-On Windows, Ubuntu comes first, once, in PowerShell (it asks to restart
-Windows the first time):
-
-```powershell
-wsl --install -d Ubuntu-24.04
-```
-
+On Windows, Ubuntu 24.04 comes first, once, as
+[the student guide](docs/STUDENT-GUIDE.md#on-windows-ubuntu-once) says.
 Then open Ubuntu and paste the line above there. For a course with apps,
 kingo-pod asks to install Podman in Ubuntu (sudo apt-get), as it does the
 packages Chrome needs; Ubuntu 24.04 has Podman 4.9.3, which kingo-pod needs.
