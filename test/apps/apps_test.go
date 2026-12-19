@@ -770,7 +770,7 @@ func TestAppsInPodman(t *testing.T) {
 		"kingo-pod is downloading Qdrant v1.20.3 …", "✓ Qdrant is running at http://localhost:8361",
 		"kingo-pod is downloading CloudBeaver 26.3.0 …", "✓ CloudBeaver is running at http://localhost:11006",
 		"kingo-pod is downloading Jupyter 2026-12-08-kingo6 …", "✓ Jupyter is running at http://localhost:10916",
-		"kingo-pod is downloading Mail 1.0.0-kingo2 …", "✓ Mail is running",
+		"kingo-pod is downloading Mail 1.0.0-kingo3 …", "✓ Mail is running",
 		"✓ n8n is running at http://localhost:7706", "✓ Langflow is running at http://localhost:9888"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("up did not say %q", want)
