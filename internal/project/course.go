@@ -13,6 +13,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
@@ -36,8 +37,10 @@ type Course struct {
 	// project, so that no agent can make kingo delete a student's file.
 	Written string
 	// Apps are the course's apps besides PostgreSQL: "n8n", "langflow".
-	// AGENTS.md says how the agent reaches them.
-	Apps []string
+	// AGENTS.md says how the agent reaches them, with Rights: what the
+	// agents may do there ("" is limited).
+	Apps   []string
+	Rights apps.Rights
 }
 
 // OutOfGit are the lines a commit keeps out of git for the course c,

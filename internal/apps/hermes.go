@@ -155,16 +155,29 @@ func HermesTakes(p provider.Provider, model string) bool {
 // it, and its route: the first by hermesRouteOf's rank; ok is false for
 // none.
 func hermesKey(c Course) (k Key, r hermesRoute, ok bool) {
-	best := 0
-	for _, each := range c.Keys {
-		if !slices.Contains(each.Apps, "hermes") {
-			continue
-		}
-		if route, rank, can := hermesRouteOf(each.Provider, each.Model); can && (!ok || rank < best) {
-			best, k, r, ok = rank, each, route, true
-		}
+	k, ok = bestKey(c, "hermes", func(k Key) (int, bool) {
+		_, rank, ok := hermesRouteOf(k.Provider, k.Model)
+		return rank, ok
+	})
+	if ok {
+		r, _, _ = hermesRouteOf(k.Provider, k.Model)
 	}
 	return k, r, ok
+}
+
+// bestKey is the project's key that the course gives app with the lowest
+// rank, of those rank takes; ok is false for none.
+func bestKey(c Course, app string, rank func(Key) (int, bool)) (k Key, ok bool) {
+	best := 0
+	for _, each := range c.Keys {
+		if !slices.Contains(each.Apps, app) {
+			continue
+		}
+		if r, can := rank(each); can && (!ok || r < best) {
+			best, k, ok = r, each, true
+		}
+	}
+	return k, ok
 }
 
 // settings are r's lines for hermes config set, the provider first: then

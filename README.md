@@ -125,6 +125,19 @@ files, and keeps what it writes in `look/browser/`. Its tools take room in
 every request to the model, so it is off until a project turns it on (`kp
 projects browser off`).
 
+A project says what its agents may do in the course's apps: `kp projects
+agent-rights-in-apps limited|yours`, or `rights-in-apps = "yours"` under
+`[agents]` in a course's `kingo-pod-course.toml` (the project's choice
+counts over the course's; Frank, 19 Dec 2026). Limited is the agents' own
+logins: PostgreSQL's role `agent`, n8n's key that deletes nothing and
+makes no credential, and Metabase's key in the group `agents (kingo-pod)`,
+which runs questions only on the connection `classroom (agents)` (the
+role `agent`) and keeps them in the collection `Made by the agents`. Yours
+is logins of their own with the student's rights, which `kp up` makes and,
+once no project of the course has yours any more, takes back: the role
+`agent_yours`, with the rights of `student` and `agent`; n8n's key with
+every scope; Metabase's key in Administrators. `docs/sandbox.md` has the details.
+
 A project can give its agents LibreOffice, so that they turn slides and
 documents into PDF and pictures and check them by eye: `kp projects
 libreoffice on`, or `libreoffice = true` under `[agents]` in a course's
@@ -156,7 +169,7 @@ without Podman's socket. The apps:
 | `langflow` | flows; with ragas, statsmodels, NeMo Guardrails and the component Qdrant | 2.7 GB |
 | `qdrant` | a database of vectors, with a key of its own | 0.2 GB |
 | `cloudbeaver` | an SQL workbench in the browser, with the connection `classroom` | 0.7 GB |
-| `metabase` | charts and dashboards on the course's data, with the connection `classroom`; no AI, and nothing goes out by itself | 1.1 GB |
+| `metabase` | charts and dashboards on the course's data, with the connection `classroom`; the agents' questions and dashboards in their collection, on their connection `classroom (agents)`; its AI (Metabot) only with `metabase-ai = true` under `[apps]`, with a key of the course's for `"metabase"` (OpenRouter's or Anthropic's), which kingo-pod puts in through Metabase's API, or the student's typed in its page; otherwise nothing goes out by itself | 1.1 GB |
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt); the agent works in them through jupyter-mcp | 4.6 GB |
 | `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data, for a first neural network; no Julia, no Ipopt | 3.4 GB |
 | `mail` | the mailbox of the mail assistant: a course's, or your own (`kp mailbox`) | 0.1 GB |
@@ -448,9 +461,9 @@ comes from.
   Once `kp up` has set the apps up, it also gets what the agents get for
   them, under the same names (part 7j): `N8N_BASE_URL` and `N8N_API_KEY`
   (the agents' key, not kingo-pod's), `LANGFLOW_BASE_URL` and
-  `LANGFLOW_API_KEY`, and `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`,
-  `PGPASSWORD` as the role `agent` (the student's other `PG…` variables
-  go). A test bench of the course needs not know where kingo-pod keeps
+  `LANGFLOW_API_KEY`, `METABASE_URL` and `METABASE_API_KEY`, and `PGHOST`,
+  `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSWORD` as the role `agent` (the
+  student's other `PG…` variables go); always the agents' limited ones. A test bench of the course needs not know where kingo-pod keeps
   the keys. A command that needs another role sets `PGUSER` and
   `PGPASSWORD` itself.
 - Names: a to z, 0 to 9 and `-`, at most 20 characters, at most 20

@@ -101,6 +101,49 @@ locks on this page may not hold; NF1 and NF2 show two of them
   - PostgreSQL as the role `agent` (`PGHOST`, `PGPORT`, `PGUSER`,
     `PGDATABASE`, `PGPASSWORD`; its own password only): it reads the
     course's data in `classroom` and builds only in the schema `project`.
+  - Metabase at `$METABASE_URL`, with the agents' key in
+    `$METABASE_API_KEY` (Frank, 19 Dec 2026): a key in the group `agents
+    (kingo-pod)`, which may run questions only on the connection
+    `classroom (agents)`, as the role `agent`, and keep them only in the
+    collection `Made by the agents`. Metabase 0.64 adds up the rights of a
+    person's groups, and every key's person is in All Users too, so
+    kingo-pod takes from All Users the connection `classroom` and every
+    collection; the student, Metabase's only person, is an administrator
+    and keeps them. Without Metabase's paid features a group cannot be
+    barred from a connection: All Users and the agents' group may make no
+    questions of their own on `classroom`, and see no collection with
+    questions on it. A connection the student adds later gives All Users
+    questions on it again, the agents too. Metabase marks its connections
+    read-only, which does not stop a write (its driver's source): what a
+    question may do is the role's. Where the course turns Metabase's AI on
+    (`metabase-ai = true`), Metabase also opens its MCP server and its
+    Agent API (`/api/agent/v1/`), which take the same key with the same
+    rights. Metabot itself sends the provider table and column names,
+    sample values and the rows of the queries it runs; Metabase 0.64 has
+    no setting against it without its paid features. kingo-pod puts the
+    course's key into Metabase's own database (`/api/llm/providers`),
+    unencrypted, as kingo-pod sets no `MB_ENCRYPTION_SECRET_KEY` (read in
+    Metabase's source, not checked in a dump); a key the student types in
+    Metabase's page lands there too. kingo-pod takes its own out again
+    when the course turns the AI off. With the student's rights in the
+    apps, the agents' key is an administrator's: it can point that
+    connection at another address, and Metabase then sends the stored key
+    there, as an n8n workflow can use every key in n8n.
+  - This is the agents' limited rights in the apps. With `kp projects
+    agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
+    `[agents]` in the course, they get logins of their own with the
+    student's rights: the role `agent_yours` in PostgreSQL (a member of
+    `student` and `agent` with the rights of both; what it makes in
+    `project` is its own, for `student` and `agent` to use, never
+    `student`'s, which `agent`, the schema's owner, could drop), n8n's key
+    with every scope, and Metabase's key in Administrators. They
+    may then change and delete the course's data, the workflows,
+    questions and dashboards, make credentials in n8n, and read a mailbox
+    of the student's own. The logins are the course's: `kp up` makes them
+    while a project of the course has yours, and takes them back once none
+    has (the role cannot log in without its password, the keys go); each
+    agent gets those of its own project's rights. Until that start, an
+    agent that kept them can still use them.
   - What this leaves open (Frank, 13 Dec 2026: name the gaps plainly). A
     key that a course gives n8n or Langflow is a key the agent can get,
     as the guides for teachers and students say: give such a key a small

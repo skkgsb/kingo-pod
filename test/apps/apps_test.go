@@ -264,8 +264,8 @@ func jupyterAndMail(t *testing.T, w *world, c string) {
 }
 
 // fakeKey looks like an OpenRouter key to kingo (the shape of goodKey in
-// internal/cli, which GitHub's scan of secrets lets through); nothing in
-// the test sends it to OpenRouter.
+// internal/cli, which GitHub's scan of secrets lets through); only
+// Metabase's check of its AI's key sends it to OpenRouter.
 const fakeKey = "sk-or-v1-0123456789abcdef0123456789abcdef7e1b"
 
 // giveKey puts fakeKey into keys.toml and gives it to the project in dir,
@@ -381,7 +381,14 @@ func n8nOwner(t *testing.T, sec apps.Secrets) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
 	login := fmt.Sprintf(`{"emailOrLdapLoginId":%q,"password":%q}`, sec.N8n.Email, sec.N8n.Password)
-	if code, out := call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test"); code != 200 {
+	code, out := call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test")
+	// n8n takes a few logins a minute from one address; kp up's count
+	// toward them (the agents' rights, which log in twice)
+	for asked := time.Now(); code == 429 && time.Since(asked) < 90*time.Second; {
+		time.Sleep(5 * time.Second)
+		code, out = call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test")
+	}
+	if code != 200 {
 		t.Fatalf("login: %d %.300s", code, out)
 	}
 	return c
@@ -1057,6 +1064,77 @@ func TestAppsInPodman(t *testing.T) {
 		}
 		if after := w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "n8n", "-qAtc", `SELECT max("updatedAt") FROM credentials_entity`); after != before {
 			t.Errorf("a credential changed: %s, then %s", before, after)
+		}
+	})
+
+	// kp projects agent-rights-in-apps (Frank, 19 Dec 2026): with yours,
+	// logins of the agents' own with the student's rights; back at
+	// limited, kp up takes them back
+	t.Run("the agents with the student's rights, and back", func(t *testing.T) {
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "yours"); code != 0 || !strings.Contains(out, "have yours rights in the apps") {
+			t.Fatalf("yours: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
+		if sec.Postgres.AgentYours == "" || sec.N8n.YoursKey == "" {
+			t.Fatalf("no logins with the student's rights")
+		}
+		sql := func(pw, q string) (string, error) {
+			return w.podman("", "exec", "-e", "PGPASSWORD="+pw, pg, "psql", "-h", "127.0.0.1", "-U", apps.AgentYoursRole, "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qAtc", q)
+		}
+		for _, q := range []struct{ q, want string }{
+			{"INSERT INTO public.sales VALUES (30) RETURNING id", "30"},
+			{"DELETE FROM public.sales WHERE id = 30 RETURNING id", "30"},
+			{"CREATE TABLE project.yours (id serial, x int); INSERT INTO project.yours (x) VALUES (1); SELECT tableowner FROM pg_tables WHERE tablename = 'yours'", apps.AgentYoursRole},
+		} {
+			if out, err := sql(sec.Postgres.AgentYours, q.q); err != nil || strings.TrimSpace(out) != q.want {
+				t.Errorf("%s: %v %q", q.q, err, out)
+			}
+		}
+		// what it made, the student and the agent with limited rights use
+		as := func(user, pw, q string) (string, error) {
+			return w.podman("", "exec", "-e", "PGPASSWORD="+pw, pg, "psql", "-h", "127.0.0.1", "-U", user, "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qAtc", q)
+		}
+		if out, err := as("student", sec.Postgres.Student, "INSERT INTO project.yours (x) VALUES (2); SELECT count(*) FROM project.yours"); err != nil || strings.TrimSpace(out) != "2" {
+			t.Errorf("the student with the agents' table: %v %q", err, out)
+		}
+		if out, err := as("agent", sec.Postgres.Agent, "SELECT count(*) FROM project.yours"); err != nil || strings.TrimSpace(out) != "2" {
+			t.Errorf("the agent with limited rights reads it: %v %q", err, out)
+		}
+		// student makes no table in project, where the agent could drop it
+		if out, err := as("student", sec.Postgres.Student, "CREATE TABLE project.students (x int)"); err == nil {
+			t.Errorf("student makes a table in project: %q", out)
+		}
+		if out, err := sql(sec.Postgres.AgentYours, "DROP TABLE project.yours; SELECT 1"); err != nil {
+			t.Errorf("drop: %v %q", err, out)
+		}
+		key := sec.N8n.YoursKey
+		code, out := call(http.DefaultClient, "POST", n8nURL+"/api/v1/credentials", `{"name":"yours","type":"httpHeaderAuth","data":{"name":"x","value":"y"}}`, "X-N8N-API-KEY", key)
+		if code != 200 {
+			t.Errorf("the key with the student's rights makes a credential: %d %.300s", code, out)
+		}
+		var made struct{ ID string }
+		json.Unmarshal([]byte(out), &made)
+		if code, out := call(http.DefaultClient, "DELETE", n8nURL+"/api/v1/credentials/"+made.ID, "", "X-N8N-API-KEY", key); made.ID == "" || code != 200 {
+			t.Errorf("and deletes it: %d %.300s", code, out)
+		}
+
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "limited"); code != 0 || !strings.Contains(out, "kingo-pod takes back the logins") {
+			t.Fatalf("limited: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		if after, _ := apps.LoadSecrets(w.places.AppsSecrets(c)); after.Postgres.AgentYours != "" || after.N8n.YoursKey != "" {
+			t.Error("the logins with the student's rights stay in the secrets")
+		}
+		if out, err := sql(sec.Postgres.AgentYours, "SELECT 1"); err == nil {
+			t.Errorf("agent_yours logs in after limited: %s", out)
+		}
+		if code, _ := call(http.DefaultClient, "GET", n8nURL+"/api/v1/workflows", "", "X-N8N-API-KEY", key); code != 401 {
+			t.Errorf("the key with the student's rights works after limited: %d", code)
 		}
 	})
 

@@ -95,8 +95,9 @@ func TestMetabaseInPodman(t *testing.T) {
 			}
 		}
 		get(t, "/api/database", &list)
-		if len(list.Data) != 1 || list.Data[0].Name != "classroom" || list.Data[0].Engine != "postgres" {
-			t.Fatalf("databases: %+v", list.Data) // no sample database either
+		// no sample database either; the agents' beside it
+		if len(list.Data) != 2 || list.Data[0].Name != "classroom" || list.Data[0].Engine != "postgres" || list.Data[1].Name != apps.MetabaseAgentsDB {
+			t.Fatalf("databases: %+v", list.Data)
 		}
 		return list.Data[0].ID
 	}
@@ -185,6 +186,110 @@ func TestMetabaseInPodman(t *testing.T) {
 		t.Logf("a write through Metabase as student: %d %.300s", code, out)
 		t.Logf("Metabase's own memory, warm: %s", mbMemory(t, w, mb))
 		t.Logf("podman stats:\n%s", w.podmanOut(t, "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"))
+	})
+
+	// the agents' key (Frank, 19 Dec 2026): limited, their connection as
+	// agent and their collection only; with yours, the student's account's
+	t.Run("the agents' key: their database and collection; with yours, all", func(t *testing.T) {
+		sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+		if sec.Metabase.AgentKey == "" {
+			t.Fatal("no key for the agents")
+		}
+		as := func(k, method, path string, body any) (int, string) {
+			data, _ := json.Marshal(body)
+			if body == nil {
+				data = nil
+			}
+			return call(http.DefaultClient, method, mbURL+path, string(data), "X-API-Key", k)
+		}
+		var list struct {
+			Data []struct {
+				ID   int
+				Name string
+			}
+		}
+		get(t, "/api/database", &list)
+		theirs := list.Data[1].ID
+		var colls []struct {
+			ID   any
+			Name string
+		}
+		get(t, "/api/collection", &colls)
+		coll := 0
+		for _, cl := range colls {
+			if id, ok := cl.ID.(float64); ok && cl.Name == apps.MetabaseAgentsCollection {
+				coll = int(id)
+			}
+		}
+		if coll == 0 {
+			t.Fatalf("no collection for the agents: %+v", colls)
+		}
+		sql := func(k string, db int, q string) (int, string) {
+			return as(k, "POST", "/api/dataset", map[string]any{"database": db, "type": "native", "native": map[string]any{"query": q}})
+		}
+		card := func(k string, db int, collection any) (int, string) {
+			return as(k, "POST", "/api/card", map[string]any{"name": "By the agent", "type": "question", "display": "bar", "collection_id": collection,
+				"visualization_settings": map[string]any{}, "dataset_query": map[string]any{"database": db, "type": "native", "native": map[string]any{"query": "SELECT id, amount FROM public.sales"}}})
+		}
+		agent := sec.Metabase.AgentKey
+		if code, out := sql(agent, theirs, "SELECT sum(amount) AS total, current_user AS who FROM public.sales"); code/100 != 2 || !strings.Contains(out, `"agent"]]`) {
+			t.Errorf("the agent's SQL: %d %.500s", code, out)
+		}
+		if code, out := sql(agent, theirs, "INSERT INTO public.sales VALUES (90, 1)"); code/100 == 2 && !strings.Contains(out, "permission denied") {
+			t.Errorf("the agent writes the course's data through Metabase: %d %.500s", code, out)
+		}
+		if code, out := sql(agent, classroom(t), "SELECT 1"); code/100 == 2 && !strings.Contains(out, "permission") {
+			t.Errorf("the agent's SQL on the student's connection: %d %.500s", code, out)
+		}
+		code, out := card(agent, theirs, coll)
+		var made struct{ ID int }
+		if json.Unmarshal([]byte(out), &made); code != 200 || made.ID == 0 {
+			t.Fatalf("the agent's question: %d %.500s", code, out)
+		}
+		code, out = as(agent, "POST", "/api/dashboard", map[string]any{"name": "The agent's board", "collection_id": coll})
+		var board struct{ ID int }
+		if json.Unmarshal([]byte(out), &board); code != 200 || board.ID == 0 {
+			t.Fatalf("the agent's dashboard: %d %.500s", code, out)
+		}
+		if code, out := as(agent, "PUT", fmt.Sprintf("/api/dashboard/%d", board.ID), map[string]any{"dashcards": []map[string]any{
+			{"id": -1, "card_id": made.ID, "row": 0, "col": 0, "size_x": 12, "size_y": 6}}}); code != 200 || !strings.Contains(out, fmt.Sprintf(`"card_id":%d`, made.ID)) {
+			t.Errorf("the question on the dashboard: %d %.500s", code, out)
+		}
+		if code, out := card(agent, theirs, nil); code == 200 {
+			t.Errorf("the agent's question in the root collection: %d %.300s", code, out)
+		}
+		students := question(t, "The student's")
+		if code, _ := asks(students); code != 200 {
+			t.Errorf("the student's question: %d", code)
+		}
+		if code, out := as(agent, "GET", fmt.Sprintf("/api/card/%d", students), nil); code == 200 {
+			t.Errorf("the agent reads the student's question: %d %.300s", code, out)
+		}
+
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "yours"); code != 0 {
+			t.Fatalf("yours: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+		yours := sec.Metabase.YoursKey
+		if code, out := as(yours, "GET", fmt.Sprintf("/api/card/%d", students), nil); yours == "" || code != 200 {
+			t.Errorf("yours reads the student's question: %d %.300s", code, out)
+		}
+		if code, out := sql(yours, classroom(t), "SELECT current_user"); code/100 != 2 || !strings.Contains(out, `"student"`) {
+			t.Errorf("yours on the student's connection: %d %.300s", code, out)
+		}
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "limited"); code != 0 {
+			t.Fatalf("limited: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		if code, _ := as(yours, "GET", "/api/user/current", nil); code != 401 {
+			t.Errorf("the key with the student's rights after limited: %d", code)
+		}
+		sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
 	})
 
 	t.Run("backups: Metabase's database, and nothing that changes by itself", func(t *testing.T) {
@@ -323,6 +428,54 @@ func TestMetabaseInPodman(t *testing.T) {
 			t.Errorf("keys: %.400s", out)
 		}
 		classroom(t)
+	})
+
+	// its AI where the course turns it on, with the project's key
+	// (Frank, 19 Dec 2026): Metabase checks the key against OpenRouter's
+	// list of models, which answers without a key, so the test's key
+	// passes; no question goes to a model
+	t.Run("its AI, with the course's key", func(t *testing.T) {
+		src := filepath.Join(w.home, "courses", "bi-2027")
+		spec := filepath.Join(src, course.SpecFile)
+		data, _ := os.ReadFile(spec)
+		text := strings.Replace(string(data), "from = \"2.0.0\"\n", "from = \"2.0.0\"\nmetabase-ai = true\n", 1)
+		text = strings.Replace(text, `openrouter = { for = ["agents", "n8n", "langflow"] }`, `openrouter = { for = ["agents", "metabase"] }`, 1)
+		os.WriteFile(spec, []byte(text), 0o644)
+		if code, _, errOut := w.kingo(w.home, "course", "preview", src); code != 0 {
+			t.Fatal(errOut)
+		}
+		w.giveKey(dir)
+		code, _, errOut := w.kingo(dir, "up")
+		if code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+		var props map[string]any
+		if _, out := call(http.DefaultClient, "GET", mbURL+"/api/session/properties", ""); json.Unmarshal([]byte(out), &props) != nil || props["ai-features-enabled?"] != true {
+			t.Errorf("AI: %v", props["ai-features-enabled?"])
+		}
+		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/llm/providers", "", key()...); code != 200 || !strings.Contains(out, `"name":"kingo-pod"`) ||
+			!strings.Contains(out, `"type":"openrouter"`) || strings.Contains(out, fakeKey) {
+			t.Errorf("the connection: %d %.500s", code, out)
+		}
+		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/setting/llm-metabot-provider", "", key()...); code != 200 || !strings.Contains(out, "/z-ai/glm-5.3-flash") {
+			t.Errorf("Metabot's model: %d %.300s", code, out)
+		}
+
+		// the course turns it off again: the key goes out of Metabase's
+		// database (code review, 19 Dec 2026)
+		text = strings.Replace(text, "metabase-ai = true\n", "", 1)
+		text = strings.Replace(text, `openrouter = { for = ["agents", "metabase"] }`, `openrouter = { for = ["agents"] }`, 1)
+		os.WriteFile(spec, []byte(text), 0o644)
+		if code, _, errOut := w.kingo(w.home, "course", "preview", src); code != 0 {
+			t.Fatal(errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		if left := w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'"); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
+			t.Errorf("the key stays after the AI went off: %.300s", left)
+		}
 	})
 
 	t.Logf("Metabase's own memory at the end: %s", mbMemory(t, w, mb))

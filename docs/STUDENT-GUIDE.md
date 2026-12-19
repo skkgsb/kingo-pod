@@ -317,6 +317,7 @@ kingo-pod yet.
 |---|---|
 | read and change the files in your project folder | read or change other files on your laptop |
 | build and run workflows in n8n and flows in Langflow | make a credential in n8n or delete a workflow |
+| build questions and dashboards in Metabase, in its collection **Made by the agents** | open your own questions and dashboards in Metabase |
 | use your key to talk to the model | see your key: kingo-pod adds it to each request on the way out |
 | read the course's data in the database, and build tables of its own | change the course's data |
 | look things up on the web | reach the apps and services of your laptop through the web pages it opens |
@@ -324,6 +325,24 @@ kingo-pod yet.
 
 **On Windows,** all open ports in WSL are accessible to the agent, also
 without y, such as the apps of your other courses.
+
+**This table holds while the agent has limited rights in the apps,** as
+it does unless you or your course choose otherwise. To let the agent do in
+the apps what you may do there, type this in the project's folder:
+
+```sh
+kp projects agent-rights-in-apps yours
+```
+
+**With your rights, the agent can delete what you made in the apps.** It
+can then change and delete the course's data, your workflows, your
+questions and dashboards, make credentials in n8n, read a mailbox of
+your own, and get at the key that Metabase's AI holds. A web page or a file that tricks the agent can make it do all of
+that. Save a moment with `kp undo` first, so that you can go back. To take
+your rights back, type `kp projects agent-rights-in-apps limited`:
+kingo-pod takes back the agent's logins with your rights at the next start
+of the apps. You can also choose in `kp projects`: pick the project, then
+**Choose what its agents may do in the apps**.
 
 **Give the course only its key from your teacher,**
 which has a limit on what it may spend, and never a key of your own that
@@ -507,6 +526,13 @@ such as a CSV file, a PDF or a database: a workflow or a flow can read them
 there. Inside the apps, the folder is called `/files-for-apps`. **Keep
 private files out of it:** whatever runs in the apps can read, change and
 delete what is in this folder.
+
+**If your course turns on Metabase's AI,** Metabot answers questions
+about the course's data in Metabase. kingo-pod gives it the course's key
+when the course says so; otherwise, type a key in Metabase under Admin, AI.
+Metabot sends the provider your question, the names of tables and columns,
+some of their values, and the rows of the queries it runs. Ask it only
+about data that may go there.
 
 **Give kingo-pod your own mailbox only if the agent may read every mail
 in it.** When you pick **Your own mailbox** in `kp mailbox`, n8n and

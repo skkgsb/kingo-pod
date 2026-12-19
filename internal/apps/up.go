@@ -58,6 +58,10 @@ type Manager struct {
 	BeforeNewVersions func(ctx context.Context, was Course) error
 	// Lock is the file of the lock of all apps (see Hold); "": none.
 	Lock string
+	// YoursLogins says whether a project of the course gives its agents
+	// the student's rights (Course.YoursLogins), when Up starts; ok is
+	// false when it cannot tell. nil: Up takes Course.YoursLogins.
+	YoursLogins func(course string) (yours, ok bool)
 	// Needed are the courses on this laptop, every version kingo-pod
 	// keeps of each, whose apps' images stay (part U, images.go); an error
 	// when it cannot tell. nil: only kp uninstall with its data deletes
@@ -281,6 +285,15 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	sec, err := EnsureSecrets(m.Secrets)
 	if err != nil {
 		return err
+	}
+	if m.YoursLogins != nil { // else, or when it cannot tell, they stay as they are
+		yours, ok := m.YoursLogins(c.Name)
+		c.YoursLogins = yours || !ok && sec.Postgres.AgentYours != ""
+	}
+	if yoursSecrets(c, &sec) {
+		if err := SaveSecrets(m.Secrets, sec); err != nil {
+			return err
+		}
 	}
 	// rootless Podman, as every student's on Linux: kingo runs as no root
 	keepID := m.GOOS == "linux" && os.Geteuid() != 0
@@ -826,17 +839,30 @@ func (m *Manager) startAsWere(ctx context.Context, c Course) error {
 //     project (Skizze, "Agenten": "eigene Rolle").
 //   - the schemas the course data makes (mail.inbox) as public (code review
 //     of step 4): student reads and writes, agent reads.
+//   - agent_yours: the coding agent with the student's rights (Rights
+//     Yours): a member of student and of agent, with the rights of both.
+//     What it makes in project is its own, and both may use it: never
+//     student's, which the agent with limited rights, project's owner,
+//     could drop (code review, 19 Dec 2026). It logs in only while the
+//     secrets hold its password.
 //
 // The passwords are hex, so they go into the SQL as they are.
 func initSQL(sec Secrets) string {
 	p := sec.Postgres
+	yours := "ALTER ROLE agent_yours NOLOGIN PASSWORD NULL;"
+	if p.AgentYours != "" {
+		yours = "ALTER ROLE agent_yours LOGIN PASSWORD '" + p.AgentYours + "';"
+	}
 	return fmt.Sprintf(`DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'n8n') THEN CREATE ROLE n8n LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'langflow') THEN CREATE ROLE langflow LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'student') THEN CREATE ROLE student LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent') THEN CREATE ROLE agent LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'metabase') THEN CREATE ROLE metabase LOGIN; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent_yours') THEN CREATE ROLE agent_yours NOLOGIN; END IF;
 END $$;
+GRANT student, agent TO agent_yours;
+%s
 ALTER ROLE kingo PASSWORD '%s';
 ALTER ROLE n8n PASSWORD '%s';
 ALTER ROLE langflow PASSWORD '%s';
@@ -858,6 +884,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO student;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO agent;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student;
 ALTER DEFAULT PRIVILEGES FOR ROLE agent IN SCHEMA project GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student;
+ALTER DEFAULT PRIVILEGES FOR ROLE agent_yours IN SCHEMA project GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student, agent;
+ALTER DEFAULT PRIVILEGES FOR ROLE agent_yours IN SCHEMA project GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student, agent;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO student;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student;
 ALTER DEFAULT PRIVILEGES FOR ROLE agent IN SCHEMA project GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student;
@@ -869,7 +897,7 @@ DO $$ DECLARE s name; BEGIN
     EXECUTE format('GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA %%I TO student', s);
   END LOOP;
 END $$;
-`, p.Kingo, p.N8n, p.Langflow, p.Student, p.Agent, p.Metabase)
+`, yours, p.Kingo, p.N8n, p.Langflow, p.Student, p.Agent, p.Metabase)
 }
 
 // stoppedEvery is how often waitFor asks whether an app's container still

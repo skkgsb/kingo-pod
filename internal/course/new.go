@@ -94,6 +94,10 @@ lines = []
 # from = "SET"
 # Some apps come in variants, with other packages. To choose one, add a
 # line to [apps], for example: variants = { jupyter = "ml" }
+# Metabase's AI, Metabot, is off. To turn it on, add a line to [apps]:
+# metabase-ai = true. It sends the model the names of the tables and
+# columns, some of their values and the rows of its queries. Add "metabase"
+# to a key's line below to give it that key.
 VARIANTLIST
 # The agents of the course can turn documents and slides into PDF and
 # pictures, to check them by eye, and recalculate the formulas of a
@@ -103,6 +107,13 @@ VARIANTLIST
 # to them, take out the # in front of the two lines:
 # [agents]
 # libreoffice = true
+# In the apps, the agents have rights of their own: they read the course's
+# data and build, but change and delete nothing of the student's, and read
+# no mailbox of the student's own. With "yours", they may do there what the
+# student may do. A student can choose either with
+# kp projects agent-rights-in-apps. To start with "yours", take out the #
+# in front of [agents] above and of this line:
+# rights-in-apps = "yours"
 
 # [reset] says what kp undo offers to start anew, at "the beginning": the
 # apps, and course-data, which means the tables of course-data/. Without

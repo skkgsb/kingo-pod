@@ -24,7 +24,7 @@ func init() {
 			env["JUPYTER_TOKEN"] = r.sec.Get("jupyter", "token")
 			return env
 		},
-		agent: func(c Course, a App, sec Secrets) map[string]string {
+		agent: func(c Course, a App, sec Secrets, _ bool) map[string]string {
 			token := sec.Get("jupyter", "token")
 			if token == "" {
 				return nil

@@ -28,8 +28,12 @@ type hooks struct {
 	setUp func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error
 	// agent is what the agent gets of the app, as variables of its
 	// environment; nil or none: nothing, and its sandbox does not open the
-	// app's port.
-	agent func(c Course, a App, sec Secrets) map[string]string
+	// app's port. yours: with the login of the student's rights (Rights
+	// Yours), which AgentAccess passes only when there is one.
+	agent func(c Course, a App, sec Secrets, yours bool) map[string]string
+	// yours is the agents' login with the student's rights in sec, ""
+	// for none yet; nil: the app has none, the same login serves both.
+	yours func(sec Secrets) string
 	// credentials and variables are what the app gives n8n and Langflow,
 	// beside the project's keys: the way to it (Qdrant, part 6d).
 	credentials func(c Course, sec Secrets) []n8nCredential
@@ -146,6 +150,10 @@ type Access struct {
 	Env   map[string]string
 	Ports []int
 	MCP   map[string]MCP // by name: "jupyter"
+	// NotYet are the apps, by label, where the agents have Rights Yours
+	// but kingo-pod has no login with them yet (its setUp failed): there
+	// they get the limited one.
+	NotYet []string
 }
 
 // AgentAccess is the agent's way to the apps of c, with the secrets sec.
@@ -156,7 +164,13 @@ func AgentAccess(c Course, sec Secrets) Access {
 		if h.agent == nil {
 			continue
 		}
-		env := h.agent(c, a, sec)
+		yours := false
+		if c.Rights == Yours && h.yours != nil {
+			if yours = h.yours(sec) != ""; !yours {
+				out.NotYet = append(out.NotYet, a.Label)
+			}
+		}
+		env := h.agent(c, a, sec, yours)
 		if len(env) == 0 {
 			continue
 		}

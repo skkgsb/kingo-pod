@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/backup"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
@@ -44,7 +45,7 @@ func (a *App) projectsCmd() *cobra.Command {
 	var key string
 	add := &cobra.Command{
 		Use:   "new <folder>",
-		Short: "make a folder a project, and the folder if it is not there",
+		Short: "make a folder a project, and the folder if it is missing",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return a.projectsNew(args[0], key)
@@ -54,7 +55,7 @@ func (a *App) projectsCmd() *cobra.Command {
 	var yes bool
 	remove := &cobra.Command{
 		Use:   "remove <folder>",
-		Short: "kingo-pod forgets a project; the folder and your files stay",
+		Short: "forget a project; its folder and your files stay",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return a.projectsRemove(args[0], yes)
@@ -84,8 +85,8 @@ func (a *App) projectsCmd() *cobra.Command {
 		func(_ context.Context, l *project.List, p *project.Project, on bool) error {
 			return a.setBrowser(l, p, on)
 		})
-	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDFs of slides, or take it away", a.setLibreOffice)
-	cmd.AddCommand(add, pack, load, browser, office, remove)
+	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDFs, or take it away", a.setLibreOffice)
+	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), remove)
 	return cmd
 }
 
@@ -101,18 +102,29 @@ func (a *App) switchCmd(name, short string, set func(context.Context, *project.L
 			if args[0] != "on" && args[0] != "off" {
 				return fmt.Errorf("kp projects %s takes on or off, not %q. For example: kp projects %s on", name, args[0], name)
 			}
-			l, err := a.loadProjects()
+			l, p, err := a.switchProject(args[1:], name+" on")
 			if err != nil {
 				return err
-			}
-			want := cmp.Or(firstArg(args[1:]), a.cwd())
-			p := a.findProject(l, want)
-			if p == nil {
-				return fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects %s on ~/projects/practice. See yours: kp projects", a.short(a.full(want)), name)
 			}
 			return set(c.Context(), l, p, args[0] == "on")
 		},
 	}
+}
+
+// switchProject is the project of a switch: the one in the folder args
+// names, or the one the student is in; example is the switch and its
+// value, for the error.
+func (a *App) switchProject(args []string, example string) (*project.List, *project.Project, error) {
+	l, err := a.loadProjects()
+	if err != nil {
+		return nil, nil, err
+	}
+	want := cmp.Or(firstArg(args), a.cwd())
+	p := a.findProject(l, want)
+	if p == nil {
+		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects %s ~/projects/practice. See yours: kp projects", a.short(a.full(want)), example)
+	}
+	return l, p, nil
 }
 
 // setBrowser turns the browser of p's agents on or off, from their next
@@ -971,6 +983,9 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
+	if p.Course != "" && a.rightsInApps(&p) == apps.Yours {
+		parts = append(parts, "your rights in the apps")
+	}
 	if p.ID == a.last() {
 		parts = append(parts, "used last")
 	}
@@ -1021,11 +1036,16 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	if hasOffice {
 		office.label = "Take LibreOffice from its agents"
 	}
+	var rights []choice
+	now := a.rightsInApps(p)
+	if p.Course != "" {
+		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
+	}
 	var open []choice
 	for _, sc := range shortcut.All {
 		open = append(open, choice{"Open with " + versions.Label(sc.Agent), sc.Agent})
 	}
-	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), append(open, []choice{
+	what, err := a.choose(fmt.Sprintf("What do you want to do with %s?", p.Name), slices.Concat(open, []choice{
 		{"Show the folder", "show"},
 		{"Pack into one file", "pack"},
 		{"Load a packed file", "load"},
@@ -1033,8 +1053,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		{"Give its agents more folders", "folders"},
 		browser,
 		office,
-		{"Remove …", "remove"},
-	}...))
+	}, rights, []choice{{"Remove …", "remove"}}))
 	if err != nil {
 		return err
 	}
@@ -1064,6 +1083,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.setBrowser(l, p, !p.Browser)
 	case "libreoffice":
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
+	case "rights":
+		return a.chooseRights(l, p, now)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

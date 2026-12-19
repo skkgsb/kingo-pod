@@ -127,6 +127,10 @@ func (a *App) agentApps(p *project.Project, office bool) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
+			if len(access.NotYet) > 0 {
+				fmt.Fprintf(a.Err, "! The agents of %s have your rights in the apps, but kingo-pod has no login with them yet in %s. There they have limited rights until kp up sets it up.\n",
+					p.Name, strings.Join(access.NotYet, " and "))
+			}
 			maps.Copy(out.Env, access.Env)
 			out.Ports = access.Ports
 			for name, m := range access.MCP {
@@ -393,6 +397,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
 	m.Needed = a.neededCourses
+	m.YoursLogins = a.yoursLogins
 	return m, nil
 }
 
@@ -590,13 +595,14 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
+	c.Rights = rightsIn(p, &cur.Spec)
 	return c, nil
 }
 
 // specApps are the apps of the course name, as its spec has them: where
 // they run, without a project.
 func specApps(name string, spec *course.Spec) apps.Course {
-	return apps.Course{Name: name, Offset: spec.PortOffset, On: spec.Apps.On, From: spec.Apps.From, Variants: spec.Apps.Variants}
+	return apps.Course{Name: name, Offset: spec.PortOffset, On: spec.Apps.On, From: spec.Apps.From, Variants: spec.Apps.Variants, MetabaseAI: spec.Apps.MetabaseAI}
 }
 
 // appKeys are the project's keys for the apps, by kind, each with where it
@@ -625,6 +631,8 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 		to := apps.KeyApps(spec.Apps.From)
 		if use, ok := spec.Keys[kind]; ok {
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
+		} else {
+			to = slices.DeleteFunc(to, func(app string) bool { a, _ := apps.Lookup(app); return a.ByLine })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
 			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),

@@ -17,7 +17,7 @@ func init() {
 		setUp: func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error {
 			return m.setUpLangflow(ctx, c, sec, save)
 		},
-		agent: func(c Course, a App, sec Secrets) map[string]string {
+		agent: func(c Course, a App, sec Secrets, _ bool) map[string]string {
 			if sec.Langflow.APIKey == "" {
 				return nil
 			}
