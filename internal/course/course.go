@@ -97,6 +97,9 @@ type Spec struct {
 type Agents struct {
 	LibreOffice       bool   `toml:"libreoffice"`
 	PermissionsInApps string `toml:"permissions-in-apps"`
+	// RightsInApps is PermissionsInApps as rc.32 named it, "limited" or
+	// "yours"; Parse takes it as that.
+	RightsInApps string `toml:"rights-in-apps"`
 }
 
 // Reset names the parts the student may start anew (Skizze, Runde 9: "Die
@@ -496,12 +499,17 @@ func Parse(data []byte) (Spec, error) {
 	if err := checkApps(s, lines); err != nil {
 		return s, err
 	}
+	name := "permissions-in-apps"
+	if s.Agents.PermissionsInApps == "" && s.Agents.RightsInApps != "" {
+		name, s.Agents.PermissionsInApps = "rights-in-apps", apps.FromRC32(s.Agents.RightsInApps)
+	}
+	s.Agents.RightsInApps = ""
 	if r := s.Agents.PermissionsInApps; r != "" {
 		if _, err := apps.ParseRights(r); err != nil {
-			return s, fail(fmt.Sprintf(`permissions-in-apps is "limited" or "full", not %q`, r), "agents", "permissions-in-apps")
+			return s, fail(fmt.Sprintf(`%s is "limited" or "full", not %q`, name, r), "agents", name)
 		}
 		if !s.HasApps() {
-			return s, fail("permissions-in-apps says what the agents may do in the course's apps, and the course has none. Take the line out, or name the apps in [apps] on", "agents", "permissions-in-apps")
+			return s, fail(name+" says what the agents may do in the course's apps, and the course has none. Take the line out, or name the apps in [apps] on", "agents", name)
 		}
 	}
 	if err := checkReset(s, lines); err != nil {

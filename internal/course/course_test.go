@@ -401,6 +401,15 @@ func TestPermissionsInApps(t *testing.T) {
 	if _, err := Parse([]byte(head + "\n[agents]\npermissions-in-apps = \"full\"\n")); err == nil || !strings.Contains(err.Error(), "the course has none") {
 		t.Errorf("without apps: %v", err)
 	}
+	// rc.32's name, rights-in-apps, and its "yours"
+	for old, want := range map[string]string{"yours": "full", "limited": "limited"} {
+		if s, err := Parse([]byte(head + apps + "\n[agents]\nrights-in-apps = \"" + old + "\"\n")); err != nil || s.Agents.PermissionsInApps != want {
+			t.Errorf("rc.32's %s: %v %+v", old, err, s.Agents)
+		}
+	}
+	if _, err := Parse([]byte(head + apps + "\n[agents]\nrights-in-apps = \"all\"\n")); err == nil || !strings.Contains(err.Error(), `rights-in-apps is "limited" or "full", not "all"`) {
+		t.Errorf("rc.32's name with all: %v", err)
+	}
 }
 
 // [apps] metabase-ai turns Metabase's AI on; a key for "metabase" needs

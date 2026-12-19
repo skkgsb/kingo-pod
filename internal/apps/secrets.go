@@ -126,9 +126,9 @@ func (s Secrets) Named() map[string]string {
 		"the agent's password for PostgreSQL": s.Postgres.Agent, "kingo-pod's password for PostgreSQL": s.Postgres.Kingo,
 		"n8n's password for PostgreSQL": s.Postgres.N8n, "Langflow's password for PostgreSQL": s.Postgres.Langflow,
 		"Metabase's password for PostgreSQL": s.Postgres.Metabase, "kingo-pod's key for Metabase": s.Metabase.KingoKey,
-		"your password for Metabase":                           s.Metabase.Password,
-		"the agents' password for PostgreSQL with your rights": s.Postgres.AgentYours, "the agents' key for n8n with your rights": s.N8n.YoursKey,
-		"the agents' key for Metabase": s.Metabase.AgentKey, "the agents' key for Metabase with your rights": s.Metabase.YoursKey,
+		"your password for Metabase":                                s.Metabase.Password,
+		"the agents' password for PostgreSQL with full permissions": s.Postgres.AgentYours, "the agents' key for n8n with full permissions": s.N8n.YoursKey,
+		"the agents' key for Metabase": s.Metabase.AgentKey, "the agents' key for Metabase with full permissions": s.Metabase.YoursKey,
 	}
 	for _, a := range table {
 		for _, x := range a.Secrets {

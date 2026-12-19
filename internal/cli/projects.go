@@ -85,7 +85,7 @@ func (a *App) projectsCmd() *cobra.Command {
 		func(_ context.Context, l *project.List, p *project.Project, on bool) error {
 			return a.setBrowser(l, p, on)
 		})
-	office := a.switchCmd("libreoffice", "give agents LibreOffice for PDFs, or take it away", a.setLibreOffice)
+	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
 	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), remove)
 	return cmd
 }

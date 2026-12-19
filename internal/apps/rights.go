@@ -30,6 +30,17 @@ func ParseRights(s string) (Rights, error) {
 	return "", fmt.Errorf("the agents' permissions in the apps are limited or full, not %q", s)
 }
 
+// FromRC32 is the choice old as rc.32 wrote it, under the name
+// rights-in-apps in projects.toml and in a course's [agents], as kingo-pod
+// names it now: "yours" is "full". Anything else stays as it is, for
+// ParseRights to judge.
+func FromRC32(old string) string {
+	if old == "yours" {
+		return string(Full)
+	}
+	return old
+}
+
 // AgentYoursRole is PostgreSQL's login for the agents with the student's
 // rights: it has the rights of the roles student and agent (initSQL).
 const AgentYoursRole = "agent_yours"

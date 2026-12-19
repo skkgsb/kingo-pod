@@ -22,6 +22,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
@@ -191,7 +192,7 @@ func Load(path string) (*List, error) {
 	for i := range l.Projects {
 		p := &l.Projects[i]
 		if p.PermissionsInApps == "" {
-			p.PermissionsInApps = map[string]string{"limited": "limited", "yours": "full"}[p.RightsInApps]
+			p.PermissionsInApps = apps.FromRC32(p.RightsInApps)
 		}
 		p.RightsInApps = ""
 	}
