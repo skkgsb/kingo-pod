@@ -1067,12 +1067,12 @@ func TestAppsInPodman(t *testing.T) {
 		}
 	})
 
-	// kp projects agent-rights-in-apps (Frank, 19 Dec 2026): with yours,
+	// kp projects agent-permissions-in-apps (Frank, 19 Dec 2026): with full,
 	// logins of the agents' own with the student's rights; back at
 	// limited, kp up takes them back
 	t.Run("the agents with the student's rights, and back", func(t *testing.T) {
-		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "yours"); code != 0 || !strings.Contains(out, "have yours rights in the apps") {
-			t.Fatalf("yours: %d %s %s", code, out, errOut)
+		if code, out, errOut := w.kingo(dir, "projects", "agent-permissions-in-apps", "full"); code != 0 || !strings.Contains(out, "have full permissions in the apps") {
+			t.Fatalf("full: %d %s %s", code, out, errOut)
 		}
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 			t.Fatal(errOut)
@@ -1121,7 +1121,7 @@ func TestAppsInPodman(t *testing.T) {
 			t.Errorf("and deletes it: %d %.300s", code, out)
 		}
 
-		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "limited"); code != 0 || !strings.Contains(out, "kingo-pod takes back the logins") {
+		if code, out, errOut := w.kingo(dir, "projects", "agent-permissions-in-apps", "limited"); code != 0 || !strings.Contains(out, "kingo-pod takes back the logins") {
 			t.Fatalf("limited: %d %s %s", code, out, errOut)
 		}
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {

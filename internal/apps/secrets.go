@@ -28,7 +28,7 @@ type Secrets struct {
 		Agent    string `toml:"agent"`   // reads classroom, builds in schema project
 		Metabase string `toml:"metabase"`
 		// AgentYours is agent_yours's, while the project's agents have the
-		// student's rights (Rights Yours); "" otherwise: it cannot log in.
+		// student's rights (Rights Full); "" otherwise: it cannot log in.
 		AgentYours string `toml:"agent-yours,omitempty"`
 	} `toml:"postgres"`
 	N8n struct {
@@ -37,7 +37,7 @@ type Secrets struct {
 		KingoKey string `toml:"kingo-key"` // kingo's API key, with every scope
 		AgentKey string `toml:"agent-key"` // the agent's, with fewer (part 4c)
 		// YoursKey is the agents' key with every scope, while they have
-		// the student's rights (Rights Yours).
+		// the student's rights (Rights Full).
 		YoursKey string `toml:"yours-key,omitempty"`
 	} `toml:"n8n"`
 	Langflow struct {

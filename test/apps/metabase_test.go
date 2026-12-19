@@ -266,8 +266,8 @@ func TestMetabaseInPodman(t *testing.T) {
 			t.Errorf("the agent reads the student's question: %d %.300s", code, out)
 		}
 
-		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "yours"); code != 0 {
-			t.Fatalf("yours: %d %s %s", code, out, errOut)
+		if code, out, errOut := w.kingo(dir, "projects", "agent-permissions-in-apps", "full"); code != 0 {
+			t.Fatalf("full: %d %s %s", code, out, errOut)
 		}
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 			t.Fatal(errOut)
@@ -280,7 +280,7 @@ func TestMetabaseInPodman(t *testing.T) {
 		if code, out := sql(yours, classroom(t), "SELECT current_user"); code/100 != 2 || !strings.Contains(out, `"student"`) {
 			t.Errorf("yours on the student's connection: %d %.300s", code, out)
 		}
-		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "limited"); code != 0 {
+		if code, out, errOut := w.kingo(dir, "projects", "agent-permissions-in-apps", "limited"); code != 0 {
 			t.Fatalf("limited: %d %s %s", code, out, errOut)
 		}
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {

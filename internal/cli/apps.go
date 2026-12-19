@@ -128,7 +128,7 @@ func (a *App) agentApps(p *project.Project, office bool) *agent.Apps {
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
 			if len(access.NotYet) > 0 {
-				fmt.Fprintf(a.Err, "! The agents of %s have your rights in the apps, but kingo-pod has no login with them yet in %s. There they have limited rights until kp up sets it up.\n",
+				fmt.Fprintf(a.Err, "! The agents of %s have full permissions in the apps, but kingo-pod has no login with them yet in %s. There they have limited permissions until kp up sets it up.\n",
 					p.Name, strings.Join(access.NotYet, " and "))
 			}
 			maps.Copy(out.Env, access.Env)

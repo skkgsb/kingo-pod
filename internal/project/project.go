@@ -80,9 +80,12 @@ type Project struct {
 	// "Projekt-Schalter + Kurszeile"). A course
 	// may give it to its project as well (course.Agents).
 	LibreOffice bool `toml:"libreoffice,omitempty"`
-	// RightsInApps is what the agents may do in the course's apps:
-	// "limited" or "yours" (apps.Rights; Frank, 19 Dec 2026). "" takes
+	// PermissionsInApps is what the agents may do in the course's apps:
+	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.
+	PermissionsInApps string `toml:"permissions-in-apps,omitempty"`
+	// RightsInApps is the same choice as rc.32 wrote it, "limited" or
+	// "yours"; Load moves it into PermissionsInApps.
 	RightsInApps string `toml:"rights-in-apps,omitempty"`
 }
 
@@ -184,6 +187,13 @@ func Load(path string) (*List, error) {
 	}
 	if err := toml.Unmarshal(data, l); err != nil {
 		return nil, fmt.Errorf("kingo-pod cannot read %s: %w", path, err)
+	}
+	for i := range l.Projects {
+		p := &l.Projects[i]
+		if p.PermissionsInApps == "" {
+			p.PermissionsInApps = map[string]string{"limited": "limited", "yours": "full"}[p.RightsInApps]
+		}
+		p.RightsInApps = ""
 	}
 	return l, nil
 }

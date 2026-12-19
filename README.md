@@ -126,15 +126,15 @@ every request to the model, so it is off until a project turns it on (`kp
 projects browser off`).
 
 A project says what its agents may do in the course's apps: `kp projects
-agent-rights-in-apps limited|yours`, or `rights-in-apps = "yours"` under
+agent-permissions-in-apps limited|full`, or `permissions-in-apps = "full"` under
 `[agents]` in a course's `kingo-pod-course.toml` (the project's choice
 counts over the course's; Frank, 19 Dec 2026). Limited is the agents' own
 logins: PostgreSQL's role `agent`, n8n's key that deletes nothing and
 makes no credential, and Metabase's key in the group `agents (kingo-pod)`,
 which runs questions only on the connection `classroom (agents)` (the
-role `agent`) and keeps them in the collection `Made by the agents`. Yours
+role `agent`) and keeps them in the collection `Made by the agents`. Full
 is logins of their own with the student's rights, which `kp up` makes and,
-once no project of the course has yours any more, takes back: the role
+once no project of the course has full any more, takes back: the role
 `agent_yours`, with the rights of `student` and `agent`; n8n's key with
 every scope; Metabase's key in Administrators. `docs/sandbox.md` has the details.
 

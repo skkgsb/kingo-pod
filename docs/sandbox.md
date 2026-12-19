@@ -125,12 +125,13 @@ locks on this page may not hold; NF1 and NF2 show two of them
     unencrypted, as kingo-pod sets no `MB_ENCRYPTION_SECRET_KEY` (read in
     Metabase's source, not checked in a dump); a key the student types in
     Metabase's page lands there too. kingo-pod takes its own out again
-    when the course turns the AI off. With the student's rights in the
+    when the course turns the AI off. With full permissions in the
     apps, the agents' key is an administrator's: it can point that
     connection at another address, and Metabase then sends the stored key
     there, as an n8n workflow can use every key in n8n.
-  - This is the agents' limited rights in the apps. With `kp projects
-    agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
+  - These are the agents' limited permissions in the apps. With `kp
+    projects agent-permissions-in-apps full`, or
+    `permissions-in-apps = "full"` under
     `[agents]` in the course, they get logins of their own with the
     student's rights: the role `agent_yours` in PostgreSQL (a member of
     `student` and `agent` with the rights of both; what it makes in
@@ -140,7 +141,7 @@ locks on this page may not hold; NF1 and NF2 show two of them
     may then change and delete the course's data, the workflows,
     questions and dashboards, make credentials in n8n, and read a mailbox
     of the student's own. The logins are the course's: `kp up` makes them
-    while a project of the course has yours, and takes them back once none
+    while a project of the course has full, and takes them back once none
     has (the role cannot log in without its password, the keys go); each
     agent gets those of its own project's rights. Until that start, an
     agent that kept them can still use them.

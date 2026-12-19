@@ -45,7 +45,7 @@ func (a *App) projectsCmd() *cobra.Command {
 	var key string
 	add := &cobra.Command{
 		Use:   "new <folder>",
-		Short: "make a folder a project, and the folder if it is missing",
+		Short: "make a folder a project, and the folder if missing",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return a.projectsNew(args[0], key)
@@ -64,7 +64,7 @@ func (a *App) projectsCmd() *cobra.Command {
 	remove.Flags().BoolVar(&yes, "yes", false, "remove without asking")
 	pack := &cobra.Command{
 		Use:   "pack [<folder>]",
-		Short: "pack files, workflows and flows into one file, to hand in",
+		Short: "pack files, workflows, flows in one file to hand in",
 		Long: "Packs the files, workflows and flows of a project into one file, to hand in: the\n" +
 			"project in the folder you name, else the one whose folder you are in. Outside a\n" +
 			"project's folder, with two projects or more, it asks first which project.",
@@ -75,17 +75,17 @@ func (a *App) projectsCmd() *cobra.Command {
 	}
 	load := &cobra.Command{
 		Use:   "load <file> [<folder>]",
-		Short: "load a packed file; kingo-pod saves the project first",
+		Short: "load a packed file; it saves the project first",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.loadPacked(c.Context(), args[0], firstArg(args[1:]))
 		},
 	}
-	browser := a.switchCmd("browser", "give its agents a browser they drive, or take it away",
+	browser := a.switchCmd("browser", "give its agents a browser to drive, or take it away",
 		func(_ context.Context, l *project.List, p *project.Project, on bool) error {
 			return a.setBrowser(l, p, on)
 		})
-	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDFs, or take it away", a.setLibreOffice)
+	office := a.switchCmd("libreoffice", "give agents LibreOffice for PDFs, or take it away", a.setLibreOffice)
 	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), remove)
 	return cmd
 }
@@ -983,8 +983,8 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if p.Course != "" && a.rightsInApps(&p) == apps.Yours {
-		parts = append(parts, "your rights in the apps")
+	if p.Course != "" && a.rightsInApps(&p) == apps.Full {
+		parts = append(parts, "full permissions in the apps")
 	}
 	if p.ID == a.last() {
 		parts = append(parts, "used last")
