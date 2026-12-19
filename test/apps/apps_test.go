@@ -381,7 +381,14 @@ func n8nOwner(t *testing.T, sec apps.Secrets) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
 	login := fmt.Sprintf(`{"emailOrLdapLoginId":%q,"password":%q}`, sec.N8n.Email, sec.N8n.Password)
-	if code, out := call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test"); code != 200 {
+	code, out := call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test")
+	// n8n takes a few logins a minute from one address; kp up's count
+	// toward them (the agents' rights, which log in twice)
+	for asked := time.Now(); code == 429 && time.Since(asked) < 90*time.Second; {
+		time.Sleep(5 * time.Second)
+		code, out = call(c, "POST", n8nURL+"/rest/login", login, "browser-id", "test")
+	}
+	if code != 200 {
 		t.Fatalf("login: %d %.300s", code, out)
 	}
 	return c
