@@ -386,3 +386,19 @@ func TestTooManyCommands(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// [agents] rights-in-apps: "limited" or "yours", for a course with apps
+// (Frank, 19 Dec 2026).
+func TestRightsInApps(t *testing.T) {
+	head := "title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n"
+	apps := "port-offset = 30\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n"
+	if s, err := Parse([]byte(head + apps + "\n[agents]\nrights-in-apps = \"yours\"\n")); err != nil || s.Agents.RightsInApps != "yours" {
+		t.Errorf("yours: %v %+v", err, s.Agents)
+	}
+	if _, err := Parse([]byte(head + apps + "\n[agents]\nrights-in-apps = \"all\"\n")); err == nil || !strings.Contains(err.Error(), `rights-in-apps is "limited" or "yours", not "all"`) {
+		t.Errorf("all: %v", err)
+	}
+	if _, err := Parse([]byte(head + "\n[agents]\nrights-in-apps = \"yours\"\n")); err == nil || !strings.Contains(err.Error(), "the course has none") {
+		t.Errorf("without apps: %v", err)
+	}
+}

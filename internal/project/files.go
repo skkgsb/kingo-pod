@@ -349,7 +349,7 @@ kingo-pod commits the student's files before and after each session. What kingo-
 		b.WriteString(atLine(f))
 	}
 	if c != nil && len(c.Apps) > 0 {
-		b.WriteString(appsSection(c.Apps))
+		b.WriteString(appsSection(c.Apps, c.Rights))
 	}
 	b.WriteString(`
 ## Where the last session stopped
@@ -531,9 +531,10 @@ func linkSkills(root *os.Root) error {
 }
 
 // appsSection tells the agent how it reaches the course's apps (plan of
-// step 4, part 4c): each on its port, nothing else; the skill
-// use-the-apps has the recipes.
-func appsSection(names []string) string {
+// step 4, part 4c): each on its port, nothing else, with the rights r;
+// the skill use-the-apps has the recipes.
+func appsSection(names []string, r apps.Rights) string {
+	yours := r == apps.Yours
 	var b strings.Builder
 	b.WriteString("\n## The apps of this course\n\nThe course brings apps that run on this laptop, each with its own data: PostgreSQL")
 	for _, a := range names {
@@ -541,7 +542,11 @@ func appsSection(names []string) string {
 			b.WriteString(", " + app.Label)
 		}
 	}
-	b.WriteString(". Reach them only this way; the sandbox opens nothing else.\n\n")
+	b.WriteString(". Reach them only this way; the sandbox opens nothing else.")
+	if yours {
+		b.WriteString(" The student gave you their own rights in the apps: you may change and delete what they may. Ask the student before you change or delete their data, workflows or charts.")
+	}
+	b.WriteString("\n\n")
 	if slices.Contains(names, "n8n") || slices.Contains(names, "langflow") {
 		// the names in the course's network, the same in its preview (part 7a)
 		pg, _ := apps.Lookup("postgres")
@@ -554,7 +559,13 @@ func appsSection(names []string) string {
 		b.WriteString(". You reach them by the addresses below, on this laptop.\n")
 	}
 	if slices.Contains(names, "n8n") {
-		b.WriteString("- n8n: its API at `$N8N_BASE_URL/api/v1/`, with the header `X-N8N-API-KEY: $N8N_API_KEY`. Your key makes, reads, changes and activates workflows and reads their executions; it does not delete workflows or make credentials. Use the credentials n8n has, by their names: `" + apps.CredClassroom + "` for the database, and one per key, named after its provider, such as `" + apps.CredOpenRouter + "`. " + keyCredentials)
+		b.WriteString("- n8n: its API at `$N8N_BASE_URL/api/v1/`, with the header `X-N8N-API-KEY: $N8N_API_KEY`. ")
+		if yours {
+			b.WriteString("Your key may do all that the API offers, as the student's account. ")
+		} else {
+			b.WriteString("Your key makes, reads, changes and activates workflows and reads their executions; it does not delete workflows or make credentials. ")
+		}
+		b.WriteString("Use the credentials n8n has, by their names: `" + apps.CredClassroom + "` for the database, and one per key, named after its provider, such as `" + apps.CredOpenRouter + "`. " + keyCredentials)
 		if slices.Contains(names, "langflow") {
 			b.WriteString(" A workflow runs a Langflow flow with the credential `" + apps.CredLangflow + "` (Header Auth); the skill /use-the-apps has a node to copy.")
 		}
@@ -583,12 +594,21 @@ func appsSection(names []string) string {
 		b.WriteString("- Metabase is the student's page for charts and dashboards. You do not reach it; use `psql`.\n")
 	}
 	if slices.Contains(names, "mail") {
-		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; your role cannot read a mailbox of the student's own.\n")
+		if yours {
+			b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql`, also when it holds a mailbox of the student's own.\n")
+		} else {
+			b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; your role cannot read a mailbox of the student's own.\n")
+		}
 	}
 	if slices.Contains(names, "langflow") {
 		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use. A flow that uses the key of a provider named by its address needs that address in its component too, such as the base URL of the OpenAI component: take it from the course's flows, or ask the student.\n")
 	}
-	b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read the course's data in the schema `public`; make your own tables only in the schema `project`. When `psql --version` names kingo-pod, it is kingo-pod's small psql: SQL, and of the backslash commands only those `psql --help` names.\n")
+	if yours {
+		b.WriteString("- PostgreSQL: run `psql`; you log in as the role `" + apps.AgentYoursRole + "` in the database `classroom` and work as the role `student`: you read and change the course's data in the schema `public`, and make tables in the schema `project`.")
+	} else {
+		b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read the course's data in the schema `public`; make your own tables only in the schema `project`.")
+	}
+	b.WriteString(" When `psql --version` names kingo-pod, it is kingo-pod's small psql: SQL, and of the backslash commands only those `psql --help` names.\n")
 	b.WriteString("- The apps' pages are for the student, in the browser; look and clickthrough do not open them.\n")
 	b.WriteString("- If a variable such as `$PGPORT` is empty, the apps were not set up when you started: ask the student to run `kp up` and then to start you again. If an app does not answer, ask the student to run `kp apps`.\n")
 	b.WriteString("- Recipes: the skill /use-the-apps.\n")

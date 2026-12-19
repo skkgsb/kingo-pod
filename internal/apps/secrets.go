@@ -27,12 +27,18 @@ type Secrets struct {
 		Student  string `toml:"student"` // n8n's workflows write classroom with it
 		Agent    string `toml:"agent"`   // reads classroom, builds in schema project
 		Metabase string `toml:"metabase"`
+		// AgentYours is agent_yours's, while the project's agents have the
+		// student's rights (Rights Yours); "" otherwise: it cannot log in.
+		AgentYours string `toml:"agent-yours,omitempty"`
 	} `toml:"postgres"`
 	N8n struct {
 		Email    string `toml:"email"`     // the login in n8n's page
 		Password string `toml:"password"`  //
 		KingoKey string `toml:"kingo-key"` // kingo's API key, with every scope
 		AgentKey string `toml:"agent-key"` // the agent's, with fewer (part 4c)
+		// YoursKey is the agents' key with every scope, while they have
+		// the student's rights (Rights Yours).
+		YoursKey string `toml:"yours-key,omitempty"`
 	} `toml:"n8n"`
 	Langflow struct {
 		APIKey string `toml:"api-key"`
@@ -116,7 +122,8 @@ func (s Secrets) Named() map[string]string {
 		"the agent's password for PostgreSQL": s.Postgres.Agent, "kingo-pod's password for PostgreSQL": s.Postgres.Kingo,
 		"n8n's password for PostgreSQL": s.Postgres.N8n, "Langflow's password for PostgreSQL": s.Postgres.Langflow,
 		"Metabase's password for PostgreSQL": s.Postgres.Metabase, "kingo-pod's key for Metabase": s.Metabase.KingoKey,
-		"your password for Metabase": s.Metabase.Password,
+		"your password for Metabase":                           s.Metabase.Password,
+		"the agents' password for PostgreSQL with your rights": s.Postgres.AgentYours, "the agents' key for n8n with your rights": s.N8n.YoursKey,
 	}
 	for _, a := range table {
 		for _, x := range a.Secrets {

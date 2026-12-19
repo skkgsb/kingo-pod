@@ -590,6 +590,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
+	c.Rights = a.rightsInApps(p)
 	return c, nil
 }
 

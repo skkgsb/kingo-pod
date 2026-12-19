@@ -91,8 +91,12 @@ type Spec struct {
 // Agents are what a course gives the agents of its project. LibreOffice:
 // as kp projects libreoffice on does, for every student of the course
 // (part P; Frank, 15 Dec 2026: "Projekt-Schalter + Kurszeile").
+// RightsInApps: what they may do in the course's apps, "limited" or
+// "yours", until a student chooses with kp projects agent-rights-in-apps
+// (Frank, 19 Dec 2026); "" is limited.
 type Agents struct {
-	LibreOffice bool `toml:"libreoffice"`
+	LibreOffice  bool   `toml:"libreoffice"`
+	RightsInApps string `toml:"rights-in-apps"`
 }
 
 // Reset names the parts the student may start anew (Skizze, Runde 9: "Die
@@ -477,6 +481,14 @@ func Parse(data []byte) (Spec, error) {
 
 	if err := checkApps(s, lines); err != nil {
 		return s, err
+	}
+	if r := s.Agents.RightsInApps; r != "" {
+		if _, err := apps.ParseRights(r); err != nil {
+			return s, fail(fmt.Sprintf(`rights-in-apps is "limited" or "yours", not %q`, r), "agents", "rights-in-apps")
+		}
+		if !s.HasApps() {
+			return s, fail("rights-in-apps says what the agents may do in the course's apps, and the course has none. Take the line out, or name the apps in [apps] on", "agents", "rights-in-apps")
+		}
 	}
 	if err := checkReset(s, lines); err != nil {
 		return s, err

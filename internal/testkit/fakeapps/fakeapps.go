@@ -230,6 +230,13 @@ func (n *N8n) Labels() []string {
 	return out
 }
 
+// DeleteKey deletes the API key raw, as the student can in n8n's page.
+func (n *N8n) DeleteKey(raw string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.keys = slices.DeleteFunc(n.keys, func(k apiKey) bool { return k.raw == raw })
+}
+
 // Called counts the requests "METHOD /path" so far.
 func (n *N8n) Called(call string) int {
 	n.mu.Lock()

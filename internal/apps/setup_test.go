@@ -617,3 +617,76 @@ func TestSetUpRenamesTheCredentialsOfBefore(t *testing.T) {
 		t.Errorf("the student's classroom: %v", after)
 	}
 }
+
+// With the student's rights (Rights Yours), the agents get logins of
+// their own with those rights: agent_yours in PostgreSQL, which works as
+// student, and n8n's key with every scope. Back at Limited, kp up takes
+// both back (Frank, 19 Dec 2026).
+func TestSetUpYours(t *testing.T) {
+	c, f, n8n, _ := withApps(t)
+	m := newManager(t, f)
+	ctx := context.Background()
+	c.Rights = Yours
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	sec, _ := LoadSecrets(m.Secrets)
+	if sec.N8n.YoursKey == "" || sec.Postgres.AgentYours == "" {
+		t.Fatalf("no logins with the student's rights: %+v", sec)
+	}
+	if !slices.Equal(n8n.Scopes(sec.N8n.YoursKey), fakeapps.Scopes) {
+		t.Errorf("the key with the student's rights: %v", n8n.Scopes(sec.N8n.YoursKey))
+	}
+	if !slices.ContainsFunc(f.sql, func(l string) bool {
+		return strings.Contains(l, "ALTER ROLE agent_yours LOGIN PASSWORD '"+sec.Postgres.AgentYours+"';") &&
+			strings.Contains(l, "GRANT student TO agent_yours;") && strings.Contains(l, "ALTER ROLE agent_yours SET role = 'student';")
+	}) {
+		t.Errorf("agent_yours: %v", f.sql)
+	}
+	a := AgentAccess(c, sec)
+	if a.Env["PGUSER"] != AgentYoursRole || a.Env["PGPASSWORD"] != sec.Postgres.AgentYours || a.Env["N8N_API_KEY"] != sec.N8n.YoursKey {
+		t.Errorf("the agents' way: %v", a.Env)
+	}
+
+	// again: the key works, so no login and no new key
+	logins, made := n8n.Called("POST /rest/login"), n8n.Called("POST /rest/api-keys")
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if n8n.Called("POST /rest/login") != logins || n8n.Called("POST /rest/api-keys") != made {
+		t.Error("a second kp up made the key again")
+	}
+	// the student deleted it in n8n: a new one
+	n8n.DeleteKey(sec.N8n.YoursKey)
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := LoadSecrets(m.Secrets); again.N8n.YoursKey == "" || again.N8n.YoursKey == sec.N8n.YoursKey {
+		t.Errorf("no new key after the old one went: %q", again.N8n.YoursKey)
+	}
+
+	// limited: both go
+	c.Rights = Limited
+	f.sql = nil
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	sec, _ = LoadSecrets(m.Secrets)
+	if sec.N8n.YoursKey != "" || sec.Postgres.AgentYours != "" || slices.Contains(n8n.Labels(), n8nYoursLabel) {
+		t.Errorf("the logins with the student's rights stay: %+v %v", sec, n8n.Labels())
+	}
+	if !slices.ContainsFunc(f.sql, func(l string) bool { return strings.Contains(l, "ALTER ROLE agent_yours NOLOGIN PASSWORD NULL;") }) {
+		t.Errorf("agent_yours can still log in: %v", f.sql)
+	}
+	if a := AgentAccess(c, sec); a.Env["PGUSER"] != "agent" || a.Env["N8N_API_KEY"] != sec.N8n.AgentKey {
+		t.Errorf("the agents' way: %v", a.Env)
+	}
+	// limited again: no login to n8n for nothing
+	logins = n8n.Called("POST /rest/login")
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if n8n.Called("POST /rest/login") != logins {
+		t.Error("kp up logged in to n8n for nothing")
+	}
+}

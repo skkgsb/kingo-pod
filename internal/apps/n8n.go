@@ -117,11 +117,16 @@ func init() {
 			return m.setUpN8n(ctx, c, sec, save)
 		},
 		agent: func(c Course, a App, sec Secrets) map[string]string {
-			if sec.N8n.AgentKey == "" {
+			// the agent's key, with fewer scopes than kingo's (part 4c);
+			// with the student's rights, the one with every scope
+			key := sec.N8n.AgentKey
+			if c.Rights == Yours && sec.N8n.YoursKey != "" {
+				key = sec.N8n.YoursKey
+			}
+			if key == "" {
 				return nil
 			}
-			// the agent's key, with fewer scopes than kingo's (part 4c)
-			return map[string]string{"N8N_BASE_URL": c.LocalURL(a), "N8N_API_KEY": sec.N8n.AgentKey}
+			return map[string]string{"N8N_BASE_URL": c.LocalURL(a), "N8N_API_KEY": key}
 		},
 		login: func(sec Secrets) [][2]string {
 			if sec.N8n.Password == "" {
@@ -205,6 +210,9 @@ func (m *Manager) setUpN8n(ctx context.Context, c Course, sec *Secrets, save fun
 			return err
 		}
 	}
+	if err := m.n8nYours(ctx, c, sec, save); err != nil {
+		return err
+	}
 	var lf error
 	if c.Runs("langflow") {
 		if lf = m.ensureLangflowKey(ctx, c, "n8n (kingo-pod)", &sec.Langflow.N8nKey, save, nil); lf != nil {
@@ -214,10 +222,115 @@ func (m *Manager) setUpN8n(ctx context.Context, c Course, sec *Secrets, save fun
 	return errors.Join(m.n8nCredentials(ctx, key, have, c, sec, save), lf)
 }
 
-// n8nKeys logs in to n8n, making the account first if there is none, and
-// makes kingo's and the agent's API keys. A login that fails (the secrets
-// file was lost, or the student changed the password) kingo resets.
+// n8nYoursLabel is the label of the agents' key with every scope, while
+// they have the student's rights (Rights Yours).
+const n8nYoursLabel = "agents with your rights (kingo-pod)"
+
+// n8nKeys logs in to n8n and makes kingo's and the agent's API keys, and
+// with Rights Yours the agents' key with every scope.
 func (m *Manager) n8nKeys(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	rest, err := m.n8nSession(ctx, c, sec, save)
+	if err != nil {
+		return err
+	}
+	// kingo's keys from before go: nobody has them any more, and n8n
+	// takes a label only once (CI run 46563100136: "There is already an
+	// entry with this name")
+	if err := n8nDeleteKeys(ctx, rest, "kingo-pod", "agent (kingo-pod)", n8nYoursLabel); err != nil {
+		return err
+	}
+	sec.N8n.YoursKey = ""
+	if err := save(); err != nil {
+		return err
+	}
+	if err := n8nMakeKey(ctx, rest, "kingo-pod", &sec.N8n.KingoKey, func(string) bool { return true }, save); err != nil {
+		return err
+	}
+	if err := n8nMakeKey(ctx, rest, "agent (kingo-pod)", &sec.N8n.AgentKey, agentScope, save); err != nil {
+		return err
+	}
+	if c.Rights == Yours {
+		return n8nMakeKey(ctx, rest, n8nYoursLabel, &sec.N8n.YoursKey, func(string) bool { return true }, save)
+	}
+	return nil
+}
+
+// n8nYours makes the agents' key with every scope when c's rights are
+// Yours and kingo has none that works, and takes it back otherwise. It
+// logs in to n8n only for a change.
+func (m *Manager) n8nYours(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	want := c.Rights == Yours
+	if want && sec.N8n.YoursKey != "" {
+		err := m.appAPI(c, "n8n", header("X-N8N-API-KEY", sec.N8n.YoursKey)).do(ctx, "GET", "/api/v1/workflows?limit=1", nil, nil)
+		if !keyGone(err) {
+			return err // it works, or n8n did not answer: it stays
+		}
+	}
+	if !want && sec.N8n.YoursKey == "" {
+		return nil
+	}
+	rest, err := m.n8nSession(ctx, c, sec, save)
+	if err != nil {
+		return err
+	}
+	if err := n8nDeleteKeys(ctx, rest, n8nYoursLabel); err != nil {
+		return err
+	}
+	sec.N8n.YoursKey = ""
+	if err := save(); err != nil {
+		return err
+	}
+	if want {
+		return n8nMakeKey(ctx, rest, n8nYoursLabel, &sec.N8n.YoursKey, func(string) bool { return true }, save)
+	}
+	return nil
+}
+
+// n8nDeleteKeys deletes the API keys with these labels.
+func n8nDeleteKeys(ctx context.Context, rest api, labels ...string) error {
+	var old any // n8n 2.47.7 wraps the list in an object (CI run 46564206092)
+	if err := rest.do(ctx, "GET", "/rest/api-keys", nil, &old); err != nil {
+		return err
+	}
+	for _, k := range objects(old, "id", "label") {
+		if slices.Contains(labels, k["label"]) {
+			if err := rest.do(ctx, "DELETE", "/rest/api-keys/"+k["id"], nil, nil); err != nil {
+				return fmt.Errorf("n8n did not delete the old API key %q: %w", k["label"], err)
+			}
+		}
+	}
+	return nil
+}
+
+// n8nMakeKey makes an API key labelled label with the scopes that scope
+// takes, and notes it in into at once.
+func n8nMakeKey(ctx context.Context, rest api, label string, into *string, scope func(string) bool, save func() error) error {
+	var scopes struct {
+		Data []string `json:"data"`
+	}
+	if err := rest.do(ctx, "GET", "/rest/api-keys/scopes", nil, &scopes); err != nil {
+		return err
+	}
+	var made struct {
+		Data struct {
+			RawAPIKey string `json:"rawApiKey"`
+		} `json:"data"`
+	}
+	body := map[string]any{"label": label, "expiresAt": nil, "scopes": slices.DeleteFunc(slices.Clone(scopes.Data), func(s string) bool { return !scope(s) })}
+	if err := rest.do(ctx, "POST", "/rest/api-keys", body, &made); err != nil {
+		return fmt.Errorf("n8n did not make the API key %q: %w", label, err)
+	}
+	if made.Data.RawAPIKey == "" {
+		return fmt.Errorf("n8n did not give the API key %q", label)
+	}
+	*into = made.Data.RawAPIKey
+	return save()
+}
+
+// n8nSession logs in to n8n, making the account first if there is none,
+// and returns the API with the session. A login that fails (the secrets
+// file was lost, or the student changed the password) kingo resets.
+func (m *Manager) n8nSession(ctx context.Context, c Course, sec *Secrets, save func() error) (api, error) {
 	jar, _ := cookiejar.New(nil)
 	rest := m.appAPI(c, "n8n", header("Browser-Id", "kingo"))
 	rest.client = &http.Client{Transport: m.HTTP.Transport, Jar: jar}
@@ -230,17 +343,17 @@ func (m *Manager) n8nKeys(ctx context.Context, c Course, sec *Secrets, save func
 		} `json:"data"`
 	}
 	if err := rest.do(ctx, "GET", "/rest/settings", nil, &settings); err != nil {
-		return err
+		return rest, err
 	}
 	if settings.Data.UserManagement.ShowSetupOnFirstLoad {
 		// the password first into the file: once n8n has it, kingo must too
 		sec.N8n.Email, sec.N8n.Password = N8nEmail, n8nPassword()
 		if err := save(); err != nil {
-			return err
+			return rest, err
 		}
 		owner := map[string]string{"email": sec.N8n.Email, "firstName": "kingo", "lastName": "student", "password": sec.N8n.Password}
 		if err := rest.do(ctx, "POST", "/rest/owner/setup", owner, nil); err != nil {
-			return fmt.Errorf("n8n did not make the account: %w", err)
+			return rest, fmt.Errorf("n8n did not make the account: %w", err)
 		}
 	}
 	login := func() error {
@@ -252,60 +365,15 @@ func (m *Manager) n8nKeys(ctx context.Context, c Course, sec *Secrets, save func
 	err := login()
 	if status(err) == http.StatusUnauthorized {
 		if err := m.resetN8nLogin(ctx, c, sec, save); err != nil {
-			return err
+			return rest, err
 		}
 		err = login()
 	}
 	if err != nil {
-		return fmt.Errorf("the login to n8n failed: %w", err)
+		return rest, fmt.Errorf("the login to n8n failed: %w", err)
 	}
 
-	var scopes struct {
-		Data []string `json:"data"`
-	}
-	if err := rest.do(ctx, "GET", "/rest/api-keys/scopes", nil, &scopes); err != nil {
-		return err
-	}
-	// kingo's keys from before go: nobody has them any more, and n8n
-	// takes a label only once (CI run 46563100136: "There is already an
-	// entry with this name")
-	var old any // n8n 2.47.7 wraps the list in an object (CI run 46564206092)
-	if err := rest.do(ctx, "GET", "/rest/api-keys", nil, &old); err != nil {
-		return err
-	}
-	for _, k := range objects(old, "id", "label") {
-		if k["label"] == "kingo-pod" || k["label"] == "agent (kingo-pod)" {
-			if err := rest.do(ctx, "DELETE", "/rest/api-keys/"+k["id"], nil, nil); err != nil {
-				return fmt.Errorf("n8n did not delete the old API key %q: %w", k["label"], err)
-			}
-		}
-	}
-	for _, k := range []struct {
-		label string
-		into  *string
-		scope func(string) bool
-	}{
-		{"kingo-pod", &sec.N8n.KingoKey, func(string) bool { return true }},
-		{"agent (kingo-pod)", &sec.N8n.AgentKey, agentScope},
-	} {
-		var made struct {
-			Data struct {
-				RawAPIKey string `json:"rawApiKey"`
-			} `json:"data"`
-		}
-		body := map[string]any{"label": k.label, "expiresAt": nil, "scopes": slices.DeleteFunc(slices.Clone(scopes.Data), func(s string) bool { return !k.scope(s) })}
-		if err := rest.do(ctx, "POST", "/rest/api-keys", body, &made); err != nil {
-			return fmt.Errorf("n8n did not make the API key %q: %w", k.label, err)
-		}
-		if made.Data.RawAPIKey == "" {
-			return fmt.Errorf("n8n did not give the API key %q", k.label)
-		}
-		*k.into = made.Data.RawAPIKey
-		if err := save(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return rest, nil
 }
 
 // resetN8nLogin gives n8n's account a new password, and turns off its

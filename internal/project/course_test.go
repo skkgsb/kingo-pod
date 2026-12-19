@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
@@ -507,6 +508,19 @@ func TestCourseWithApps(t *testing.T) {
 	if s := read(t, skill); !strings.Contains(s, "@n8n/n8n-nodes-langchain.mcpClient") || !strings.Contains(s, `"name": "Jupyter (run code)"`) ||
 		!strings.Contains(s, `"url": "http://langflow:7860/api/v1/run/<flow id>"`) || !strings.Contains(s, `"name": "Langflow (run flows)"`) {
 		t.Errorf("the skill lacks the node for Jupyter or Langflow:\n%s", s)
+	}
+	// with the student's rights (Frank, 19 Dec 2026)
+	c.Rights = apps.Yours
+	ensureCourse(t, dir, id, c)
+	agents = read(t, filepath.Join(dir, "AGENTS.md"))
+	for _, want := range []string{"The student gave you their own rights in the apps", "Ask the student before you change or delete",
+		"Your key may do all that the API offers", "as the role `agent_yours`", "work as the role `student`", "also when it holds a mailbox of the student's own"} {
+		if !strings.Contains(agents, want) {
+			t.Errorf("AGENTS.md with yours lacks %q:\n%s", want, agents)
+		}
+	}
+	if strings.Contains(agents, "your role cannot read a mailbox") || strings.Contains(agents, "it does not delete workflows") {
+		t.Errorf("AGENTS.md with yours keeps the limited lines:\n%s", agents)
 	}
 }
 

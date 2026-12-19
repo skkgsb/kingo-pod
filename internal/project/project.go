@@ -80,6 +80,10 @@ type Project struct {
 	// "Projekt-Schalter + Kurszeile"). A course
 	// may give it to its project as well (course.Agents).
 	LibreOffice bool `toml:"libreoffice,omitempty"`
+	// RightsInApps is what the agents may do in the course's apps:
+	// "limited" or "yours" (apps.Rights; Frank, 19 Dec 2026). "" takes
+	// the course's, else limited.
+	RightsInApps string `toml:"rights-in-apps,omitempty"`
 }
 
 // Login is what AgentKeys holds for an agent that takes the student's own

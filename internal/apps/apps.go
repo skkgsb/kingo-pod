@@ -396,6 +396,9 @@ type Course struct {
 	// Workspace (Hermes): ~/hermes/<course>, outside every project. ""
 	// for none: the app gets no folder.
 	Workspace string
+	// Rights are what the agents of the project in Dir may do in the
+	// apps; "" is Limited.
+	Rights Rights
 }
 
 // Key is a key of the project that apps get: in n8n a credential, in

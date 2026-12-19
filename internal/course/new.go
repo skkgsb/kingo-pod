@@ -103,6 +103,13 @@ VARIANTLIST
 # to them, take out the # in front of the two lines:
 # [agents]
 # libreoffice = true
+# In the apps, the agents have rights of their own: they read the course's
+# data and build, but change and delete nothing of the student's, and read
+# no mailbox of the student's own. With "yours", they may do there what the
+# student may do. A student can choose either with
+# kp projects agent-rights-in-apps. To start with "yours", take out the #
+# in front of [agents] above and of this line:
+# rights-in-apps = "yours"
 
 # [reset] says what kp undo offers to start anew, at "the beginning": the
 # apps, and course-data, which means the tables of course-data/. Without

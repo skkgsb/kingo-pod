@@ -1060,6 +1060,62 @@ func TestAppsInPodman(t *testing.T) {
 		}
 	})
 
+	// kp projects agent-rights-in-apps (Frank, 19 Dec 2026): with yours,
+	// logins of the agents' own with the student's rights; back at
+	// limited, kp up takes them back
+	t.Run("the agents with the student's rights, and back", func(t *testing.T) {
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "yours"); code != 0 || !strings.Contains(out, "have yours rights in the apps") {
+			t.Fatalf("yours: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
+		if sec.Postgres.AgentYours == "" || sec.N8n.YoursKey == "" {
+			t.Fatalf("no logins with the student's rights")
+		}
+		sql := func(pw, q string) (string, error) {
+			return w.podman("", "exec", "-e", "PGPASSWORD="+pw, pg, "psql", "-h", "127.0.0.1", "-U", apps.AgentYoursRole, "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qAtc", q)
+		}
+		for _, q := range []struct{ q, want string }{
+			{"SELECT current_user", "student"},
+			{"INSERT INTO public.sales VALUES (30) RETURNING id", "30"},
+			{"DELETE FROM public.sales WHERE id = 30 RETURNING id", "30"},
+			{"CREATE TABLE project.yours (x int); SELECT tableowner FROM pg_tables WHERE tablename = 'yours'", "student"},
+			{"DROP TABLE project.yours; SELECT 1", "1"},
+		} {
+			if out, err := sql(sec.Postgres.AgentYours, q.q); err != nil || strings.TrimSpace(out) != q.want {
+				t.Errorf("%s: %v %q", q.q, err, out)
+			}
+		}
+		key := sec.N8n.YoursKey
+		code, out := call(http.DefaultClient, "POST", n8nURL+"/api/v1/credentials", `{"name":"yours","type":"httpHeaderAuth","data":{"name":"x","value":"y"}}`, "X-N8N-API-KEY", key)
+		if code != 200 {
+			t.Errorf("the key with the student's rights makes a credential: %d %.300s", code, out)
+		}
+		var made struct{ ID string }
+		json.Unmarshal([]byte(out), &made)
+		if code, out := call(http.DefaultClient, "DELETE", n8nURL+"/api/v1/credentials/"+made.ID, "", "X-N8N-API-KEY", key); made.ID == "" || code != 200 {
+			t.Errorf("and deletes it: %d %.300s", code, out)
+		}
+
+		if code, out, errOut := w.kingo(dir, "projects", "agent-rights-in-apps", "limited"); code != 0 || !strings.Contains(out, "kingo-pod takes back the logins") {
+			t.Fatalf("limited: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+			t.Fatal(errOut)
+		}
+		if after, _ := apps.LoadSecrets(w.places.AppsSecrets(c)); after.Postgres.AgentYours != "" || after.N8n.YoursKey != "" {
+			t.Error("the logins with the student's rights stay in the secrets")
+		}
+		if out, err := sql(sec.Postgres.AgentYours, "SELECT 1"); err == nil {
+			t.Errorf("agent_yours logs in after limited: %s", out)
+		}
+		if code, _ := call(http.DefaultClient, "GET", n8nURL+"/api/v1/workflows", "", "X-N8N-API-KEY", key); code != 401 {
+			t.Errorf("the key with the student's rights works after limited: %d", code)
+		}
+	})
+
 	t.Run("Langflow has the course's packages and the component Qdrant", func(t *testing.T) {
 		// kingo-pod's image of Langflow (part 6c): they import in
 		// Langflow's own Python

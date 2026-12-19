@@ -282,6 +282,11 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err != nil {
 		return err
 	}
+	if yoursSecrets(c, &sec) {
+		if err := SaveSecrets(m.Secrets, sec); err != nil {
+			return err
+		}
+	}
 	// rootless Podman, as every student's on Linux: kingo runs as no root
 	keepID := m.GOOS == "linux" && os.Geteuid() != 0
 	ips, err := m.network(ctx, c)
@@ -826,17 +831,29 @@ func (m *Manager) startAsWere(ctx context.Context, c Course) error {
 //     project (Skizze, "Agenten": "eigene Rolle").
 //   - the schemas the course data makes (mail.inbox) as public (code review
 //     of step 4): student reads and writes, agent reads.
+//   - agent_yours: the coding agent with the student's rights (Rights
+//     Yours): a member of student that works as student from its login on,
+//     so that what it makes belongs to student; student may make tables in
+//     project for it. It logs in only while the secrets hold its password.
 //
 // The passwords are hex, so they go into the SQL as they are.
 func initSQL(sec Secrets) string {
 	p := sec.Postgres
+	yours := "ALTER ROLE agent_yours NOLOGIN PASSWORD NULL;"
+	if p.AgentYours != "" {
+		yours = "ALTER ROLE agent_yours LOGIN PASSWORD '" + p.AgentYours + "';"
+	}
 	return fmt.Sprintf(`DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'n8n') THEN CREATE ROLE n8n LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'langflow') THEN CREATE ROLE langflow LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'student') THEN CREATE ROLE student LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent') THEN CREATE ROLE agent LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'metabase') THEN CREATE ROLE metabase LOGIN; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent_yours') THEN CREATE ROLE agent_yours NOLOGIN; END IF;
 END $$;
+GRANT student TO agent_yours;
+ALTER ROLE agent_yours SET role = 'student';
+%s
 ALTER ROLE kingo PASSWORD '%s';
 ALTER ROLE n8n PASSWORD '%s';
 ALTER ROLE langflow PASSWORD '%s';
@@ -852,6 +869,7 @@ REVOKE CONNECT ON DATABASE n8n, langflow, metabase, postgres FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 CREATE SCHEMA IF NOT EXISTS project AUTHORIZATION agent;
 GRANT USAGE ON SCHEMA public, project TO student;
+GRANT CREATE ON SCHEMA project TO student;
 GRANT USAGE ON SCHEMA public TO agent;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO agent;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO student;
@@ -869,7 +887,7 @@ DO $$ DECLARE s name; BEGIN
     EXECUTE format('GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA %%I TO student', s);
   END LOOP;
 END $$;
-`, p.Kingo, p.N8n, p.Langflow, p.Student, p.Agent, p.Metabase)
+`, yours, p.Kingo, p.N8n, p.Langflow, p.Student, p.Agent, p.Metabase)
 }
 
 // stoppedEvery is how often waitFor asks whether an app's container still
