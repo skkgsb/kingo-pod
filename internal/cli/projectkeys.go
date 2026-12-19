@@ -348,7 +348,7 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 	}
 	var chosen map[string]string
 	for {
-		picked, err := a.chooseSome(fmt.Sprintf("Which keys should %s use? Tick only one of each kind.  (Space ticks, Enter saves)", p.Name), list, ticked)
+		picked, err := a.chooseSome(fmt.Sprintf("Which keys should %s use? Tick only one of each kind.", p.Name), list, ticked)
 		if err != nil {
 			return err
 		}

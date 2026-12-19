@@ -114,13 +114,13 @@ func (a *App) mailMenu(ctx context.Context, m *apps.Manager, c apps.Course) (wha
 		list = append(list, choice{"Status", "status"}, choice{"Load the course's mails", "case"},
 			choice{"Set up the account again", "setup"}, choice{"Forget the account", "forget"})
 	}
-	title := "The mailbox of " + c.Name + "  (↑ ↓ Enter, Esc to leave)"
+	title := "The mailbox of " + c.Name
 	if s.Address != "" {
 		kind := "a mailbox made for the course"
 		if s.Own {
 			kind = "your own mailbox"
 		}
-		title = fmt.Sprintf("%s, %s  (↑ ↓ Enter, Esc to leave)", s.Address, kind)
+		title = fmt.Sprintf("%s, %s", s.Address, kind)
 	}
 	picked, err := a.choose(title, list)
 	switch {
@@ -147,7 +147,7 @@ func onOff(on bool) string {
 // the input, so that a workbook can pipe it, never from the command line.
 func (a *App) mailSetup(ctx context.Context, m *apps.Manager, c apps.Course, address string, own bool) error {
 	if a.interactive() && !own {
-		kind, err := a.choose("Which mailbox?  (↑ ↓ Enter, Esc to leave)", []choice{
+		kind, err := a.choose("Which mailbox?", []choice{
 			{"A mailbox made for the course   kingo-pod sends what you approve in n8n, only to your own address", "course"},
 			{"Your own mailbox                kingo-pod never sends from it; you turn on what workflows may change", "own"},
 		})

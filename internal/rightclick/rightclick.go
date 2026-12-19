@@ -17,9 +17,12 @@
 package rightclick
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -115,6 +118,75 @@ func Write(home, kingo string, want []string) (made, removed []string, err error
 		removed = append(removed, filepath.Base(path))
 	}
 	return made, removed, nil
+}
+
+// Unlisted is the preferences of pbs as defaults export writes them (an
+// XML property list), without kingo's lines, those whose key starts with
+// kingo's ID (StatusKey), also of older titles; n is how many went. The
+// rest stays as it was, byte for byte: the lines of other Quick Actions,
+// and every value's type, which defaults read would not keep.
+func Unlisted(prefs []byte) (out []byte, n int, err error) {
+	d := xml.NewDecoder(bytes.NewReader(prefs))
+	var cuts [][2]int64
+	for {
+		start := d.InputOffset()
+		t, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		key, ok := t.(xml.StartElement)
+		if !ok || key.Name.Local != "key" {
+			continue
+		}
+		var name string
+		if err := d.DecodeElement(&name, &key); err != nil {
+			return nil, 0, err
+		}
+		if !strings.HasPrefix(name, idPrefix) {
+			continue
+		}
+		if err := skipValue(d); err != nil {
+			return nil, 0, err
+		}
+		for start > 0 && strings.ContainsRune(" \t\r\n", rune(prefs[start-1])) {
+			start-- // the line's end before the key goes too
+		}
+		cuts = append(cuts, [2]int64{start, d.InputOffset()})
+	}
+	if len(cuts) == 0 {
+		return prefs, 0, nil
+	}
+	var b bytes.Buffer
+	from := int64(0)
+	for _, c := range cuts {
+		b.Write(prefs[from:c[0]])
+		from = c[1]
+	}
+	b.Write(prefs[from:])
+	return b.Bytes(), len(cuts), nil
+}
+
+// skipValue reads the element after a key, the key's value.
+func skipValue(d *xml.Decoder) error {
+	for {
+		t, err := d.Token()
+		if err != nil {
+			return err
+		}
+		switch t := t.(type) {
+		case xml.StartElement:
+			return d.Skip()
+		case xml.CharData:
+			if len(bytes.TrimSpace(t)) > 0 {
+				return fmt.Errorf("text where a value should be: %q", t)
+			}
+		case xml.EndElement:
+			return fmt.Errorf("a key without a value")
+		}
+	}
 }
 
 // Mine are kingo's bundles in Dir, also those of older names.

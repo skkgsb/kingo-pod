@@ -193,6 +193,10 @@ func TestUninstall(t *testing.T) {
 	if mine, _ := rightclick.Mine(l.places.Home); len(mine) != 0 {
 		t.Errorf("right-click: %v", mine)
 	}
+	// their lines in the preferences of pbs go too, the others stay
+	if l.imported != pbsPrefs([]string{pbsOther}) {
+		t.Errorf("imported:\n%s", l.imported)
+	}
 	it, _ := versions.Item("claude", versions.Platform())
 	for _, gone := range []string{l.places.Program(), it.Dir(l.places.Programs()), l.places.Cache} {
 		if _, err := os.Stat(gone); err == nil {

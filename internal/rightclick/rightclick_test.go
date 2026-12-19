@@ -106,3 +106,39 @@ func TestAutomatorRunsIt(t *testing.T) {
 		t.Errorf("kingo-pod got %q", data)
 	}
 }
+
+// Unlisted takes kingo's lines out of the preferences of pbs, also one of
+// an older title, and leaves the rest as it was, byte for byte.
+func TestUnlisted(t *testing.T) {
+	line := func(key string) string {
+		return "\t\t<key>" + key + "</key>\n\t\t<dict>\n\t\t\t<key>presentation_modes</key>\n\t\t\t<dict>\n\t\t\t\t<key>ContextMenu</key>\n\t\t\t\t<true/>\n\t\t\t</dict>\n\t\t</dict>\n"
+	}
+	prefs := func(lines ...string) string {
+		return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>FinderActive</key>
+	<dict>
+		<key>is.workflow.actions.image.convert.finder</key>
+		<true/>
+	</dict>
+	<key>NSServicesStatus</key>
+	<dict>
+` + strings.Join(lines, "") + "\t</dict>\n</dict>\n</plist>\n"
+	}
+	other := line("(null) - New Markdown File - runWorkflowAsService")
+	mine := []string{line(StatusKey(Entries[0])), line(StatusKey(Entries[3])), line("io.huettner.kp.kpcy - kingo-pod: Claude Code, no questions - runWorkflowAsService")}
+	out, n, err := Unlisted([]byte(prefs(mine[0], other, mine[1], mine[2])))
+	if err != nil || n != 3 || string(out) != prefs(other) {
+		t.Errorf("%d %v:\n%s", n, err, out)
+	}
+	// none of kingo's: the same bytes
+	if out, n, err := Unlisted([]byte(prefs(other))); err != nil || n != 0 || string(out) != prefs(other) {
+		t.Errorf("%d %v:\n%s", n, err, out)
+	}
+	// broken: an error, nothing to import
+	if _, _, err := Unlisted([]byte("<plist><dict><key>" + StatusKey(Entries[0]) + "</key></dict></plist>")); err == nil {
+		t.Error("a key without a value: no error")
+	}
+}

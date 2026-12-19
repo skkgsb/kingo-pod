@@ -1086,6 +1086,18 @@ func TestProjectMenuAndTheRunningCourse(t *testing.T) {
 	if p, err := a.asking("Start the apps of which project?", a.pickApps, a.hasApps)(list, home); err != nil || p == nil || p.ID != id(ai) {
 		t.Errorf("asking without a terminal took %+v, %v", p, err)
 	}
+	// kp projects load: the project used last of the packed file's course,
+	// else the one used last, whose course load then names as the wrong one
+	om27 := func(p *project.Project) bool { return p.Course == "om-2027-preview" }
+	if p := a.pickFor(om27)(list, home); p == nil || p.ID != id(om) {
+		t.Errorf("load's pick for om: %+v", p)
+	}
+	if p := a.pickFor(func(*project.Project) bool { return false })(list, home); p == nil || p.ID != id(practice) {
+		t.Errorf("load's pick for no project: %+v", p)
+	}
+	if p := a.pickFor(om27)(list, ai); p == nil || p.ID != id(ai) {
+		t.Errorf("load's pick in ai's folder: %+v", p)
+	}
 
 	// kp logs and kp mailbox: the course whose apps run, else the one used last
 	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(ai) {

@@ -20,7 +20,7 @@ var errAborted = errors.New("you stopped. Nothing changed")
 func (a *App) interactive() bool { return ui.Interactive(a.In, a.Out) }
 
 // newForm is a form whose every menu and question Esc leaves, as the
-// titles say ("Esc to leave"), like Ctrl-C. huh leaves only on Ctrl-C and
+// menus say (menuHint), like Ctrl-C. huh leaves only on Ctrl-C and
 // gives Esc to its filter, which / opens. Only a menu with search keeps the
 // filter, where Esc leaves too (the form sees it before the menu); the
 // others have none, so that Esc means one thing (Frank, 18 Dec 2026): a
@@ -116,6 +116,14 @@ func (a *App) askYesNo(title, what string, yes bool) (bool, error) {
 	return yes, err
 }
 
+// The keys of a menu, after its title: each menu names them, Esc too
+// (Frank, 18 Dec 2026), and only here.
+const (
+	menuHint   = "  (↑ ↓ Enter, Esc to leave)"
+	searchHint = "  (/ to search, Esc to leave)"
+	tickHint   = "  (Space ticks, Enter saves, Esc to leave)"
+)
+
 // chooseSome shows a list to tick, with the values in ticked ticked
 // already; nothing ticked is an answer too.
 func (a *App) chooseSome(title string, choices []choice, ticked []string) ([]string, error) {
@@ -124,7 +132,7 @@ func (a *App) chooseSome(title string, choices []choice, ticked []string) ([]str
 		opts[i] = huh.NewOption(c.label, c.value).Selected(slices.Contains(ticked, c.value))
 	}
 	var v []string
-	err := a.runForm(huh.NewMultiSelect[string]().Title(title).Options(opts...).Value(&v))
+	err := a.runForm(huh.NewMultiSelect[string]().Title(title + tickHint).Options(opts...).Value(&v))
 	return v, err
 }
 
@@ -139,14 +147,14 @@ func (a *App) choose(title string, choices []choice) (string, error) {
 // chooseAt is choose with the cursor at the choice whose value is at.
 func (a *App) chooseAt(title string, choices []choice, at string) (string, error) {
 	v := at // huh's Select starts at the option with its value
-	err := a.runForm(menu(title, choices, &v))
+	err := a.runForm(menu(title+menuHint, choices, &v))
 	return v, err
 }
 
 // chooseSearch is choose for a long menu, which / searches.
 func (a *App) chooseSearch(title string, choices []choice) (string, error) {
 	var v string
-	err := a.run(newForm(true, menu(title, choices, &v)))
+	err := a.run(newForm(true, menu(title+searchHint, choices, &v)))
 	return v, err
 }
 

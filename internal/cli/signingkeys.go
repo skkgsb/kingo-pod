@@ -139,7 +139,7 @@ func (a *App) signingKeysMenu() error {
 		list = append(list, choice{fmt.Sprintf("%-28s %s", name, a.signingKeyLine(name)), name})
 	}
 	list = append(list, choice{"+ Add a signing key from another computer", "+"})
-	picked, err := a.choose("Your signing keys  (↑ ↓ Enter, Esc to leave)", list)
+	picked, err := a.choose("Your signing keys", list)
 	if err != nil {
 		return err
 	}

@@ -103,7 +103,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 			for _, e := range rightclick.Entries {
 				list = append(list, choice{e.Title, e.Name})
 			}
-			if s.RightClick, err = a.chooseSome("Which entries do you want in the Finder? You find them when you right-click on a folder, under Quick Actions.  (Space ticks, Enter saves)", list, s.RightClick); err != nil {
+			if s.RightClick, err = a.chooseSome("Which entries do you want in the Finder? You find them when you right-click on a folder, under Quick Actions.", list, s.RightClick); err != nil {
 				return err
 			}
 		}
@@ -121,7 +121,7 @@ func (a *App) setup(ctx context.Context, yes bool, touch string) error {
 				on = append(on, v)
 			}
 		}
-		picked, err := a.chooseSome("What else should kingo-pod do?  (Space ticks, Enter saves)", also, on)
+		picked, err := a.chooseSome("What else should kingo-pod do?", also, on)
 		if err != nil {
 			return err
 		}
@@ -376,6 +376,40 @@ func (a *App) quickActions(want []string) (bool, error) {
 	return true, nil
 }
 
+// unlistQuickActions takes kingo's lines out of the preferences of pbs,
+// which kp setup wrote (quickActions), and says how many went. defaults
+// cannot take out one line of NSServicesStatus, so kingo exports all of
+// them, takes its own out (rightclick.Unlisted) and imports the rest.
+// When defaults cannot export them, there are none.
+func (a *App) unlistQuickActions() (int, error) {
+	if a.Output == nil {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	prefs, err := a.Output(ctx, "/usr/bin/defaults", "export", "pbs", "-")
+	if err != nil {
+		return 0, nil
+	}
+	rest, n, err := rightclick.Unlisted(prefs)
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	f, err := os.CreateTemp("", "kingo-pod-pbs-*.plist")
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(rest)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return 0, err
+	}
+	if err := a.Command("/usr/bin/defaults", "import", "pbs", f.Name()); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // pbsWrite adds lines to NSServicesStatus: key, value, key, value …
 var pbsWrite = []string{"write", "pbs", "NSServicesStatus", "-dict-add"}
 
@@ -481,9 +515,15 @@ func (a *App) uninstall(yes, all bool) error {
 		}
 	}
 	if a.GOOS == "darwin" {
-		if _, removed, err := rightclick.Write(a.Places.Home, "", nil); err != nil {
+		_, removed, err := rightclick.Write(a.Places.Home, "", nil)
+		if err != nil {
 			fmt.Fprintf(a.Err, "! %v\n", err)
-		} else if len(removed) > 0 {
+		}
+		lines, err := a.unlistQuickActions()
+		if err != nil {
+			fmt.Fprintf(a.Err, "! kingo-pod could not take the lines of its right-click entries out of the preferences of the Quick Actions: %v. They name nothing now.\n", err)
+		}
+		if len(removed) > 0 || lines > 0 {
 			a.Command(pbs, "-update")
 			fmt.Fprintln(a.Out, "✓ kingo-pod took out its right-click entries.")
 		}

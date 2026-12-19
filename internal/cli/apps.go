@@ -226,7 +226,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	if a.GOOS == "darwin" {
 		list = append(list, choice{"Give the apps more memory", "memory"})
 	}
-	picked, err := a.choose("The apps of "+c.Name+"  (↑ ↓ Enter, Esc to leave)", list)
+	picked, err := a.choose("The apps of "+c.Name, list)
 	switch {
 	case err != nil:
 		return err

@@ -151,7 +151,7 @@ func (a *App) chooseRights(l *project.List, p *project.Project, now apps.Rights)
 	for _, r := range []apps.Rights{apps.Limited, apps.Full} {
 		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsWords[r]), string(r)})
 	}
-	picked, err := a.chooseAt(fmt.Sprintf("What may the agents of %s do in the apps?  (↑ ↓ Enter, Esc to leave)", p.Name), list, string(now))
+	picked, err := a.chooseAt(fmt.Sprintf("What may the agents of %s do in the apps?", p.Name), list, string(now))
 	if err != nil {
 		return err
 	}

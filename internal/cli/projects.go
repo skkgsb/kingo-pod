@@ -426,6 +426,20 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 	return a.usedFirst(l, nil)
 }
 
+// pickFor is pick for a command that fits only the projects keep takes,
+// such as kp projects load a packed file of one course: the one whose
+// folder the student is in, else the one used last that keep takes, else
+// the first such, else the one used last of any kind, whose mismatch the
+// command then names; nil if none.
+func (a *App) pickFor(keep func(*project.Project) bool) func(*project.List, string) *project.Project {
+	return func(l *project.List, cwd string) *project.Project {
+		if p, _ := a.here(l, cwd); p != nil {
+			return p
+		}
+		return cmp.Or(a.usedOrFirst(l, keep), a.usedFirst(l, nil))
+	}
+}
+
 // usedFirst is the project used last whose folder is there and that keep
 // takes (nil: any); nil if none.
 func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
@@ -512,7 +526,7 @@ func (a *App) asking(title string, pick func(*project.List, string) *project.Pro
 		if list == nil {
 			return p, nil
 		}
-		id, err := a.chooseAt(title+"  (↑ ↓ Enter, Esc to leave)", list, p.ID)
+		id, err := a.chooseAt(title, list, p.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1012,7 +1026,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.projectLine(p, f, ms)), p.ID})
 	}
 	list = append(list, choice{"+ New project", "+"})
-	picked, err := a.choose("Your projects  (↑ ↓ Enter, Esc to leave)", list)
+	picked, err := a.choose("Your projects", list)
 	if err != nil {
 		return err
 	}
