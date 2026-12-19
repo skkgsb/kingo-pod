@@ -48,6 +48,10 @@ type Secrets struct {
 		Email    string `toml:"email"`     // the login in Metabase's page, once the account is there
 		Password string `toml:"password"`  //
 		KingoKey string `toml:"kingo-key"` // kingo's API key, in the group Administrators
+		// AgentKey is the agents' key with limited rights, YoursKey theirs
+		// with the student's (metabase_agents.go).
+		AgentKey string `toml:"agent-key,omitempty"`
+		YoursKey string `toml:"yours-key,omitempty"`
 	} `toml:"metabase"`
 	// App are the apps' own secrets (App.Secrets): "n8n-runners" →
 	// "auth-token" → the token.
@@ -124,6 +128,7 @@ func (s Secrets) Named() map[string]string {
 		"Metabase's password for PostgreSQL": s.Postgres.Metabase, "kingo-pod's key for Metabase": s.Metabase.KingoKey,
 		"your password for Metabase":                           s.Metabase.Password,
 		"the agents' password for PostgreSQL with your rights": s.Postgres.AgentYours, "the agents' key for n8n with your rights": s.N8n.YoursKey,
+		"the agents' key for Metabase": s.Metabase.AgentKey, "the agents' key for Metabase with your rights": s.Metabase.YoursKey,
 	}
 	for _, a := range table {
 		for _, x := range a.Secrets {

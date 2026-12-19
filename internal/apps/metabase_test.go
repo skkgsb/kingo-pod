@@ -28,14 +28,24 @@ type fakeMetabase struct {
 	salt, hash  string
 	sessions    map[string]bool
 	keys, names map[int]string // API keys and their names, by ID
+	keyGroups   map[int]int    // the group of each key
 	next        int
 	dbs         []map[string]any
 	logins      int
 	puts        int
+	// groups beside All Users (1) and Administrators (2), by name;
+	// collections by name; the two graphs, by group, as the last PUT left
+	// them, and how often each was PUT
+	groups      map[string]int
+	collections map[string]int
+	dataGraph   map[string]any
+	collGraph   map[string]map[string]any
+	graphPuts   int
 }
 
 func newFakeMetabase() *fakeMetabase {
-	return &fakeMetabase{token: "setup-123", sessions: map[string]bool{}, keys: map[int]string{}, names: map[int]string{}}
+	return &fakeMetabase{token: "setup-123", sessions: map[string]bool{}, keys: map[int]string{}, names: map[int]string{}, keyGroups: map[int]int{},
+		groups: map[string]int{}, collections: map[string]int{}, dataGraph: map[string]any{}, collGraph: map[string]map[string]any{}}
 }
 
 var mbCredentials = regexp.MustCompile(`UPDATE auth_identity SET credentials = '([^']+)'.*RETURNING`)
@@ -132,7 +142,44 @@ func (f *fakeMetabase) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.sessions, r.Header.Get("X-Metabase-Session"))
 		answer(204, nil)
 	case route == "GET /api/permissions/group":
-		answer(200, []map[string]any{{"id": 1, "magic_group_type": "all-internal-users"}, {"id": 2, "magic_group_type": "admin"}})
+		list := []map[string]any{{"id": 1, "name": "All Users", "magic_group_type": "all-internal-users"}, {"id": 2, "name": "Administrators", "magic_group_type": "admin"}}
+		for name, id := range f.groups {
+			list = append(list, map[string]any{"id": id, "name": name, "magic_group_type": nil})
+		}
+		answer(200, list)
+	case route == "POST /api/permissions/group":
+		f.groups[body["name"].(string)] = 10 + len(f.groups)
+		answer(200, map[string]any{"id": f.groups[body["name"].(string)], "name": body["name"]})
+	case route == "GET /api/user/current":
+		answer(200, map[string]any{"id": 1})
+	case route == "GET /api/collection":
+		list := []map[string]any{{"id": "root", "name": "Our analytics"}}
+		for name, id := range f.collections {
+			list = append(list, map[string]any{"id": id, "name": name, "location": "/", "archived": false, "personal_owner_id": nil})
+		}
+		answer(200, list)
+	case route == "POST /api/collection":
+		f.collections[body["name"].(string)] = 100 + len(f.collections)
+		answer(200, map[string]any{"id": f.collections[body["name"].(string)]})
+	case route == "GET /api/permissions/graph", route == "GET /api/collection/graph":
+		answer(200, map[string]any{"revision": f.graphPuts, "groups": map[string]any{}})
+	case route == "PUT /api/permissions/graph", route == "PUT /api/collection/graph":
+		if body["revision"] != float64(f.graphPuts) {
+			answer(409, map[string]any{"message": "revision"})
+			return
+		}
+		f.graphPuts++
+		for g, v := range body["groups"].(map[string]any) {
+			if route == "PUT /api/permissions/graph" {
+				f.dataGraph[g] = v
+				continue
+			}
+			if f.collGraph[g] == nil {
+				f.collGraph[g] = map[string]any{}
+			}
+			maps.Copy(f.collGraph[g], v.(map[string]any))
+		}
+		answer(200, map[string]any{"revision": f.graphPuts})
 	case route == "GET /api/api-key":
 		var list []map[string]any
 		for id, name := range f.names {
@@ -144,12 +191,17 @@ func (f *fakeMetabase) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.names, id)
 		answer(204, nil)
 	case route == "POST /api/api-key":
-		if body["group_id"] != float64(2) {
-			answer(400, map[string]any{"errors": "not the admin group"})
+		group := int(body["group_id"].(float64))
+		if group != 2 && !slices.Contains(slices.Collect(maps.Values(f.groups)), group) {
+			answer(400, map[string]any{"errors": "no such group"})
+			return
+		}
+		if slices.Contains(slices.Collect(maps.Values(f.names)), body["name"].(string)) {
+			answer(400, map[string]any{"errors": "An API key with this name already exists."})
 			return
 		}
 		f.next++
-		f.keys[f.next], f.names[f.next] = fmt.Sprintf("mb_key%d", f.next), body["name"].(string)
+		f.keys[f.next], f.names[f.next], f.keyGroups[f.next] = fmt.Sprintf("mb_key%d", f.next), body["name"].(string), group
 		answer(200, map[string]any{"id": f.next, "name": body["name"], "unmasked_key": f.keys[f.next]})
 	case route == "GET /api/database":
 		answer(200, map[string]any{"data": f.dbs, "total": len(f.dbs)})
@@ -199,27 +251,63 @@ func TestMetabaseSetUp(t *testing.T) {
 		t.Errorf("login: %v", login)
 	}
 	key := sec.Metabase.KingoKey
-	if key == "" || len(f.keys) != 1 || len(f.sessions) != 0 {
-		t.Errorf("key %q, keys %v, sessions left %v", key, f.keys, f.sessions)
+	names := func() []string { return slices.Sorted(maps.Values(f.names)) }
+	if key == "" || !slices.Equal(names(), []string{metabaseAgentsKey, "kingo-pod"}) || len(f.sessions) != 0 {
+		t.Errorf("key %q, keys %v, sessions left %v", key, f.names, f.sessions)
 	}
 	details, _ := f.dbs[0]["details"].(map[string]any)
-	if len(f.dbs) != 1 || f.dbs[0]["name"] != "classroom" || f.dbs[0]["engine"] != "postgres" || details["host"] != "postgres" ||
+	if len(f.dbs) != 2 || f.dbs[0]["name"] != "classroom" || f.dbs[0]["engine"] != "postgres" || details["host"] != "postgres" ||
 		details["user"] != "student" || details["password"] != sec.Postgres.Student || details["dbname"] != "classroom" {
 		t.Errorf("databases: %v", f.dbs)
+	}
+	// the agents' way (Frank, 19 Dec 2026): their connection as agent,
+	// their group, collection and key; All Users loses classroom and the
+	// collections
+	theirs, _ := f.dbs[1]["details"].(map[string]any)
+	if f.dbs[1]["name"] != MetabaseAgentsDB || theirs["user"] != "agent" || theirs["password"] != sec.Postgres.Agent {
+		t.Errorf("the agents' database: %v", f.dbs[1])
+	}
+	group := f.groups[metabaseAgentsGroup]
+	coll := strconv.Itoa(f.collections[MetabaseAgentsCollection])
+	if group == 0 || coll == "0" || f.keyGroups[f.next] != group || sec.Metabase.AgentKey != f.keys[f.next] {
+		t.Errorf("group %d, collection %s, keys %v in %v, agents' key %q", group, coll, f.names, f.keyGroups, sec.Metabase.AgentKey)
+	}
+	g := strconv.Itoa(group)
+	if f.collGraph["1"]["root"] != "none" || f.collGraph["1"][coll] != "none" || f.collGraph[g]["root"] != "none" || f.collGraph[g][coll] != "write" {
+		t.Errorf("collections: %v", f.collGraph)
+	}
+	data := fmt.Sprint(f.dataGraph)
+	if want := fmt.Sprintf("map[1:map[1:%v 2:%v] %s:map[1:%v 2:%v]]", metabaseNoQueries, metabaseNoQueries, g, metabaseNoQueries, metabaseQueries); data != want {
+		t.Errorf("databases' rights:\n%s\nwant\n%s", data, want)
+	}
+	if a := AgentAccess(c, *sec); a.Env["METABASE_API_KEY"] != sec.Metabase.AgentKey || a.Env["METABASE_URL"] != c.LocalURL(App{Name: "metabase", Port: 3000}) {
+		t.Errorf("the agents' way: %v", a.Env)
 	}
 	if saved, _ := LoadSecrets(m.Secrets); saved.Metabase.KingoKey != key {
 		t.Error("the key is not in the file")
 	}
 
 	// again: the key works, nothing changes
-	logins := f.logins
-	if err := setUp(ctx, m, c, sec, save); err != nil || f.logins != logins || len(f.dbs) != 1 || f.puts != 0 || len(*said) != 0 {
-		t.Errorf("again: %v, %d logins, %d databases, %d puts, %v", err, f.logins-logins, len(f.dbs), f.puts, *said)
+	logins, graphs, made := f.logins, f.graphPuts, f.next
+	if err := setUp(ctx, m, c, sec, save); err != nil || f.logins != logins || len(f.dbs) != 2 || f.puts != 0 || f.graphPuts != graphs || f.next != made || len(*said) != 0 {
+		t.Errorf("again: %v, %d logins, %d databases, %d puts, %d graphs, %d keys, %v", err, f.logins-logins, len(f.dbs), f.puts, f.graphPuts-graphs, f.next-made, *said)
 	}
 	// student's new password: the connection again, in place
 	sec.Postgres.Student = "newstudentpw"
-	if err := setUp(ctx, m, c, sec, save); err != nil || f.puts != 1 || len(f.dbs) != 1 || f.dbs[0]["details"].(map[string]any)["password"] != "newstudentpw" {
+	if err := setUp(ctx, m, c, sec, save); err != nil || f.puts != 1 || len(f.dbs) != 2 || f.dbs[0]["details"].(map[string]any)["password"] != "newstudentpw" {
 		t.Errorf("a new password of student: %v %d %v", err, f.puts, f.dbs)
+	}
+	// with the student's rights: a key in Administrators; back, it goes
+	c.Rights = Yours
+	if err := setUp(ctx, m, c, sec, save); err != nil || sec.Metabase.YoursKey == "" || f.keyGroups[f.next] != 2 || f.names[f.next] != metabaseYoursKey {
+		t.Errorf("yours: %v %q %v", err, sec.Metabase.YoursKey, f.names)
+	}
+	if a := AgentAccess(c, *sec); a.Env["METABASE_API_KEY"] != sec.Metabase.YoursKey {
+		t.Errorf("the agents' way with yours: %v", a.Env)
+	}
+	c.Rights = Limited
+	if err := setUp(ctx, m, c, sec, save); err != nil || sec.Metabase.YoursKey != "" || slices.Contains(names(), metabaseYoursKey) {
+		t.Errorf("limited again: %v %q %v", err, sec.Metabase.YoursKey, f.names)
 	}
 
 	// a lost secrets file: another password, no key. kingo-pod gives the
@@ -236,11 +324,11 @@ func TestMetabaseSetUp(t *testing.T) {
 	if !f.logsIn(MetabaseEmail, sec.Metabase.Password) || sec.Metabase.Email != MetabaseEmail {
 		t.Errorf("after a lost file: %q", sec.Metabase.Password)
 	}
-	if k := sec.Metabase.KingoKey; k == "" || k == key || len(f.keys) != 1 || f.names[f.next] != "kingo-pod" {
-		t.Errorf("keys after a lost file: %q %v", k, f.keys)
+	if k := sec.Metabase.KingoKey; k == "" || k == key || !slices.Equal(names(), []string{metabaseAgentsKey, "kingo-pod"}) {
+		t.Errorf("keys after a lost file: %q %v", k, f.names)
 	}
-	if len(f.dbs) != 1 {
-		t.Errorf("classroom twice: %v", f.dbs)
+	if len(f.dbs) != 2 || len(f.groups) != 1 || len(f.collections) != 1 {
+		t.Errorf("twice: %v %v %v", f.dbs, f.groups, f.collections)
 	}
 
 	// Metabase refuses: kp up says so and goes on

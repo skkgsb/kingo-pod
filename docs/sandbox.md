@@ -101,6 +101,36 @@ locks on this page may not hold; NF1 and NF2 show two of them
   - PostgreSQL as the role `agent` (`PGHOST`, `PGPORT`, `PGUSER`,
     `PGDATABASE`, `PGPASSWORD`; its own password only): it reads the
     course's data in `classroom` and builds only in the schema `project`.
+  - Metabase at `$METABASE_URL`, with the agents' key in
+    `$METABASE_API_KEY` (Frank, 19 Dec 2026): a key in the group `agents
+    (kingo-pod)`, which may run questions only on the connection
+    `classroom (agents)`, as the role `agent`, and keep them only in the
+    collection `Made by the agents`. Metabase 0.64 adds up the rights of a
+    person's groups, and every key's person is in All Users too, so
+    kingo-pod takes from All Users the connection `classroom` and every
+    collection; the student, Metabase's only person, is an administrator
+    and keeps them. Without Metabase's paid features a group cannot be
+    barred from a connection: All Users and the agents' group may make no
+    questions of their own on `classroom`, and see no collection with
+    questions on it. A connection the student adds later gives All Users
+    questions on it again, the agents too. Metabase marks its connections
+    read-only, which does not stop a write (its driver's source): what a
+    question may do is the role's.
+  - This is the agents' limited rights in the apps. With `kp projects
+    agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
+    `[agents]` in the course, they get logins of their own with the
+    student's rights: the role `agent_yours` in PostgreSQL (a member of
+    `student` that works as `student` from its login on, so that what it
+    makes belongs to `student`, who may make tables in `project` for it),
+    n8n's key with every scope, and Metabase's key in Administrators. They
+    may then change and delete the course's data, the workflows,
+    questions and dashboards, make credentials in n8n, and read a mailbox
+    of the student's own. `kp up` makes these logins for a project with
+    yours, and takes them back for one with limited: the role cannot log
+    in without its password, the keys go. Until that start, an agent that
+    kept them can still use them; two projects of one course with
+    different rights take them back and give them anew in turn, as each
+    starts the apps.
   - What this leaves open (Frank, 13 Dec 2026: name the gaps plainly). A
     key that a course gives n8n or Langflow is a key the agent can get,
     as the guides for teachers and students say: give such a key a small

@@ -496,7 +496,7 @@ func TestCourseWithApps(t *testing.T) {
 	c.Apps = []string{"n8n", "langflow", "qdrant", "cloudbeaver", "jupyter", "mail", "metabase"}
 	ensureCourse(t, dir, id, c)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
-	for _, want := range []string{"PostgreSQL, n8n, Langflow, Qdrant, CloudBeaver, Jupyter, Mail, Metabase.", "your MCP server `jupyter`", "`$N8N_JUPYTER_MCP_URL`", "the credential `Jupyter (run code)`", "`api-key: $QDRANT_API_KEY`", "In n8n it is the credential `Qdrant (vector search)`", "CloudBeaver is the student's page", "Metabase is the student's page for charts", "`n8n_workshop_mail`",
+	for _, want := range []string{"PostgreSQL, n8n, Langflow, Qdrant, CloudBeaver, Jupyter, Mail, Metabase.", "your MCP server `jupyter`", "`$N8N_JUPYTER_MCP_URL`", "the credential `Jupyter (run code)`", "`api-key: $QDRANT_API_KEY`", "In n8n it is the credential `Qdrant (vector search)`", "CloudBeaver is the student's page", "`X-API-Key: $METABASE_API_KEY`", "the database `classroom (agents)`", "the collection `Made by the agents`", "`n8n_workshop_mail`",
 		// the names in the course's network, the way to Langflow and the
 		// second name of the OpenRouter key (part 7a)
 		"`postgres:5432`, `http://n8n:5678`, `http://langflow:7860`, `http://qdrant:6333`, `http://cloudbeaver:8978`, `http://jupyter:8888`, `http://metabase:3000`.",
@@ -514,7 +514,7 @@ func TestCourseWithApps(t *testing.T) {
 	ensureCourse(t, dir, id, c)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"The student gave you their own rights in the apps", "Ask the student before you change or delete",
-		"Your key may do all that the API offers", "as the role `agent_yours`", "work as the role `student`", "also when it holds a mailbox of the student's own"} {
+		"Your key may do all that the API offers", "Your key may do what the student's account may, in every database", "as the role `agent_yours`", "work as the role `student`", "also when it holds a mailbox of the student's own"} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md with yours lacks %q:\n%s", want, agents)
 		}

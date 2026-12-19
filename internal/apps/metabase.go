@@ -21,7 +21,8 @@ const metabaseKeyName = "kingo-pod"
 // Metabase, charts and dashboards on the course's data (part 7b; Frank,
 // 6 Dec 2026, the research's recommendations): Metabase's long-term-support
 // line, set up without clicks, with the connection classroom as the role
-// student. No way in for the agent, no AI.
+// student. The agents have a key of their own (metabase_agents.go; Frank,
+// 19 Dec 2026). No AI.
 func init() {
 	appHooks["metabase"] = hooks{
 		env: func(r runCtx) map[string]string {
@@ -47,6 +48,18 @@ func init() {
 			}
 			return nil
 		},
+		// the agents' key: with limited rights for their connection and
+		// collection, with the student's in the group Administrators
+		agent: func(c Course, a App, sec Secrets) map[string]string {
+			key := sec.Metabase.AgentKey
+			if c.Rights == Yours && sec.Metabase.YoursKey != "" {
+				key = sec.Metabase.YoursKey
+			}
+			if key == "" {
+				return nil
+			}
+			return map[string]string{"METABASE_URL": c.LocalURL(a), "METABASE_API_KEY": key}
+		},
 		login: func(sec Secrets) [][2]string {
 			if sec.Metabase.Email == "" {
 				return nil
@@ -64,16 +77,24 @@ func init() {
 // kingo-pod's key: one request at each start while the key works. A key
 // that Metabase refuses, or none yet, gets the account and a new key first.
 func (m *Manager) setUpMetabase(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	err := errNoKey
 	if sec.Metabase.KingoKey != "" {
-		if err := m.metabaseClassroom(ctx, c, sec, save); !keyGone(err) {
-			return err // done, or Metabase did not answer: the key stays
+		err = m.metabaseClassroom(ctx, c, sec, save)
+	}
+	if keyGone(err) || err == errNoKey {
+		if err := m.metabaseAdmin(ctx, c, sec, save); err != nil {
+			return err
 		}
+		err = m.metabaseClassroom(ctx, c, sec, save)
 	}
-	if err := m.metabaseAdmin(ctx, c, sec, save); err != nil {
-		return err
+	if err != nil {
+		return err // or Metabase did not answer: the key stays
 	}
-	return m.metabaseClassroom(ctx, c, sec, save)
+	return m.metabaseAgents(ctx, c, sec, save)
 }
+
+// errNoKey: kingo-pod has no key for Metabase yet.
+var errNoKey = errors.New("no key yet")
 
 // metabaseAPI is Metabase's API with kingo-pod's key.
 func (m *Manager) metabaseAPI(c Course, sec Secrets) api {

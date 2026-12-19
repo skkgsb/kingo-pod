@@ -591,7 +591,12 @@ func appsSection(names []string, r apps.Rights) string {
 		b.WriteString("- CloudBeaver is the student's page for SQL in the browser. You do not reach it; use `psql`.\n")
 	}
 	if slices.Contains(names, "metabase") {
-		b.WriteString("- Metabase is the student's page for charts and dashboards. You do not reach it; use `psql`.\n")
+		b.WriteString("- Metabase, the student's page for charts and dashboards: its API at `$METABASE_URL/api/`, with the header `X-API-Key: $METABASE_API_KEY`. ")
+		if yours {
+			b.WriteString("Your key may do what the student's account may, in every database and collection.\n")
+		} else {
+			b.WriteString("Make questions and dashboards on the database `" + apps.MetabaseAgentsDB + "`, where you are the role `agent`, and keep them in the collection `" + apps.MetabaseAgentsCollection + "`, where the student finds them. The connection `classroom` and the student's collections are not yours.\n")
+		}
 	}
 	if slices.Contains(names, "mail") {
 		if yours {
@@ -627,7 +632,7 @@ func networkURL(name string) string {
 
 var appsSkill = `---
 name: use-the-apps
-description: Recipes for the course's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow or the database.
+description: Recipes for the course's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), Metabase's API (SQL, questions, dashboards), and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow, Metabase or the database.
 ---
 
 # Use the apps of the course
@@ -649,9 +654,9 @@ curl -s -H "$H" "$N8N_BASE_URL/api/v1/executions?workflowId=<id>&includeData=tru
 curl -s -H "$H" "$N8N_BASE_URL/api/v1/credentials"                  # their names and kinds, never their secrets
 ` + "```" + `
 
-- A workflow's node uses a credential by its ID and name: list the credentials and take the one named ` + "`" + apps.CredClassroom + "`" + ` for the database, or the key's, named after its provider, such as ` + "`" + apps.CredOpenRouter + "`" + `. ` + keyCredentials + ` kingo-pod's credentials name the app or the provider, and in brackets what they are for. You cannot make credentials; if one is missing, ask the student.
+- A workflow's node uses a credential by its ID and name: list the credentials and take the one named ` + "`" + apps.CredClassroom + "`" + ` for the database, or the key's, named after its provider, such as ` + "`" + apps.CredOpenRouter + "`" + `. ` + keyCredentials + ` kingo-pod's credentials name the app or the provider, and in brackets what they are for. With limited rights you cannot make credentials; if one is missing, ask the student. AGENTS.md says which rights you have.
 - A webhook of an active workflow answers at ` + "`$N8N_BASE_URL/webhook/<path>`" + `.
-- You cannot delete a workflow. To start over, change it, or make a new one and ask the student to delete the old one.
+- With limited rights you cannot delete a workflow. To start over, change it, or make a new one and ask the student to delete the old one.
 - Keep a copy of each workflow you make in the project, as JSON, so that the student's git has it.
 
 ### Code in Jupyter, from a workflow
@@ -693,6 +698,30 @@ curl -s -H "$H" -H 'Content-Type: application/json' -X POST "$LANGFLOW_BASE_URL/
 ` + "```" + `
 
 - In a component, choose a key by its global variable, named like the key's kind (` + "`openrouter`" + `); never paste a key.
+
+## Metabase
+
+Its API (Metabase Docs, "API"), with the ids from the two lists:
+
+` + "```" + `sh
+H="X-API-Key: $METABASE_API_KEY"; J='Content-Type: application/json'
+curl -s -H "$H" "$METABASE_URL/api/database"                   # the databases you may use, with their ids
+curl -s -H "$H" "$METABASE_URL/api/collection"                 # the collections, with their ids
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/dataset" -d '{"database": <id>, "type": "native", "native": {"query": "SELECT 1"}}'   # run SQL
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/card" -d @question.json      # a question, see below
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/dashboard" -d '{"name": "Sales", "collection_id": <id>}'
+curl -s -H "$H" -H "$J" -X PUT "$METABASE_URL/api/dashboard/<id>" -d '{"dashcards": [{"id": -1, "card_id": <question id>, "row": 0, "col": 0, "size_x": 12, "size_y": 6}]}'   # its questions, all of them each time
+` + "```" + `
+
+A question, with ` + "`display`" + ` such as ` + "`table`" + `, ` + "`bar`" + `, ` + "`line`" + ` or ` + "`pie`" + `:
+
+` + "```" + `json
+{"name": "Sales by month", "type": "question", "display": "bar", "collection_id": <id>, "visualization_settings": {},
+ "dataset_query": {"database": <id>, "type": "native", "native": {"query": "SELECT date_trunc('month', day) AS month, sum(amount) FROM public.sales GROUP BY 1 ORDER BY 1"}}}
+` + "```" + `
+
+- With limited rights, use the database ` + "`" + apps.MetabaseAgentsDB + "`" + ` and the collection ` + "`" + apps.MetabaseAgentsCollection + "`" + `.
+- The student opens a question at ` + "`$METABASE_URL/question/<id>`" + ` and a dashboard at ` + "`$METABASE_URL/dashboard/<id>`" + `: name them so.
 
 ## PostgreSQL
 
