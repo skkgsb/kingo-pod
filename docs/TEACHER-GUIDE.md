@@ -312,6 +312,22 @@ versions of the apps as that kingo-pod runs them. A newer kingo-pod keeps
 these versions until you change `from`. For a variant, add a line to
 `[apps]`, such as `variants = { jupyter = "ml" }`.
 
+**Turn on Metabase's AI, Metabot,** with a line under `[apps]`:
+
+```toml
+metabase-ai = true
+```
+
+Metabot answers questions about the data and builds questions and charts.
+To have kingo-pod give it the course's key, add `"metabase"` to the key's
+line, such as `openrouter = { for = ["agents", "metabase"] }`. Metabot
+then asks the key's model, the course's if its line names one. It takes a
+key of OpenRouter or Anthropic. Without such a key, each student types one
+in Metabase under Admin, AI. **Metabot sends the provider more than the
+question:** the names of tables and columns, some of their values, and the
+rows of the queries it runs. kingo-pod cannot turn that off. Use it only
+with data that may go to the provider.
+
 What the apps start with:
 
 - `course-data/`: the tables of the course, for the database

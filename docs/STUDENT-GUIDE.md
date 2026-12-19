@@ -527,6 +527,13 @@ there. Inside the apps, the folder is called `/files-for-apps`. **Keep
 private files out of it:** whatever runs in the apps can read, change and
 delete what is in this folder.
 
+**If your course turns on Metabase's AI,** Metabot answers questions
+about the course's data in Metabase. kingo-pod gives it the course's key
+when the course says so; otherwise, type a key in Metabase under Admin, AI.
+Metabot sends the provider your question, the names of tables and columns,
+some of their values, and the rows of the queries it runs. Ask it only
+about data that may go there.
+
 **Give kingo-pod your own mailbox only if the agent may read every mail
 in it.** When you pick **Your own mailbox** in `kp mailbox`, n8n and
 Langflow can read its mails, and so can a workflow or a flow that the

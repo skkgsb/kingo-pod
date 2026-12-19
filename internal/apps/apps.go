@@ -207,7 +207,7 @@ var table = []App{
 	// Memory: -Xmx1g and what the JVM takes beside it, as its own memory
 	// (memory.stat anon), not the files it read: 1.25 to 1.28 GB once warm
 	// (CI run 47545168756). Disk: 1.09 GB (CI run 47538822268).
-	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Memory: 1536, Disk: 1090,
+	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Keys: true, Memory: 1536, Disk: 1090,
 		Anew: "an empty Metabase: your questions and dashboards go", Holds: "questions, dashboards and collections",
 		// its log of each query (in monthly parts: query_execution_2027_01)
 		// and how long each took, of its own tasks (sync, scans), of what
@@ -399,6 +399,8 @@ type Course struct {
 	// Rights are what the agents of the project in Dir may do in the
 	// apps; "" is Limited.
 	Rights Rights
+	// MetabaseAI: Metabase's AI is on ([apps] metabase-ai).
+	MetabaseAI bool
 }
 
 // Key is a key of the project that apps get: in n8n a credential, in

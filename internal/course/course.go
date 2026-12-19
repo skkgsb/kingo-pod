@@ -135,6 +135,9 @@ type Apps struct {
 	// Variants chooses an app's variant, by app: jupyter = "ml" (part 6m;
 	// apps.App.Variants).
 	Variants map[string]string `toml:"variants"`
+	// MetabaseAI turns Metabase's AI on, Metabot (Frank, 19 Dec 2026:
+	// "Kurszeile"); a key of the course's for "metabase" goes into it.
+	MetabaseAI bool `toml:"metabase-ai"`
 }
 
 // HasApps reports whether the course has apps.
@@ -255,6 +258,13 @@ func forN8n(s Spec, kind string) bool {
 func forHermes(s Spec, kind string) bool {
 	p, _ := s.Provider(kind)
 	return apps.HermesTakes(p, s.Keys[kind].Model)
+}
+
+// forMetabase reports whether Metabase's AI can take the key of the kind
+// (apps.MetabaseTakes).
+func forMetabase(s Spec, kind string) bool {
+	p, _ := s.Provider(kind)
+	return apps.MetabaseTakes(p)
 }
 
 // forAgents reports whether the agents can use a key of the kind: its
@@ -469,6 +479,10 @@ func Parse(data []byte) (Spec, error) {
 			case t == "n8n" && !forN8n(s, kind):
 				return s, fail(fmt.Sprintf("n8n takes the key %s only at the address of %s (address.%s) or of %s (address.%s), and its line names neither",
 					kind, provider.Chat.Title(), provider.Chat, provider.Messages.Title(), provider.Messages), "keys", kind, "for")
+			case t == "metabase" && !forMetabase(s, kind):
+				return s, fail(fmt.Sprintf("Metabase takes a key of OpenRouter or Anthropic for its AI, and the key %s is neither", kind), "keys", kind, "for")
+			case t == "metabase" && !s.Apps.MetabaseAI:
+				return s, fail(fmt.Sprintf(`the key %s is for Metabase, whose AI is off. Turn it on with metabase-ai = true in [apps], or take "metabase" out`, kind), "keys", kind, "for")
 			case t == "hermes" && !forHermes(s, kind):
 				return s, fail(fmt.Sprintf(`Hermes takes a key of OpenRouter or Anthropic, or one at the address of %s (address.%s) whose line is for the agents too, as Hermes takes the model named there: for = ["agents", "hermes"]. The key %s is neither`,
 					provider.Chat.Title(), provider.Chat, kind), "keys", kind, "for")
@@ -561,6 +575,9 @@ func checkApps(s Spec, lines lineMap) error {
 		case !slices.Contains(have, v):
 			return fail(fmt.Sprintf("variants in [apps] chooses the variant %q of %q, but the app versions of kingo-pod %s have only %s", v, a, s.Apps.From, strings.Join(quoted(have), ", ")), "apps", "variants")
 		}
+	}
+	if s.Apps.MetabaseAI && !slices.Contains(s.Apps.On, "metabase") {
+		return fail(`metabase-ai in [apps] turns on Metabase's AI, but on does not name "metabase"`, "apps", "metabase-ai")
 	}
 	if s.PortOffset <= 0 || s.PortOffset > apps.MaxOffset {
 		where := []string{"port-offset"}

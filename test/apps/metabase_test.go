@@ -430,5 +430,38 @@ func TestMetabaseInPodman(t *testing.T) {
 		classroom(t)
 	})
 
+	// its AI where the course turns it on, with the project's key
+	// (Frank, 19 Dec 2026): Metabase checks the key against OpenRouter's
+	// list of models, which answers without a key, so the test's key
+	// passes; no question goes to a model
+	t.Run("its AI, with the course's key", func(t *testing.T) {
+		src := filepath.Join(w.home, "courses", "bi-2027")
+		spec := filepath.Join(src, course.SpecFile)
+		data, _ := os.ReadFile(spec)
+		text := strings.Replace(string(data), "from = \"2.0.0\"\n", "from = \"2.0.0\"\nmetabase-ai = true\n", 1)
+		text = strings.Replace(text, `openrouter = { for = ["agents", "n8n", "langflow"] }`, `openrouter = { for = ["agents", "metabase"] }`, 1)
+		os.WriteFile(spec, []byte(text), 0o644)
+		if code, _, errOut := w.kingo(w.home, "course", "preview", src); code != 0 {
+			t.Fatal(errOut)
+		}
+		w.giveKey(dir)
+		code, _, errOut := w.kingo(dir, "up")
+		if code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+		var props map[string]any
+		if _, out := call(http.DefaultClient, "GET", mbURL+"/api/session/properties", ""); json.Unmarshal([]byte(out), &props) != nil || props["ai-features-enabled?"] != true {
+			t.Errorf("AI: %v", props["ai-features-enabled?"])
+		}
+		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/llm/providers", "", key()...); code != 200 || !strings.Contains(out, `"name":"kingo-pod"`) ||
+			!strings.Contains(out, `"type":"openrouter"`) || strings.Contains(out, fakeKey) {
+			t.Errorf("the connection: %d %.500s", code, out)
+		}
+		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/setting/llm-metabot-provider", "", key()...); code != 200 || !strings.Contains(out, "/z-ai/glm-5.3-flash") {
+			t.Errorf("Metabot's model: %d %.300s", code, out)
+		}
+	})
+
 	t.Logf("Metabase's own memory at the end: %s", mbMemory(t, w, mb))
 }

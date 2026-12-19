@@ -169,7 +169,7 @@ without Podman's socket. The apps:
 | `langflow` | flows; with ragas, statsmodels, NeMo Guardrails and the component Qdrant | 2.7 GB |
 | `qdrant` | a database of vectors, with a key of its own | 0.2 GB |
 | `cloudbeaver` | an SQL workbench in the browser, with the connection `classroom` | 0.7 GB |
-| `metabase` | charts and dashboards on the course's data, with the connection `classroom`; the agents' questions and dashboards in their collection, on their connection `classroom (agents)`; no AI, and nothing goes out by itself | 1.1 GB |
+| `metabase` | charts and dashboards on the course's data, with the connection `classroom`; the agents' questions and dashboards in their collection, on their connection `classroom (agents)`; its AI (Metabot) only with `metabase-ai = true` under `[apps]`, with a key of the course's for `"metabase"` (OpenRouter's or Anthropic's), which kingo-pod puts in through Metabase's API, or the student's typed in its page; otherwise nothing goes out by itself | 1.1 GB |
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt); the agent works in them through jupyter-mcp | 4.6 GB |
 | `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data, for a first neural network; no Julia, no Ipopt | 3.4 GB |
 | `mail` | the mailbox of the mail assistant: a course's, or your own (`kp mailbox`) | 0.1 GB |

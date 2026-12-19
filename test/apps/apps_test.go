@@ -264,8 +264,8 @@ func jupyterAndMail(t *testing.T, w *world, c string) {
 }
 
 // fakeKey looks like an OpenRouter key to kingo (the shape of goodKey in
-// internal/cli, which GitHub's scan of secrets lets through); nothing in
-// the test sends it to OpenRouter.
+// internal/cli, which GitHub's scan of secrets lets through); only
+// Metabase's check of its AI's key sends it to OpenRouter.
 const fakeKey = "sk-or-v1-0123456789abcdef0123456789abcdef7e1b"
 
 // giveKey puts fakeKey into keys.toml and gives it to the project in dir,

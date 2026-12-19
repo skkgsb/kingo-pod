@@ -22,7 +22,7 @@ const metabaseKeyName = "kingo-pod"
 // 6 Dec 2026, the research's recommendations): Metabase's long-term-support
 // line, set up without clicks, with the connection classroom as the role
 // student. The agents have a key of their own (metabase_agents.go; Frank,
-// 19 Dec 2026). No AI.
+// 19 Dec 2026). Its AI only where the course turns it on (metabase_ai.go).
 func init() {
 	appHooks["metabase"] = hooks{
 		env: func(r runCtx) map[string]string {
@@ -36,7 +36,8 @@ func init() {
 				// nothing leaves the laptop by itself, and no examples: kingo
 				// 1.x's setup turned the tracking on without anyone noticing
 				"MB_ANON_TRACKING_ENABLED": "false", "MB_CHECK_FOR_UPDATES": "false",
-				"MB_LOAD_SAMPLE_CONTENT": "false", "MB_AI_FEATURES_ENABLED": "false",
+				// its AI only where the course turns it on (metabase_ai.go)
+				"MB_LOAD_SAMPLE_CONTENT": "false", "MB_AI_FEATURES_ENABLED": strconv.FormatBool(r.c.MetabaseAI),
 				"MB_SITE_URL": fmt.Sprintf("http://localhost:%d", r.c.HostPort(r.a)),
 			}
 		},
@@ -90,7 +91,10 @@ func (m *Manager) setUpMetabase(ctx context.Context, c Course, sec *Secrets, sav
 	if err != nil {
 		return err // or Metabase did not answer: the key stays
 	}
-	return m.metabaseAgents(ctx, c, sec, save)
+	if err := m.metabaseAgents(ctx, c, sec, save); err != nil {
+		return err
+	}
+	return m.metabaseAI(ctx, c, sec, save)
 }
 
 // errNoKey: kingo-pod has no key for Metabase yet.

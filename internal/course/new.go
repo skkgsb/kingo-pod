@@ -94,6 +94,10 @@ lines = []
 # from = "SET"
 # Some apps come in variants, with other packages. To choose one, add a
 # line to [apps], for example: variants = { jupyter = "ml" }
+# Metabase's AI, Metabot, is off. To turn it on, add a line to [apps]:
+# metabase-ai = true. It sends the model the names of the tables and
+# columns, some of their values and the rows of its queries. Add "metabase"
+# to a key's line below to give it that key.
 VARIANTLIST
 # The agents of the course can turn documents and slides into PDF and
 # pictures, to check them by eye, and recalculate the formulas of a

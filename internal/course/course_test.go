@@ -167,7 +167,7 @@ func TestParseErrors(t *testing.T) {
 		{"title = \"ABP\"\nversion = \"1.0.0\"\n", "in kingo-pod-course.toml, the sentence in changes is missing. Write one sentence"},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\"] }\nnaver = { for = [\"agents\"] }\n", `on line 7 of kingo-pod-course.toml, kingo-pod knows no provider of the kind naver for the agents. It knows openrouter and anthropic. For another provider, name it and the address of each API it offers in the line of the key, such as name = "KT" and address.openai-chat = "https://api.example.com/v1"`},
 		{head + "\n[keys]\nopenrouter = { for = [\"agents\", \"agents\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter names "agents" twice`},
-		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "hermes", "langflow", "n8n"`},
+		{head + "\n[keys]\nopenrouter = { for = [\"chat\"] }\n", `on line 6 of kingo-pod-course.toml, the key openrouter is for "chat", which kingo-pod does not know. A key can be for one of these: "agents", "hermes", "langflow", "metabase", "n8n"`},
 		{head + "\n[keys]\nopenrouter = {}\n", "on line 6 of kingo-pod-course.toml, say who uses the key openrouter"},
 		// a key Hermes cannot take (forHermes, part V)
 		{head + "\n[keys]\nnaver = { for = [\"n8n\", \"hermes\"] }\n", `on line 6 of kingo-pod-course.toml, Hermes takes a key of OpenRouter or Anthropic, or one at the address of OpenAI's Chat Completions API (address.openai-chat) whose line is for the agents too, as Hermes takes the model named there: for = ["agents", "hermes"]. The key naver is neither`},
@@ -400,5 +400,23 @@ func TestRightsInApps(t *testing.T) {
 	}
 	if _, err := Parse([]byte(head + "\n[agents]\nrights-in-apps = \"yours\"\n")); err == nil || !strings.Contains(err.Error(), "the course has none") {
 		t.Errorf("without apps: %v", err)
+	}
+}
+
+// [apps] metabase-ai turns Metabase's AI on; a key for "metabase" needs
+// it, and is OpenRouter's or Anthropic's (Frank, 19 Dec 2026).
+func TestMetabaseAI(t *testing.T) {
+	head := "title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\nport-offset = 30\n"
+	if s, err := Parse([]byte(head + "[keys]\nopenrouter = { for = [\"agents\", \"metabase\"] }\n[apps]\non = [\"metabase\"]\nfrom = \"2.0.0\"\nmetabase-ai = true\n")); err != nil || !s.Apps.MetabaseAI {
+		t.Errorf("on: %v %+v", err, s.Apps)
+	}
+	for text, want := range map[string]string{
+		"[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\nmetabase-ai = true\n":                                                                                                                             `metabase-ai in [apps] turns on Metabase's AI, but on does not name "metabase"`,
+		"[keys]\nopenrouter = { for = [\"metabase\"] }\n[apps]\non = [\"metabase\"]\nfrom = \"2.0.0\"\n":                                                                                             "the key openrouter is for Metabase, whose AI is off",
+		"[keys]\nkt = { for = [\"agents\", \"metabase\"], name = \"KT\", address.openai-chat = \"https://api.kt.example/v1\" }\n[apps]\non = [\"metabase\"]\nfrom = \"2.0.0\"\nmetabase-ai = true\n": "Metabase takes a key of OpenRouter or Anthropic for its AI, and the key kt is neither",
+	} {
+		if _, err := Parse([]byte(head + text)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", text, err)
+		}
 	}
 }

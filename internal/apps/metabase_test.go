@@ -41,11 +41,15 @@ type fakeMetabase struct {
 	dataGraph   map[string]any
 	collGraph   map[string]map[string]any
 	graphPuts   int
+	// the connections for its AI, by key, and the model Metabot asks
+	llm     map[string]map[string]any
+	metabot string
+	llmPuts int
 }
 
 func newFakeMetabase() *fakeMetabase {
 	return &fakeMetabase{token: "setup-123", sessions: map[string]bool{}, keys: map[int]string{}, names: map[int]string{}, keyGroups: map[int]int{},
-		groups: map[string]int{}, collections: map[string]int{}, dataGraph: map[string]any{}, collGraph: map[string]map[string]any{}}
+		groups: map[string]int{}, collections: map[string]int{}, dataGraph: map[string]any{}, collGraph: map[string]map[string]any{}, llm: map[string]map[string]any{}}
 }
 
 var mbCredentials = regexp.MustCompile(`UPDATE auth_identity SET credentials = '([^']+)'.*RETURNING`)
@@ -150,6 +154,34 @@ func (f *fakeMetabase) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case route == "POST /api/permissions/group":
 		f.groups[body["name"].(string)] = 10 + len(f.groups)
 		answer(200, map[string]any{"id": f.groups[body["name"].(string)], "name": body["name"]})
+	case route == "GET /api/llm/providers":
+		var list []map[string]any
+		for k, p := range f.llm {
+			list = append(list, map[string]any{"key": k, "type": p["type"], "name": p["name"], "source": "db"})
+		}
+		answer(200, list)
+	case route == "POST /api/llm/providers":
+		k := body["type"].(string)
+		if f.llm[k] != nil {
+			k += "-2"
+		}
+		f.llmPuts++
+		f.llm[k] = body
+		if f.metabot == "" {
+			f.metabot = k + "/" + body["model"].(string)
+		}
+		answer(200, map[string]any{"key": k, "type": body["type"], "name": body["name"], "source": "db"})
+	case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/llm/providers/"):
+		k := strings.TrimPrefix(r.URL.Path, "/api/llm/providers/")
+		f.llmPuts++
+		f.llm[k]["config"] = body["config"]
+		answer(200, nil)
+	case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/llm/providers/"):
+		delete(f.llm, strings.TrimPrefix(r.URL.Path, "/api/llm/providers/"))
+		answer(200, nil)
+	case route == "PUT /api/setting/llm-metabot-provider":
+		f.metabot = body["value"].(string)
+		answer(204, nil)
 	case route == "GET /api/user/current":
 		answer(200, map[string]any{"id": 1})
 	case route == "GET /api/collection":
@@ -389,10 +421,16 @@ func TestMetabaseHooks(t *testing.T) {
 	if login, has := Login("metabase", sec); !has || login != nil {
 		t.Errorf("login before: %v %v", login, has)
 	}
-	// the agent gets nothing of it: it has the database itself
+	// the agent gets nothing of it before kp up made its key
 	if access := AgentAccess(c, sec); slices.Contains(access.Ports, 5028) || len(access.Env) != 0 {
 		t.Errorf("the agent: %+v", access)
 	}
+	// its AI where the course turns it on
+	c.MetabaseAI = true
+	if _, env := (&Manager{TZ: "Asia/Seoul"}).runArgs(c, a, sec, true, map[string]string{"metabase": "10.89.3.17"}); !slices.Contains(env, "MB_AI_FEATURES_ENABLED=true") {
+		t.Errorf("AI on: %v", env)
+	}
+	c.MetabaseAI = false
 	// its own role and database, which nobody else connects to
 	sql := initSQL(sec)
 	for _, want := range []string{"CREATE ROLE metabase LOGIN", "ALTER ROLE metabase PASSWORD 'metabasepw'", "CREATE DATABASE metabase OWNER metabase",
@@ -416,5 +454,52 @@ func TestMetabaseHooks(t *testing.T) {
 	if named := s.Named(); named["kingo-pod's key for Metabase"] != "mb_abc" || named["your password for Metabase"] != "Kingo2-def" ||
 		named["Metabase's password for PostgreSQL"] != s.Postgres.Metabase {
 		t.Errorf("named: %v", named)
+	}
+}
+
+// Metabase's AI where the course turns it on: the project's key that the
+// course gives it goes into its connections, with the model, once; a new
+// key in place; without a key the connection goes (Frank, 19 Dec 2026).
+func TestMetabaseAI(t *testing.T) {
+	c, f, m, sec, said := metabaseCourse(t)
+	ctx := context.Background()
+	save := func() error { return SaveSecrets(m.Secrets, *sec) }
+	setUp := appHooks["metabase"].setUp
+	c.Keys = []Key{testKey("openrouter", "sk-or-v1-first", "metabase")}
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 0 || len(*said) != 0 {
+		t.Fatalf("AI off: %v %v %v", err, f.llm, *said)
+	}
+	c.MetabaseAI = true
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(*said) != 0 {
+		t.Fatalf("%v %v", err, *said)
+	}
+	p := f.llm["openrouter"]
+	if p == nil || p["name"] != metabaseAIName || fmt.Sprint(p["config"]) != "map[api-key:sk-or-v1-first]" || f.metabot != "openrouter/z-ai/glm-5.3-flash" {
+		t.Errorf("the connection: %v, Metabot asks %q", f.llm, f.metabot)
+	}
+	puts := f.llmPuts
+	if err := setUp(ctx, m, c, sec, save); err != nil || f.llmPuts != puts {
+		t.Errorf("again: %v, %d puts", err, f.llmPuts-puts)
+	}
+	// a new key, in place; a model of the project's
+	c.Keys = []Key{testKey("openrouter", "sk-or-v1-second", "metabase")}
+	c.Keys[0].Model = "anthropic/claude-haiku-4.5"
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 1 || fmt.Sprint(f.llm["openrouter"]["config"]) != "map[api-key:sk-or-v1-second]" ||
+		f.metabot != "openrouter/anthropic/claude-haiku-4.5" {
+		t.Errorf("a new key: %v %v %q", err, f.llm, f.metabot)
+	}
+	// OpenRouter's over Anthropic's, and a key not for Metabase not at all
+	c.Keys = append(c.Keys, testKey("anthropic", "sk-ant-api03-x", "metabase"), testKey("deepseek", "sk-x", "n8n"))
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 1 || f.llm["openrouter"] == nil {
+		t.Errorf("two keys: %v %v", err, f.llm)
+	}
+	c.Keys = c.Keys[1:2]
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 1 || f.llm["anthropic"] == nil || f.metabot != "anthropic/claude-sonnet-4-6" {
+		t.Errorf("Anthropic's: %v %v %q", err, f.llm, f.metabot)
+	}
+	// no key for it: the student types one in Metabase's page
+	c.Keys = nil
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 0 {
+		t.Errorf("no key: %v %v", err, f.llm)
 	}
 }

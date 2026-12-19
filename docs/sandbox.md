@@ -115,7 +115,17 @@ locks on this page may not hold; NF1 and NF2 show two of them
     questions on it. A connection the student adds later gives All Users
     questions on it again, the agents too. Metabase marks its connections
     read-only, which does not stop a write (its driver's source): what a
-    question may do is the role's.
+    question may do is the role's. Where the course turns Metabase's AI on
+    (`metabase-ai = true`), Metabase also opens its MCP server and its
+    Agent API (`/api/agent/v1/`), which take the same key with the same
+    rights. Metabot itself sends the provider table and column names,
+    sample values and the rows of the queries it runs; Metabase 0.64 has
+    no setting against it without its paid features. kingo-pod puts the
+    course's key into Metabase's own database (`/api/llm/providers`),
+    unencrypted, as kingo-pod sets no `MB_ENCRYPTION_SECRET_KEY` (read in
+    Metabase's source, not checked in a dump); a key the student types in
+    Metabase's page lands there too. Turning the AI off again leaves
+    such a key in that database.
   - This is the agents' limited rights in the apps. With `kp projects
     agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
     `[agents]` in the course, they get logins of their own with the
