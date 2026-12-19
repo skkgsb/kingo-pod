@@ -124,8 +124,11 @@ locks on this page may not hold; NF1 and NF2 show two of them
     course's key into Metabase's own database (`/api/llm/providers`),
     unencrypted, as kingo-pod sets no `MB_ENCRYPTION_SECRET_KEY` (read in
     Metabase's source, not checked in a dump); a key the student types in
-    Metabase's page lands there too. Turning the AI off again leaves
-    such a key in that database.
+    Metabase's page lands there too. kingo-pod takes its own out again
+    when the course turns the AI off. With the student's rights in the
+    apps, the agents' key is an administrator's: it can point that
+    connection at another address, and Metabase then sends the stored key
+    there, as an n8n workflow can use every key in n8n.
   - This is the agents' limited rights in the apps. With `kp projects
     agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
     `[agents]` in the course, they get logins of their own with the

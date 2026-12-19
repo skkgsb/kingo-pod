@@ -1,12 +1,9 @@
 package apps
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -23,25 +20,18 @@ import (
 // metabaseAIName is the name of the connection kingo-pod puts in.
 const metabaseAIName = "kingo-pod"
 
-// metabaseAnthropicModel is the model Metabot asks with an Anthropic key
-// for which the project names none, as Hermes'.
-const metabaseAnthropicModel = hermesAnthropicModel
-
 // metabaseRouteOf is the connection type and the model of a key at the
 // provider p, for the model the project names ("" for none), and its rank
-// among the project's keys: OpenRouter's first, then Anthropic's. ok is
-// false for a key Metabase cannot take: a provider the course or the
-// student names by its address.
+// among the project's keys: as Hermes takes them (hermesRouteOf), OpenRouter's
+// first, then Anthropic's, with the same models. ok is false for a key
+// Metabase cannot take: one at a provider the course or the student names
+// by its address.
 func metabaseRouteOf(p provider.Provider, model string) (typ, ref string, rank int, ok bool) {
-	switch {
-	case p.Named():
+	r, rank, ok := hermesRouteOf(p, model)
+	if !ok || r.Provider == "custom" {
 		return "", "", 0, false
-	case p.Kind == provider.OpenRouter.Kind:
-		return "openrouter", cmp.Or(model, keys.KingoModel), 0, true
-	case p.Kind == provider.Anthropic.Kind:
-		return "anthropic", cmp.Or(model, metabaseAnthropicModel), 1, true
 	}
-	return "", "", 0, false
+	return r.Provider, r.Model, rank, true
 }
 
 // MetabaseTakes reports whether Metabase's AI can take a key at the
@@ -54,14 +44,12 @@ func MetabaseTakes(p provider.Provider) bool {
 // metabaseAIKey is the project's key Metabase's AI takes, of those the
 // course gives it, with its connection type and model.
 func metabaseAIKey(c Course) (k Key, typ, model string, ok bool) {
-	best := 0
-	for _, each := range c.Keys {
-		if !slices.Contains(each.Apps, "metabase") {
-			continue
-		}
-		if t, m, rank, can := metabaseRouteOf(each.Provider, each.Model); can && (!ok || rank < best) {
-			best, k, typ, model, ok = rank, each, t, m, true
-		}
+	k, ok = bestKey(c, "metabase", func(k Key) (int, bool) {
+		_, _, rank, ok := metabaseRouteOf(k.Provider, k.Model)
+		return rank, ok
+	})
+	if ok {
+		typ, model, _, _ = metabaseRouteOf(k.Provider, k.Model)
 	}
 	return k, typ, model, ok
 }

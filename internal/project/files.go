@@ -599,10 +599,11 @@ func appsSection(names []string, r apps.Rights) string {
 		}
 	}
 	if slices.Contains(names, "mail") {
+		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql`")
 		if yours {
-			b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql`, also when it holds a mailbox of the student's own.\n")
+			b.WriteString(", also when it holds a mailbox of the student's own.\n")
 		} else {
-			b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql` while it holds the course's mailbox; your role cannot read a mailbox of the student's own.\n")
+			b.WriteString(" while it holds the course's mailbox; your role cannot read a mailbox of the student's own.\n")
 		}
 	}
 	if slices.Contains(names, "langflow") {

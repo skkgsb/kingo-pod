@@ -88,8 +88,10 @@ type App struct {
 	// Keys: the app gets the project's keys for models (Skizze, "Keys für
 	// Langflow und n8n"). Never an app in which the agent can run code:
 	// Hermes runs code, but no agent of kp's sandbox reaches it (Apart, no
-	// port, its Workspace outside every project).
-	Keys bool
+	// port, its Workspace outside every project). ByLine: only a key that
+	// the course's line gives it, never a key of a kind the course does
+	// not name (Metabase's AI keeps it in its database).
+	Keys, ByLine bool
 	// Anew says what starting the app anew means, as the student reads it
 	// in kp undo ("an empty n8n: …"); Holds what kp undo brings back of it
 	// ("workflows and credentials"). "": kp undo does not offer it.
@@ -207,7 +209,7 @@ var table = []App{
 	// Memory: -Xmx1g and what the JVM takes beside it, as its own memory
 	// (memory.stat anon), not the files it read: 1.25 to 1.28 GB once warm
 	// (CI run 47545168756). Disk: 1.09 GB (CI run 47538822268).
-	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Keys: true, Memory: 1536, Disk: 1090,
+	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Keys: true, ByLine: true, Memory: 1536, Disk: 1090,
 		Anew: "an empty Metabase: your questions and dashboards go", Holds: "questions, dashboards and collections",
 		// its log of each query (in monthly parts: query_execution_2027_01)
 		// and how long each took, of its own tasks (sync, scans), of what
@@ -400,7 +402,8 @@ type Course struct {
 	// apps; "" is Limited. YoursLogins: a project of the course has
 	// Rights Yours, so the logins with the student's rights stay; kp up
 	// takes them back once no project has (the secrets are the course's:
-	// two projects must not take them from each other in turn).
+	// two projects must not take them from each other in turn). Up sets
+	// it from Manager.YoursLogins.
 	Rights      Rights
 	YoursLogins bool
 	// MetabaseAI: Metabase's AI is on ([apps] metabase-ai).

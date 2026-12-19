@@ -15,9 +15,9 @@ func init() {
 		// psql finds PostgreSQL by these (kingo 1.4); the agent knows only
 		// its own role's password: agent's, or with the student's rights
 		// agent_yours's, which has student's rights and agent's (initSQL)
-		agent: func(c Course, a App, sec Secrets) map[string]string {
+		agent: func(c Course, a App, sec Secrets, yours bool) map[string]string {
 			user, pass := "agent", sec.Postgres.Agent
-			if c.Rights == Yours && sec.Postgres.AgentYours != "" {
+			if yours {
 				user, pass = AgentYoursRole, sec.Postgres.AgentYours
 			}
 			if pass == "" {
@@ -26,5 +26,6 @@ func init() {
 			return map[string]string{"PGHOST": "127.0.0.1", "PGPORT": strconv.Itoa(c.HostPort(a)), "PGUSER": user,
 				"PGDATABASE": "classroom", "PGPASSWORD": pass}
 		},
+		yours: func(sec Secrets) string { return sec.Postgres.AgentYours },
 	}
 }

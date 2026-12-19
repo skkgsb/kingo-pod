@@ -58,6 +58,10 @@ type Manager struct {
 	BeforeNewVersions func(ctx context.Context, was Course) error
 	// Lock is the file of the lock of all apps (see Hold); "": none.
 	Lock string
+	// YoursLogins says whether a project of the course gives its agents
+	// the student's rights (Course.YoursLogins), when Up starts; ok is
+	// false when it cannot tell. nil: Up takes Course.YoursLogins.
+	YoursLogins func(course string) (yours, ok bool)
 	// Needed are the courses on this laptop, every version kingo-pod
 	// keeps of each, whose apps' images stay (part U, images.go); an error
 	// when it cannot tell. nil: only kp uninstall with its data deletes
@@ -281,6 +285,10 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	sec, err := EnsureSecrets(m.Secrets)
 	if err != nil {
 		return err
+	}
+	if m.YoursLogins != nil { // else, or when it cannot tell, they stay as they are
+		yours, ok := m.YoursLogins(c.Name)
+		c.YoursLogins = yours || !ok && sec.Postgres.AgentYours != ""
 	}
 	if yoursSecrets(c, &sec) {
 		if err := SaveSecrets(m.Secrets, sec); err != nil {

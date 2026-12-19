@@ -51,9 +51,9 @@ func init() {
 		},
 		// the agents' key: with limited rights for their connection and
 		// collection, with the student's in the group Administrators
-		agent: func(c Course, a App, sec Secrets) map[string]string {
+		agent: func(c Course, a App, sec Secrets, yours bool) map[string]string {
 			key := sec.Metabase.AgentKey
-			if c.Rights == Yours && sec.Metabase.YoursKey != "" {
+			if yours {
 				key = sec.Metabase.YoursKey
 			}
 			if key == "" {
@@ -61,6 +61,7 @@ func init() {
 			}
 			return map[string]string{"METABASE_URL": c.LocalURL(a), "METABASE_API_KEY": key}
 		},
+		yours: func(sec Secrets) string { return sec.Metabase.YoursKey },
 		login: func(sec Secrets) [][2]string {
 			if sec.Metabase.Email == "" {
 				return nil
@@ -81,11 +82,11 @@ func init() {
 // not keep the other out (code review, 19 Dec 2026).
 func (m *Manager) setUpMetabase(ctx context.Context, c Course, sec *Secrets, save func() error) error {
 	var dbs []metabaseDB
-	err := errNoKey
+	var err error
 	if sec.Metabase.KingoKey != "" {
 		dbs, err = m.metabaseDatabases(ctx, m.metabaseAPI(c, *sec))
 	}
-	if keyGone(err) || err == errNoKey {
+	if sec.Metabase.KingoKey == "" || keyGone(err) {
 		if err := m.metabaseAdmin(ctx, c, sec, save); err != nil {
 			return err
 		}
@@ -101,9 +102,6 @@ func (m *Manager) setUpMetabase(ctx context.Context, c Course, sec *Secrets, sav
 	}
 	return errors.Join(m.metabaseAgents(ctx, c, key, dbs, classroom, sec, save), m.metabaseAI(ctx, c, sec, save))
 }
-
-// errNoKey: kingo-pod has no key for Metabase yet.
-var errNoKey = errors.New("no key yet")
 
 // metabaseAPI is Metabase's API with kingo-pod's key.
 func (m *Manager) metabaseAPI(c Course, sec Secrets) api {

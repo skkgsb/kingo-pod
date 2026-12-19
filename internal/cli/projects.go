@@ -1037,8 +1037,9 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	var rights []choice
+	now := a.rightsInApps(p)
 	if p.Course != "" {
-		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", a.rightsInApps(p)), "rights"})
+		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
 	}
 	var open []choice
 	for _, sc := range shortcut.All {
@@ -1083,7 +1084,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	case "libreoffice":
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
 	case "rights":
-		return a.chooseRights(l, p)
+		return a.chooseRights(l, p, now)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

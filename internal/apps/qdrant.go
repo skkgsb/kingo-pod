@@ -29,7 +29,7 @@ func init() {
 				"QDRANT__TELEMETRY_DISABLED": "true",
 			}
 		},
-		agent: func(c Course, a App, sec Secrets) map[string]string {
+		agent: func(c Course, a App, sec Secrets, _ bool) map[string]string {
 			key := sec.Get("qdrant", "api-key")
 			if key == "" {
 				return nil

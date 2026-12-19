@@ -336,8 +336,8 @@ kp projects agent-rights-in-apps yours
 
 **With your rights, the agent can delete what you made in the apps.** It
 can then change and delete the course's data, your workflows, your
-questions and dashboards, make credentials in n8n, and read a mailbox of
-your own. A web page or a file that tricks the agent can make it do all of
+questions and dashboards, make credentials in n8n, read a mailbox of
+your own, and get at the key that Metabase's AI holds. A web page or a file that tricks the agent can make it do all of
 that. Save a moment with `kp undo` first, so that you can go back. To take
 your rights back, type `kp projects agent-rights-in-apps limited`:
 kingo-pod takes back the agent's logins with your rights at the next start

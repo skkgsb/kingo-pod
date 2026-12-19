@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -24,13 +25,8 @@ func (a *App) rightsCmd() *cobra.Command {
 		Use:   "agent-rights-in-apps limited|yours [<folder>]",
 		Short: "what its agents may do in the apps: limited or yours",
 		Long: "Says what the agents of a project may do in its course's apps.\n\n" +
-			"  limited  They read the course's data and build their own tables,\n" +
-			"           workflows and charts, but change and delete nothing of yours,\n" +
-			"           and read no mailbox of your own.\n" +
-			"  yours    They may do in the apps what you may do there: change and\n" +
-			"           delete the course's data, your workflows and your charts, and\n" +
-			"           read a mailbox of your own.\n\n" +
-			"It counts from the agents' next start. A course may choose for its\n" +
+			rightsHelp(apps.Limited) + rightsHelp(apps.Yours) +
+			"\nIt counts from the agents' next start. A course may choose for its\n" +
 			"project; what you choose here counts over it.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -47,13 +43,37 @@ func (a *App) rightsCmd() *cobra.Command {
 	}
 }
 
+// rightsHelp is the line of r in the command's help: rightsWords, wrapped
+// to fit 80 columns.
+func rightsHelp(r apps.Rights) string {
+	var out, line strings.Builder
+	line.WriteString(fmt.Sprintf("  %-8s ", r))
+	words := strings.Fields(rightsWords[r])
+	words[0] = strings.ToUpper(words[0][:1]) + words[0][1:]
+	words[len(words)-1] += "."
+	for _, w := range words {
+		if line.Len()+1+len(w) > 78 {
+			out.WriteString(strings.TrimRight(line.String(), " ") + "\n")
+			line.Reset()
+			line.WriteString(strings.Repeat(" ", 11))
+		}
+		line.WriteString(w + " ")
+	}
+	out.WriteString(strings.TrimRight(line.String(), " ") + "\n")
+	return out.String()
+}
+
 // setRights gives p's agents the rights r in its course's apps, from their
 // next start; the student's choice counts over the course's.
 func (a *App) setRights(l *project.List, p *project.Project, r apps.Rights) error {
 	if p.Course == "" {
 		return fmt.Errorf("the project %s has no course, so its agents reach no apps", p.Name)
 	}
-	had := a.rightsInApps(p)
+	return a.setRightsFrom(l, p, a.rightsInApps(p), r)
+}
+
+// setRightsFrom is setRights for p, whose agents have had now.
+func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rights) error {
 	if p.RightsInApps != string(r) { // also the course's: the student's choice counts over a later course's
 		p.RightsInApps = string(r)
 		if err := a.saveProjects(l); err != nil {
@@ -79,7 +99,7 @@ func (a *App) setRights(l *project.List, p *project.Project, r apps.Rights) erro
 func (a *App) rightsInApps(p *project.Project) apps.Rights {
 	var spec *course.Spec
 	if p.Course != "" {
-		if in, err := course.Installed(a.Places.Courses(), p.Course); err == nil && in != nil {
+		if in := a.courseOf(p.Course); in != nil {
 			spec = &in.Spec
 		}
 	}
@@ -99,25 +119,29 @@ func rightsIn(p *project.Project, spec *course.Spec) apps.Rights {
 	return apps.Limited
 }
 
-// yoursLogins reports whether a project of the course name, whose spec is
-// spec, gives its agents the student's rights: the logins with them stay
-// while one does (apps.Course.YoursLogins).
-func (a *App) yoursLogins(name string, spec *course.Spec) bool {
+// yoursLogins reports whether a project of the course name gives its
+// agents the student's rights: the logins with them stay while one does
+// (apps.Manager.YoursLogins). ok is false when kingo-pod cannot tell.
+func (a *App) yoursLogins(name string) (yours, ok bool) {
 	l, err := a.loadProjects()
 	if err != nil {
-		return false
+		return false, false
+	}
+	var spec *course.Spec
+	if in := a.courseOf(name); in != nil {
+		spec = &in.Spec
 	}
 	for i := range l.Projects {
 		if q := &l.Projects[i]; q.Course == name && rightsIn(q, spec) == apps.Yours {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, true
 }
 
-// chooseRights asks which rights p's agents get in the apps.
-func (a *App) chooseRights(l *project.List, p *project.Project) error {
-	now := a.rightsInApps(p)
+// chooseRights asks which rights p's agents get in the apps; they have
+// now.
+func (a *App) chooseRights(l *project.List, p *project.Project, now apps.Rights) error {
 	var list []choice
 	for _, r := range []apps.Rights{apps.Limited, apps.Yours} {
 		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsWords[r]), string(r)})
@@ -126,5 +150,5 @@ func (a *App) chooseRights(l *project.List, p *project.Project) error {
 	if err != nil {
 		return err
 	}
-	return a.setRights(l, p, apps.Rights(picked))
+	return a.setRightsFrom(l, p, now, apps.Rights(picked))
 }

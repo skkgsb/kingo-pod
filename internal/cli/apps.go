@@ -397,6 +397,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
 	m.Needed = a.neededCourses
+	m.YoursLogins = a.yoursLogins
 	return m, nil
 }
 
@@ -594,7 +595,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
-	c.Rights, c.YoursLogins = rightsIn(p, &cur.Spec), a.yoursLogins(p.Course, &cur.Spec)
+	c.Rights = rightsIn(p, &cur.Spec)
 	return c, nil
 }
 
@@ -631,9 +632,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 		if use, ok := spec.Keys[kind]; ok {
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
 		} else {
-			// Metabase's AI keeps a key in its database: only one the
-			// course's line gives it (code review, 19 Dec 2026)
-			to = slices.DeleteFunc(to, func(app string) bool { return app == "metabase" })
+			to = slices.DeleteFunc(to, func(app string) bool { a, _ := apps.Lookup(app); return a.ByLine })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
 			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),

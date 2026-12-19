@@ -120,7 +120,7 @@ func (m *Manager) metabaseAgentsRights(ctx context.Context, key api, all, agents
 	}
 	slotName := slot("metabase", "agents' rights")
 	want := sumOf(all, agents, classroom, theirs, collection)
-	if collection != 0 && sec.Sums[slotName] == want {
+	if sec.Sums[slotName] == want { // a sum names a collection that is there
 		return nil
 	}
 	// All Users first: a collection made at the root takes the root's rights
@@ -167,49 +167,41 @@ func (m *Manager) metabaseAgentsRights(ctx context.Context, key api, all, agents
 	return sec.note(slotName, sumOf(all, agents, classroom, theirs, collection), save)
 }
 
-// metabaseKey makes Metabase's API key called name in the group group
-// when want and kingo has none that works, and takes it back when not
-// want: by its name, as Metabase keeps a name once.
+// metabaseKey keeps Metabase's API key called name, in the group group,
+// as want says (keepKey): by its name, as Metabase keeps a name once.
 func (m *Manager) metabaseKey(ctx context.Context, c Course, key api, name string, group int, into *string, want bool, save func() error) error {
-	if want && *into != "" {
-		err := m.appAPI(c, "metabase", header("X-API-Key", *into)).do(ctx, "GET", "/api/user/current", nil, nil)
-		if !keyGone(err) {
-			return err // it works, or Metabase did not answer: it stays
-		}
-	}
-	if !want && *into == "" {
-		return nil
-	}
-	var keys []struct {
-		ID   int    `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := key.do(ctx, "GET", "/api/api-key", nil, &keys); err != nil {
-		return err
-	}
-	for _, k := range keys {
-		if k.Name == name {
-			if err := key.do(ctx, "DELETE", "/api/api-key/"+strconv.Itoa(k.ID), nil, nil); err != nil {
-				return fmt.Errorf("Metabase did not delete the API key %q: %w", name, err)
+	return keepKey(into, want, save,
+		func(k string) error {
+			return m.appAPI(c, "metabase", header("X-API-Key", k)).do(ctx, "GET", "/api/user/current", nil, nil)
+		},
+		func() error {
+			var keys []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
 			}
-		}
-	}
-	*into = ""
-	if err := save(); err != nil {
-		return err
-	}
-	if !want {
-		return nil
-	}
-	var made struct {
-		Key string `json:"unmasked_key"`
-	}
-	if err := key.do(ctx, "POST", "/api/api-key", map[string]any{"group_id": group, "name": name}, &made); err != nil {
-		return fmt.Errorf("Metabase did not make the API key %q: %w", name, err)
-	}
-	if made.Key == "" {
-		return fmt.Errorf("Metabase did not give the API key %q", name)
-	}
-	*into = made.Key
-	return save()
+			if err := key.do(ctx, "GET", "/api/api-key", nil, &keys); err != nil {
+				return err
+			}
+			for _, k := range keys {
+				if k.Name == name {
+					if err := key.do(ctx, "DELETE", "/api/api-key/"+strconv.Itoa(k.ID), nil, nil); err != nil {
+						return fmt.Errorf("Metabase did not delete the API key %q: %w", name, err)
+					}
+				}
+			}
+			return nil
+		},
+		func(into *string) error {
+			var made struct {
+				Key string `json:"unmasked_key"`
+			}
+			if err := key.do(ctx, "POST", "/api/api-key", map[string]any{"group_id": group, "name": name}, &made); err != nil {
+				return fmt.Errorf("Metabase did not make the API key %q: %w", name, err)
+			}
+			if made.Key == "" {
+				return fmt.Errorf("Metabase did not give the API key %q", name)
+			}
+			*into = made.Key
+			return save()
+		})
 }
