@@ -76,7 +76,11 @@ func (a *App) projectsCmd() *cobra.Command {
 	load := &cobra.Command{
 		Use:   "load <file> [<folder>]",
 		Short: "load a packed file; it saves the project first",
-		Args:  cobra.RangeArgs(1, 2),
+		Long: "Loads a packed file into a project of its course, after saving the project:\n" +
+			"the project in the folder you name, else the one whose folder you are in.\n" +
+			"Outside a project's folder, with two projects of the course or more, it asks\n" +
+			"first which project.",
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.loadPacked(c.Context(), args[0], firstArg(args[1:]))
 		},
@@ -415,10 +419,11 @@ func (r reason) String() string {
 		"it is the project without a course that you used last", "it is your playground"}[r]
 }
 
-// pick is the project kp undo, kp backup and kp projects pack and load
-// take without a folder: the one whose folder the student is in, else the
-// one used last whose folder is there, a course's too; nil if none. kp undo
-// and pack ask first when there are two projects or more (asking).
+// pick is the project kp undo, kp backup and kp projects pack take
+// without a folder: the one whose folder the student is in, else the one
+// used last whose folder is there, a course's too; nil if none. kp undo and
+// pack ask first when there are two projects or more (asking). kp projects
+// load takes pickFor.
 func (a *App) pick(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
 		return p
@@ -514,7 +519,7 @@ func quiet(pick func(*project.List, string) *project.Project) picker {
 // asking is a picker that takes what pick takes, but outside a project's
 // folder, in a terminal, with two projects or more that keep takes (nil:
 // any), it asks which, with the cursor on pick's (Frank, 18 Dec 2026: kp
-// up, kp undo and kp projects pack). The one picked counts as used last,
+// up, kp undo and kp projects pack; 19 Dec: kp projects load). The one picked counts as used last,
 // so that the quiet commands follow it.
 func (a *App) asking(title string, pick func(*project.List, string) *project.Project, keep func(*project.Project) bool) picker {
 	return func(l *project.List, cwd string) (*project.Project, error) {

@@ -122,7 +122,9 @@ func Write(home, kingo string, want []string) (made, removed []string, err error
 
 // Unlisted is the preferences of pbs as defaults export writes them (an
 // XML property list), without kingo's lines, those whose key starts with
-// kingo's ID (StatusKey), also of older titles; n is how many went. The
+// kingo's ID: in NSServicesStatus (StatusKey), also of older titles, and
+// wherever else pbs keeps kingo's entries, which go with them; n is how
+// many went. The
 // rest stays as it was, byte for byte: the lines of other Quick Actions,
 // and every value's type, which defaults read would not keep.
 func Unlisted(prefs []byte) (out []byte, n int, err error) {

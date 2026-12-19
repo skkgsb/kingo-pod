@@ -515,16 +515,18 @@ func (a *App) uninstall(yes, all bool) error {
 		}
 	}
 	if a.GOOS == "darwin" {
-		_, removed, err := rightclick.Write(a.Places.Home, "", nil)
-		if err != nil {
-			fmt.Fprintf(a.Err, "! %v\n", err)
+		_, removed, werr := rightclick.Write(a.Places.Home, "", nil)
+		if werr != nil {
+			fmt.Fprintf(a.Err, "! %v\n", werr)
 		}
 		lines, err := a.unlistQuickActions()
 		if err != nil {
-			fmt.Fprintf(a.Err, "! kingo-pod could not take the lines of its right-click entries out of the preferences of the Quick Actions: %v. They name nothing now.\n", err)
+			fmt.Fprintf(a.Err, "! kingo-pod could not take the lines of its right-click entries out of the preferences of the Quick Actions: %v\n", err)
 		}
 		if len(removed) > 0 || lines > 0 {
 			a.Command(pbs, "-update")
+		}
+		if werr == nil && err == nil && (len(removed) > 0 || lines > 0) {
 			fmt.Fprintln(a.Out, "✓ kingo-pod took out its right-click entries.")
 		}
 	}

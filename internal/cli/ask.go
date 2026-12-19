@@ -120,7 +120,7 @@ func (a *App) askYesNo(title, what string, yes bool) (bool, error) {
 // (Frank, 18 Dec 2026), and only here.
 const (
 	menuHint   = "  (↑ ↓ Enter, Esc to leave)"
-	searchHint = "  (/ to search, Esc to leave)"
+	searchHint = "  (↑ ↓ Enter, / to search, Esc to leave)"
 	tickHint   = "  (Space ticks, Enter saves, Esc to leave)"
 )
 
