@@ -984,7 +984,7 @@ func TestAppsInPodman(t *testing.T) {
 		} {
 			mine := run(ours, c.env, c.stdin, c.args...)
 			want := run(theirs, c.env, c.stdin, append([]string{"-X"}, c.args...)...)
-			mine.out, want.out = listTitle.ReplaceAllString(mine.out, "List of"), listTitle.ReplaceAllString(want.out, "List of")
+			mine.out, want.out = listTitle.ReplaceAllString(mine.out, "List of relations"), listTitle.ReplaceAllString(want.out, "List of relations")
 			if mine != want {
 				t.Errorf("psql %q (input %q) does otherwise than %s:\n%d %q\n%q\nwant\n%d %q\n%q", c.args, c.stdin, theirs, mine.code, mine.out, mine.err, want.code, want.out, want.err)
 			}
@@ -1387,25 +1387,26 @@ func TestAppsInPodman(t *testing.T) {
 
 		// a person's own mailbox: it never sends; drafts wait for their switch
 		account(true)
+		upAt := sql("SELECT now()")
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 			t.Fatal(errOut)
 		}
 		if code, out, _ := w.kingo(dir, "mailbox", "status"); code != 0 || !strings.Contains(out, "student@example.org") {
 			t.Errorf("kp mailbox status: %d %s", code, out)
 		}
-		// mbsync ran without an error: on Ubuntu 26.04 its AppArmor profile
-		// (for /usr/bin/mbsync) once kept it from its settings in the
-		// container, and the mails above went out all the same (CI run
-		// 50426125606)
-		synced := func(out string) bool {
-			return strings.Contains(out, "last ok: ") && !strings.Contains(out, "last ok: None") && !strings.Contains(out, "Last error:")
+		// mbsync ran after this up, and later than its last error: on Ubuntu
+		// 26.04 its AppArmor profile (for /usr/bin/mbsync) once kept it from
+		// its settings in the container, and the mails above went out all
+		// the same (CI run 50426125606). The service keeps its last error
+		// after a good run, so the times decide, not the line.
+		synced := "SELECT coalesce(last_ok_at > '" + upAt + "' AND last_ok_at >= coalesce(last_error_at, '-infinity'), false) FROM n8n_workshop_mail.sync_state"
+		ok := sql(synced)
+		for start := time.Now(); time.Since(start) < 90*time.Second && ok != "t"; time.Sleep(2 * time.Second) {
+			ok = sql(synced)
 		}
-		var status string
-		for start := time.Now(); time.Since(start) < 60*time.Second && !synced(status); time.Sleep(2 * time.Second) {
-			_, status, _ = w.kingo(dir, "mailbox", "status")
-		}
-		if !synced(status) {
-			t.Errorf("mbsync did not run without an error:\n%s", status)
+		if ok != "t" {
+			_, status, _ := w.kingo(dir, "mailbox", "status")
+			t.Errorf("mbsync did not run without an error after kp up:\n%s", status)
 		}
 		if got := waitFor(row("send", "student@example.org"), "failed"); !strings.Contains(got, "an own mailbox never sends") {
 			t.Errorf("own, send: %q", got)
@@ -2143,4 +2144,4 @@ func TestAppsLifecycleInPodman(t *testing.T) {
 // listTitle is the title of a list such as \dt's, which psql 18 calls
 // "List of tables" and psql 16 "List of relations" (Ubuntu 26.04's psql
 // beside kingo-pod's): the test compares what is in the list.
-var listTitle = regexp.MustCompile(`(?m)^ *List of [a-z]+$`)
+var listTitle = regexp.MustCompile(`(?m)^ *List of (relations|tables)$`)

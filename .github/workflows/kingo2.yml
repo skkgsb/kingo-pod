@@ -156,11 +156,11 @@ jobs:
   # skills, and turns an old .doc into .docx. The runner's own LibreOffice
   # only makes the deck and the .doc, outside the sandbox. A Mac runner has
   # no Podman: there a stand-in answers at the container's port, for the
-  # sandbox's part. The job installs what kp projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
-  # jobs do. On 26.04 (Podman 5.7.0) podman stop once failed after the
-  # stop with "rootless netns: kill network process: permission denied"
-  # (CI run 49342232095, 15 Dec 2026); in the probe of 19 Dec (run
-  # 50426125606) this job and every apps job passed there.
+  # sandbox's part. The job installs what kp projects libreoffice on names. Linux runs Ubuntu 24.04, which the
+  # guides name. On 26.04 (Podman 5.7.0) podman stop once failed after
+  # the stop with "rootless netns: kill network process: permission
+  # denied" (CI run 49342232095, 15 Dec 2026); in the probe of 19 Dec
+  # (run 50426125606) it did not, and this job passed there.
   sandbox-libreoffice:
     name: sandbox-libreoffice (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }})
     strategy:
