@@ -28,7 +28,7 @@ type Secrets struct {
 		Agent    string `toml:"agent"`   // reads classroom, builds in schema project
 		Metabase string `toml:"metabase"`
 		// AgentYours is agent_yours's, while the project's agents have the
-		// student's rights (Rights Yours); "" otherwise: it cannot log in.
+		// student's rights (Rights Full); "" otherwise: it cannot log in.
 		AgentYours string `toml:"agent-yours,omitempty"`
 	} `toml:"postgres"`
 	N8n struct {
@@ -37,7 +37,7 @@ type Secrets struct {
 		KingoKey string `toml:"kingo-key"` // kingo's API key, with every scope
 		AgentKey string `toml:"agent-key"` // the agent's, with fewer (part 4c)
 		// YoursKey is the agents' key with every scope, while they have
-		// the student's rights (Rights Yours).
+		// the student's rights (Rights Full).
 		YoursKey string `toml:"yours-key,omitempty"`
 	} `toml:"n8n"`
 	Langflow struct {
@@ -126,9 +126,9 @@ func (s Secrets) Named() map[string]string {
 		"the agent's password for PostgreSQL": s.Postgres.Agent, "kingo-pod's password for PostgreSQL": s.Postgres.Kingo,
 		"n8n's password for PostgreSQL": s.Postgres.N8n, "Langflow's password for PostgreSQL": s.Postgres.Langflow,
 		"Metabase's password for PostgreSQL": s.Postgres.Metabase, "kingo-pod's key for Metabase": s.Metabase.KingoKey,
-		"your password for Metabase":                           s.Metabase.Password,
-		"the agents' password for PostgreSQL with your rights": s.Postgres.AgentYours, "the agents' key for n8n with your rights": s.N8n.YoursKey,
-		"the agents' key for Metabase": s.Metabase.AgentKey, "the agents' key for Metabase with your rights": s.Metabase.YoursKey,
+		"your password for Metabase":                                s.Metabase.Password,
+		"the agents' password for PostgreSQL with full permissions": s.Postgres.AgentYours, "the agents' key for n8n with full permissions": s.N8n.YoursKey,
+		"the agents' key for Metabase": s.Metabase.AgentKey, "the agents' key for Metabase with full permissions": s.Metabase.YoursKey,
 	}
 	for _, a := range table {
 		for _, x := range a.Secrets {

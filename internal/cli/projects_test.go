@@ -765,51 +765,64 @@ func TestProjectsBrowser(t *testing.T) {
 	}
 }
 
-// kp projects agent-rights-in-apps limited|yours: the project's choice,
-// over its course's [agents] rights-in-apps (Frank, 19 Dec 2026).
-func TestProjectsRightsInApps(t *testing.T) {
+// kp projects agent-permissions-in-apps limited|full: the project's
+// choice, over its course's [agents] permissions-in-apps (Frank, 19 Dec
+// 2026).
+func TestProjectsPermissionsInApps(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	l.run(goodKey+"\n", "keys", "add", "course key")
 	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
-	rights := func() string {
+	permissions := func() string {
 		list, _ := project.Load(l.places.ProjectsFile())
 		p, _ := list.Find(dir, l.places.Home)
-		return p.RightsInApps
+		return p.PermissionsInApps
 	}
-	if r := l.run("", "projects", "agent-rights-in-apps", "all"); r.code == 0 || !strings.Contains(r.err, `the agents' rights in the apps are limited or yours, not "all"`) {
+	if r := l.run("", "projects", "agent-permissions-in-apps", "all"); r.code == 0 || !strings.Contains(r.err, `the agents' permissions in the apps are limited or full, not "all"`) {
 		t.Errorf("all: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "projects", "agent-rights-in-apps", "limited"); r.code != 0 || !strings.Contains(r.out, "have limited rights in the apps already") {
+	if r := l.run("", "projects", "agent-permissions-in-apps", "limited"); r.code != 0 || !strings.Contains(r.out, "have limited permissions in the apps already") {
 		t.Errorf("limited at first: %d %q %q", r.code, r.out, r.err)
 	}
-	r := l.run("", "projects", "agent-rights-in-apps", "yours")
-	if r.code != 0 || !strings.Contains(r.out, "✓ From their next start, the agents of ai-mba-2027-preview have yours rights in the apps: they may do in the apps what you may do there") || rights() != "yours" {
-		t.Fatalf("yours: %d %q %q", r.code, r.out, r.err)
+	r := l.run("", "projects", "agent-permissions-in-apps", "full")
+	if r.code != 0 || !strings.Contains(r.out, "✓ From their next start, the agents of ai-mba-2027-preview have full permissions in the apps: they may do in the apps what you may do there") || permissions() != "full" {
+		t.Fatalf("full: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := l.run("", "projects"); !strings.Contains(r.out, "your rights in the apps") {
+	if r := l.run("", "projects"); !strings.Contains(r.out, "full permissions in the apps") {
 		t.Errorf("the list: %q", r.out)
 	}
-	if r := l.run("", "projects", "agent-rights-in-apps", "limited", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod takes back the logins with your rights") || rights() != "limited" {
+	if r := l.run("", "projects", "agent-permissions-in-apps", "limited", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod takes back the logins with full permissions") || permissions() != "limited" {
 		t.Errorf("limited: %d %q %q", r.code, r.out, r.err)
 	}
 
-	// a course that gives its agents the student's rights: the student's
-	// choice counts over it
+	// a course that gives its agents the student's permissions: the
+	// student's choice counts over it
 	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	spec := filepath.Join(src, course.SpecFile)
-	os.WriteFile(spec, append([]byte(read(t, spec)), "\n[agents]\nrights-in-apps = \"yours\"\n"...), 0o644)
+	os.WriteFile(spec, append([]byte(read(t, spec)), "\n[agents]\npermissions-in-apps = \"full\"\n"...), 0o644)
 	if r := l.run("", "course", "preview", src); r.code != 0 {
 		t.Fatalf("preview: %s %s", r.out, r.err)
 	}
-	if r := l.run("", "projects"); strings.Contains(r.out, "your rights in the apps") {
+	if r := l.run("", "projects"); strings.Contains(r.out, "full permissions in the apps") {
 		t.Errorf("the course's line over the student's choice: %q", r.out)
 	}
 	list, _ := project.Load(l.places.ProjectsFile())
 	p, _ := list.Find(dir, l.places.Home)
-	p.RightsInApps = ""
+	p.PermissionsInApps = ""
 	list.Save(l.places.ProjectsFile())
-	if r := l.run("", "projects"); !strings.Contains(r.out, "your rights in the apps") {
+	if r := l.run("", "projects"); !strings.Contains(r.out, "full permissions in the apps") {
 		t.Errorf("the course's line: %q", r.out)
+	}
+
+	// what rc.32 wrote in projects.toml: rights-in-apps, with yours for
+	// full (course_test has the course's line)
+	for old, want := range map[string]string{"yours": "full", "limited": "limited"} {
+		list, _ = project.Load(l.places.ProjectsFile())
+		p, _ = list.Find(dir, l.places.Home)
+		p.PermissionsInApps, p.RightsInApps = "", old
+		list.Save(l.places.ProjectsFile())
+		if got := permissions(); got != want {
+			t.Errorf("rc.32's %s in projects.toml: %q", old, got)
+		}
 	}
 }

@@ -91,11 +91,14 @@ type Spec struct {
 // Agents are what a course gives the agents of its project. LibreOffice:
 // as kp projects libreoffice on does, for every student of the course
 // (part P; Frank, 15 Dec 2026: "Projekt-Schalter + Kurszeile").
-// RightsInApps: what they may do in the course's apps, "limited" or
-// "yours", until a student chooses with kp projects agent-rights-in-apps
-// (Frank, 19 Dec 2026); "" is limited.
+// PermissionsInApps: what they may do in the course's apps, "limited" or
+// "full", until a student chooses with kp projects
+// agent-permissions-in-apps (Frank, 19 Dec 2026); "" is limited.
 type Agents struct {
-	LibreOffice  bool   `toml:"libreoffice"`
+	LibreOffice       bool   `toml:"libreoffice"`
+	PermissionsInApps string `toml:"permissions-in-apps"`
+	// RightsInApps is PermissionsInApps as rc.32 named it, "limited" or
+	// "yours"; Parse takes it as that.
 	RightsInApps string `toml:"rights-in-apps"`
 }
 
@@ -496,12 +499,17 @@ func Parse(data []byte) (Spec, error) {
 	if err := checkApps(s, lines); err != nil {
 		return s, err
 	}
-	if r := s.Agents.RightsInApps; r != "" {
+	name := "permissions-in-apps" // the line, for errors
+	if s.Agents.PermissionsInApps == "" && s.Agents.RightsInApps != "" {
+		name = "rights-in-apps"
+	}
+	s.Agents.PermissionsInApps, s.Agents.RightsInApps = apps.FromRC32(s.Agents.PermissionsInApps, s.Agents.RightsInApps), ""
+	if r := s.Agents.PermissionsInApps; r != "" {
 		if _, err := apps.ParseRights(r); err != nil {
-			return s, fail(fmt.Sprintf(`rights-in-apps is "limited" or "yours", not %q`, r), "agents", "rights-in-apps")
+			return s, fail(fmt.Sprintf(`%s is "limited" or "full", not %q`, name, r), "agents", name)
 		}
 		if !s.HasApps() {
-			return s, fail("rights-in-apps says what the agents may do in the course's apps, and the course has none. Take the line out, or name the apps in [apps] on", "agents", "rights-in-apps")
+			return s, fail(name+" says what the agents may do in the course's apps, and the course has none. Take the line out, or name the apps in [apps] on", "agents", name)
 		}
 	}
 	if err := checkReset(s, lines); err != nil {

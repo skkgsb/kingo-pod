@@ -326,22 +326,22 @@ kingo-pod yet.
 **On Windows,** all open ports in WSL are accessible to the agent, also
 without y, such as the apps of your other courses.
 
-**This table holds while the agent has limited rights in the apps,** as
-it does unless you or your course choose otherwise. To let the agent do in
+**This table holds while the agent has limited permissions in the apps,**
+as it does unless you or your course choose otherwise. To let the agent do in
 the apps what you may do there, type this in the project's folder:
 
 ```sh
-kp projects agent-rights-in-apps yours
+kp projects agent-permissions-in-apps full
 ```
 
-**With your rights, the agent can delete what you made in the apps.** It
-can then change and delete the course's data, your workflows, your
+**With full permissions, the agent can delete what you made in the
+apps.** It can then change and delete the course's data, your workflows, your
 questions and dashboards, make credentials in n8n, read a mailbox of
 your own, and get at the key that Metabase's AI holds. A web page or a file that tricks the agent can make it do all of
 that. Save a moment with `kp undo` first, so that you can go back. To take
-your rights back, type `kp projects agent-rights-in-apps limited`:
-kingo-pod takes back the agent's logins with your rights at the next start
-of the apps. You can also choose in `kp projects`: pick the project, then
+them back, type `kp projects agent-permissions-in-apps limited`:
+kingo-pod takes back the agent's logins with full permissions at the next
+start of the apps. You can also choose in `kp projects`: pick the project, then
 **Choose what its agents may do in the apps**.
 
 **Give the course only its key from your teacher,**

@@ -534,7 +534,7 @@ func linkSkills(root *os.Root) error {
 // step 4, part 4c): each on its port, nothing else, with the rights r;
 // the skill use-the-apps has the recipes.
 func appsSection(names []string, r apps.Rights) string {
-	yours := r == apps.Yours
+	yours := r == apps.Full
 	var b strings.Builder
 	b.WriteString("\n## The apps of this course\n\nThe course brings apps that run on this laptop, each with its own data: PostgreSQL")
 	for _, a := range names {
@@ -544,7 +544,7 @@ func appsSection(names []string, r apps.Rights) string {
 	}
 	b.WriteString(". Reach them only this way; the sandbox opens nothing else.")
 	if yours {
-		b.WriteString(" The student gave you their own rights in the apps: you may change and delete what they may. Ask the student before you change or delete their data, workflows or charts.")
+		b.WriteString(" The student gave you full permissions in the apps: you may change and delete what they may. Ask the student before you change or delete their data, workflows or charts.")
 	}
 	b.WriteString("\n\n")
 	if slices.Contains(names, "n8n") || slices.Contains(names, "langflow") {

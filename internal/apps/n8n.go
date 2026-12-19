@@ -225,7 +225,7 @@ func (m *Manager) setUpN8n(ctx context.Context, c Course, sec *Secrets, save fun
 }
 
 // n8nYoursLabel is the label of the agents' key with every scope, while
-// they have the student's rights (Rights Yours).
+// they have the student's rights (Rights Full).
 const n8nYoursLabel = "agents with your rights (kingo-pod)"
 
 // everyScope takes every scope n8n has, for kingo's key and the agents'

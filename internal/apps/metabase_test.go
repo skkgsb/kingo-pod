@@ -330,7 +330,7 @@ func TestMetabaseSetUp(t *testing.T) {
 		t.Errorf("a new password of student: %v %d %v", err, f.puts, f.dbs)
 	}
 	// with the student's rights: a key in Administrators; back, it goes
-	c.Rights, c.YoursLogins = Yours, true
+	c.Rights, c.YoursLogins = Full, true
 	if err := setUp(ctx, m, c, sec, save); err != nil || sec.Metabase.YoursKey == "" || f.keyGroups[f.next] != 2 || f.names[f.next] != metabaseYoursKey {
 		t.Errorf("yours: %v %q %v", err, sec.Metabase.YoursKey, f.names)
 	}

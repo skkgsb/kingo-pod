@@ -510,13 +510,13 @@ func TestCourseWithApps(t *testing.T) {
 		t.Errorf("the skill lacks the node for Jupyter or Langflow:\n%s", s)
 	}
 	// with the student's rights (Frank, 19 Dec 2026)
-	c.Rights = apps.Yours
+	c.Rights = apps.Full
 	ensureCourse(t, dir, id, c)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
-	for _, want := range []string{"The student gave you their own rights in the apps", "Ask the student before you change or delete",
+	for _, want := range []string{"The student gave you full permissions in the apps", "Ask the student before you change or delete",
 		"Your key may do all that the API offers", "Your key may do what the student's account may, in every database", "the role `agent_yours`", "the rights of the roles `student` and `agent`", "also when it holds a mailbox of the student's own"} {
 		if !strings.Contains(agents, want) {
-			t.Errorf("AGENTS.md with yours lacks %q:\n%s", want, agents)
+			t.Errorf("AGENTS.md with full lacks %q:\n%s", want, agents)
 		}
 	}
 	if strings.Contains(agents, "your role cannot read a mailbox") || strings.Contains(agents, "it does not delete workflows") {

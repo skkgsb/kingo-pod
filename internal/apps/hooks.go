@@ -29,7 +29,7 @@ type hooks struct {
 	// agent is what the agent gets of the app, as variables of its
 	// environment; nil or none: nothing, and its sandbox does not open the
 	// app's port. yours: with the login of the student's rights (Rights
-	// Yours), which AgentAccess passes only when there is one.
+	// Full), which AgentAccess passes only when there is one.
 	agent func(c Course, a App, sec Secrets, yours bool) map[string]string
 	// yours is the agents' login with the student's rights in sec, ""
 	// for none yet; nil: the app has none, the same login serves both.
@@ -150,7 +150,7 @@ type Access struct {
 	Env   map[string]string
 	Ports []int
 	MCP   map[string]MCP // by name: "jupyter"
-	// NotYet are the apps, by label, where the agents have Rights Yours
+	// NotYet are the apps, by label, where the agents have Rights Full
 	// but kingo-pod has no login with them yet (its setUp failed): there
 	// they get the limited one.
 	NotYet []string
@@ -165,7 +165,7 @@ func AgentAccess(c Course, sec Secrets) Access {
 			continue
 		}
 		yours := false
-		if c.Rights == Yours && h.yours != nil {
+		if c.Rights == Full && h.yours != nil {
 			if yours = h.yours(sec) != ""; !yours {
 				out.NotYet = append(out.NotYet, a.Label)
 			}

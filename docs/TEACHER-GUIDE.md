@@ -94,20 +94,20 @@ it. [The notes on
 the sandbox](sandbox.md) say what the container can reach. Without the two
 lines, a student can turn it on with `kp projects libreoffice on`.
 
-**Give the agents the students' rights in the apps** only when a session
+**Give the agents full permissions in the apps** only when a session
 needs it, such as an agent that cleans the course's data or rebuilds a
 student's dashboard. Without it, the agents read the course's data and build
 their own tables, workflows, questions and dashboards, but change and
 delete nothing of the student's. Add this line under `[agents]`:
 
 ```toml
-rights-in-apps = "yours"
+permissions-in-apps = "full"
 ```
 
 The agents may then do in the apps what the student may: change and
 delete the course's data, workflows, questions and dashboards, make
 credentials in n8n, and read a mailbox of the student's own. A student can
-choose either for a project with `kp projects agent-rights-in-apps`; what
+choose either for a project with `kp projects agent-permissions-in-apps`; what
 the student chooses counts over your line.
 
 **Give the course its packages** when your students work with Python or
@@ -371,7 +371,7 @@ of the apps would close these ways, and kingo-pod has none.
 
 **Ask students for their own mailbox only if the agent may read it.**
 With `kp mailbox setup --own`, the agent's own role in PostgreSQL cannot
-read the mails (with the students' rights in the apps it can), but n8n and Langflow hold logins that read every mail,
+read the mails (with full permissions in the apps it can), but n8n and Langflow hold logins that read every mail,
 so a workflow or a flow that the agent builds can read them too, and a
 custom component in Langflow can hand the agent such a login. [The guide
 for students](STUDENT-GUIDE.md#the-apps-of-your-course) says what

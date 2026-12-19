@@ -840,7 +840,7 @@ func (m *Manager) startAsWere(ctx context.Context, c Course) error {
 //   - the schemas the course data makes (mail.inbox) as public (code review
 //     of step 4): student reads and writes, agent reads.
 //   - agent_yours: the coding agent with the student's rights (Rights
-//     Yours): a member of student and of agent, with the rights of both.
+//     Full): a member of student and of agent, with the rights of both.
 //     What it makes in project is its own, and both may use it: never
 //     student's, which the agent with limited rights, project's owner,
 //     could drop (code review, 19 Dec 2026). It logs in only while the

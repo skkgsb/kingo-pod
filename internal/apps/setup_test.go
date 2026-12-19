@@ -618,7 +618,7 @@ func TestSetUpRenamesTheCredentialsOfBefore(t *testing.T) {
 	}
 }
 
-// With the student's rights (Rights Yours), the agents get logins of
+// With the student's rights (Rights Full), the agents get logins of
 // their own with those rights: agent_yours in PostgreSQL, which works as
 // student, and n8n's key with every scope. Back at Limited, kp up takes
 // both back (Frank, 19 Dec 2026).
@@ -626,7 +626,7 @@ func TestSetUpYours(t *testing.T) {
 	c, f, n8n, _ := withApps(t)
 	m := newManager(t, f)
 	ctx := context.Background()
-	c.Rights, c.YoursLogins = Yours, true
+	c.Rights, c.YoursLogins = Full, true
 	if err := m.Up(ctx, c); err != nil {
 		t.Fatal(err)
 	}

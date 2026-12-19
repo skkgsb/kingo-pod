@@ -10,7 +10,7 @@ import (
 // With limited rights it is in the group metabaseAgentsGroup, which may
 // query only the connection MetabaseAgentsDB, as the role agent, and keep
 // questions and dashboards only in the collection MetabaseAgentsCollection.
-// With the student's rights (Rights Yours) it is a key in the group
+// With the student's rights (Rights Full) it is a key in the group
 // Administrators, as the student's account is.
 //
 // Metabase 0.64 adds up the rights of a person's groups, and every key's
