@@ -84,6 +84,7 @@ type laptop struct {
 	wsl       bool                                                                   // Linux inside Windows
 	output    func(ctx context.Context, name string, args ...string) ([]byte, error) // App.Output; nil: none
 	pbs       []string                                                               // the lines of NSServicesStatus kingo wrote (pbsStatus)
+	imported  string                                                                 // what kingo gave defaults import for pbs
 	needs     []string                                                               // packages the browser lacks (Linux)
 	office    []string                                                               // what LibreOffice for the agents lacks
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
@@ -192,6 +193,8 @@ func (l *laptop) helper(ctx context.Context, name string, args ...string) ([]byt
 		return l.output(ctx, name, args...)
 	case name == "/usr/bin/defaults" && slices.Equal(args, []string{"read", "pbs", "NSServicesStatus"}):
 		return l.pbsStatus()
+	case name == "/usr/bin/defaults" && slices.Equal(args, []string{"export", "pbs", "-"}):
+		return []byte(pbsPrefs(append([]string{pbsOther}, l.pbs...))), nil
 	}
 	return nil, errors.New("exec: " + name + ": not found")
 }
@@ -207,6 +210,19 @@ func (l *laptop) pbsStatus() ([]byte, error) {
 		return nil, exec.Command("false").Run() // defaults: the domain/default pair does not exist
 	}
 	return []byte("{\n" + b.String() + "}\n"), nil
+}
+
+// pbsOther is the line of a Quick Action not kingo's in the preferences of
+// pbs.
+const pbsOther = "(null) - New Markdown File - runWorkflowAsService"
+
+// pbsPrefs is what defaults export prints of pbs with these lines.
+func pbsPrefs(keys []string) string {
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "\t\t<key>%s</key>\n\t\t<dict>\n\t\t\t<key>presentation_modes</key>\n\t\t\t<dict>\n\t\t\t\t<key>ContextMenu</key>\n\t\t\t\t<true/>\n\t\t\t</dict>\n\t\t</dict>\n", k)
+	}
+	return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n\t<key>NSServicesStatus</key>\n\t<dict>\n" + b.String() + "\t</dict>\n</dict>\n</plist>\n"
 }
 
 func (l *laptop) run(stdin string, args ...string) result {
@@ -252,6 +268,13 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Root: func() bool { return l.root },
 		Command: func(name string, args ...string) error {
 			l.commands = append(l.commands, append([]string{name}, args...))
+			if name == "/usr/bin/defaults" && len(args) == 3 && args[0] == "import" && args[1] == "pbs" {
+				data, err := os.ReadFile(args[2])
+				if err != nil {
+					return err
+				}
+				l.imported, l.pbs = string(data), nil
+			}
 			if name == "/usr/bin/defaults" && len(args) > len(pbsWrite) && slices.Equal(args[:len(pbsWrite)], pbsWrite) {
 				for i := len(pbsWrite); i+1 < len(args); i += 2 {
 					if args[i+1] == rightclick.Status {

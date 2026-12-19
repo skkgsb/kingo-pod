@@ -528,7 +528,7 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	for _, p := range l.Projects {
 		list = append(list, choice{a.projectLabel(width, &p), p.ID})
 	}
-	picked, err := a.chooseSome(fmt.Sprintf("Which projects should use %q?  (Space ticks, Enter saves)", k.Name), list, nil)
+	picked, err := a.chooseSome(fmt.Sprintf("Which projects should use %q?", k.Name), list, nil)
 	if err != nil || len(picked) == 0 {
 		return err
 	}
@@ -823,9 +823,9 @@ func (a *App) keysMenu(ctx context.Context) error {
 		list = append(list, choice{fmt.Sprintf("%-*s %s", width, k.Name, a.keyLine(k, checks, ms)), k.ID()})
 	}
 	list = append(list, choice{"+ Add a key", "+"})
-	title := "Your keys  (↑ ↓ Enter, Esc to leave)"
+	title := "Your keys"
 	if f.Seal != nil {
-		title = "Your keys, which Touch ID guards  (↑ ↓ Enter, Esc to leave)"
+		title = "Your keys, which Touch ID guards"
 	}
 	picked, err := a.choose(title, list)
 	if err != nil {

@@ -190,7 +190,7 @@ func (a *App) undoMenu(ctx context.Context, u *undoing, list []backup.About, exe
 			menu = append(menu, choice{fmt.Sprintf("%-16s %s", "the beginning", "start n8n, Langflow or the course data anew"), "beginning"})
 		}
 		menu = append(menu, choice{"+ Save this moment", "now"})
-		picked, err := a.choose("Go back to which moment?  (↑ ↓ Enter, Esc to leave)", menu)
+		picked, err := a.choose("Go back to which moment?", menu)
 		switch {
 		case err != nil:
 			return err
@@ -387,7 +387,7 @@ func (a *App) chooseWhat(u *undoing, b backup.About, parts []string) (string, er
 	if err != nil || picked != "one" {
 		return picked, err
 	}
-	return a.chooseSearch("Which one?  (/ to search, Esc to leave)", items)
+	return a.chooseSearch("Which one?", items)
 }
 
 // undoItems are the workflows, flows and files of b that can go back one
@@ -728,7 +728,7 @@ func (a *App) beginAgain(ctx context.Context, u *undoing, part string, ask bool)
 			menu = append(menu, choice{fmt.Sprintf("%-12s %s", anewWords[p].label, anewWords[p].goes), p})
 		}
 		menu = append(menu, choice{fmt.Sprintf("%-12s %s", "everything", everythingGoes(all)), "everything"})
-		if part, err = a.choose("Start what anew?  (↑ ↓ Enter, Esc to leave)", menu); err != nil {
+		if part, err = a.choose("Start what anew?", menu); err != nil {
 			return err
 		}
 		typed, _, err := typedName(a, fmt.Sprintf("Type %s to start %s anew. kingo-pod saves how it is now first. kp undo can bring that back.", part, anewWords[part].label), "Enter changes nothing")

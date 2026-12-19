@@ -279,10 +279,6 @@ func nameOf(raw []byte, id string) string { return namedID(bytes.NewReader(raw),
 // (or, without a course, a commit), then the files, the workflows and the
 // flows, with their IDs.
 func (a *App) loadPacked(ctx context.Context, file, want string) error {
-	p, err := a.wantProject(want, "kingo-pod can only load a packed file into a project. Go to its folder, or name it: kp projects load <file> <folder>", quiet(a.pick))
-	if err != nil {
-		return err
-	}
 	f, err := os.Open(a.full(file))
 	if err != nil {
 		return err
@@ -295,6 +291,13 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	pk, err := packed.Read(f, fi.Size())
 	if err != nil {
 		return fmt.Errorf("kingo-pod cannot load %s: %w", a.short(a.full(file)), err)
+	}
+	same := func(p *project.Project) bool { return p.Course == pk.About.Course }
+	none := fmt.Sprintf("%s comes from %s, and kingo-pod finds none on this laptop", a.short(a.full(file)), projectOf(pk.About.Course))
+	p, err := a.wantProject(want, none,
+		a.asking("Load "+filepath.Base(file)+" into which project?", a.pickFor(same), same))
+	if err != nil {
+		return err
 	}
 	if pk.About.Course != p.Course {
 		return fmt.Errorf("%s comes from %s, but %s is %s. Load it into a project of the same course",
