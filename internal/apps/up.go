@@ -832,9 +832,11 @@ func (m *Manager) startAsWere(ctx context.Context, c Course) error {
 //   - the schemas the course data makes (mail.inbox) as public (code review
 //     of step 4): student reads and writes, agent reads.
 //   - agent_yours: the coding agent with the student's rights (Rights
-//     Yours): a member of student that works as student from its login on,
-//     so that what it makes belongs to student; student may make tables in
-//     project for it. It logs in only while the secrets hold its password.
+//     Yours): a member of student and of agent, with the rights of both.
+//     What it makes in project is its own, and both may use it: never
+//     student's, which the agent with limited rights, project's owner,
+//     could drop (code review, 19 Dec 2026). It logs in only while the
+//     secrets hold its password.
 //
 // The passwords are hex, so they go into the SQL as they are.
 func initSQL(sec Secrets) string {
@@ -851,8 +853,7 @@ func initSQL(sec Secrets) string {
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'metabase') THEN CREATE ROLE metabase LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent_yours') THEN CREATE ROLE agent_yours NOLOGIN; END IF;
 END $$;
-GRANT student TO agent_yours;
-ALTER ROLE agent_yours SET role = 'student';
+GRANT student, agent TO agent_yours;
 %s
 ALTER ROLE kingo PASSWORD '%s';
 ALTER ROLE n8n PASSWORD '%s';
@@ -869,13 +870,14 @@ REVOKE CONNECT ON DATABASE n8n, langflow, metabase, postgres FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 CREATE SCHEMA IF NOT EXISTS project AUTHORIZATION agent;
 GRANT USAGE ON SCHEMA public, project TO student;
-GRANT CREATE ON SCHEMA project TO student;
 GRANT USAGE ON SCHEMA public TO agent;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO agent;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO student;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO agent;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student;
 ALTER DEFAULT PRIVILEGES FOR ROLE agent IN SCHEMA project GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student;
+ALTER DEFAULT PRIVILEGES FOR ROLE agent_yours IN SCHEMA project GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO student, agent;
+ALTER DEFAULT PRIVILEGES FOR ROLE agent_yours IN SCHEMA project GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student, agent;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO student;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student;
 ALTER DEFAULT PRIVILEGES FOR ROLE agent IN SCHEMA project GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO student;

@@ -68,16 +68,24 @@ func metabaseAIKey(c Course) (k Key, typ, model string, ok bool) {
 
 // metabaseAI puts the project's key into Metabase's AI, and the model
 // Metabot asks; again only when the key or the model changed. Without
-// such a key it takes out the connection it put in before: the student
-// may then type one in Metabase's page. Nothing while the AI is off.
+// such a key, or with the AI off, it takes out the connection it put in
+// before: the student may then type one in Metabase's page.
 func (m *Manager) metabaseAI(ctx context.Context, c Course, sec *Secrets, save func() error) error {
-	if !c.MetabaseAI {
-		return nil
+	slotName := slot("metabase", "ai")
+	if !c.MetabaseAI && sec.Sums[slotName] == "" {
+		return nil // never put one in
+	}
+	// with the AI off Metabase may refuse: then the next start tries again
+	quiet := func(err error) error {
+		if !c.MetabaseAI {
+			return nil
+		}
+		return err
 	}
 	key := m.metabaseAPI(c, *sec)
 	var list any
 	if err := key.do(ctx, "GET", "/api/llm/providers", nil, &list); err != nil {
-		return err
+		return quiet(err)
 	}
 	had, hadType := "", ""
 	for _, p := range objects(list, "key", "name", "type") {
@@ -85,17 +93,21 @@ func (m *Manager) metabaseAI(ctx context.Context, c Course, sec *Secrets, save f
 			had, hadType = p["key"], p["type"]
 		}
 	}
-	slotName := slot("metabase", "ai")
 	k, typ, model, ok := metabaseAIKey(c)
+	ok = ok && c.MetabaseAI
 	sum := sumOf(typ, k.Sum, model)
 	switch {
 	case !ok && had == "":
-		return nil
+		if sec.Sums[slotName] == "" {
+			return nil
+		}
+		delete(sec.Sums, slotName)
+		return save()
 	case ok && had != "" && hadType == typ && sec.Sums[slotName] == sum:
 		return nil
 	case had != "" && (!ok || hadType != typ):
 		if err := key.do(ctx, "DELETE", "/api/llm/providers/"+had, nil, nil); err != nil {
-			return fmt.Errorf("Metabase did not take out the key for its AI: %w", err)
+			return quiet(fmt.Errorf("Metabase did not take out the key for its AI: %w", err))
 		}
 		delete(sec.Sums, slotName)
 		if err := save(); err != nil || !ok {

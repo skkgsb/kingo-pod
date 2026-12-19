@@ -200,7 +200,7 @@ func (m *Manager) setUpN8n(ctx context.Context, c Course, sec *Secrets, save fun
 			works = true
 		}
 	}
-	if !works {
+	if !works { // all keys anew, the agents' with the student's rights too
 		if err := m.n8nKeys(ctx, c, sec, save); err != nil {
 			return err
 		}
@@ -209,8 +209,7 @@ func (m *Manager) setUpN8n(ctx context.Context, c Course, sec *Secrets, save fun
 		if have, err = n8nCredentialList(ctx, key); err != nil {
 			return err
 		}
-	}
-	if err := m.n8nYours(ctx, c, sec, save); err != nil {
+	} else if err := m.n8nYours(ctx, c, sec, save); err != nil {
 		return err
 	}
 	var lf error
@@ -249,7 +248,7 @@ func (m *Manager) n8nKeys(ctx context.Context, c Course, sec *Secrets, save func
 	if err := n8nMakeKey(ctx, rest, "agent (kingo-pod)", &sec.N8n.AgentKey, agentScope, save); err != nil {
 		return err
 	}
-	if c.Rights == Yours {
+	if c.YoursLogins {
 		return n8nMakeKey(ctx, rest, n8nYoursLabel, &sec.N8n.YoursKey, func(string) bool { return true }, save)
 	}
 	return nil
@@ -259,7 +258,7 @@ func (m *Manager) n8nKeys(ctx context.Context, c Course, sec *Secrets, save func
 // Yours and kingo has none that works, and takes it back otherwise. It
 // logs in to n8n only for a change.
 func (m *Manager) n8nYours(ctx context.Context, c Course, sec *Secrets, save func() error) error {
-	want := c.Rights == Yours
+	want := c.YoursLogins
 	if want && sec.N8n.YoursKey != "" {
 		err := m.appAPI(c, "n8n", header("X-N8N-API-KEY", sec.N8n.YoursKey)).do(ctx, "GET", "/api/v1/workflows?limit=1", nil, nil)
 		if !keyGone(err) {

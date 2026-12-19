@@ -13,9 +13,10 @@ const (
 	// Metabase's connection as the role agent.
 	Limited Rights = "limited"
 	// Yours: what the student may do there. Logins of their own, which
-	// kingo-pod takes back when the project goes back to Limited: PostgreSQL's
-	// role agent_yours, which works as the role student; n8n's key with
-	// every scope; Metabase's key in the group Administrators.
+	// kingo-pod takes back once no project of the course has Yours:
+	// PostgreSQL's role agent_yours, with the rights of student and agent;
+	// n8n's key with every scope; Metabase's key in the group
+	// Administrators.
 	Yours Rights = "yours"
 )
 
@@ -29,18 +30,18 @@ func ParseRights(s string) (Rights, error) {
 }
 
 // AgentYoursRole is PostgreSQL's login for the agents with the student's
-// rights: it works as the role student (initSQL).
+// rights: it has the rights of the roles student and agent (initSQL).
 const AgentYoursRole = "agent_yours"
 
 // yoursSecrets makes or drops the passwords and keys for Rights Yours in
-// sec, as c's rights want them; it reports whether it changed sec. The
+// sec, as c.YoursLogins wants them; it reports whether it changed sec. The
 // keys in n8n and Metabase are made and taken back by their setUp, by
 // their labels: here only PostgreSQL's password, which initSQL sets.
 func yoursSecrets(c Course, sec *Secrets) bool {
 	switch {
-	case c.Rights == Yours && sec.Postgres.AgentYours == "":
+	case c.YoursLogins && sec.Postgres.AgentYours == "":
 		sec.Postgres.AgentYours = password()
-	case c.Rights != Yours && sec.Postgres.AgentYours != "":
+	case !c.YoursLogins && sec.Postgres.AgentYours != "":
 		sec.Postgres.AgentYours = ""
 	default:
 		return false

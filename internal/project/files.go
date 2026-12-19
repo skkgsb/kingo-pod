@@ -609,7 +609,7 @@ func appsSection(names []string, r apps.Rights) string {
 		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use. A flow that uses the key of a provider named by its address needs that address in its component too, such as the base URL of the OpenAI component: take it from the course's flows, or ask the student.\n")
 	}
 	if yours {
-		b.WriteString("- PostgreSQL: run `psql`; you log in as the role `" + apps.AgentYoursRole + "` in the database `classroom` and work as the role `student`: you read and change the course's data in the schema `public`, and make tables in the schema `project`.")
+		b.WriteString("- PostgreSQL: run `psql`; you are the role `" + apps.AgentYoursRole + "` in the database `classroom`, with the rights of the roles `student` and `agent`: you read and change the course's data in the schema `public`, and make tables in the schema `project`.")
 	} else {
 		b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read the course's data in the schema `public`; make your own tables only in the schema `project`.")
 	}

@@ -14,7 +14,7 @@ func init() {
 		},
 		// psql finds PostgreSQL by these (kingo 1.4); the agent knows only
 		// its own role's password: agent's, or with the student's rights
-		// agent_yours's, which works as student (initSQL)
+		// agent_yours's, which has student's rights and agent's (initSQL)
 		agent: func(c Course, a App, sec Secrets) map[string]string {
 			user, pass := "agent", sec.Postgres.Agent
 			if c.Rights == Yours && sec.Postgres.AgentYours != "" {

@@ -514,7 +514,7 @@ func TestCourseWithApps(t *testing.T) {
 	ensureCourse(t, dir, id, c)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"The student gave you their own rights in the apps", "Ask the student before you change or delete",
-		"Your key may do all that the API offers", "Your key may do what the student's account may, in every database", "as the role `agent_yours`", "work as the role `student`", "also when it holds a mailbox of the student's own"} {
+		"Your key may do all that the API offers", "Your key may do what the student's account may, in every database", "the role `agent_yours`", "the rights of the roles `student` and `agent`", "also when it holds a mailbox of the student's own"} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md with yours lacks %q:\n%s", want, agents)
 		}

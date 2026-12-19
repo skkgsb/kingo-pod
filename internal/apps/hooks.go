@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 )
 
 // hooks are what an app needs beyond its row in the table. Each app's own
@@ -146,6 +147,10 @@ type Access struct {
 	Env   map[string]string
 	Ports []int
 	MCP   map[string]MCP // by name: "jupyter"
+	// NotYet are the apps, by label, where the agents have Rights Yours
+	// but kingo-pod has no login with them yet (its setUp failed): there
+	// they get the limited one.
+	NotYet []string
 }
 
 // AgentAccess is the agent's way to the apps of c, with the secrets sec.
@@ -170,6 +175,14 @@ func AgentAccess(c Course, sec Secrets) Access {
 			}
 			out.MCP[a.Name] = MCP{URL: c.LocalURL(a) + m.path, TokenVar: m.tokenVar}
 		}
+	}
+	if c.Rights == Yours {
+		for app, login := range map[string]string{"postgres": sec.Postgres.AgentYours, "n8n": sec.N8n.YoursKey, "metabase": sec.Metabase.YoursKey} {
+			if a, ok := Lookup(app); ok && login == "" && (app == "postgres" || c.Runs(app)) {
+				out.NotYet = append(out.NotYet, a.Label)
+			}
+		}
+		slices.Sort(out.NotYet)
 	}
 	return out
 }

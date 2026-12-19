@@ -77,24 +77,29 @@ func init() {
 // setUpMetabase puts the connection classroom into Metabase with
 // kingo-pod's key: one request at each start while the key works. A key
 // that Metabase refuses, or none yet, gets the account and a new key first.
+// Then the agents' way in and the AI, each on its own: one failing does
+// not keep the other out (code review, 19 Dec 2026).
 func (m *Manager) setUpMetabase(ctx context.Context, c Course, sec *Secrets, save func() error) error {
+	var dbs []metabaseDB
 	err := errNoKey
 	if sec.Metabase.KingoKey != "" {
-		err = m.metabaseClassroom(ctx, c, sec, save)
+		dbs, err = m.metabaseDatabases(ctx, m.metabaseAPI(c, *sec))
 	}
 	if keyGone(err) || err == errNoKey {
 		if err := m.metabaseAdmin(ctx, c, sec, save); err != nil {
 			return err
 		}
-		err = m.metabaseClassroom(ctx, c, sec, save)
+		dbs, err = m.metabaseDatabases(ctx, m.metabaseAPI(c, *sec))
 	}
 	if err != nil {
 		return err // or Metabase did not answer: the key stays
 	}
-	if err := m.metabaseAgents(ctx, c, sec, save); err != nil {
+	key := m.metabaseAPI(c, *sec)
+	classroom, err := metabaseConnection(ctx, key, dbs, "classroom", "student", sec.Postgres.Student, sec, save)
+	if err != nil {
 		return err
 	}
-	return m.metabaseAI(ctx, c, sec, save)
+	return errors.Join(m.metabaseAgents(ctx, c, key, dbs, classroom, sec, save), m.metabaseAI(ctx, c, sec, save))
 }
 
 // errNoKey: kingo-pod has no key for Metabase yet.
@@ -222,43 +227,56 @@ func (m *Manager) metabaseLogin(ctx context.Context, rest api, sec Secrets) (str
 	return session.ID, nil
 }
 
-// metabaseClassroom puts the connection classroom into Metabase, as the
-// role student, with its password: anew when it is missing, again when
-// that password or the way to PostgreSQL changed.
-func (m *Manager) metabaseClassroom(ctx context.Context, c Course, sec *Secrets, save func() error) error {
-	key := m.metabaseAPI(c, *sec)
+// metabaseDB is a database of Metabase's, as its list names it.
+type metabaseDB struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	Engine string `json:"engine"`
+}
+
+// metabaseDatabases are Metabase's databases; the request tells too
+// whether kingo-pod's key still works.
+func (m *Manager) metabaseDatabases(ctx context.Context, key api) ([]metabaseDB, error) {
 	var list struct {
-		Data []struct {
-			ID     int    `json:"id"`
-			Name   string `json:"name"`
-			Engine string `json:"engine"`
-		} `json:"data"`
+		Data []metabaseDB `json:"data"`
 	}
-	if err := key.do(ctx, "GET", "/api/database", nil, &list); err != nil {
-		return err
-	}
+	err := key.do(ctx, "GET", "/api/database", nil, &list)
+	return list.Data, err
+}
+
+// metabaseConnection puts the connection name to classroom into Metabase,
+// as the role user with its password pw: anew when it is missing from dbs,
+// again when that password or the way to PostgreSQL changed. It returns
+// the connection's ID: classroom as student, the agents' as agent.
+func metabaseConnection(ctx context.Context, key api, dbs []metabaseDB, name, user, pw string, sec *Secrets, save func() error) (int, error) {
 	id := 0
-	for _, d := range list.Data {
-		if d.Name == "classroom" && d.Engine == "postgres" {
+	for _, d := range dbs {
+		if d.Name == name && d.Engine == "postgres" {
 			id = d.ID
 		}
 	}
 	details := map[string]any{"host": NetworkHost("postgres"), "port": 5432, "dbname": "classroom",
-		"user": "student", "password": sec.Postgres.Student, "ssl": false}
-	return sec.put(slot("metabase", "classroom"), sumOf(details), id != 0,
+		"user": user, "password": pw, "ssl": false}
+	err := sec.put(slot("metabase", name), sumOf(details), id != 0,
 		func() error {
-			body := map[string]any{"name": "classroom", "engine": "postgres", "details": details}
-			if err := key.do(ctx, "POST", "/api/database", body, nil); err != nil {
-				return fmt.Errorf("Metabase did not take the database classroom: %w", err)
+			var made metabaseDB
+			body := map[string]any{"name": name, "engine": "postgres", "details": details}
+			if err := key.do(ctx, "POST", "/api/database", body, &made); err != nil {
+				return fmt.Errorf("Metabase did not take the database %s: %w", name, err)
 			}
+			id = made.ID
 			return nil
 		},
 		func() error {
 			if err := key.do(ctx, "PUT", "/api/database/"+strconv.Itoa(id), map[string]any{"details": details}, nil); err != nil {
-				return fmt.Errorf("Metabase did not take the new password of classroom: %w", err)
+				return fmt.Errorf("Metabase did not take the new password of %s: %w", name, err)
 			}
 			return nil
 		}, save)
+	if err == nil && id == 0 {
+		err = fmt.Errorf("Metabase did not name the database %s", name)
+	}
+	return id, err
 }
 
 // resetMetabaseLogin gives Metabase's account a new password, straight in

@@ -626,7 +626,7 @@ func TestSetUpYours(t *testing.T) {
 	c, f, n8n, _ := withApps(t)
 	m := newManager(t, f)
 	ctx := context.Background()
-	c.Rights = Yours
+	c.Rights, c.YoursLogins = Yours, true
 	if err := m.Up(ctx, c); err != nil {
 		t.Fatal(err)
 	}
@@ -639,7 +639,7 @@ func TestSetUpYours(t *testing.T) {
 	}
 	if !slices.ContainsFunc(f.sql, func(l string) bool {
 		return strings.Contains(l, "ALTER ROLE agent_yours LOGIN PASSWORD '"+sec.Postgres.AgentYours+"';") &&
-			strings.Contains(l, "GRANT student TO agent_yours;") && strings.Contains(l, "ALTER ROLE agent_yours SET role = 'student';")
+			strings.Contains(l, "GRANT student, agent TO agent_yours;") && !strings.Contains(l, "SET role")
 	}) {
 		t.Errorf("agent_yours: %v", f.sql)
 	}
@@ -665,8 +665,17 @@ func TestSetUpYours(t *testing.T) {
 		t.Errorf("no new key after the old one went: %q", again.N8n.YoursKey)
 	}
 
-	// limited: both go
+	// another project of the course, limited: its agents get the limited
+	// logins, and the others stay
 	c.Rights = Limited
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := LoadSecrets(m.Secrets); again.N8n.YoursKey == "" || AgentAccess(c, again).Env["N8N_API_KEY"] != again.N8n.AgentKey {
+		t.Error("a limited project of the course took the logins of another")
+	}
+	// no project has yours any more: both go
+	c.YoursLogins = false
 	f.sql = nil
 	if err := m.Up(ctx, c); err != nil {
 		t.Fatal(err)

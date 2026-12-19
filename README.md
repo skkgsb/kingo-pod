@@ -134,9 +134,9 @@ makes no credential, and Metabase's key in the group `agents (kingo-pod)`,
 which runs questions only on the connection `classroom (agents)` (the
 role `agent`) and keeps them in the collection `Made by the agents`. Yours
 is logins of their own with the student's rights, which `kp up` makes and,
-once the project is limited again, takes back: the role `agent_yours`,
-which works as `student`; n8n's key with every scope; Metabase's key in
-Administrators. `docs/sandbox.md` has the details.
+once no project of the course has yours any more, takes back: the role
+`agent_yours`, with the rights of `student` and `agent`; n8n's key with
+every scope; Metabase's key in Administrators. `docs/sandbox.md` has the details.
 
 A project can give its agents LibreOffice, so that they turn slides and
 documents into PDF and pictures and check them by eye: `kp projects

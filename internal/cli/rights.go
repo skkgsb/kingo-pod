@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -39,14 +38,9 @@ func (a *App) rightsCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("%v. For example: kp projects agent-rights-in-apps limited", err)
 			}
-			l, err := a.loadProjects()
+			l, p, err := a.switchProject(args[1:], "agent-rights-in-apps limited")
 			if err != nil {
 				return err
-			}
-			want := cmp.Or(firstArg(args[1:]), a.cwd())
-			p := a.findProject(l, want)
-			if p == nil {
-				return fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects agent-rights-in-apps limited ~/projects/practice. See yours: kp projects", a.short(a.full(want)))
 			}
 			return a.setRights(l, p, r)
 		},
@@ -83,17 +77,42 @@ func (a *App) setRights(l *project.List, p *project.Project, r apps.Rights) erro
 // student's choice, else the course's ([agents] rights-in-apps in the
 // version on this laptop), else limited.
 func (a *App) rightsInApps(p *project.Project) apps.Rights {
+	var spec *course.Spec
+	if p.Course != "" {
+		if in, err := course.Installed(a.Places.Courses(), p.Course); err == nil && in != nil {
+			spec = &in.Spec
+		}
+	}
+	return rightsIn(p, spec)
+}
+
+// rightsIn are p's rights in the apps with its course's spec (nil: none).
+func rightsIn(p *project.Project, spec *course.Spec) apps.Rights {
 	if r, err := apps.ParseRights(p.RightsInApps); err == nil {
 		return r
 	}
-	if p.Course != "" {
-		if in, err := course.Installed(a.Places.Courses(), p.Course); err == nil && in != nil {
-			if r, err := apps.ParseRights(in.Spec.Agents.RightsInApps); err == nil {
-				return r
-			}
+	if spec != nil {
+		if r, err := apps.ParseRights(spec.Agents.RightsInApps); err == nil {
+			return r
 		}
 	}
 	return apps.Limited
+}
+
+// yoursLogins reports whether a project of the course name, whose spec is
+// spec, gives its agents the student's rights: the logins with them stay
+// while one does (apps.Course.YoursLogins).
+func (a *App) yoursLogins(name string, spec *course.Spec) bool {
+	l, err := a.loadProjects()
+	if err != nil {
+		return false
+	}
+	for i := range l.Projects {
+		if q := &l.Projects[i]; q.Course == name && rightsIn(q, spec) == apps.Yours {
+			return true
+		}
+	}
+	return false
 }
 
 // chooseRights asks which rights p's agents get in the apps.

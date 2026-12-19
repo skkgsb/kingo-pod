@@ -461,6 +461,21 @@ func TestMetabaseInPodman(t *testing.T) {
 		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/setting/llm-metabot-provider", "", key()...); code != 200 || !strings.Contains(out, "/z-ai/glm-5.3-flash") {
 			t.Errorf("Metabot's model: %d %.300s", code, out)
 		}
+
+		// the course turns it off again: the key goes out of Metabase's
+		// database (code review, 19 Dec 2026)
+		text = strings.Replace(text, "metabase-ai = true\n", "", 1)
+		text = strings.Replace(text, `openrouter = { for = ["agents", "metabase"] }`, `openrouter = { for = ["agents"] }`, 1)
+		os.WriteFile(spec, []byte(text), 0o644)
+		if code, _, errOut := w.kingo(w.home, "course", "preview", src); code != 0 {
+			t.Fatal(errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		if left := w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'"); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
+			t.Errorf("the key stays after the AI went off: %.300s", left)
+		}
 	})
 
 	t.Logf("Metabase's own memory at the end: %s", mbMemory(t, w, mb))

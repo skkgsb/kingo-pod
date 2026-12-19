@@ -397,8 +397,12 @@ type Course struct {
 	// for none: the app gets no folder.
 	Workspace string
 	// Rights are what the agents of the project in Dir may do in the
-	// apps; "" is Limited.
-	Rights Rights
+	// apps; "" is Limited. YoursLogins: a project of the course has
+	// Rights Yours, so the logins with the student's rights stay; kp up
+	// takes them back once no project has (the secrets are the course's:
+	// two projects must not take them from each other in turn).
+	Rights      Rights
+	YoursLogins bool
 	// MetabaseAI: Metabase's AI is on ([apps] metabase-ai).
 	MetabaseAI bool
 }

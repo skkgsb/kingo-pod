@@ -330,14 +330,14 @@ func TestMetabaseSetUp(t *testing.T) {
 		t.Errorf("a new password of student: %v %d %v", err, f.puts, f.dbs)
 	}
 	// with the student's rights: a key in Administrators; back, it goes
-	c.Rights = Yours
+	c.Rights, c.YoursLogins = Yours, true
 	if err := setUp(ctx, m, c, sec, save); err != nil || sec.Metabase.YoursKey == "" || f.keyGroups[f.next] != 2 || f.names[f.next] != metabaseYoursKey {
 		t.Errorf("yours: %v %q %v", err, sec.Metabase.YoursKey, f.names)
 	}
 	if a := AgentAccess(c, *sec); a.Env["METABASE_API_KEY"] != sec.Metabase.YoursKey {
 		t.Errorf("the agents' way with yours: %v", a.Env)
 	}
-	c.Rights = Limited
+	c.Rights, c.YoursLogins = Limited, false
 	if err := setUp(ctx, m, c, sec, save); err != nil || sec.Metabase.YoursKey != "" || slices.Contains(names(), metabaseYoursKey) {
 		t.Errorf("limited again: %v %q %v", err, sec.Metabase.YoursKey, f.names)
 	}
@@ -501,5 +501,22 @@ func TestMetabaseAI(t *testing.T) {
 	c.Keys = nil
 	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 0 {
 		t.Errorf("no key: %v %v", err, f.llm)
+	}
+}
+
+// The course turns its AI off again: the key it had goes out of
+// Metabase's database (code review, 19 Dec 2026).
+func TestMetabaseAIOff(t *testing.T) {
+	c, f, m, sec, _ := metabaseCourse(t)
+	ctx := context.Background()
+	save := func() error { return SaveSecrets(m.Secrets, *sec) }
+	setUp := appHooks["metabase"].setUp
+	c.Keys, c.MetabaseAI = []Key{testKey("openrouter", "sk-or-v1-first", "metabase")}, true
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 1 {
+		t.Fatalf("on: %v %v", err, f.llm)
+	}
+	c.MetabaseAI = false
+	if err := setUp(ctx, m, c, sec, save); err != nil || len(f.llm) != 0 {
+		t.Errorf("off: %v %v", err, f.llm)
 	}
 }

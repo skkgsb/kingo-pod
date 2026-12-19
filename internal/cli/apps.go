@@ -127,6 +127,10 @@ func (a *App) agentApps(p *project.Project, office bool) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
+			if len(access.NotYet) > 0 {
+				fmt.Fprintf(a.Err, "! The agents of %s have your rights in the apps, but kingo-pod has no login with them yet in %s. There they have limited rights until kp up sets it up.\n",
+					p.Name, strings.Join(access.NotYet, " and "))
+			}
 			maps.Copy(out.Env, access.Env)
 			out.Ports = access.Ports
 			for name, m := range access.MCP {
@@ -590,7 +594,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
-	c.Rights = a.rightsInApps(p)
+	c.Rights, c.YoursLogins = rightsIn(p, &cur.Spec), a.yoursLogins(p.Course, &cur.Spec)
 	return c, nil
 }
 
@@ -626,6 +630,10 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 		to := apps.KeyApps(spec.Apps.From)
 		if use, ok := spec.Keys[kind]; ok {
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
+		} else {
+			// Metabase's AI keeps a key in its database: only one the
+			// course's line gives it (code review, 19 Dec 2026)
+			to = slices.DeleteFunc(to, func(app string) bool { return app == "metabase" })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
 			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),

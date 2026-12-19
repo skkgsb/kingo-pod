@@ -102,18 +102,29 @@ func (a *App) switchCmd(name, short string, set func(context.Context, *project.L
 			if args[0] != "on" && args[0] != "off" {
 				return fmt.Errorf("kp projects %s takes on or off, not %q. For example: kp projects %s on", name, args[0], name)
 			}
-			l, err := a.loadProjects()
+			l, p, err := a.switchProject(args[1:], name+" on")
 			if err != nil {
 				return err
-			}
-			want := cmp.Or(firstArg(args[1:]), a.cwd())
-			p := a.findProject(l, want)
-			if p == nil {
-				return fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects %s on ~/projects/practice. See yours: kp projects", a.short(a.full(want)), name)
 			}
 			return set(c.Context(), l, p, args[0] == "on")
 		},
 	}
+}
+
+// switchProject is the project of a switch: the one in the folder args
+// names, or the one the student is in; example is the switch and its
+// value, for the error.
+func (a *App) switchProject(args []string, example string) (*project.List, *project.Project, error) {
+	l, err := a.loadProjects()
+	if err != nil {
+		return nil, nil, err
+	}
+	want := cmp.Or(firstArg(args), a.cwd())
+	p := a.findProject(l, want)
+	if p == nil {
+		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. Name one, for example: kp projects %s ~/projects/practice. See yours: kp projects", a.short(a.full(want)), example)
+	}
+	return l, p, nil
 }
 
 // setBrowser turns the browser of p's agents on or off, from their next

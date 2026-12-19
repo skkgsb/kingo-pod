@@ -130,17 +130,17 @@ locks on this page may not hold; NF1 and NF2 show two of them
     agent-rights-in-apps yours`, or `rights-in-apps = "yours"` under
     `[agents]` in the course, they get logins of their own with the
     student's rights: the role `agent_yours` in PostgreSQL (a member of
-    `student` that works as `student` from its login on, so that what it
-    makes belongs to `student`, who may make tables in `project` for it),
-    n8n's key with every scope, and Metabase's key in Administrators. They
+    `student` and `agent` with the rights of both; what it makes in
+    `project` is its own, for `student` and `agent` to use, never
+    `student`'s, which `agent`, the schema's owner, could drop), n8n's key
+    with every scope, and Metabase's key in Administrators. They
     may then change and delete the course's data, the workflows,
     questions and dashboards, make credentials in n8n, and read a mailbox
-    of the student's own. `kp up` makes these logins for a project with
-    yours, and takes them back for one with limited: the role cannot log
-    in without its password, the keys go. Until that start, an agent that
-    kept them can still use them; two projects of one course with
-    different rights take them back and give them anew in turn, as each
-    starts the apps.
+    of the student's own. The logins are the course's: `kp up` makes them
+    while a project of the course has yours, and takes them back once none
+    has (the role cannot log in without its password, the keys go); each
+    agent gets those of its own project's rights. Until that start, an
+    agent that kept them can still use them.
   - What this leaves open (Frank, 13 Dec 2026: name the gaps plainly). A
     key that a course gives n8n or Langflow is a key the agent can get,
     as the guides for teachers and students say: give such a key a small

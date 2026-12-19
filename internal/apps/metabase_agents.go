@@ -45,8 +45,7 @@ var (
 // metabaseAgents gives the agents their way into Metabase, with kingo's
 // key: the group, the connection, the collection and the rights once, the
 // keys at each start while they work.
-func (m *Manager) metabaseAgents(ctx context.Context, c Course, sec *Secrets, save func() error) error {
-	key := m.metabaseAPI(c, *sec)
+func (m *Manager) metabaseAgents(ctx context.Context, c Course, key api, dbs []metabaseDB, classroom int, sec *Secrets, save func() error) error {
 	var groups []struct {
 		ID    int    `json:"id"`
 		Name  string `json:"name"`
@@ -78,7 +77,7 @@ func (m *Manager) metabaseAgents(ctx context.Context, c Course, sec *Secrets, sa
 		}
 		agents = made.ID
 	}
-	classroom, theirs, err := m.metabaseAgentsDatabase(ctx, key, sec, save)
+	theirs, err := metabaseConnection(ctx, key, dbs, MetabaseAgentsDB, "agent", sec.Postgres.Agent, sec, save)
 	if err != nil {
 		return err
 	}
@@ -88,61 +87,7 @@ func (m *Manager) metabaseAgents(ctx context.Context, c Course, sec *Secrets, sa
 	if err := m.metabaseKey(ctx, c, key, metabaseAgentsKey, agents, &sec.Metabase.AgentKey, true, save); err != nil {
 		return err
 	}
-	return m.metabaseKey(ctx, c, key, metabaseYoursKey, admin, &sec.Metabase.YoursKey, c.Rights == Yours, save)
-}
-
-// metabaseAgentsDatabase puts the connection classroom (agents) into Metabase,
-// as the role agent, as metabaseClassroom puts classroom; it returns the
-// IDs of both.
-func (m *Manager) metabaseAgentsDatabase(ctx context.Context, key api, sec *Secrets, save func() error) (classroom, theirs int, err error) {
-	find := func() error {
-		var list struct {
-			Data []struct {
-				ID     int    `json:"id"`
-				Name   string `json:"name"`
-				Engine string `json:"engine"`
-			} `json:"data"`
-		}
-		if err := key.do(ctx, "GET", "/api/database", nil, &list); err != nil {
-			return err
-		}
-		for _, d := range list.Data {
-			switch {
-			case d.Engine != "postgres":
-			case d.Name == "classroom":
-				classroom = d.ID
-			case d.Name == MetabaseAgentsDB:
-				theirs = d.ID
-			}
-		}
-		return nil
-	}
-	if err := find(); err != nil {
-		return 0, 0, err
-	}
-	if classroom == 0 {
-		return 0, 0, fmt.Errorf("Metabase has no database classroom")
-	}
-	details := map[string]any{"host": NetworkHost("postgres"), "port": 5432, "dbname": "classroom",
-		"user": "agent", "password": sec.Postgres.Agent, "ssl": false}
-	err = sec.put(slot("metabase", MetabaseAgentsDB), sumOf(details), theirs != 0,
-		func() error {
-			body := map[string]any{"name": MetabaseAgentsDB, "engine": "postgres", "details": details}
-			if err := key.do(ctx, "POST", "/api/database", body, nil); err != nil {
-				return fmt.Errorf("Metabase did not take the database %s: %w", MetabaseAgentsDB, err)
-			}
-			return find()
-		},
-		func() error {
-			if err := key.do(ctx, "PUT", "/api/database/"+strconv.Itoa(theirs), map[string]any{"details": details}, nil); err != nil {
-				return fmt.Errorf("Metabase did not take the new password of %s: %w", MetabaseAgentsDB, err)
-			}
-			return nil
-		}, save)
-	if err == nil && theirs == 0 {
-		err = fmt.Errorf("Metabase did not keep the database %s", MetabaseAgentsDB)
-	}
-	return classroom, theirs, err
+	return m.metabaseKey(ctx, c, key, metabaseYoursKey, admin, &sec.Metabase.YoursKey, c.YoursLogins, save)
 }
 
 // metabaseAgentsRights makes the agents' collection and gives the rights:
