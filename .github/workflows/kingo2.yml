@@ -239,9 +239,9 @@ jobs:
   # a course of its own (apps-metabase, part 7b), and an old image that
   # goes beside a named one that stays (apps-images, part U), and Hermes
   # with a stand-in for a model and a cron job (apps-hermes, part V).
-  # apps (ubuntu-26.04) runs the first on Ubuntu 26.04 too (Podman 5.7.0),
-  # whose AppArmor once kept the mail service's mbsync from its settings
-  # (CI run 50426125606); the guides name 24.04.
+  # apps (ubuntu-26.04) runs the first on Ubuntu 26.04 too (Podman 5.7.0;
+  # its AppArmor: images/mailbox-postgres-sync/Dockerfile); the guides
+  # name 24.04.
   apps:
     name: ${{ matrix.name }}
     strategy:

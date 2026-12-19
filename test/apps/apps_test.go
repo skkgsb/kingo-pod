@@ -1356,17 +1356,24 @@ func TestAppsInPodman(t *testing.T) {
 			sql("SELECT status FROM n8n_workshop_mail.approve(" + id + ", 'tester')")
 			return id
 		}
-		waitFor := func(id, want string) string {
-			t.Helper()
+		// until asks q every 2 s for up to 90 s, until done takes its answer
+		until := func(q string, done func(string) bool) (string, bool) {
 			var got string
 			for start := time.Now(); time.Since(start) < 90*time.Second; time.Sleep(2 * time.Second) {
-				got = sql("SELECT status || ' ' || coalesce(error, '') FROM n8n_workshop_mail.outbox WHERE id = " + id)
-				if strings.HasPrefix(got, want) {
-					return got
+				if got = sql(q); done(got) {
+					return got, true
 				}
 			}
-			logs, _ := w.podman("", "logs", "--tail", "30", mailBox)
-			t.Errorf("outbox %s: %q, want %s. The service's log:\n%s", id, got, want, logs)
+			return got, false
+		}
+		waitFor := func(id, want string) string {
+			t.Helper()
+			got, ok := until("SELECT status || ' ' || coalesce(error, '') FROM n8n_workshop_mail.outbox WHERE id = "+id,
+				func(s string) bool { return strings.HasPrefix(s, want) })
+			if !ok {
+				logs, _ := w.podman("", "logs", "--tail", "30", mailBox)
+				t.Errorf("outbox %s: %q, want %s. The service's log:\n%s", id, got, want, logs)
+			}
 			return got
 		}
 
@@ -1394,17 +1401,11 @@ func TestAppsInPodman(t *testing.T) {
 		if code, out, _ := w.kingo(dir, "mailbox", "status"); code != 0 || !strings.Contains(out, "student@example.org") {
 			t.Errorf("kp mailbox status: %d %s", code, out)
 		}
-		// mbsync ran after this up, and later than its last error: on Ubuntu
-		// 26.04 its AppArmor profile (for /usr/bin/mbsync) once kept it from
-		// its settings in the container, and the mails above went out all
-		// the same (CI run 50426125606). The service keeps its last error
-		// after a good run, so the times decide, not the line.
-		synced := "SELECT coalesce(last_ok_at > '" + upAt + "' AND last_ok_at >= coalesce(last_error_at, '-infinity'), false) FROM n8n_workshop_mail.sync_state"
-		ok := sql(synced)
-		for start := time.Now(); time.Since(start) < 90*time.Second && ok != "t"; time.Sleep(2 * time.Second) {
-			ok = sql(synced)
-		}
-		if ok != "t" {
+		// mbsync ran after this up, and later than its last error (Ubuntu
+		// 26.04: images/mailbox-postgres-sync/Dockerfile). The service keeps
+		// its last error after a good run, so the times decide.
+		if _, ok := until("SELECT last_ok_at > '"+upAt+"' AND last_ok_at >= coalesce(last_error_at, '-infinity') FROM n8n_workshop_mail.sync_state",
+			func(s string) bool { return s == "t" }); !ok {
 			_, status, _ := w.kingo(dir, "mailbox", "status")
 			t.Errorf("mbsync did not run without an error after kp up:\n%s", status)
 		}
