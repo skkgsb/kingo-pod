@@ -1087,12 +1087,12 @@ func TestProjectMenuAndTheRunningCourse(t *testing.T) {
 		t.Errorf("asking without a terminal took %+v, %v", p, err)
 	}
 	// kp projects load: the project used last of the packed file's course,
-	// else the one used last, whose course load then names as the wrong one
+	// none without one
 	om27 := func(p *project.Project) bool { return p.Course == "om-2027-preview" }
 	if p := a.pickFor(om27)(list, home); p == nil || p.ID != id(om) {
 		t.Errorf("load's pick for om: %+v", p)
 	}
-	if p := a.pickFor(func(*project.Project) bool { return false })(list, home); p == nil || p.ID != id(practice) {
+	if p := a.pickFor(func(*project.Project) bool { return false })(list, home); p != nil {
 		t.Errorf("load's pick for no project: %+v", p)
 	}
 	if p := a.pickFor(om27)(list, ai); p == nil || p.ID != id(ai) {

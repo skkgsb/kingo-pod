@@ -349,7 +349,8 @@ func (a *App) syncRightClick(want []string) (changed bool, err error) {
 // It runs at each kp setup and kp update, so a line that went is written
 // again. A line with ContextMenu stays, also = 0: someone turned the entry
 // off in System Settings. When kingo cannot read the lines, it writes none.
-// The lines of entries kingo took out stay: they name nothing then.
+// The lines of entries kingo took out stay, until kp uninstall takes all
+// of kingo's out (unlistQuickActions).
 func (a *App) quickActions(want []string) (bool, error) {
 	if a.Output == nil || len(want) == 0 {
 		return false, nil
@@ -523,10 +524,11 @@ func (a *App) uninstall(yes, all bool) error {
 		if err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod could not take the lines of its right-click entries out of the preferences of the Quick Actions: %v\n", err)
 		}
-		if len(removed) > 0 || lines > 0 {
+		changed := len(removed) > 0 || lines > 0
+		if changed {
 			a.Command(pbs, "-update")
 		}
-		if werr == nil && err == nil && (len(removed) > 0 || lines > 0) {
+		if changed && werr == nil && err == nil {
 			fmt.Fprintln(a.Out, "✓ kingo-pod took out its right-click entries.")
 		}
 	}

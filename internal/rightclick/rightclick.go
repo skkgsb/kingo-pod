@@ -129,7 +129,8 @@ func Write(home, kingo string, want []string) (made, removed []string, err error
 // and every value's type, which defaults read would not keep.
 func Unlisted(prefs []byte) (out []byte, n int, err error) {
 	d := xml.NewDecoder(bytes.NewReader(prefs))
-	var cuts [][2]int64
+	var b bytes.Buffer
+	from := int64(0)
 	for {
 		start := d.InputOffset()
 		t, err := d.Token()
@@ -156,19 +157,15 @@ func Unlisted(prefs []byte) (out []byte, n int, err error) {
 		for start > 0 && strings.ContainsRune(" \t\r\n", rune(prefs[start-1])) {
 			start-- // the line's end before the key goes too
 		}
-		cuts = append(cuts, [2]int64{start, d.InputOffset()})
+		b.Write(prefs[from:start])
+		from = d.InputOffset()
+		n++
 	}
-	if len(cuts) == 0 {
+	if n == 0 {
 		return prefs, 0, nil
 	}
-	var b bytes.Buffer
-	from := int64(0)
-	for _, c := range cuts {
-		b.Write(prefs[from:c[0]])
-		from = c[1]
-	}
 	b.Write(prefs[from:])
-	return b.Bytes(), len(cuts), nil
+	return b.Bytes(), n, nil
 }
 
 // skipValue reads the element after a key, the key's value.

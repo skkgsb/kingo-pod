@@ -434,14 +434,13 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 // pickFor is pick for a command that fits only the projects keep takes,
 // such as kp projects load a packed file of one course: the one whose
 // folder the student is in, else the one used last that keep takes, else
-// the first such, else the one used last of any kind, whose mismatch the
-// command then names; nil if none.
+// the first such; nil if none.
 func (a *App) pickFor(keep func(*project.Project) bool) func(*project.List, string) *project.Project {
 	return func(l *project.List, cwd string) *project.Project {
 		if p, _ := a.here(l, cwd); p != nil {
 			return p
 		}
-		return cmp.Or(a.usedOrFirst(l, keep), a.usedFirst(l, nil))
+		return a.usedOrFirst(l, keep)
 	}
 }
 
@@ -502,10 +501,7 @@ func (a *App) hasApps(p *project.Project) bool {
 // folder the student is in, else the one used last whose course has apps,
 // else the first such; nil if none.
 func (a *App) pickApps(l *project.List, cwd string) *project.Project {
-	if p, _ := a.here(l, cwd); p != nil {
-		return p
-	}
-	return a.usedOrFirst(l, a.hasApps)
+	return a.pickFor(a.hasApps)(l, cwd)
 }
 
 // picker is how a command takes its project when the student names none.
