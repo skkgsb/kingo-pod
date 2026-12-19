@@ -156,12 +156,11 @@ jobs:
   # skills, and turns an old .doc into .docx. The runner's own LibreOffice
   # only makes the deck and the .doc, outside the sandbox. A Mac runner has
   # no Podman: there a stand-in answers at the container's port, for the
-  # sandbox's part. The job installs what kp projects libreoffice on names. Linux runs Ubuntu 24.04, as the apps
-  # jobs do: on 26.04 (ubuntu-latest, Podman 5.7.0) kp down stopped the
-  # container, but podman stop failed with "rootless netns: kill network
-  # process: permission denied" (CI run 49342232095), likely AppArmor
-  # refusing podman's signal to pasta (Launchpad bug 2154379). Open for
-  # the apps as well; none of their jobs runs there.
+  # sandbox's part. The job installs what kp projects libreoffice on names. Linux runs Ubuntu 24.04, which the
+  # guides name. On 26.04 (Podman 5.7.0) podman stop once failed after
+  # the stop with "rootless netns: kill network process: permission
+  # denied" (CI run 49342232095, 15 Dec 2026); in the probe of 19 Dec
+  # (run 50426125606) it did not, and this job passed there.
   sandbox-libreoffice:
     name: sandbox-libreoffice (${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }})
     strategy:
@@ -240,6 +239,9 @@ jobs:
   # a course of its own (apps-metabase, part 7b), and an old image that
   # goes beside a named one that stays (apps-images, part U), and Hermes
   # with a stand-in for a model and a cron job (apps-hermes, part V).
+  # apps (ubuntu-26.04) runs the first on Ubuntu 26.04 too (Podman 5.7.0;
+  # its AppArmor: images/mailbox-postgres-sync/Dockerfile); the guides
+  # name 24.04.
   apps:
     name: ${{ matrix.name }}
     strategy:
@@ -247,13 +249,14 @@ jobs:
       matrix:
         include:
           - {name: apps, test: TestAppsInPodman, timeout: 30}
+          - {name: apps (ubuntu-26.04), test: TestAppsInPodman, timeout: 30, os: ubuntu-26.04}
           - {name: apps-lifecycle, test: TestAppsLifecycleInPodman, timeout: 30}
           - {name: apps-variants, test: TestJupyterVariantInPodman, timeout: 20}
           - {name: apps-upgrade, test: TestUpAfterTheLastRelease, timeout: 30}
           - {name: apps-metabase, test: TestMetabaseInPodman, timeout: 25}
           - {name: apps-images, test: TestOldImagesGoInPodman, timeout: 15}
           - {name: apps-hermes, test: TestHermesInPodman, timeout: 25}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.timeout }}
     steps:
       - uses: actions/checkout@v7

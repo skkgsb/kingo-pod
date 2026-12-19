@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -769,7 +770,7 @@ func TestAppsInPodman(t *testing.T) {
 		"kingo-pod is downloading Qdrant v1.20.3 …", "✓ Qdrant is running at http://localhost:8361",
 		"kingo-pod is downloading CloudBeaver 26.3.0 …", "✓ CloudBeaver is running at http://localhost:11006",
 		"kingo-pod is downloading Jupyter 2026-12-08-kingo6 …", "✓ Jupyter is running at http://localhost:10916",
-		"kingo-pod is downloading Mail 1.0.0-kingo2 …", "✓ Mail is running",
+		"kingo-pod is downloading Mail 1.0.0-kingo3 …", "✓ Mail is running",
 		"✓ n8n is running at http://localhost:7706", "✓ Langflow is running at http://localhost:9888"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("up did not say %q", want)
@@ -983,6 +984,7 @@ func TestAppsInPodman(t *testing.T) {
 		} {
 			mine := run(ours, c.env, c.stdin, c.args...)
 			want := run(theirs, c.env, c.stdin, append([]string{"-X"}, c.args...)...)
+			mine.out, want.out = listTitle.ReplaceAllString(mine.out, "List of relations"), listTitle.ReplaceAllString(want.out, "List of relations")
 			if mine != want {
 				t.Errorf("psql %q (input %q) does otherwise than %s:\n%d %q\n%q\nwant\n%d %q\n%q", c.args, c.stdin, theirs, mine.code, mine.out, mine.err, want.code, want.out, want.err)
 			}
@@ -1354,17 +1356,24 @@ func TestAppsInPodman(t *testing.T) {
 			sql("SELECT status FROM n8n_workshop_mail.approve(" + id + ", 'tester')")
 			return id
 		}
-		waitFor := func(id, want string) string {
-			t.Helper()
+		// until asks q every 2 s for up to 90 s, until done takes its answer
+		until := func(q string, done func(string) bool) (string, bool) {
 			var got string
 			for start := time.Now(); time.Since(start) < 90*time.Second; time.Sleep(2 * time.Second) {
-				got = sql("SELECT status || ' ' || coalesce(error, '') FROM n8n_workshop_mail.outbox WHERE id = " + id)
-				if strings.HasPrefix(got, want) {
-					return got
+				if got = sql(q); done(got) {
+					return got, true
 				}
 			}
-			logs, _ := w.podman("", "logs", "--tail", "30", mailBox)
-			t.Errorf("outbox %s: %q, want %s. The service's log:\n%s", id, got, want, logs)
+			return got, false
+		}
+		waitFor := func(id, want string) string {
+			t.Helper()
+			got, ok := until("SELECT status || ' ' || coalesce(error, '') FROM n8n_workshop_mail.outbox WHERE id = "+id,
+				func(s string) bool { return strings.HasPrefix(s, want) })
+			if !ok {
+				logs, _ := w.podman("", "logs", "--tail", "30", mailBox)
+				t.Errorf("outbox %s: %q, want %s. The service's log:\n%s", id, got, want, logs)
+			}
 			return got
 		}
 
@@ -1385,11 +1394,20 @@ func TestAppsInPodman(t *testing.T) {
 
 		// a person's own mailbox: it never sends; drafts wait for their switch
 		account(true)
+		upAt := sql("SELECT now()")
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 			t.Fatal(errOut)
 		}
 		if code, out, _ := w.kingo(dir, "mailbox", "status"); code != 0 || !strings.Contains(out, "student@example.org") {
 			t.Errorf("kp mailbox status: %d %s", code, out)
+		}
+		// mbsync ran after this up, and later than its last error (Ubuntu
+		// 26.04: images/mailbox-postgres-sync/Dockerfile). The service keeps
+		// its last error after a good run, so the times decide.
+		if _, ok := until("SELECT last_ok_at > '"+upAt+"' AND last_ok_at >= coalesce(last_error_at, '-infinity') FROM n8n_workshop_mail.sync_state",
+			func(s string) bool { return s == "t" }); !ok {
+			_, status, _ := w.kingo(dir, "mailbox", "status")
+			t.Errorf("mbsync did not run without an error after kp up:\n%s", status)
 		}
 		if got := waitFor(row("send", "student@example.org"), "failed"); !strings.Contains(got, "an own mailbox never sends") {
 			t.Errorf("own, send: %q", got)
@@ -2123,3 +2141,8 @@ func TestAppsLifecycleInPodman(t *testing.T) {
 		}
 	})
 }
+
+// listTitle is the title of a list such as \dt's, which psql 18 calls
+// "List of tables" and psql 16 "List of relations" (Ubuntu 26.04's psql
+// beside kingo-pod's): the test compares what is in the list.
+var listTitle = regexp.MustCompile(`(?m)^ *List of (relations|tables)$`)
