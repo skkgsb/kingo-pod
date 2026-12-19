@@ -191,10 +191,7 @@ func Load(path string) (*List, error) {
 	}
 	for i := range l.Projects {
 		p := &l.Projects[i]
-		if p.PermissionsInApps == "" {
-			p.PermissionsInApps = apps.FromRC32(p.RightsInApps)
-		}
-		p.RightsInApps = ""
+		p.PermissionsInApps, p.RightsInApps = apps.FromRC32(p.PermissionsInApps, p.RightsInApps), ""
 	}
 	return l, nil
 }

@@ -19,12 +19,15 @@ var rightsWords = map[apps.Rights]string{
 	apps.Full:    "they may do in the apps what you may do there: change and delete the course's data, your workflows and your charts, and read a mailbox of your own",
 }
 
+// permissionsName is the command of rightsCmd.
+const permissionsName = "agent-permissions-in-apps"
+
 // rightsCmd is kp projects agent-permissions-in-apps limited|full
 // [<folder>] (Frank, 19 Dec 2026, after rc.32 had agent-rights-in-apps
 // limited|yours).
 func (a *App) rightsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "agent-permissions-in-apps limited|full [<folder>]",
+		Use:   permissionsName + " limited|full [<folder>]",
 		Short: "what its agents may do in the apps: limited or full",
 		Long: "Says what the agents of a project may do in its course's apps.\n\n" +
 			rightsHelp(apps.Limited) + rightsHelp(apps.Full) +
@@ -34,9 +37,9 @@ func (a *App) rightsCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, args []string) error {
 			r, err := apps.ParseRights(args[0])
 			if err != nil {
-				return fmt.Errorf("%v. For example: kp projects agent-permissions-in-apps limited", err)
+				return fmt.Errorf("%v. For example: kp projects %s limited", err, permissionsName)
 			}
-			l, p, err := a.switchProject(args[1:], "agent-permissions-in-apps limited")
+			l, p, err := a.switchProject(args[1:], permissionsName+" limited")
 			if err != nil {
 				return err
 			}
@@ -88,7 +91,7 @@ func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rig
 	}
 	fmt.Fprintf(a.Out, "✓ From their next start, the agents of %s have %s permissions in the apps: %s.\n", p.Name, r, rightsWords[r])
 	if r == apps.Full {
-		fmt.Fprintln(a.Out, "  A web page or a file that tricks an agent can then do all of that too. To take it back: kp projects agent-permissions-in-apps limited")
+		fmt.Fprintf(a.Out, "  A web page or a file that tricks an agent can then do all of that too. To take it back: kp projects %s limited\n", permissionsName)
 	} else {
 		fmt.Fprintln(a.Out, "  kingo-pod takes back the logins with full permissions at the next start of the apps (kp up, or an agent's start).")
 	}

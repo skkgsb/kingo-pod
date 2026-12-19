@@ -30,12 +30,15 @@ func ParseRights(s string) (Rights, error) {
 	return "", fmt.Errorf("the agents' permissions in the apps are limited or full, not %q", s)
 }
 
-// FromRC32 is the choice old as rc.32 wrote it, under the name
-// rights-in-apps in projects.toml and in a course's [agents], as kingo-pod
-// names it now: "yours" is "full". Anything else stays as it is, for
-// ParseRights to judge.
-func FromRC32(old string) string {
-	if old == "yours" {
+// FromRC32 is the agents' permissions in the apps, now as kingo-pod
+// writes them (permissions-in-apps), else old as rc.32 wrote them
+// (rights-in-apps, in projects.toml and in a course's [agents]), where
+// "yours" is "full". Anything else stays as it is, for ParseRights to judge.
+func FromRC32(now, old string) string {
+	switch {
+	case now != "":
+		return now
+	case old == "yours":
 		return string(Full)
 	}
 	return old

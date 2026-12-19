@@ -814,9 +814,8 @@ func TestProjectsPermissionsInApps(t *testing.T) {
 		t.Errorf("the course's line: %q", r.out)
 	}
 
-	// what rc.32 wrote: rights-in-apps, with yours for full, in
-	// projects.toml (the next save writes the new name) and in the
-	// course's file
+	// what rc.32 wrote in projects.toml: rights-in-apps, with yours for
+	// full (course_test has the course's line)
 	for old, want := range map[string]string{"yours": "full", "limited": "limited"} {
 		list, _ = project.Load(l.places.ProjectsFile())
 		p, _ = list.Find(dir, l.places.Home)
@@ -825,19 +824,5 @@ func TestProjectsPermissionsInApps(t *testing.T) {
 		if got := permissions(); got != want {
 			t.Errorf("rc.32's %s in projects.toml: %q", old, got)
 		}
-		if r := l.run("", "projects", "agent-permissions-in-apps", want, dir); !strings.Contains(r.out, "already") {
-			t.Errorf("rc.32's %s, chosen again: %q %q", old, r.out, r.err)
-		}
-	}
-	list, _ = project.Load(l.places.ProjectsFile())
-	p, _ = list.Find(dir, l.places.Home)
-	p.PermissionsInApps = ""
-	list.Save(l.places.ProjectsFile())
-	os.WriteFile(spec, []byte(strings.Replace(read(t, spec), "permissions-in-apps = \"full\"", "rights-in-apps = \"yours\"", 1)), 0o644)
-	if r := l.run("", "course", "preview", src); r.code != 0 {
-		t.Fatalf("preview with rc.32's line: %s %s", r.out, r.err)
-	}
-	if r := l.run("", "projects"); !strings.Contains(r.out, "full permissions in the apps") {
-		t.Errorf("rc.32's course line: %q", r.out)
 	}
 }

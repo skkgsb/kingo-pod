@@ -499,11 +499,11 @@ func Parse(data []byte) (Spec, error) {
 	if err := checkApps(s, lines); err != nil {
 		return s, err
 	}
-	name := "permissions-in-apps"
+	name := "permissions-in-apps" // the line, for errors
 	if s.Agents.PermissionsInApps == "" && s.Agents.RightsInApps != "" {
-		name, s.Agents.PermissionsInApps = "rights-in-apps", apps.FromRC32(s.Agents.RightsInApps)
+		name = "rights-in-apps"
 	}
-	s.Agents.RightsInApps = ""
+	s.Agents.PermissionsInApps, s.Agents.RightsInApps = apps.FromRC32(s.Agents.PermissionsInApps, s.Agents.RightsInApps), ""
 	if r := s.Agents.PermissionsInApps; r != "" {
 		if _, err := apps.ParseRights(r); err != nil {
 			return s, fail(fmt.Sprintf(`%s is "limited" or "full", not %q`, name, r), "agents", name)
