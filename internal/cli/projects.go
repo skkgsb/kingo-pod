@@ -76,10 +76,9 @@ func (a *App) projectsCmd() *cobra.Command {
 	load := &cobra.Command{
 		Use:   "load <file> [<folder>]",
 		Short: "load a packed file; it saves the project first",
-		Long: "Loads a packed file into a project of its course, after saving the project:\n" +
-			"the project in the folder you name, else the one whose folder you are in.\n" +
-			"Outside a project's folder, with two projects of the course or more, it asks\n" +
-			"first which project.",
+		Long: "Loads a packed file into the project of its course, after saving the\n" +
+			"project: the project in the folder you name, else the one whose folder you\n" +
+			"are in, else the project of the file's course.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.loadPacked(c.Context(), args[0], firstArg(args[1:]))
@@ -432,7 +431,7 @@ func (a *App) pick(l *project.List, cwd string) *project.Project {
 }
 
 // pickFor is pick for a command that fits only the projects keep takes,
-// such as kp projects load a packed file of one course: the one whose
+// such as kp up the projects whose course has apps: the one whose
 // folder the student is in, else the one used last that keep takes, else
 // the first such; nil if none.
 func (a *App) pickFor(keep func(*project.Project) bool) func(*project.List, string) *project.Project {

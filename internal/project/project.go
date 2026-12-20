@@ -223,7 +223,11 @@ func ValidID(id string) bool {
 	return true
 }
 
-// ByCourse is the project of the course name, or nil.
+// ByCourse is the project of the course name, or nil. A course has one
+// project only: kp install takes the one there is (courseProject), a
+// preview is a course of its own name, and nothing else makes a course's
+// project (Frank, 20 Dec 2026: "ich sehe keinen vorteil davon mehrere
+// projekte pro kurs zu haben. ist doch nur verwirrend").
 func (l *List) ByCourse(name string) *Project {
 	for i := range l.Projects {
 		if l.Projects[i].Course == name {
