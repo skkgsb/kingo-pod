@@ -490,12 +490,14 @@ func (a *App) uninstall(yes, all bool) error {
 		if !a.interactive() {
 			return errors.New("kp uninstall asks before it uninstalls kingo-pod. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
 		}
-		ok, err := a.confirmWith("Uninstall kingo-pod?", "This removes:\n"+
-			"• kingo-pod\n"+
-			"• the nono, Claude Code, OpenCode, Codex and pi that kingo-pod installed\n"+
-			"• kingo-pod's lines for your terminal\n"+
-			"• kingo-pod's right-click entries\n"+
-			"Your projects stay.")
+		goes := "This removes:\n" +
+			"• kingo-pod\n" +
+			"• the nono, Claude Code, OpenCode, Codex and pi that kingo-pod installed\n" +
+			"• kingo-pod's lines for your terminal\n"
+		if a.GOOS == "darwin" {
+			goes += "• kingo-pod's right-click entries\n"
+		}
+		ok, err := a.confirmWith("Uninstall kingo-pod?", goes+"Your projects stay.")
 		if err != nil {
 			return err
 		}

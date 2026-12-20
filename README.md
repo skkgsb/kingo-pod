@@ -84,7 +84,7 @@ teacher finds both lines in the page that `kp course new` puts in
 the course folder, `HOW-TEACHERS-PUBLISH-THIS-COURSE.html` (see "Your
 course on GitHub").
 
-`kp uninstall` takes out kingo-pod, its lines, its right-click entries and
+`kp uninstall` removes kingo-pod, its lines, its right-click entries and
 the agents it got, and stops the courses' apps. Your projects always stay;
 your keys and kingo-pod's data go only after a yes (`--keys-and-data`), and
 the apps' data (workflows, flows, the course's database) only when you
