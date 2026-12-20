@@ -179,7 +179,7 @@ func TestUninstall(t *testing.T) {
 	for _, want := range []string{
 		"✓ kingo-pod took its lines out of ~/.bash_profile.\n  It kept a copy of the file as it was before: ~/.bash_profile.kingo-pod-backup-",
 		"✓ kingo-pod took out its right-click entries.",
-		"✓ kingo-pod is off this laptop.",
+		"✓ kingo-pod is uninstalled.",
 		"Your projects stay: ~/projects/kp-playground, ~/projects/practice",
 		"Your keys and kingo-pod's data stay in ~/.config/kingo-pod and ~/.local/share/kingo-pod",
 	} {

@@ -490,8 +490,12 @@ func (a *App) uninstall(yes, all bool) error {
 		if !a.interactive() {
 			return errors.New("kp uninstall asks before it takes kingo-pod off this laptop. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
 		}
-		ok, err := a.confirmWith("Take kingo-pod off this laptop?",
-			"kingo-pod takes out itself, nono, Claude Code, OpenCode, Codex and pi as kingo-pod got them, its lines for your terminal and its right-click entries. Your projects stay.")
+		ok, err := a.confirmWith("Uninstall kingo-pod?", "This removes:\n"+
+			"• kingo-pod\n"+
+			"• the nono, Claude Code, OpenCode, Codex and pi that kingo-pod installed\n"+
+			"• kingo-pod's lines for your terminal\n"+
+			"• kingo-pod's right-click entries\n"+
+			"Your projects stay.")
 		if err != nil {
 			return err
 		}
@@ -567,7 +571,7 @@ func (a *App) uninstall(yes, all bool) error {
 		}
 	}
 
-	fmt.Fprintln(a.Out, "✓ kingo-pod is off this laptop.")
+	fmt.Fprintln(a.Out, "✓ kingo-pod is uninstalled.")
 	if l != nil && len(l.Projects) > 0 {
 		var dirs []string
 		for _, p := range l.Projects {
