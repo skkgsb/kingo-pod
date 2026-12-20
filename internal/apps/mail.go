@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The mail service (plan of step 6, part 6g;
@@ -157,6 +158,13 @@ type MailState struct {
 	Drafts     bool   `json:"drafts"`
 	CourseMode bool   `json:"course_mode"`
 	Seeded     bool   `json:"seeded"`
+	// Sync is the last sync (db.last_sync); nil: an older image, or
+	// PostgreSQL did not answer
+	Sync *struct {
+		Age   *float64 `json:"age"` // seconds ago; nil: none yet
+		OK    bool     `json:"ok"`
+		Error string   `json:"error"` // its first line
+	} `json:"sync"`
 }
 
 // Mail is the mail service's account now.
@@ -167,6 +175,38 @@ func (m *Manager) Mail(ctx context.Context, c Course) (MailState, error) {
 		return s, err
 	}
 	return s, json.Unmarshal(out, &s)
+}
+
+// mailSynced says when the mailbox did not sync (Frank, 20 Dec 2026: kp
+// up said "✓ Mail is running" while mbsync failed), by what the service
+// says of its last sync (MailState.Sync). For a container that started at
+// started, it waits for its first sync until MailSync after the start;
+// for one that ran on (started zero), it looks once. Without a mailbox, or
+// when nothing answers, it says nothing: a mail failure never holds up the
+// apps.
+func (m *Manager) mailSynced(ctx context.Context, c Course, started time.Time) {
+	var limit time.Duration
+	if !started.IsZero() {
+		limit = max(time.Until(started.Add(m.MailSync)), 0)
+	}
+	failed := ""
+	poll(ctx, limit, func() bool {
+		s, err := m.Mail(ctx, c)
+		if err != nil || s.Sync == nil {
+			return true
+		}
+		// none yet, or the old container's (both clocks count from now)
+		if s.Sync.Age == nil || !started.IsZero() && *s.Sync.Age > time.Since(started).Seconds() {
+			return false
+		}
+		if !s.Sync.OK {
+			failed = s.Sync.Error
+		}
+		return true
+	})
+	if failed != "" {
+		m.say("! Mail is running, but its mailbox does not sync: %s. See more with: kp mailbox status", strings.TrimSuffix(failed, "."))
+	}
 }
 
 // MailRights gives the coding agent the tables of the mail service to read,

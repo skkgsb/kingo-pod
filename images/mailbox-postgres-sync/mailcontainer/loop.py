@@ -205,8 +205,9 @@ class Service:
             raise
         except Exception as e:
             log.exception("outbox")
-            db.note_error(conn, f"outbox: {e}")
+            db.note_error(conn, db.OUTBOX, e)
             return
+        db.clear_error(conn, db.OUTBOX)
         if res.changed:
             self.index(conn)
             if "*" in res.folders:
@@ -227,8 +228,9 @@ class Service:
             raise
         except Exception as e:
             log.exception("changes")
-            db.note_error(conn, f"changes: {e}")
+            db.note_error(conn, db.CHANGES, e)
             return
+        db.clear_error(conn, db.CHANGES)
         self.pending.update(res.channels)
 
     def deliver(self, conn, n):
@@ -237,8 +239,9 @@ class Service:
             log.info("test mail %s delivered to the inbox as %s", n, mid)
         except Exception as e:
             log.warning("test mail %s: %s", n, e)
-            db.note_error(conn, f"deliver_test({n}): {e}")
+            db.note_error(conn, db.TEST_MAIL, f"mail {n}: {e}")
             return
+        db.clear_error(conn, db.TEST_MAIL)
         self.index(conn)
 
     def sync(self, conn, channels):
@@ -249,10 +252,11 @@ class Service:
         if not channels:
             return False
         res = mbsync.run(self.paths, channels)
-        db.note_run(conn, res.ok, None if res.ok else f"mbsync: {res.errors or 'failed'}")
-        self.index(conn)
-        if res.stopped:   # a big upload goes on with the next full pass, now
+        if res.stopped:   # cut off after mbsync.TIMEOUT, no failure: a big upload goes on with the next full pass, now
             self.next_full = 0.0
+        else:
+            db.note_run(conn, res.ok, res.errors or "failed")
+        self.index(conn)
         return res.stopped
 
     def index(self, conn):
@@ -263,7 +267,9 @@ class Service:
             raise
         except Exception as e:
             log.exception("index")
-            db.note_error(conn, f"index: {e}")
+            db.note_error(conn, db.INDEX, e)
+            return
+        db.clear_error(conn, db.INDEX)
 
     # -- the watcher -----------------------------------------------------------------------------
 

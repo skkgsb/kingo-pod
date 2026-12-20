@@ -777,7 +777,7 @@ func TestAppsInPodman(t *testing.T) {
 		"kingo-pod is downloading Qdrant v1.20.3 …", "✓ Qdrant is running at http://localhost:8361",
 		"kingo-pod is downloading CloudBeaver 26.3.0 …", "✓ CloudBeaver is running at http://localhost:11006",
 		"kingo-pod is downloading Jupyter 2026-12-08-kingo6 …", "✓ Jupyter is running at http://localhost:10916",
-		"kingo-pod is downloading Mail 1.0.0-kingo3 …", "✓ Mail is running",
+		"kingo-pod is downloading Mail 1.0.0-kingo6 …", "✓ Mail is running",
 		"✓ n8n is running at http://localhost:7706", "✓ Langflow is running at http://localhost:9888"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("up did not say %q", want)
@@ -1480,12 +1480,34 @@ func TestAppsInPodman(t *testing.T) {
 			t.Errorf("kp mailbox status: %d %s", code, out)
 		}
 		// mbsync ran after this up, and later than its last error (Ubuntu
-		// 26.04: images/mailbox-postgres-sync/Dockerfile). The service keeps
-		// its last error after a good run, so the times decide.
+		// 26.04: images/mailbox-postgres-sync/Dockerfile)
 		if _, ok := until("SELECT last_ok_at > '"+upAt+"' AND last_ok_at >= coalesce(last_error_at, '-infinity') FROM n8n_workshop_mail.sync_state",
 			func(s string) bool { return s == "t" }); !ok {
 			_, status, _ := w.kingo(dir, "mailbox", "status")
 			t.Errorf("mbsync did not run without an error after kp up:\n%s", status)
+		}
+		// kp up names a sync that failed, and a good sync takes the error
+		// away, so kp mailbox status no longer shows it (Frank, 20 Dec 2026)
+		// (a sync of the service's own may come between: then once more)
+		const notSync = "! Mail is running, but its mailbox does not sync: mbsync: a failure of the test. See more with: kp mailbox status"
+		named := ""
+		for try := 0; try < 3 && !strings.Contains(named, notSync); try++ {
+			sql("UPDATE n8n_workshop_mail.sync_state SET last_run_at = now(), last_error = 'mbsync: a failure of the test', last_error_at = now()")
+			var code int
+			if code, _, named = w.kingo(dir, "up"); code != 0 {
+				t.Fatal(named)
+			}
+		}
+		if !strings.Contains(named, notSync) {
+			t.Errorf("kp up after a failed sync: %s", named)
+		}
+		w.podmanOut(t, "exec", mailBox, "mailctl", "wake", "test")
+		if _, ok := until("SELECT last_error IS NULL FROM n8n_workshop_mail.sync_state", func(s string) bool { return s == "t" }); !ok {
+			_, status, _ := w.kingo(dir, "mailbox", "status")
+			t.Errorf("the error stayed after a good sync:\n%s", status)
+		}
+		if _, status, _ := w.kingo(dir, "mailbox", "status"); strings.Contains(status, "Last error") {
+			t.Errorf("kp mailbox status after a good sync:\n%s", status)
 		}
 		if got := waitFor(row("send", "student@example.org"), "failed"); !strings.Contains(got, "an own mailbox never sends") {
 			t.Errorf("own, send: %q", got)

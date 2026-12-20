@@ -388,6 +388,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 		HTTP:     a.HTTP,
 		Wait:     5 * time.Minute,
 		Settle:   a.AppsSettle,
+		MailSync: a.AppsMailSync,
 		MemTotal: func() uint64 { return a.Laptop(context.Background()).MemTotal },
 		Room: func(ctx context.Context, what string, need uint64) error {
 			return a.roomForApps(ctx, a.Laptop(ctx), what, need)

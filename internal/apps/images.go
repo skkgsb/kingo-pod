@@ -64,6 +64,7 @@ var formerImages = []string{
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a",    // 9.14.0-kingo2
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465",    // 9.14.0-kingo1
 	"ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:2ffdb5bea7a4c8656f15510e756b9ec01e422460977aba97b5a1c6406cb4fd99",           // 1.0.0-kingo2
+	"ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:f469fa8808a5c448c15e6801591b86f28e5ada9405e089db656d1746f1d4ec3f",           // 1.0.0-kingo3
 }
 
 // pinnedImages are the references of the images this kingo-pod pins:
