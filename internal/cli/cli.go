@@ -300,7 +300,7 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 		SilenceErrors:     true,
 		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 		RunE: func(c *cobra.Command, _ []string) error {
-			a.writeHelp(c.OutOrStdout(), c, false)
+			a.writeHelp(c.OutOrStdout(), c)
 			return nil
 		},
 		ValidArgsFunction: a.completeCourseCommands, // Tab: the course's commands too
@@ -323,7 +323,7 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 	defaultHelp := root.HelpFunc()
 	root.SetHelpFunc(func(c *cobra.Command, args []string) {
 		if c == root {
-			a.writeHelp(c.OutOrStdout(), root, false)
+			a.writeHelp(c.OutOrStdout(), root)
 			return
 		}
 		defaultHelp(c, args)
@@ -332,15 +332,12 @@ func (a *App) root(extra ...*cobra.Command) *cobra.Command {
 	// into a root that already has subcommands.
 	help := &cobra.Command{
 		Use:         "help [all | <command>]",
-		Short:       "what kingo-pod can do; \"kp help all\" shows everything",
+		Short:       "what kingo-pod can do: every command",
 		Annotations: map[string]string{levelKey: Student},
 		RunE: func(c *cobra.Command, args []string) error {
 			switch {
-			case len(args) == 0:
-				a.writeHelp(c.OutOrStdout(), root, false)
-				return nil
-			case len(args) == 1 && args[0] == "all":
-				a.writeHelp(c.OutOrStdout(), root, true)
+			case len(args) == 0, len(args) == 1 && args[0] == "all": // all: the old name
+				a.writeHelp(c.OutOrStdout(), root)
 				return nil
 			}
 			target, _, err := root.Find(args)

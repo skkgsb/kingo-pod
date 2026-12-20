@@ -27,7 +27,7 @@ import (
 )
 
 // The apps of a course: PostgreSQL, n8n and Langflow in Podman (plan of
-// step 4, part 4a). kingo up, down and logs are in kingo help all; kc
+// step 4, part 4a). kingo up, down and logs are in kp help; kc
 // starts the apps itself (part 4d).
 func (a *App) appsCmds() []*cobra.Command {
 	up := &cobra.Command{

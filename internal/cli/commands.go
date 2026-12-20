@@ -198,7 +198,7 @@ func (a *App) callEnv(call *courseCall) []string {
 }
 
 // writeCourseCommands lists the commands of the course here, for kingo
-// help all.
+// help.
 func (a *App) writeCourseCommands(w io.Writer) {
 	l, err := a.loadProjects()
 	if err != nil {

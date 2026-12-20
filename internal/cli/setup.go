@@ -33,8 +33,9 @@ func (a *App) setupCmds() []*cobra.Command {
 	var yes bool
 	var touch string
 	setup := &cobra.Command{
-		Use:   "setup [--yes] [--touch-id on|off]",
-		Short: "set up this laptop: shortcuts, right-click, Touch ID",
+		Use:         "setup [--yes] [--touch-id on|off]",
+		Short:       "change shortcuts, right-click and Touch ID on this laptop",
+		Annotations: map[string]string{levelKey: Student},
 		Long: "Sets up kingo-pod on this laptop: shortcuts, right-click, Touch ID. A course\n" +
 			"comes with kp install. In a terminal it asks first; --yes keeps the choices\n" +
 			"as they are.\n" +

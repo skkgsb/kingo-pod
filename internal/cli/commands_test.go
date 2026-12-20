@@ -56,12 +56,9 @@ func TestCourseCommand(t *testing.T) {
 	}
 	l.exitCode = 0
 
-	// the help: all of it names the course's commands, and each
-	r = l.run("", "help", "all")
-	contains(t, "help all", r.out, "From the course ai-mba-2027:\n  kp hello           say hello\n")
-	if r = l.run("", "help"); strings.Contains(r.out, "kp hello") {
-		t.Errorf("kp help names it:\n%s", r.out)
-	}
+	// the help names the course's commands, and each
+	r = l.run("", "help")
+	contains(t, "help", r.out, "From the course ai-mba-2027:\n  kp hello           say hello\n")
 	r = l.run("", "help", "hello")
 	contains(t, "help hello", r.out, "kp hello: say hello\n\nA command of the course ai-mba-2027 (commands/hello.sh). kingo-pod runs it with sh")
 	r = l.run("", "__complete", "")
