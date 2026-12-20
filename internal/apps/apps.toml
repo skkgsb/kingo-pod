@@ -49,8 +49,8 @@ digest = "sha256:170a3bc679716f45941da224c5510ee643c4a3af260bac43b502714b68500c9
 
 ["2.0.0".mail]
 repo = "ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync"
-tag = "1.0.0-kingo4"
-digest = "sha256:0b1a8d7581ea9edf6a57aff0eab280720d2aa73c19e1607106379f2f4050d6aa"
+tag = "1.0.0-kingo5"
+digest = "sha256:16ea0c6d95e32e5b015b156880d842b0d865d2090c77f7c0086eb74f7bc47374"
 
 # Metabase's long-term-support line, supported until December 2027 (part
 # 7b; metabase.com/version-support): the courses of 2027 keep it.
