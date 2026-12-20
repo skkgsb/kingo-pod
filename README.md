@@ -433,7 +433,7 @@ ones there or anew. A workflow's credentials are found by their name, so
 
 A course can bring commands for the students' terminal. `[commands]` in
 `kingo-pod-course.toml` names each, with its file in `commands/` and one line
-for `kp help all`:
+for `kp help`:
 
 ```toml
 [commands]
@@ -521,7 +521,7 @@ tests at their own build.
 
 ```sh
 go test ./...
-go run ./cmd/kp help all
+go run ./cmd/kp help
 scripts/build.sh          # dist/kp-{darwin,linux}-{arm64,amd64} and SHA256SUMS
 ```
 

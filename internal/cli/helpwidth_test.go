@@ -26,7 +26,7 @@ func TestHelpFitsEightyColumns(t *testing.T) {
 		}
 	}
 	walk(l.newApp("", nil, nil, nil).root(), nil)
-	pages := map[string]string{"kp help all": l.run("", "help", "all").out}
+	pages := map[string]string{"kp help": l.run("", "help").out}
 	for _, p := range paths {
 		pages["kp "+strings.Join(p, " ")+" --help"] = l.run("", append(p, "--help")...).out
 	}

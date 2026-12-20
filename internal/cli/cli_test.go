@@ -54,7 +54,7 @@ func TestBareKingoShowsHelp(t *testing.T) {
 	if bare.out != help.out {
 		t.Errorf("bare kingo-pod and kp help differ:\n%s\n---\n%s", bare.out, help.out)
 	}
-	for _, want := range []string{"kingo-pod dev · ", "kp help", "More: kp help all"} {
+	for _, want := range []string{"kingo-pod dev · ", "kp help", "For teachers:"} {
 		if !strings.Contains(help.out, want) {
 			t.Errorf("help lacks %q:\n%s", want, help.out)
 		}
@@ -84,16 +84,12 @@ func TestHelpLevels(t *testing.T) {
 	kc := &cobra.Command{Use: "kpc", Hidden: true, Run: func(*cobra.Command, []string) {}}
 
 	short := run(t, []string{"help"}, student, more, teacher, kc).out
-	if !strings.Contains(short, "kp panel") || strings.Contains(short, "kp journal") || strings.Contains(short, "kp doctor") || strings.Contains(short, "kp course") {
-		t.Errorf("kp help:\n%s", short)
-	}
 	if !strings.Contains(short, "  --login: your Claude login, here and next time (kp claude --login)\n") || strings.Contains(short, "kpcl") {
 		t.Errorf("kp help lacks --login, or names kpcl:\n%s", short)
 	}
-	all := run(t, []string{"help", "all"}, student, more, teacher, kc).out
-	for _, want := range []string{"kp panel", "kp status", "More:", "kp journal", "kp doctor", "For teachers:", "kp course", "kp --version"} {
-		if !strings.Contains(all, want) {
-			t.Errorf("kp help all lacks %q:\n%s", want, all)
+	for _, want := range []string{"kp panel", "kp status", "Other commands:", "kp journal", "kp doctor", "For teachers:", "kp course", "kp --version"} {
+		if !strings.Contains(short, want) {
+			t.Errorf("kp help lacks %q:\n%s", want, short)
 		}
 	}
 	sub := run(t, []string{"help", "journal"}, student, more, teacher, kc)

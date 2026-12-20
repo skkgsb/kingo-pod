@@ -26,7 +26,7 @@ const MaxCommands = 20
 // Command is one of the course's commands.
 type Command struct {
 	Run   string `toml:"run"`   // its file in commands/, which kingo runs with sh
-	About string `toml:"about"` // one line on what it does, for kingo help all
+	About string `toml:"about"` // one line on what it does, for kp help
 }
 
 // KingoCommands are the names of kingo's own commands, and of those the
@@ -77,7 +77,7 @@ func checkCommands(s Spec, lines lineMap) error {
 			return fail(fmt.Sprintf(`the command %s runs %q, but run must name a file in %s/, such as "%s/%s.sh"`, name, c.Run, CommandsFolder, CommandsFolder, name), "commands", name, "run")
 		}
 		if err := CheckText(c.About, 80); err != nil {
-			return fail(fmt.Sprintf("the about line of the command %s %v. Write one line on what the command does. kp help all shows it", name, err), "commands", name, "about")
+			return fail(fmt.Sprintf("the about line of the command %s %v. Write one line on what the command does. kp help shows it", name, err), "commands", name, "about")
 		}
 	}
 	return nil

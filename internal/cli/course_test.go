@@ -111,12 +111,9 @@ func TestCourseNewRefuses(t *testing.T) {
 
 func TestCourseHelp(t *testing.T) {
 	l := newLaptop(t)
-	all := l.run("", "help", "all").out
+	all := l.run("", "help").out
 	if !strings.Contains(all, "For teachers:") || !strings.Contains(all, "kp course") {
-		t.Errorf("help all:\n%s", all)
-	}
-	if short := l.run("", "help").out; strings.Contains(short, "kp course") {
-		t.Errorf("students see kp course:\n%s", short)
+		t.Errorf("help:\n%s", all)
 	}
 	r := l.run("", "course")
 	if r.code != 0 || !strings.Contains(r.out, "new") {
