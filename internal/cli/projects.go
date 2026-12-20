@@ -1003,15 +1003,11 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if p.Course != "" {
-		var spec *course.Spec // read once for both
-		if in := a.courseOf(p.Course); in != nil {
-			spec = &in.Spec
-		}
+	if spec := a.courseSpec(&p); spec != nil {
 		if rightsIn(&p, spec) == apps.Full {
 			parts = append(parts, "full permissions in the apps")
 		}
-		if spec != nil && slices.Contains(spec.Apps.On, "metabase") && metabaseAIIn(p.MetabaseAI, spec) {
+		if spec.HasApp("metabase") && metabaseAIIn(p.MetabaseAI, spec) {
 			parts = append(parts, "Metabase's AI")
 		}
 	}
@@ -1066,12 +1062,13 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	var rights []choice
-	now := a.rightsInApps(p)
+	spec := a.courseSpec(p)
+	now := rightsIn(p, spec)
 	if p.Course != "" {
 		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
 	}
 	aiOn := false
-	if spec, err := a.metabaseCourse(p); err == nil {
+	if spec != nil && spec.HasApp("metabase") {
 		aiOn = metabaseAIIn(p.MetabaseAI, spec)
 		ai := choice{"Turn on Metabase's AI, Metabot", "metabase-ai"}
 		if aiOn {

@@ -3,23 +3,17 @@ package cli
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
-// kp projects metabase-ai on|off [<folder>] (Frank, 20 Dec 2026: a switch
-// per project, as the agents' permissions in the apps): the course's line
-// ([apps] metabase-ai) is the default, and the student's choice counts
-// over it. Metabase is one of the course's apps, but a course has one
-// project only (courseProject, preview), so the project's choice is the
-// course's. A key goes into Metabase only where the course's line names
-// one for it (appKeys: Metabase takes keys by line), which the course may
-// only with its AI on: turned on against the course, Metabot gets no key
-// of the course's, and the course's budget pays for no Metabot the
-// teacher turned off.
+// kp projects metabase-ai on|off [<folder>] (Frank, 20 Dec 2026), as the
+// agents' permissions in the apps: the project's choice over the course's
+// line. A key goes into Metabase only where the course's line names one
+// for it, which the course may only with its AI on: turned on against the
+// course, Metabot gets no key of the course's.
 
 // metabaseAIIn reports whether Metabase's AI is on with the student's
 // choice ("on", "off", "": none) and the course's spec (nil: none).
@@ -44,9 +38,9 @@ func (a *App) metabaseCourse(p *project.Project) (*course.Spec, error) {
 		return nil, err
 	}
 	if in == nil {
-		return nil, fmt.Errorf("the course %s of the project %s is not on this laptop. Install it with: kp install <its address>", p.Course, p.Name)
+		return nil, notOnLaptop(p)
 	}
-	if !slices.Contains(in.Spec.Apps.On, "metabase") {
+	if !in.Spec.HasApp("metabase") {
 		return nil, fmt.Errorf("the course %s has no Metabase", p.Course)
 	}
 	return &in.Spec, nil
@@ -73,7 +67,7 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 	fmt.Fprintf(a.Out, "✓ Metabase's AI is %s for %s from the next start of the apps (kp up, or an agent's start). Metabase restarts then, for about a minute; its data stays.\n", onOff(on), p.Name)
 	if on {
 		fmt.Fprintln(a.Out, "  Metabot sends the provider your questions, the names of tables and columns, some of their values, and the rows of the queries it runs.")
-		if c, err := a.projectApps(p); err != nil || !apps.MetabaseGetsKey(c) {
+		if c, err := a.projectApps(p); err == nil && !apps.MetabaseGetsKey(c) { // also a key the course names but the project lacks
 			fmt.Fprintln(a.Out, "  kingo-pod gives Metabase no key here: type one in Metabase under Admin, AI.")
 		}
 	}

@@ -102,13 +102,19 @@ func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rig
 // student's choice, else the course's ([agents] permissions-in-apps in the
 // version on this laptop), else limited.
 func (a *App) rightsInApps(p *project.Project) apps.Rights {
-	var spec *course.Spec
-	if p.Course != "" {
-		if in := a.courseOf(p.Course); in != nil {
-			spec = &in.Spec
-		}
+	return rightsIn(p, a.courseSpec(p))
+}
+
+// courseSpec is the spec of p's course, as on this laptop; nil without
+// one.
+func (a *App) courseSpec(p *project.Project) *course.Spec {
+	if p.Course == "" {
+		return nil
 	}
-	return rightsIn(p, spec)
+	if in := a.courseOf(p.Course); in != nil {
+		return &in.Spec
+	}
+	return nil
 }
 
 // rightsIn are p's rights in the apps with its course's spec (nil: none).
