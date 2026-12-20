@@ -90,7 +90,13 @@ func (a *App) projectsCmd() *cobra.Command {
 			return a.setBrowser(l, p, on)
 		})
 	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
-	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), remove)
+	ai := a.switchCmd("metabase-ai", "turn Metabase's AI, Metabot, on or off", a.setMetabaseAI)
+	ai.Long = "Turns Metabase's AI, Metabot, on or off in the apps of a project's course,\n" +
+		"from the next start of the apps. Metabot sends the provider your questions,\n" +
+		"the names of tables and columns, some of their values, and the rows of the\n" +
+		"queries it runs. A course may choose for its project; what you choose here\n" +
+		"counts over it."
+	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), ai, remove)
 	return cmd
 }
 
@@ -1001,6 +1007,9 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if p.Course != "" && a.rightsInApps(&p) == apps.Full {
 		parts = append(parts, "full permissions in the apps")
 	}
+	if spec, err := a.metabaseCourse(&p); err == nil && metabaseAIIn(&p, spec) {
+		parts = append(parts, "Metabase's AI")
+	}
 	if p.ID == a.last() {
 		parts = append(parts, "used last")
 	}
@@ -1056,6 +1065,15 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	if p.Course != "" {
 		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
 	}
+	aiOn := false
+	if spec, err := a.metabaseCourse(p); err == nil {
+		aiOn = metabaseAIIn(p, spec)
+		ai := choice{"Turn on Metabase's AI, Metabot", "metabase-ai"}
+		if aiOn {
+			ai.label = "Turn off Metabase's AI, Metabot"
+		}
+		rights = append(rights, ai)
+	}
 	var open []choice
 	for _, sc := range shortcut.All {
 		open = append(open, choice{"Open with " + versions.Label(sc.Agent), sc.Agent})
@@ -1100,6 +1118,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
 	case "rights":
 		return a.chooseRights(l, p, now)
+	case "metabase-ai":
+		return a.setMetabaseAI(ctx, l, p, !aiOn)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

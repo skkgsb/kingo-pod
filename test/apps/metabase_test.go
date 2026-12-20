@@ -462,6 +462,30 @@ func TestMetabaseInPodman(t *testing.T) {
 			t.Errorf("Metabot's model: %d %.300s", code, out)
 		}
 
+		aiOn := func() any {
+			var props map[string]any
+			_, out := call(http.DefaultClient, "GET", mbURL+"/api/session/properties", "")
+			json.Unmarshal([]byte(out), &props)
+			return props["ai-features-enabled?"]
+		}
+		keyLeft := func() string {
+			return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'")
+		}
+		// the student turns it off against the course (Frank, 20 Dec 2026):
+		// Metabase starts anew without its AI, and the key goes
+		if code, out, errOut := w.kingo(dir, "projects", "metabase-ai", "off"); code != 0 || !strings.Contains(out, "Metabase's AI is off") {
+			t.Fatalf("metabase-ai off: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		if on := aiOn(); on != false {
+			t.Errorf("AI after the student's off: %v", on)
+		}
+		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
+			t.Errorf("the key stays after the student's off: %.300s", left)
+		}
+
 		// the course turns it off again: the key goes out of Metabase's
 		// database (code review, 19 Dec 2026)
 		text = strings.Replace(text, "metabase-ai = true\n", "", 1)
@@ -473,8 +497,23 @@ func TestMetabaseInPodman(t *testing.T) {
 		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
 			t.Fatalf("up: %d %s", code, errOut)
 		}
-		if left := w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'"); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
+		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
 			t.Errorf("the key stays after the AI went off: %.300s", left)
+		}
+
+		// the student turns it on against the course: Metabot is there, and
+		// no key of the course's goes in (the course names none for it)
+		if code, out, errOut := w.kingo(dir, "projects", "metabase-ai", "on"); code != 0 || !strings.Contains(out, "type one in Metabase under Admin, AI") {
+			t.Fatalf("metabase-ai on: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		if on := aiOn(); on != true {
+			t.Errorf("AI after the student's on: %v", on)
+		}
+		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
+			t.Errorf("a key of the course's in Metabase against the course: %.300s", left)
 		}
 	})
 

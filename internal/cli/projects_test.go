@@ -826,3 +826,84 @@ func TestProjectsPermissionsInApps(t *testing.T) {
 		}
 	}
 }
+
+// kp projects metabase-ai on|off: the project's choice, over its course's
+// [apps] metabase-ai (Frank, 20 Dec 2026).
+func TestProjectsMetabaseAI(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	l.run(goodKey+"\n", "keys", "add", "course key")
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	ai := func() string {
+		list, _ := project.Load(l.places.ProjectsFile())
+		p, _ := list.Find(dir, l.places.Home)
+		return p.MetabaseAI
+	}
+	if r := l.run("", "projects", "metabase-ai", "on"); r.code == 0 || !strings.Contains(r.err, "the course ai-mba-2027-preview has no Metabase") || ai() != "" {
+		t.Errorf("without Metabase: %d %q", r.code, r.err)
+	}
+	src := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
+	spec := filepath.Join(src, course.SpecFile)
+	preview := func(old, new string) {
+		t.Helper()
+		text := read(t, spec)
+		if !strings.Contains(text, old) {
+			t.Fatalf("the course has no %q", old)
+		}
+		os.WriteFile(spec, []byte(strings.Replace(text, old, new, 1)), 0o644)
+		if r := l.run("", "course", "preview", src); r.code != 0 {
+			t.Fatalf("preview: %s %s", r.out, r.err)
+		}
+	}
+	preview(`on = ["n8n"]`, `on = ["n8n", "metabase"]`)
+	if r := l.run("", "projects", "metabase-ai", "maybe"); r.code == 0 || !strings.Contains(r.err, `kp projects metabase-ai takes on or off, not "maybe"`) {
+		t.Errorf("maybe: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "metabase-ai", "off"); r.code != 0 || !strings.Contains(r.out, "Metabase's AI is off for ai-mba-2027-preview already") || ai() != "off" {
+		t.Errorf("off at first: %d %q %q", r.code, r.out, r.err)
+	}
+	// on against the course: no key of the course's goes to Metabase
+	r := l.run("", "projects", "metabase-ai", "on", dir)
+	if r.code != 0 || !strings.Contains(r.out, "✓ Metabase's AI, Metabot, is on for ai-mba-2027-preview from the next start of the apps") ||
+		!strings.Contains(r.out, "Your course gives Metabase no key: type one in Metabase under Admin, AI.") || ai() != "on" {
+		t.Fatalf("on: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "projects"); !strings.Contains(r.out, "Metabase's AI") {
+		t.Errorf("the list: %q", r.out)
+	}
+
+	// a course that turns it on with its key: the student's off counts
+	// over it
+	preview("from = \"2.0.0\"\n", "from = \"2.0.0\"\nmetabase-ai = true\n")
+	preview(`openrouter = { for = ["agents", "n8n"] }`, `openrouter = { for = ["agents", "n8n", "metabase"] }`)
+	if r := l.run("", "projects", "metabase-ai", "off"); r.code != 0 || !strings.Contains(r.out, "✓ Metabase's AI is off for ai-mba-2027-preview from the next start of the apps") || ai() != "off" {
+		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "projects"); strings.Contains(r.out, "Metabase's AI") {
+		t.Errorf("the course's line over the student's choice: %q", r.out)
+	}
+	list, _ := project.Load(l.places.ProjectsFile())
+	p, _ := list.Find(dir, l.places.Home)
+	p.MetabaseAI = ""
+	list.Save(l.places.ProjectsFile())
+	if r := l.run("", "projects"); !strings.Contains(r.out, "Metabase's AI") {
+		t.Errorf("the course's line: %q", r.out)
+	}
+	if r := l.run("", "projects", "metabase-ai", "on"); r.code != 0 || !strings.Contains(r.out, "Metabase's AI is on for ai-mba-2027-preview already") || strings.Contains(r.out, "no key") {
+		t.Errorf("on with the course's: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+func TestMetabaseAIIn(t *testing.T) {
+	on, off := &course.Spec{}, &course.Spec{}
+	on.Apps.MetabaseAI = true
+	for _, c := range []struct {
+		mine string
+		spec *course.Spec
+		want bool
+	}{{"", nil, false}, {"", off, false}, {"", on, true}, {"on", off, true}, {"off", on, false}, {"on", nil, true}} {
+		if got := metabaseAIIn(&project.Project{MetabaseAI: c.mine}, c.spec); got != c.want {
+			t.Errorf("%q with %v: %v", c.mine, c.spec != nil && c.spec.Apps.MetabaseAI, got)
+		}
+	}
+}

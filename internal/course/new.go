@@ -97,7 +97,8 @@ lines = []
 # Metabase's AI, Metabot, is off. To turn it on, add a line to [apps]:
 # metabase-ai = true. It sends the model the names of the tables and
 # columns, some of their values and the rows of its queries. Add "metabase"
-# to a key's line below to give it that key.
+# to a key's line below to give it that key. A student can turn it on or
+# off for a project: kp projects metabase-ai on|off.
 VARIANTLIST
 # The agents of the course can turn documents and slides into PDF and
 # pictures, to check them by eye, and recalculate the formulas of a
