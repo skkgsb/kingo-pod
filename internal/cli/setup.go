@@ -479,7 +479,7 @@ func (a *App) rightClick(name string, folders []string) error {
 	return nil
 }
 
-// uninstall uninstalls kingo (Skizze, Runde 4: "genau"): the
+// uninstall removes kingo-pod from the laptop (Skizze, Runde 4: "genau"): the
 // projects always stay; the keys and kingo's data only after a yes.
 func (a *App) uninstall(yes, all bool) error {
 	l, err := a.loadProjects()
