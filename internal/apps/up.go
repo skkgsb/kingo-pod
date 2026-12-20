@@ -311,7 +311,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	// in the table; forPG: the apps stopped for a new PostgreSQL; started:
 	// one of them started, maybe from a newer image than before
 	began, forPG := map[string]bool{}, map[string]bool{}
-	startAt := time.Now()
+	var mailAt time.Time // when Mail's container started now: its first sync counts
 	started := false
 	// what to wait for: not an app without an address that ran on as it
 	// was, beside an app that ran on too; containers saw it run, and it
@@ -360,6 +360,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			}
 			began[a.Name] = true
 		}
+		if began[a.Name] && a.Name == "mail" {
+			mailAt = time.Now()
+		}
 		if began[a.Name] || began[a.With] || a.Health != "" || a.Port != 0 {
 			wait = append(wait, a)
 		}
@@ -374,7 +377,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		return err
 	}
 	if c.Runs("mail") {
-		m.mailSynced(ctx, c, startAt, began["mail"])
+		m.mailSynced(ctx, c, mailAt)
 	}
 	return nil
 }

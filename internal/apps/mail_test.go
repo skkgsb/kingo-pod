@@ -230,7 +230,11 @@ func TestMailSynced(t *testing.T) {
 		m := newManager(t, f)
 		var said []string
 		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
-		m.mailSynced(context.Background(), c, time.Now(), tc.began)
+		var started time.Time
+		if tc.began {
+			started = time.Now()
+		}
+		m.mailSynced(context.Background(), c, started)
 		if got := strings.Join(said, "\n"); got != tc.said {
 			t.Errorf("%s: said %q", tc.name, got)
 		}
