@@ -659,7 +659,7 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 	}
 	var projects []string
 	for _, p := range lk.projects.Projects {
-		projects = append(projects, p.Name+" · "+a.projectLine(lk.projects, p, lk.keys, lk.models)+" · id "+p.ID)
+		projects = append(projects, p.Name+" · "+a.projectLine(p, lk.keys, lk.models)+" · id "+p.ID)
 	}
 	rows("Projects", projects)
 	if lk.p != nil {

@@ -596,8 +596,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
-	l, _ := a.loadProjects() // unread: p's own choice
-	c.Rights, c.MetabaseAI = rightsIn(p, &cur.Spec), metabaseAIIn(metabaseAIChoice(l, p), &cur.Spec)
+	c.Rights, c.MetabaseAI = rightsIn(p, &cur.Spec), metabaseAIIn(p.MetabaseAI, &cur.Spec)
 	return c, nil
 }
 

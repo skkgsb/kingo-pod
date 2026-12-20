@@ -92,10 +92,9 @@ func (a *App) projectsCmd() *cobra.Command {
 	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
 	ai := a.switchCmd("metabase-ai", "turn Metabase's AI, Metabot, on or off", a.setMetabaseAI)
 	ai.Long = "Turns Metabase's AI, Metabot, on or off in the apps of a project's course,\n" +
-		"from their next start, for all your projects of the course: they share one\n" +
-		"Metabase. Metabot sends the provider your questions, the names of tables and\n" +
-		"columns, some of their values, and the rows of the queries it runs. A course\n" +
-		"may choose for its apps; what you choose here counts over it."
+		"from their next start. Metabot sends the provider your questions, the names\n" +
+		"of tables and columns, some of their values, and the rows of the queries it\n" +
+		"runs. A course may choose for its project; what you choose here counts over it."
 	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), ai, remove)
 	return cmd
 }
@@ -978,7 +977,7 @@ func (a *App) writeProjects(w io.Writer, l *project.List, f *keys.File) {
 	width := nameWidth(l)
 	ms, _ := a.loadModels(l, nil)
 	for _, p := range l.Projects {
-		fmt.Fprintf(w, "  %-*s %s\n", width, p.Name, a.projectLine(l, p, f, ms))
+		fmt.Fprintf(w, "  %-*s %s\n", width, p.Name, a.projectLine(p, f, ms))
 	}
 }
 
@@ -992,7 +991,7 @@ func nameWidth(l *project.List) int {
 	return width
 }
 
-func (a *App) projectLine(l *project.List, p project.Project, f *keys.File, ms *models) string {
+func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	parts := []string{a.short(p.Dir)}
 	if !isDir(p.Dir) {
 		return parts[0] + " · the folder is gone"
@@ -1012,7 +1011,7 @@ func (a *App) projectLine(l *project.List, p project.Project, f *keys.File, ms *
 		if rightsIn(&p, spec) == apps.Full {
 			parts = append(parts, "full permissions in the apps")
 		}
-		if spec != nil && slices.Contains(spec.Apps.On, "metabase") && metabaseAIIn(metabaseAIChoice(l, &p), spec) {
+		if spec != nil && slices.Contains(spec.Apps.On, "metabase") && metabaseAIIn(p.MetabaseAI, spec) {
 			parts = append(parts, "Metabase's AI")
 		}
 	}
@@ -1039,7 +1038,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	width := nameWidth(l)
 	ms, _ := a.loadModels(l, nil)
 	for _, p := range l.Projects {
-		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.projectLine(l, p, f, ms)), p.ID})
+		list = append(list, choice{fmt.Sprintf("%-*s %s", width, p.Name, a.projectLine(p, f, ms)), p.ID})
 	}
 	list = append(list, choice{"+ New project", "+"})
 	picked, err := a.choose("Your projects", list)
@@ -1073,7 +1072,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	}
 	aiOn := false
 	if spec, err := a.metabaseCourse(p); err == nil {
-		aiOn = metabaseAIIn(metabaseAIChoice(l, p), spec)
+		aiOn = metabaseAIIn(p.MetabaseAI, spec)
 		ai := choice{"Turn on Metabase's AI, Metabot", "metabase-ai"}
 		if aiOn {
 			ai.label = "Turn off Metabase's AI, Metabot"

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
@@ -14,15 +13,13 @@ import (
 // kp projects metabase-ai on|off [<folder>] (Frank, 20 Dec 2026: a switch
 // per project, as the agents' permissions in the apps): the course's line
 // ([apps] metabase-ai) is the default, and the student's choice counts
-// over it. Metabase is one of the course's apps, one container for all
-// its projects, so the choice is the course's: the switch writes it into
-// every project of the course, and a project without one takes another's
-// (metabaseAIChoice). Two projects that differed would start Metabase
-// anew at each switch between them (code review, 20 Dec 2026). A key goes
-// into Metabase only where the course's line names one for it (appKeys:
-// Metabase takes keys by line), which the course may only with its AI on:
-// turned on against the course, Metabot gets no key of the course's, and
-// the course's budget pays for no Metabot the teacher turned off.
+// over it. Metabase is one of the course's apps, but a course has one
+// project only (courseProject, preview), so the project's choice is the
+// course's. A key goes into Metabase only where the course's line names
+// one for it (appKeys: Metabase takes keys by line), which the course may
+// only with its AI on: turned on against the course, Metabot gets no key
+// of the course's, and the course's budget pays for no Metabot the
+// teacher turned off.
 
 // metabaseAIIn reports whether Metabase's AI is on with the student's
 // choice ("on", "off", "": none) and the course's spec (nil: none).
@@ -34,20 +31,6 @@ func metabaseAIIn(choice string, spec *course.Spec) bool {
 		return false
 	}
 	return spec != nil && spec.Apps.MetabaseAI
-}
-
-// metabaseAIChoice is the student's choice for the Metabase of p's
-// course: p's, else that of another project of the course.
-func metabaseAIChoice(l *project.List, p *project.Project) string {
-	if p.MetabaseAI != "" || l == nil {
-		return p.MetabaseAI
-	}
-	for _, q := range l.Projects {
-		if q.Course == p.Course && q.MetabaseAI != "" {
-			return q.MetabaseAI
-		}
-	}
-	return ""
 }
 
 // metabaseCourse is the spec of p's course, as on this laptop, if its
@@ -69,37 +52,25 @@ func (a *App) metabaseCourse(p *project.Project) (*course.Spec, error) {
 	return &in.Spec, nil
 }
 
-// setMetabaseAI turns Metabase's AI on or off in the apps of p's course,
-// from their next start, for every project of the course.
+// setMetabaseAI turns Metabase's AI on or off for p, from the next start
+// of the apps.
 func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Project, on bool) error {
 	spec, err := a.metabaseCourse(p)
 	if err != nil {
 		return err
 	}
-	had := metabaseAIIn(metabaseAIChoice(l, p), spec)
-	want, changed := onOff(on), false
-	var names []string
-	for i := range l.Projects {
-		if q := &l.Projects[i]; q.Course == p.Course {
-			names = append(names, q.Name)
-			if q.MetabaseAI != want { // also the course's: the student's choice counts over a later course's
-				q.MetabaseAI, changed = want, true
-			}
-		}
-	}
-	if changed {
+	had := metabaseAIIn(p.MetabaseAI, spec)
+	if want := onOff(on); p.MetabaseAI != want { // also the course's: the student's choice counts over a later course's
+		p.MetabaseAI = want
 		if err := a.saveProjects(l); err != nil {
 			return err
 		}
 	}
 	if had == on {
-		fmt.Fprintf(a.Out, "Metabase's AI is %s in the apps of %s already.\n", want, p.Course)
+		fmt.Fprintf(a.Out, "Metabase's AI is %s for %s already.\n", onOff(on), p.Name)
 		return nil
 	}
-	fmt.Fprintf(a.Out, "✓ Metabase's AI is %s in the apps of %s from their next start (kp up, or an agent's start). Metabase restarts then, for about a minute; its data stays.\n", want, p.Course)
-	if len(names) > 1 {
-		fmt.Fprintf(a.Out, "  It counts for all your projects of the course, which share its Metabase: %s.\n", strings.Join(names, ", "))
-	}
+	fmt.Fprintf(a.Out, "✓ Metabase's AI is %s for %s from the next start of the apps (kp up, or an agent's start). Metabase restarts then, for about a minute; its data stays.\n", onOff(on), p.Name)
 	if on {
 		fmt.Fprintln(a.Out, "  Metabot sends the provider your questions, the names of tables and columns, some of their values, and the rows of the queries it runs.")
 		if c, err := a.projectApps(p); err != nil || !apps.MetabaseGetsKey(c) {
