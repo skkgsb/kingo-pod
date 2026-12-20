@@ -328,7 +328,7 @@ question:** the names of tables and columns, some of their values, and the
 rows of the queries it runs. kingo-pod cannot turn that off. Use it only
 with data that may go to the provider.
 
-A student can turn Metabot on or off for a project with
+A student can turn Metabot on or off on their laptop with
 `kp projects metabase-ai on|off`; what the student chooses counts over your
 line. Turned on against your line, Metabot gets none of the course's keys:
 the student types one in Metabase.

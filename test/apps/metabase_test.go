@@ -485,9 +485,24 @@ func TestMetabaseInPodman(t *testing.T) {
 		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
 			t.Errorf("the key stays after the student's off: %.300s", left)
 		}
+		// and on again: the course's key comes back
+		if code, out, errOut := w.kingo(dir, "projects", "metabase-ai", "on"); code != 0 || !strings.Contains(out, "Metabase's AI is on") {
+			t.Fatalf("metabase-ai on: %d %s %s", code, out, errOut)
+		}
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
+			t.Fatalf("up: %d %s", code, errOut)
+		}
+		if on := aiOn(); on != true {
+			t.Errorf("AI after the student's on: %v", on)
+		}
+		if code, out := call(http.DefaultClient, "GET", mbURL+"/api/llm/providers", "", key()...); code != 200 || !strings.Contains(out, `"name":"kingo-pod"`) {
+			t.Errorf("the connection after the student's on: %d %.500s", code, out)
+		}
 
-		// the course turns it off again: the key goes out of Metabase's
-		// database (code review, 19 Dec 2026)
+		// the course turns it off and names no key for Metabase any more:
+		// the key goes out of Metabase's database (code review, 19 Dec
+		// 2026), while the student's on keeps Metabot, now without a key
+		// of the course's
 		text = strings.Replace(text, "metabase-ai = true\n", "", 1)
 		text = strings.Replace(text, `openrouter = { for = ["agents", "metabase"] }`, `openrouter = { for = ["agents"] }`, 1)
 		os.WriteFile(spec, []byte(text), 0o644)
@@ -498,22 +513,10 @@ func TestMetabaseInPodman(t *testing.T) {
 			t.Fatalf("up: %d %s", code, errOut)
 		}
 		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
-			t.Errorf("the key stays after the AI went off: %.300s", left)
-		}
-
-		// the student turns it on against the course: Metabot is there, and
-		// no key of the course's goes in (the course names none for it)
-		if code, out, errOut := w.kingo(dir, "projects", "metabase-ai", "on"); code != 0 || !strings.Contains(out, "type one in Metabase under Admin, AI") {
-			t.Fatalf("metabase-ai on: %d %s %s", code, out, errOut)
-		}
-		if code, _, errOut := w.kingo(dir, "up"); code != 0 || strings.Contains(errOut, "could not set up Metabase") {
-			t.Fatalf("up: %d %s", code, errOut)
+			t.Errorf("the key stays after the course named none: %.300s", left)
 		}
 		if on := aiOn(); on != true {
-			t.Errorf("AI after the student's on: %v", on)
-		}
-		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
-			t.Errorf("a key of the course's in Metabase against the course: %.300s", left)
+			t.Errorf("AI with the student's on against the course: %v", on)
 		}
 	})
 

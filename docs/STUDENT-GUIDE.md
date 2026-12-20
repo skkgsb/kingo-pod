@@ -534,16 +534,17 @@ under Admin, AI. Metabot sends the provider your question, the names of
 tables and columns, some of their values, and the rows of the queries it
 runs. Ask it only about data that may go there.
 
-**To turn Metabot on or off for your project,** run `kp projects`, pick
-the project, and choose **Turn on Metabase's AI, Metabot** (or **Turn
+**To turn Metabot on or off,** run `kp projects`, pick a project of
+your course, and choose **Turn on Metabase's AI, Metabot** (or **Turn
 off**). Or type this in the project's folder:
 
 ```sh
 kp projects metabase-ai off
 ```
 
-Your choice counts over your course's. At the next start of the apps,
-Metabase restarts for about a minute; your questions and dashboards stay.
+Your choice counts over your course's, for all your projects of the
+course: they share one Metabase. At the next start of the apps, Metabase
+restarts for about a minute; your questions and dashboards stay.
 If you turn Metabot on and your course has it off, your course's key does
 not pay for it: type a key of your own in Metabase under Admin, AI.
 

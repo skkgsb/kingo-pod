@@ -54,6 +54,13 @@ func metabaseAIKey(c Course) (k Key, typ, model string, ok bool) {
 	return k, typ, model, ok
 }
 
+// MetabaseGetsKey reports whether kingo-pod gives Metabase's AI one of
+// c's keys: one the course names for Metabase, at a provider it takes.
+func MetabaseGetsKey(c Course) bool {
+	_, _, _, ok := metabaseAIKey(c)
+	return ok
+}
+
 // metabaseAI puts the project's key into Metabase's AI, and the model
 // Metabot asks; again only when the key or the model changed. Without
 // such a key, or with the AI off, it takes out the connection it put in
