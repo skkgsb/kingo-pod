@@ -43,5 +43,25 @@ class Errors(unittest.TestCase):
         self.assertEqual(conn.sql, [(CLEAR, ("deliver_test:",))])
 
 
+class LastSync(unittest.TestCase):
+    """What mailctl status --json says of the last sync, which kp up reads."""
+
+    def test_none_yet(self):
+        self.assertEqual(db.sync_summary({"age": None, "ok": None, "last_error": None}),
+                         {"age": None, "ok": False, "error": ""})
+
+    def test_went_well(self):
+        self.assertEqual(db.sync_summary({"age": 3.5, "ok": True, "last_error": "outbox: no SMTP connection"}),
+                         {"age": 3.5, "ok": True, "error": ""})
+
+    def test_failed_names_the_first_line(self):
+        row = {"age": 2.0, "ok": False, "last_error": "mbsync: Cannot open config file\nsecond line"}
+        self.assertEqual(db.sync_summary(row), {"age": 2.0, "ok": False, "error": "mbsync: Cannot open config file"})
+
+    def test_failed_without_its_error(self):
+        row = {"age": 2.0, "ok": None, "last_error": "index: broken"}
+        self.assertEqual(db.sync_summary(row), {"age": 2.0, "ok": False, "error": "mbsync: failed"})
+
+
 if __name__ == "__main__":
     unittest.main()

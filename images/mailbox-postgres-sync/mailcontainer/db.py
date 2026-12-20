@@ -50,3 +50,23 @@ def note_error(conn, step, error):
 def clear_error(conn, step):
     conn.execute("""UPDATE n8n_workshop_mail.sync_state SET last_error = NULL, last_error_at = NULL
                      WHERE starts_with(last_error, %s)""", (f"{step}:",))
+
+
+def last_sync(conn):
+    """The last sync, for kp up (mailctl status --json; Frank, 20 Dec 2026: kp up said "Mail is running" while
+    mbsync failed): its age in seconds by PostgreSQL's clock (None: there was none), whether it went well, and
+    the first line of its error."""
+    return sync_summary(conn.execute("""SELECT extract(epoch FROM now() - last_run_at)::float8 AS age,
+                                               last_run_at = last_ok_at AS ok, last_error
+                                          FROM n8n_workshop_mail.sync_state""").fetchone())
+
+
+def sync_summary(row):
+    if not row or row["age"] is None:
+        return {"age": None, "ok": False, "error": ""}
+    if row["ok"]:
+        return {"age": row["age"], "ok": True, "error": ""}
+    error = row["last_error"] or ""
+    if not error.startswith(f"{MBSYNC}:"):   # an older image let another step's error take its place
+        error = f"{MBSYNC}: failed"
+    return {"age": row["age"], "ok": False, "error": error.splitlines()[0]}

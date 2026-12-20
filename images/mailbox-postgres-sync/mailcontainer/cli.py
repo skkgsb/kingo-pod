@@ -258,9 +258,16 @@ def cmd_status(args):
     paths = settings.Paths()
     cfg = settings.load(paths)
     if args.json:
-        print(json.dumps({} if not cfg else {
+        state = {} if not cfg else {
             "address": cfg.address, "own": cfg.own, "organize": cfg.organize, "drafts": cfg.drafts,
-            "course_mode": case.course_mode(cfg), "seeded": paths.seeded.exists()}))
+            "course_mode": case.course_mode(cfg), "seeded": paths.seeded.exists()}
+        if cfg:
+            try:
+                with db.connect(connect_timeout=5) as conn:
+                    state["sync"] = db.last_sync(conn)
+            except Exception:
+                pass   # Postgres does not answer: kp up says nothing of the sync
+        print(json.dumps(state))
         return 0
     if not cfg:
         print("Not set up yet: kp mailbox")

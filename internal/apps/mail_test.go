@@ -207,39 +207,36 @@ func TestStopAllSaysWhatPodmanEnded(t *testing.T) {
 }
 
 // kp up says when the mailbox does not sync, and nothing when it syncs,
-// when it has not synced yet, or when there is no mailbox (Frank, 20 Dec
-// 2026: "✓ Mail is running" while mbsync failed).
+// when it has not synced yet (since the start), or when there is no
+// mailbox (Frank, 20 Dec 2026: "✓ Mail is running" while mbsync failed).
 func TestMailSynced(t *testing.T) {
 	c := Course{Name: "om-2027", On: []string{"mail"}, From: "2.0.0", Dir: t.TempDir()}
 	const failed = "mbsync: Cannot open config file '/data/mbsyncrc': Permission denied"
+	const said = "! Mail is running, but its mailbox does not sync: " + failed + ". See more with: kp mailbox status"
 	for _, tc := range []struct {
 		name, state string
-		answers     map[string]string
 		began       bool
-		said, sql   string
+		said        string
 	}{
-		{"no mailbox", `{}`, map[string]string{"sync_state": failed}, true, "", ""},
-		{"failed since the start", `{"address":"me@example.org"}`, map[string]string{"sync_state": failed}, true,
-			"! Mail is running, but its mailbox does not sync: " + failed + ". See more with: kp mailbox status", "make_interval(secs => "},
-		{"failed before, ran on", `{"address":"me@example.org"}`, map[string]string{"sync_state": failed + "\nand a second line"}, false,
-			"! Mail is running, but its mailbox does not sync: " + failed + ". See more with: kp mailbox status", "WHEN -1 < 0"},
-		{"synced", `{"address":"me@example.org"}`, map[string]string{"sync_state": ""}, true, "", "sync_state"},
-		{"no sync yet", `{"address":"me@example.org"}`, nil, true, "", "sync_state"},
+		{"no mailbox", `{}`, true, ""},
+		{"an older image", `{"address":"me@example.org"}`, true, ""},
+		{"failed since the start", `{"address":"me@example.org","sync":{"age":0,"ok":false,"error":"` + failed + `"}}`, true, said},
+		{"failed, ran on", `{"address":"me@example.org","sync":{"age":600,"ok":false,"error":"` + failed + `"}}`, false, said},
+		{"the old container's failure", `{"address":"me@example.org","sync":{"age":600,"ok":false,"error":"` + failed + `"}}`, true, ""},
+		{"synced", `{"address":"me@example.org","sync":{"age":0,"ok":true,"error":""}}`, true, ""},
+		{"no sync yet", `{"address":"me@example.org","sync":{"age":null,"ok":false,"error":""}}`, false, ""},
 	} {
-		f := &fake{notReady: -1, execOut: map[string]string{"mailctl status --json": tc.state}, answers: tc.answers}
+		f := &fake{notReady: -1, execOut: map[string]string{"mailctl status --json": tc.state}}
 		m := newManager(t, f)
-		var said []string
-		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+		var got []string
+		m.Say = func(format string, args ...any) { got = append(got, fmt.Sprintf(format, args...)) }
 		var started time.Time
 		if tc.began {
 			started = time.Now()
 		}
 		m.mailSynced(context.Background(), c, started)
-		if got := strings.Join(said, "\n"); got != tc.said {
+		if strings.Join(got, "\n") != tc.said {
 			t.Errorf("%s: said %q", tc.name, got)
-		}
-		if asked := strings.Join(f.sql, "\n"); tc.sql == "" && strings.Contains(asked, "sync_state") || !strings.Contains(asked, tc.sql) {
-			t.Errorf("%s: asked %q", tc.name, asked)
 		}
 	}
 }

@@ -158,6 +158,13 @@ type MailState struct {
 	Drafts     bool   `json:"drafts"`
 	CourseMode bool   `json:"course_mode"`
 	Seeded     bool   `json:"seeded"`
+	// Sync is the last sync (db.last_sync); nil: an older image, or
+	// PostgreSQL did not answer
+	Sync *struct {
+		Age   *float64 `json:"age"` // seconds ago; nil: none yet
+		OK    bool     `json:"ok"`
+		Error string   `json:"error"` // its first line
+	} `json:"sync"`
 }
 
 // Mail is the mail service's account now.
@@ -170,57 +177,35 @@ func (m *Manager) Mail(ctx context.Context, c Course) (MailState, error) {
 	return s, json.Unmarshal(out, &s)
 }
 
-// mailSyncSQL is the error of the mailbox's last sync, "" when it went
-// well, and no row when there was none: since %s seconds (a sync of the
-// container kp up started), or ever (-1). The service writes last_run_at
-// with last_ok_at or with last_error_at (db.note_run), so the times say
-// which; PostgreSQL's own clock, also when the laptop's differs from it.
-// A failed sync's error stays in last_error until a sync goes well
-// (db.note_error); an older image could overwrite it.
-const mailSyncSQL = `SELECT CASE WHEN last_ok_at = last_run_at THEN ''
-            WHEN starts_with(last_error, 'mbsync:') THEN last_error ELSE 'mbsync failed' END
-  FROM n8n_workshop_mail.sync_state
- WHERE last_run_at > CASE WHEN %[1]s < 0 THEN '-infinity' ELSE now() - make_interval(secs => %[1]s) END`
-
 // mailSynced says when the mailbox did not sync (Frank, 20 Dec 2026: kp
-// up said "✓ Mail is running" while mbsync failed). For a container
-// started at started, it waits up to MailSync for its first sync; for
-// one that ran on (started zero), it looks once at the last sync. A sync
-// cut off after mbsync's time limit is none (loop.py). Without a
-// mailbox, or when nothing answers, it says nothing: a mail failure never
-// holds up the apps.
+// up said "✓ Mail is running" while mbsync failed), by what the service
+// says of its last sync (MailState.Sync). For a container that started at
+// started, it waits for its first sync until MailSync after the start;
+// for one that ran on (started zero), it looks once. Without a mailbox, or
+// when nothing answers, it says nothing: a mail failure never holds up the
+// apps.
 func (m *Manager) mailSynced(ctx context.Context, c Course, started time.Time) {
-	if s, err := m.Mail(ctx, c); err != nil || s.Address == "" {
-		return
+	var limit time.Duration
+	if !started.IsZero() {
+		limit = max(time.Until(started.Add(m.MailSync)), 0)
 	}
-	deadline := time.Now().Add(m.MailSync)
-	if started.IsZero() {
-		deadline = time.Time{}
-	}
-	for {
-		secs := "-1"
-		if !started.IsZero() {
-			secs = strconv.FormatFloat(time.Since(started).Seconds(), 'f', 3, 64)
+	failed := ""
+	poll(ctx, limit, func() bool {
+		s, err := m.Mail(ctx, c)
+		if err != nil || s.Sync == nil {
+			return true
 		}
-		out, err := m.psql(ctx, c, "classroom", nil, "-At", "-c", fmt.Sprintf(mailSyncSQL, secs))
-		if err != nil {
-			return
+		// none yet, or the old container's (both clocks count from now)
+		if s.Sync.Age == nil || !started.IsZero() && *s.Sync.Age > time.Since(started).Seconds() {
+			return false
 		}
-		if len(out) > 0 { // a sync; its error's first line, "" when it went well
-			line, _, _ := strings.Cut(string(out), "\n")
-			if line = strings.TrimSpace(line); line != "" {
-				m.say("! Mail is running, but its mailbox does not sync: %s. See more with: kp mailbox status", strings.TrimSuffix(line, "."))
-			}
-			return
+		if !s.Sync.OK {
+			failed = s.Sync.Error
 		}
-		if !time.Now().Before(deadline) {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Second):
-		}
+		return true
+	})
+	if failed != "" {
+		m.say("! Mail is running, but its mailbox does not sync: %s. See more with: kp mailbox status", strings.TrimSuffix(failed, "."))
 	}
 }
 

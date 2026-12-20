@@ -1489,15 +1489,16 @@ func TestAppsInPodman(t *testing.T) {
 		// kp up names a sync that failed, and a good sync takes the error
 		// away, so kp mailbox status no longer shows it (Frank, 20 Dec 2026)
 		// (a sync of the service's own may come between: then once more)
+		const notSync = "! Mail is running, but its mailbox does not sync: mbsync: a failure of the test. See more with: kp mailbox status"
 		named := ""
-		for try := 0; try < 3 && !strings.Contains(named, "! Mail is running, but its mailbox does not sync: mbsync: a failure of the test. See more with: kp mailbox status"); try++ {
+		for try := 0; try < 3 && !strings.Contains(named, notSync); try++ {
 			sql("UPDATE n8n_workshop_mail.sync_state SET last_run_at = now(), last_error = 'mbsync: a failure of the test', last_error_at = now()")
 			var code int
 			if code, _, named = w.kingo(dir, "up"); code != 0 {
 				t.Fatal(named)
 			}
 		}
-		if !strings.Contains(named, "mbsync: a failure of the test") {
+		if !strings.Contains(named, notSync) {
 			t.Errorf("kp up after a failed sync: %s", named)
 		}
 		w.podmanOut(t, "exec", mailBox, "mailctl", "wake", "test")

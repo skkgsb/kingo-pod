@@ -252,11 +252,11 @@ class Service:
         if not channels:
             return False
         res = mbsync.run(self.paths, channels)
-        if not res.stopped:   # a run cut off after mbsync.TIMEOUT is no failure: the next one goes on
+        if res.stopped:   # cut off after mbsync.TIMEOUT, no failure: a big upload goes on with the next full pass, now
+            self.next_full = 0.0
+        else:
             db.note_run(conn, res.ok, res.errors or "failed")
         self.index(conn)
-        if res.stopped:   # a big upload goes on with the next full pass, now
-            self.next_full = 0.0
         return res.stopped
 
     def index(self, conn):
