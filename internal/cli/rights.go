@@ -124,8 +124,8 @@ func rightsIn(p *project.Project, spec *course.Spec) apps.Rights {
 	return apps.Limited
 }
 
-// yoursLogins reports whether the project of the course name gives its
-// agents the student's rights: the logins with them stay while it does
+// yoursLogins reports whether a project of the course name gives its
+// agents the student's rights: the logins with them stay while one does
 // (apps.Manager.YoursLogins). ok is false when kingo-pod cannot tell.
 func (a *App) yoursLogins(name string) (yours, ok bool) {
 	l, err := a.loadProjects()
@@ -136,8 +136,12 @@ func (a *App) yoursLogins(name string) (yours, ok bool) {
 	if in := a.courseOf(name); in != nil {
 		spec = &in.Spec
 	}
-	p := l.ByCourse(name) // a course has one project
-	return p != nil && rightsIn(p, spec) == apps.Full, true
+	for i := range l.Projects {
+		if q := &l.Projects[i]; q.Course == name && rightsIn(q, spec) == apps.Full {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 // chooseRights asks which rights p's agents get in the apps; they have

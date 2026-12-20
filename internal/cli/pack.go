@@ -292,16 +292,10 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	if err != nil {
 		return fmt.Errorf("kingo-pod cannot load %s: %w", a.short(a.full(file)), err)
 	}
+	same := func(p *project.Project) bool { return p.Course == pk.About.Course }
 	none := fmt.Sprintf("%s comes from %s, and kingo-pod finds none on this laptop", a.short(a.full(file)), projectOf(pk.About.Course))
-	p, err := a.wantProject(want, none, func(l *project.List, cwd string) (*project.Project, error) {
-		if p, _ := a.here(l, cwd); p != nil {
-			return p, nil // one of another course gets its error below
-		}
-		if p := l.ByCourse(pk.About.Course); p != nil && isDir(p.Dir) { // its course's one project
-			return p, nil
-		}
-		return nil, nil
-	})
+	p, err := a.wantProject(want, none,
+		a.asking("Load "+filepath.Base(file)+" into which project?", a.pickFor(same), same))
 	if err != nil {
 		return err
 	}

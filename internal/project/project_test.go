@@ -595,3 +595,19 @@ func TestCourseReservesKingosFiles(t *testing.T) {
 		t.Errorf("kingo-pod writes %d files into from-kingo-pod/, course.Reserved names %d", n, len(course.Reserved))
 	}
 }
+
+// ByCourse: one project per course; "" is no course, which the
+// playground and the student's own projects share (code review, 20 Dec
+// 2026).
+func TestByCourse(t *testing.T) {
+	l := &List{Projects: []Project{{Name: "kp-playground"}, {Name: "thesis"}, {Name: "ai-mba-2027", Course: "ai-mba-2027"}}}
+	if p := l.ByCourse("ai-mba-2027"); p == nil || p.Name != "ai-mba-2027" {
+		t.Errorf("the course's project: %+v", p)
+	}
+	if p := l.ByCourse(""); p != nil {
+		t.Errorf("no course gave %+v", p)
+	}
+	if p := l.ByCourse("om-2027"); p != nil {
+		t.Errorf("another course gave %+v", p)
+	}
+}

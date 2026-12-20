@@ -227,8 +227,13 @@ func ValidID(id string) bool {
 // project only: kp install takes the one there is (courseProject), a
 // preview is a course of its own name, and nothing else makes a course's
 // project (Frank, 20 Dec 2026: "ich sehe keinen vorteil davon mehrere
-// projekte pro kurs zu haben. ist doch nur verwirrend").
+// projekte pro kurs zu haben. ist doch nur verwirrend"). "" is no course:
+// the playground and the student's own projects all have it, so it gives
+// nil (code review, 20 Dec 2026).
 func (l *List) ByCourse(name string) *Project {
+	if name == "" {
+		return nil
+	}
 	for i := range l.Projects {
 		if l.Projects[i].Course == name {
 			return &l.Projects[i]
