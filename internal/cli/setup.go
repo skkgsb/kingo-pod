@@ -54,7 +54,7 @@ func (a *App) setupCmds() []*cobra.Command {
 	var sure, all bool
 	uninstall := &cobra.Command{
 		Use:   "uninstall [--yes] [--keys-and-data]",
-		Short: "take kingo-pod off this laptop; your projects stay",
+		Short: "uninstall kingo-pod; your projects stay",
 		Args:  cobra.NoArgs,
 		RunE:  func(*cobra.Command, []string) error { return a.uninstall(sure, all) },
 	}
@@ -479,7 +479,7 @@ func (a *App) rightClick(name string, folders []string) error {
 	return nil
 }
 
-// uninstall takes kingo off the laptop (Skizze, Runde 4: "genau"): the
+// uninstall uninstalls kingo (Skizze, Runde 4: "genau"): the
 // projects always stay; the keys and kingo's data only after a yes.
 func (a *App) uninstall(yes, all bool) error {
 	l, err := a.loadProjects()
@@ -488,7 +488,7 @@ func (a *App) uninstall(yes, all bool) error {
 	}
 	if !yes {
 		if !a.interactive() {
-			return errors.New("kp uninstall asks before it takes kingo-pod off this laptop. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
+			return errors.New("kp uninstall asks before it uninstalls kingo-pod. With --keys-and-data, it deletes your keys and kingo-pod's data too. To uninstall without the question, run: kp uninstall --yes")
 		}
 		ok, err := a.confirmWith("Uninstall kingo-pod?", "This removes:\n"+
 			"• kingo-pod\n"+
