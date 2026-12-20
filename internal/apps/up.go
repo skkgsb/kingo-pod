@@ -40,6 +40,9 @@ type Manager struct {
 	// the laptop to ask whether it is ready (plan of step 6). 0: Up only
 	// looks once.
 	Settle time.Duration
+	// MailSync is how long Up waits for the first sync of a mailbox whose
+	// container it started (mailSynced); 0: it looks once.
+	MailSync time.Duration
 	// PostgresWait is how long Up waits for PostgreSQL; 0: 2 minutes.
 	PostgresWait time.Duration
 	// MemTotal is the laptop's memory in bytes, 0 when unknown: on a Mac
@@ -308,6 +311,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	// in the table; forPG: the apps stopped for a new PostgreSQL; started:
 	// one of them started, maybe from a newer image than before
 	began, forPG := map[string]bool{}, map[string]bool{}
+	startAt := time.Now()
 	started := false
 	// what to wait for: not an app without an address that ran on as it
 	// was, beside an app that ran on too; containers saw it run, and it
@@ -366,7 +370,13 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.waitFor(ctx, c, wait, true); err != nil {
 		return err
 	}
-	return m.setUp(ctx, c, sec)
+	if err := m.setUp(ctx, c, sec); err != nil {
+		return err
+	}
+	if c.Runs("mail") {
+		m.mailSynced(ctx, c, startAt, began["mail"])
+	}
+	return nil
 }
 
 // setUp makes what the apps need to work for the student: n8n's account,

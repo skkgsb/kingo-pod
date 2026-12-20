@@ -207,6 +207,7 @@ class Service:
             log.exception("outbox")
             db.note_error(conn, f"outbox: {e}")
             return
+        db.clear_error(conn, "outbox:")
         if res.changed:
             self.index(conn)
             if "*" in res.folders:
@@ -229,6 +230,7 @@ class Service:
             log.exception("changes")
             db.note_error(conn, f"changes: {e}")
             return
+        db.clear_error(conn, "changes:")
         self.pending.update(res.channels)
 
     def deliver(self, conn, n):
@@ -239,6 +241,7 @@ class Service:
             log.warning("test mail %s: %s", n, e)
             db.note_error(conn, f"deliver_test({n}): {e}")
             return
+        db.clear_error(conn, "deliver_test(")
         self.index(conn)
 
     def sync(self, conn, channels):
@@ -264,6 +267,8 @@ class Service:
         except Exception as e:
             log.exception("index")
             db.note_error(conn, f"index: {e}")
+            return
+        db.clear_error(conn, "index:")
 
     # -- the watcher -----------------------------------------------------------------------------
 

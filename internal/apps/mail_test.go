@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMailHooks(t *testing.T) {
@@ -202,5 +203,39 @@ func TestStopAllSaysWhatPodmanEnded(t *testing.T) {
 	f = &fake{ps: "[" + row("n8n", "exited", 137) + "]"}
 	if err := newManager(t, f).StopAll(context.Background()); err != nil || len(f.called("ps")) != 1 {
 		t.Errorf("nothing running: %v %v", err, f.calls)
+	}
+}
+
+// kp up says when the mailbox does not sync, and nothing when it syncs,
+// when it has not synced yet, or when there is no mailbox (Frank, 20 Dec
+// 2026: "✓ Mail is running" while mbsync failed).
+func TestMailSynced(t *testing.T) {
+	c := Course{Name: "om-2027", On: []string{"mail"}, From: "2.0.0", Dir: t.TempDir()}
+	const failed = "mbsync: Cannot open config file '/data/mbsyncrc': Permission denied"
+	for _, tc := range []struct {
+		name, state string
+		answers     map[string]string
+		began       bool
+		said, sql   string
+	}{
+		{"no mailbox", `{}`, map[string]string{"sync_state": failed}, true, "", ""},
+		{"failed since the start", `{"address":"me@example.org"}`, map[string]string{"sync_state": failed}, true,
+			"! Mail is running, but its mailbox does not sync: " + failed + ". See more with: kp mailbox status", "make_interval(secs => "},
+		{"failed before, ran on", `{"address":"me@example.org"}`, map[string]string{"sync_state": failed + "\nand a second line"}, false,
+			"! Mail is running, but its mailbox does not sync: " + failed + ". See more with: kp mailbox status", "WHEN -1 < 0"},
+		{"synced", `{"address":"me@example.org"}`, map[string]string{"sync_state": ""}, true, "", "sync_state"},
+		{"no sync yet", `{"address":"me@example.org"}`, nil, true, "", "sync_state"},
+	} {
+		f := &fake{notReady: -1, execOut: map[string]string{"mailctl status --json": tc.state}, answers: tc.answers}
+		m := newManager(t, f)
+		var said []string
+		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+		m.mailSynced(context.Background(), c, time.Now(), tc.began)
+		if got := strings.Join(said, "\n"); got != tc.said {
+			t.Errorf("%s: said %q", tc.name, got)
+		}
+		if asked := strings.Join(f.sql, "\n"); tc.sql == "" && strings.Contains(asked, "sync_state") || !strings.Contains(asked, tc.sql) {
+			t.Errorf("%s: asked %q", tc.name, asked)
+		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The mail service (plan of step 6, part 6g;
@@ -167,6 +168,52 @@ func (m *Manager) Mail(ctx context.Context, c Course) (MailState, error) {
 		return s, err
 	}
 	return s, json.Unmarshal(out, &s)
+}
+
+// mailSyncSQL is the error of the mailbox's last sync, "" when it went
+// well, and no row when there was none: since %s seconds (a sync of the
+// container kp up started), or ever (-1). The service writes last_run_at
+// with last_ok_at or with last_error_at (db.note_run), so the times say
+// which; PostgreSQL's own clock, also when the laptop's differs from it.
+const mailSyncSQL = `SELECT CASE WHEN last_ok_at = last_run_at THEN '' ELSE coalesce(last_error, 'mbsync failed') END
+  FROM n8n_workshop_mail.sync_state
+ WHERE last_run_at > CASE WHEN %[1]s < 0 THEN '-infinity' ELSE now() - make_interval(secs => %[1]s) END`
+
+// mailSynced says when the mailbox did not sync (Frank, 20 Dec 2026: kp
+// up said "✓ Mail is running" while mbsync failed). For a container
+// started since (began), it waits up to MailSync for its first sync;
+// else it looks at the last sync. Without a mailbox, or when nothing
+// answers, it says nothing: a mail failure never holds up the apps.
+func (m *Manager) mailSynced(ctx context.Context, c Course, since time.Time, began bool) {
+	if s, err := m.Mail(ctx, c); err != nil || s.Address == "" {
+		return
+	}
+	deadline := time.Now().Add(m.MailSync)
+	for {
+		secs := "-1"
+		if began {
+			secs = strconv.FormatFloat(time.Since(since).Seconds()+1, 'f', 0, 64)
+		}
+		out, err := m.psql(ctx, c, "classroom", nil, "-At", "-c", fmt.Sprintf(mailSyncSQL, secs))
+		if err != nil {
+			return
+		}
+		if len(out) > 0 { // a sync; its error's first line, "" when it went well
+			line, _, _ := strings.Cut(string(out), "\n")
+			if line = strings.TrimSpace(line); line != "" {
+				m.say("! Mail is running, but its mailbox does not sync: %s. See more with: kp mailbox status", strings.TrimSuffix(line, "."))
+			}
+			return
+		}
+		if !time.Now().Before(deadline) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // MailRights gives the coding agent the tables of the mail service to read,

@@ -1480,12 +1480,25 @@ func TestAppsInPodman(t *testing.T) {
 			t.Errorf("kp mailbox status: %d %s", code, out)
 		}
 		// mbsync ran after this up, and later than its last error (Ubuntu
-		// 26.04: images/mailbox-postgres-sync/Dockerfile). The service keeps
-		// its last error after a good run, so the times decide.
+		// 26.04: images/mailbox-postgres-sync/Dockerfile)
 		if _, ok := until("SELECT last_ok_at > '"+upAt+"' AND last_ok_at >= coalesce(last_error_at, '-infinity') FROM n8n_workshop_mail.sync_state",
 			func(s string) bool { return s == "t" }); !ok {
 			_, status, _ := w.kingo(dir, "mailbox", "status")
 			t.Errorf("mbsync did not run without an error after kp up:\n%s", status)
+		}
+		// kp up names a sync that failed, and a good sync takes the error
+		// away, so kp mailbox status no longer shows it (Frank, 20 Dec 2026)
+		sql("UPDATE n8n_workshop_mail.sync_state SET last_run_at = now(), last_error = 'mbsync: a failure of the test', last_error_at = now()")
+		if code, _, errOut := w.kingo(dir, "up"); code != 0 || !strings.Contains(errOut, "! Mail is running, but its mailbox does not sync: mbsync: a failure of the test. See more with: kp mailbox status") {
+			t.Errorf("kp up after a failed sync: %d %s", code, errOut)
+		}
+		w.podmanOut(t, "exec", mailBox, "mailctl", "wake", "test")
+		if _, ok := until("SELECT last_error IS NULL FROM n8n_workshop_mail.sync_state", func(s string) bool { return s == "t" }); !ok {
+			_, status, _ := w.kingo(dir, "mailbox", "status")
+			t.Errorf("the error stayed after a good sync:\n%s", status)
+		}
+		if _, status, _ := w.kingo(dir, "mailbox", "status"); strings.Contains(status, "Last error") {
+			t.Errorf("kp mailbox status after a good sync:\n%s", status)
 		}
 		if got := waitFor(row("send", "student@example.org"), "failed"); !strings.Contains(got, "an own mailbox never sends") {
 			t.Errorf("own, send: %q", got)
