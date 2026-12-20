@@ -32,7 +32,7 @@ reach, unless you give it a folder.](img/student-laptop.svg)
 > [When something breaks](#when-something-breaks) ·
 > [New versions](#new-versions) · [Keys and models](#keys-and-models) ·
 > [Hand in and share](#hand-in-and-share) ·
-> [Take it off](#take-kingo-pod-off-your-laptop)
+> [Uninstall](#uninstall-kingo-pod)
 
 ## Before you start
 
@@ -1049,13 +1049,13 @@ The same in one line: pack with `kp projects pack ~/ai-mba-2027`, and load
 with `kp projects load`, then the file and the project's folder, for example
 `kp projects load ~/Downloads/<the file>.zip ~/ai-mba-2027`.
 
-## Take kingo-pod off your laptop
+## Uninstall kingo-pod
 
 ```sh
 kp uninstall
 ```
 
-`kp uninstall` takes out kingo-pod, its sandbox, the Claude Code,
+`kp uninstall` removes kingo-pod, its sandbox, the Claude Code,
 OpenCode, Codex and pi that it got, and its lines in your terminal. It stops the
 apps. **Your projects stay.** Then it asks whether to
 delete your keys and kingo-pod's data too. The data in the apps (your
@@ -1065,4 +1065,4 @@ again. Old versions of the apps go too. If you delete kingo-pod's
 data too, the downloaded apps go as well, except those of a course whose
 data you keep. Hermes' folder in `~/hermes` stays.
 
-**On a Mac,** it also takes out its right-click entries.
+**On a Mac,** it also removes its right-click entries.
