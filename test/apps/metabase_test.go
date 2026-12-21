@@ -468,16 +468,15 @@ func TestMetabaseInPodman(t *testing.T) {
 			json.Unmarshal([]byte(out), &props)
 			return props["ai-features-enabled?"]
 		}
-		// Metabase's Agent API and MCP server, which its AI turns on with
-		// it (Yanbo's point; mcp/settings.clj, agent_api/settings.clj): with
-		// the agents' key, and without a key for a model, which an MCP
-		// client brings itself (docs/ai/mcp.md)
+		// Metabase's Agent API and MCP server follow its AI setting
+		// (mcp/settings.clj, agent_api/settings.clj). Called with the agents'
+		// key, they need no key for a model (docs/ai/mcp.md); Yanbo's point.
 		agentAPI := func() (ping, mcp int, out string) {
-			ping, _ = call(http.DefaultClient, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", sec.Metabase.AgentKey)
-			mcp, out = call(http.DefaultClient, "POST", mbURL+"/api/metabase-mcp",
-				`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kingo-pod-test","version":"1"}}}`,
+			client := &http.Client{Timeout: time.Minute}
+			ping, _ = call(client, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", sec.Metabase.AgentKey)
+			mcp, out = call(client, "POST", mbURL+"/api/metabase-mcp", mcpInit,
 				"X-API-Key", sec.Metabase.AgentKey, "Accept", "application/json, text/event-stream")
-			return ping, mcp, out
+			return
 		}
 		keyLeft := func() string {
 			return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'")
