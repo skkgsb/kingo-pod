@@ -85,7 +85,8 @@ func TestMetabaseInPodman(t *testing.T) {
 		}
 		return made.ID
 	}
-	classroom := func(t *testing.T) int {
+	// databases are the ids of classroom and of the agents' connection
+	databases := func(t *testing.T) (classroom, agents int) {
 		t.Helper()
 		var list struct {
 			Data []struct {
@@ -99,7 +100,12 @@ func TestMetabaseInPodman(t *testing.T) {
 		if len(list.Data) != 2 || list.Data[0].Name != "classroom" || list.Data[0].Engine != "postgres" || list.Data[1].Name != apps.MetabaseAgentsDB {
 			t.Fatalf("databases: %+v", list.Data)
 		}
-		return list.Data[0].ID
+		return list.Data[0].ID, list.Data[1].ID
+	}
+	classroom := func(t *testing.T) int {
+		t.Helper()
+		id, _ := databases(t)
+		return id
 	}
 	question := func(t *testing.T, name string) int {
 		t.Helper()
@@ -480,28 +486,6 @@ func TestMetabaseInPodman(t *testing.T) {
 				t.Fatalf("the agents' key: %d %.300s", code, out)
 			}
 			ping, _ = call(client, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", agentKey)
-			if ping == 200 { // the skill's search (internal/project/files.go)
-				if code, out := call(client, "POST", mbURL+"/api/agent/v1/search", `{"term_queries": ["sales"]}`, "X-API-Key", agentKey); code != 200 || !strings.Contains(out, `"data"`) {
-					t.Errorf("the Agent API's search: %d %.300s", code, out)
-				}
-				// the skill's execute-sql, on the agents' connection only
-				var dbs struct {
-					Data []struct {
-						ID   int
-						Name string
-					}
-				}
-				get(t, "/api/database", &dbs)
-				for _, d := range dbs.Data {
-					code, out := call(client, "POST", mbURL+"/api/agent/v1/execute-sql", fmt.Sprintf(`{"database_id": %d, "sql": "SELECT 1"}`, d.ID), "X-API-Key", agentKey)
-					switch {
-					case d.Name == apps.MetabaseAgentsDB && code/100 != 2:
-						t.Errorf("the Agent API's execute-sql on %s: %d %.300s", d.Name, code, out)
-					case d.Name == "classroom" && code/100 == 2:
-						t.Errorf("the Agent API's execute-sql on classroom with limited rights: %d %.300s", code, out)
-					}
-				}
-			}
 			mcp, out = call(client, "POST", mbURL+"/api/metabase-mcp", mcpInit,
 				"X-API-Key", agentKey, "Accept", "application/json, text/event-stream")
 			return
@@ -509,6 +493,22 @@ func TestMetabaseInPodman(t *testing.T) {
 		// with the course's line
 		if ping, mcp, out := agentAPI(); ping != 200 || mcp != 200 || !strings.Contains(out, "protocolVersion") {
 			t.Errorf("the Agent API (%d) and the MCP server (%d) with the course's line: %.300s", ping, mcp, out)
+		}
+		// the skill's search and execute-sql (internal/project/files.go),
+		// with limited rights on the agents' connection only
+		agentKey := sec.Metabase.AgentKey
+		if code, out := call(http.DefaultClient, "POST", mbURL+"/api/agent/v1/search", `{"term_queries": ["sales"]}`, "X-API-Key", agentKey); code != 200 || !strings.Contains(out, `"data"`) {
+			t.Errorf("the Agent API's search: %d %.300s", code, out)
+		}
+		executeSQL := func(db int) (int, string) {
+			return call(http.DefaultClient, "POST", mbURL+"/api/agent/v1/execute-sql", fmt.Sprintf(`{"database_id": %d, "sql": "SELECT 1"}`, db), "X-API-Key", agentKey)
+		}
+		theirs, agents := databases(t)
+		if code, out := executeSQL(agents); code/100 != 2 {
+			t.Errorf("the Agent API's execute-sql on the agents' connection: %d %.300s", code, out)
+		}
+		if code, out := executeSQL(theirs); code/100 == 2 {
+			t.Errorf("the Agent API's execute-sql on classroom with limited rights: %d %.300s", code, out)
 		}
 		keyLeft := func() string {
 			return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'")

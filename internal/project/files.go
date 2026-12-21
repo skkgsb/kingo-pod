@@ -349,7 +349,7 @@ kingo-pod commits the student's files before and after each session. What kingo-
 		b.WriteString(atLine(f))
 	}
 	if c != nil && len(c.Apps) > 0 {
-		b.WriteString(appsSection(c.Apps, c.Rights, c.MetabaseAI))
+		b.WriteString(appsSection(c))
 	}
 	b.WriteString(`
 ## Where the last session stopped
@@ -530,12 +530,12 @@ func linkSkills(root *os.Root) error {
 	return nil
 }
 
-// appsSection tells the agent how it reaches the course's apps (plan of
-// step 4, part 4c): each on its port, nothing else, with the rights r and,
-// with metabaseAI, Metabase's Agent API; the skill use-the-apps has the
-// recipes.
-func appsSection(names []string, r apps.Rights, metabaseAI bool) string {
-	yours := r == apps.Full
+// appsSection tells the agent how it reaches the apps of the course c
+// (plan of step 4, part 4c): each on its port, nothing else, with c's
+// Rights and, with MetabaseAI, Metabase's Agent API; the skill
+// use-the-apps has the recipes.
+func appsSection(c *Course) string {
+	names, yours := c.Apps, c.Rights == apps.Full
 	var b strings.Builder
 	b.WriteString("\n## The apps of this course\n\nThe course brings apps that run on this laptop, each with its own data: PostgreSQL")
 	for _, a := range names {
@@ -598,12 +598,8 @@ func appsSection(names []string, r apps.Rights, metabaseAI bool) string {
 		} else {
 			b.WriteString("Make questions and dashboards on the database `" + apps.MetabaseAgentsDB + "`, where you are the role `agent`, and keep them in the collection `" + apps.MetabaseAgentsCollection + "`, where the student finds them. The connection `classroom` and the student's collections are not yours.\n")
 		}
-		if metabaseAI {
-			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them")
-			if !yours {
-				b.WriteString(" on the database `" + apps.MetabaseAgentsDB + "`")
-			}
-			b.WriteString("; the skill /use-the-apps has it.\n")
+		if c.MetabaseAI {
+			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them; the skill /use-the-apps has it.\n")
 		}
 	}
 	if slices.Contains(names, "mail") {
