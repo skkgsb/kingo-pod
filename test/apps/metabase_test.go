@@ -480,6 +480,11 @@ func TestMetabaseInPodman(t *testing.T) {
 				t.Fatalf("the agents' key: %d %.300s", code, out)
 			}
 			ping, _ = call(client, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", agentKey)
+			if ping == 200 { // the skill's search (internal/project/files.go)
+				if code, out := call(client, "POST", mbURL+"/api/agent/v1/search", `{"term_queries": ["sales"]}`, "X-API-Key", agentKey); code != 200 || !strings.Contains(out, `"data"`) {
+					t.Errorf("the Agent API's search: %d %.300s", code, out)
+				}
+			}
 			mcp, out = call(client, "POST", mbURL+"/api/metabase-mcp", mcpInit,
 				"X-API-Key", agentKey, "Accept", "application/json, text/event-stream")
 			return

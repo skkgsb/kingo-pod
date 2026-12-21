@@ -505,6 +505,19 @@ func TestCourseWithApps(t *testing.T) {
 			t.Errorf("AGENTS.md lacks %q:\n%s", want, agents)
 		}
 	}
+	if strings.Contains(agents, "Agent API") {
+		t.Errorf("AGENTS.md names the Agent API with Metabase's AI off:\n%s", agents)
+	}
+	// with Metabase's AI on: its Agent API (Frank, 21 Dec 2026)
+	c.MetabaseAI = true
+	ensureCourse(t, dir, id, c)
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`") {
+		t.Errorf("AGENTS.md with Metabase's AI lacks the Agent API:\n%s", agents)
+	}
+	c.MetabaseAI = false
+	if s := read(t, skill); !strings.Contains(s, "/api/agent/v1/search") {
+		t.Errorf("the skill lacks the Agent API:\n%s", s)
+	}
 	if s := read(t, skill); !strings.Contains(s, "@n8n/n8n-nodes-langchain.mcpClient") || !strings.Contains(s, `"name": "Jupyter (run code)"`) ||
 		!strings.Contains(s, `"url": "http://langflow:7860/api/v1/run/<flow id>"`) || !strings.Contains(s, `"name": "Langflow (run flows)"`) {
 		t.Errorf("the skill lacks the node for Jupyter or Langflow:\n%s", s)

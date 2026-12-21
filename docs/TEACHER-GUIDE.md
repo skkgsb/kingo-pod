@@ -330,10 +330,9 @@ with data that may go to the provider.
 
 **The same line turns on Metabase's MCP server and its Agent API**
 (`/api/metabase-mcp`, `/api/agent/`), which need no model key: the AI
-client brings its own. The agents' key works there, but kingo-pod does
-not point the agents to them yet;
-[the notes on the sandbox](sandbox.md#what-the-agent-can-reach) say what
-they could reach.
+client brings its own. kingo-pod points the agents to the Agent API, with
+their own key; [the notes on the sandbox](sandbox.md#what-the-agent-can-reach)
+say what they can reach there.
 
 A student can turn all three on or off on their laptop with
 `kp projects metabase-ai on|off`; what the student chooses counts over your

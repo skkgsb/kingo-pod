@@ -67,7 +67,7 @@ func (a *App) projectCourse(p *project.Project) (*project.Course, *course.Spec) 
 		}
 	}
 	c.Title, c.Version, c.Dir, c.Lines = in.Spec.Title, in.Spec.Version, in.Dir, in.Spec.Ignore.Lines
-	c.Apps, c.Rights = in.Spec.Apps.On, rightsIn(p, &in.Spec)
+	c.Apps, c.Rights, c.MetabaseAI = in.Spec.Apps.On, rightsIn(p, &in.Spec), metabaseAIIn(p.MetabaseAI, &in.Spec)
 	c.New = p.CourseVersion != in.Spec.Version
 	return c, &in.Spec
 }
