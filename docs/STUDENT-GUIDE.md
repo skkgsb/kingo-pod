@@ -542,7 +542,8 @@ off**). Or type this in the project's folder:
 kp projects metabase-ai off
 ```
 
-Your choice counts over your course's. At the next start of the apps,
+Your choice counts over your course's, and it turns Metabase's MCP server
+and its Agent API on or off with Metabot. At the next start of the apps,
 Metabase restarts for about a minute; your questions and dashboards stay.
 If you turn Metabot on and your course has it off, your course's key does
 not pay for it: type a key of your own in Metabase under Admin, AI.

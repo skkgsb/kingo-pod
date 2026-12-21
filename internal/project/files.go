@@ -349,7 +349,7 @@ kingo-pod commits the student's files before and after each session. What kingo-
 		b.WriteString(atLine(f))
 	}
 	if c != nil && len(c.Apps) > 0 {
-		b.WriteString(appsSection(c.Apps, c.Rights))
+		b.WriteString(appsSection(c))
 	}
 	b.WriteString(`
 ## Where the last session stopped
@@ -530,11 +530,12 @@ func linkSkills(root *os.Root) error {
 	return nil
 }
 
-// appsSection tells the agent how it reaches the course's apps (plan of
-// step 4, part 4c): each on its port, nothing else, with the rights r;
-// the skill use-the-apps has the recipes.
-func appsSection(names []string, r apps.Rights) string {
-	yours := r == apps.Full
+// appsSection tells the agent how it reaches the apps of the course c
+// (plan of step 4, part 4c): each on its port, nothing else, with c's
+// Rights and, with MetabaseAI, Metabase's Agent API; the skill
+// use-the-apps has the recipes.
+func appsSection(c *Course) string {
+	names, yours := c.Apps, c.Rights == apps.Full
 	var b strings.Builder
 	b.WriteString("\n## The apps of this course\n\nThe course brings apps that run on this laptop, each with its own data: PostgreSQL")
 	for _, a := range names {
@@ -597,6 +598,9 @@ func appsSection(names []string, r apps.Rights) string {
 		} else {
 			b.WriteString("Make questions and dashboards on the database `" + apps.MetabaseAgentsDB + "`, where you are the role `agent`, and keep them in the collection `" + apps.MetabaseAgentsCollection + "`, where the student finds them. The connection `classroom` and the student's collections are not yours.\n")
 		}
+		if c.MetabaseAI {
+			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them; the skill /use-the-apps has it.\n")
+		}
 	}
 	if slices.Contains(names, "mail") {
 		b.WriteString("- Mail has no page or API for you. Its mails are rows in the schema `n8n_workshop_mail`, which you read with `psql`")
@@ -633,7 +637,7 @@ func networkURL(name string) string {
 
 var appsSkill = `---
 name: use-the-apps
-description: Recipes for the course's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), Metabase's API (SQL, questions, dashboards), and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow, Metabase or the database.
+description: Recipes for the course's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), Metabase's API (SQL, questions, dashboards) and its Agent API, and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow, Metabase or the database.
 ---
 
 # Use the apps of the course
@@ -723,6 +727,19 @@ A question, with ` + "`display`" + ` such as ` + "`table`" + `, ` + "`bar`" + `,
 
 - With limited rights, use the database ` + "`" + apps.MetabaseAgentsDB + "`" + ` and the collection ` + "`" + apps.MetabaseAgentsCollection + "`" + `.
 - The student opens a question at ` + "`$METABASE_URL/question/<id>`" + ` and a dashboard at ` + "`$METABASE_URL/dashboard/<id>`" + `: name them so.
+
+### Its Agent API, where AGENTS.md says Metabase's AI is on
+
+Made for agents, with the same header and rights (Metabase Docs, "Agent API"):
+
+` + "```" + `sh
+curl -s -H "$H" "$METABASE_URL/api/agent/v1/ping"             # pong: the Agent API is on (H and J as above)
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/search" -d '{"term_queries": ["sales"]}'   # tables, metrics and questions, with their database_id
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/execute-sql" -d '{"database_id": <id>, "sql": "SELECT 1"}'   # run SQL
+` + "```" + `
+
+- With limited rights, take what search finds on the database ` + "`" + apps.MetabaseAgentsDB + "`" + `: on ` + "`classroom`" + ` your queries are refused.
+- If ping does not answer, Metabase has not started with its AI yet: ask the student to run ` + "`kp up`" + `.
 
 ## PostgreSQL
 

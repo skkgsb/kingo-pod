@@ -41,6 +41,10 @@ type Course struct {
 	// agents may do there ("" is limited).
 	Apps   []string
 	Rights apps.Rights
+	// MetabaseAI: Metabase's AI is on (the course's [apps] metabase-ai, or
+	// the student's kp projects metabase-ai), and with it Metabase's Agent
+	// API, which AGENTS.md then names (Frank, 21 Dec 2026).
+	MetabaseAI bool
 }
 
 // OutOfGit are the lines a commit keeps out of git for the course c,

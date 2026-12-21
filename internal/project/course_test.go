@@ -505,9 +505,18 @@ func TestCourseWithApps(t *testing.T) {
 			t.Errorf("AGENTS.md lacks %q:\n%s", want, agents)
 		}
 	}
-	if s := read(t, skill); !strings.Contains(s, "@n8n/n8n-nodes-langchain.mcpClient") || !strings.Contains(s, `"name": "Jupyter (run code)"`) ||
+	if strings.Contains(agents, "Agent API") {
+		t.Errorf("AGENTS.md names the Agent API with Metabase's AI off:\n%s", agents)
+	}
+	// with Metabase's AI on: its Agent API (Frank, 21 Dec 2026)
+	c.MetabaseAI = true
+	ensureCourse(t, dir, id, c)
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "`$METABASE_URL/api/agent/`") {
+		t.Errorf("AGENTS.md with Metabase's AI lacks the Agent API:\n%s", agents)
+	}
+	if s := read(t, skill); !strings.Contains(s, "/api/agent/v1/search") || !strings.Contains(s, "@n8n/n8n-nodes-langchain.mcpClient") || !strings.Contains(s, `"name": "Jupyter (run code)"`) ||
 		!strings.Contains(s, `"url": "http://langflow:7860/api/v1/run/<flow id>"`) || !strings.Contains(s, `"name": "Langflow (run flows)"`) {
-		t.Errorf("the skill lacks the node for Jupyter or Langflow:\n%s", s)
+		t.Errorf("the skill lacks the Agent API, or the node for Jupyter or Langflow:\n%s", s)
 	}
 	// with the student's rights (Frank, 19 Dec 2026)
 	c.Rights = apps.Full
@@ -521,6 +530,15 @@ func TestCourseWithApps(t *testing.T) {
 	}
 	if strings.Contains(agents, "your role cannot read a mailbox") || strings.Contains(agents, "it does not delete workflows") {
 		t.Errorf("AGENTS.md with yours keeps the limited lines:\n%s", agents)
+	}
+	if !strings.Contains(agents, "`$METABASE_URL/api/agent/`") {
+		t.Errorf("AGENTS.md with full lacks the Agent API:\n%s", agents)
+	}
+	// the AI off again: the line goes
+	c.MetabaseAI = false
+	ensureCourse(t, dir, id, c)
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); strings.Contains(agents, "Agent API") {
+		t.Errorf("AGENTS.md keeps the Agent API with Metabase's AI off:\n%s", agents)
 	}
 }
 
