@@ -91,10 +91,11 @@ func (a *App) projectsCmd() *cobra.Command {
 		})
 	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
 	ai := a.switchCmd("metabase-ai", "turn Metabase's AI, Metabot, on or off", a.setMetabaseAI)
-	ai.Long = "Turns Metabase's AI, Metabot, on or off in the apps of a project's course,\n" +
-		"from their next start. Metabot sends the provider your questions, the names\n" +
-		"of tables and columns, some of their values, and the rows of the queries it\n" +
-		"runs. A course may choose for its project; what you choose here counts over it."
+	ai.Long = "Turns Metabase's AI on or off in the apps of a project's course, from their\n" +
+		"next start: Metabot, with Metabase's MCP server and its Agent API. Metabot\n" +
+		"sends the provider your questions, the names of tables and columns, some of\n" +
+		"their values, and the rows of the queries it runs. A course may choose for\n" +
+		"its project; what you choose here counts over it."
 	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), ai, remove)
 	return cmd
 }

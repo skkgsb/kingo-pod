@@ -469,14 +469,24 @@ func TestMetabaseInPodman(t *testing.T) {
 			return props["ai-features-enabled?"]
 		}
 		// Metabase's Agent API and MCP server follow its AI setting
-		// (mcp/settings.clj, agent_api/settings.clj). Called with the agents'
-		// key, they need no key for a model (docs/ai/mcp.md); Yanbo's point.
+		// (mcp/settings.clj, agent_api/settings.clj). Called with the key
+		// the agents get, they need no key for a model (docs/ai/mcp.md);
+		// Yanbo's point. The key must work first, or a refusal proves nothing.
 		agentAPI := func() (ping, mcp int, out string) {
+			t.Helper()
 			client := &http.Client{Timeout: time.Minute}
-			ping, _ = call(client, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", sec.Metabase.AgentKey)
+			agentKey := sec.Metabase.AgentKey // the agents' METABASE_API_KEY: their permissions are limited again since the subtest above
+			if code, out := call(client, "GET", mbURL+"/api/user/current", "", "X-API-Key", agentKey); code != 200 {
+				t.Fatalf("the agents' key: %d %.300s", code, out)
+			}
+			ping, _ = call(client, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", agentKey)
 			mcp, out = call(client, "POST", mbURL+"/api/metabase-mcp", mcpInit,
-				"X-API-Key", sec.Metabase.AgentKey, "Accept", "application/json, text/event-stream")
+				"X-API-Key", agentKey, "Accept", "application/json, text/event-stream")
 			return
+		}
+		// with the course's line
+		if ping, mcp, out := agentAPI(); ping != 200 || mcp != 200 || !strings.Contains(out, "protocolVersion") {
+			t.Errorf("the Agent API (%d) and the MCP server (%d) with the course's line: %.300s", ping, mcp, out)
 		}
 		keyLeft := func() string {
 			return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'")

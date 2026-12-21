@@ -118,7 +118,7 @@ locks on this page may not hold; NF1 and NF2 show two of them
     question may do is the role's. Where Metabase's AI is on (the course's
     `metabase-ai = true`, or a student's `kp projects metabase-ai on`),
     Metabase also opens its MCP server (`/api/metabase-mcp`) and its
-    Agent API (`/api/agent/v1/`), which take the agents' key with the same
+    Agent API (`/api/agent/`), which take the agents' key with the same
     rights and need no model key (checked in the apps test). Metabot
     itself sends the provider table and column names, sample values and the rows of the queries it runs; Metabase 0.64 has
     no setting against it without its paid features. kingo-pod puts the
