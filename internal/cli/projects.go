@@ -90,7 +90,12 @@ func (a *App) projectsCmd() *cobra.Command {
 			return a.setBrowser(l, p, on)
 		})
 	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
-	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), remove)
+	ai := a.switchCmd("metabase-ai", "turn Metabase's AI, Metabot, on or off", a.setMetabaseAI)
+	ai.Long = "Turns Metabase's AI, Metabot, on or off in the apps of a project's course,\n" +
+		"from their next start. Metabot sends the provider your questions, the names\n" +
+		"of tables and columns, some of their values, and the rows of the queries it\n" +
+		"runs. A course may choose for its project; what you choose here counts over it."
+	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), ai, remove)
 	return cmd
 }
 
@@ -998,8 +1003,13 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if p.Course != "" && a.rightsInApps(&p) == apps.Full {
-		parts = append(parts, "full permissions in the apps")
+	if spec := a.courseSpec(&p); spec != nil {
+		if rightsIn(&p, spec) == apps.Full {
+			parts = append(parts, "full permissions in the apps")
+		}
+		if spec.HasApp("metabase") && metabaseAIIn(p.MetabaseAI, spec) {
+			parts = append(parts, "Metabase's AI")
+		}
 	}
 	if p.ID == a.last() {
 		parts = append(parts, "used last")
@@ -1052,9 +1062,19 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	var rights []choice
-	now := a.rightsInApps(p)
+	spec := a.courseSpec(p)
+	now := rightsIn(p, spec)
 	if p.Course != "" {
 		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
+	}
+	aiOn := false
+	if spec != nil && spec.HasApp("metabase") {
+		aiOn = metabaseAIIn(p.MetabaseAI, spec)
+		ai := choice{"Turn on Metabase's AI, Metabot", "metabase-ai"}
+		if aiOn {
+			ai.label = "Turn off Metabase's AI, Metabot"
+		}
+		rights = append(rights, ai)
 	}
 	var open []choice
 	for _, sc := range shortcut.All {
@@ -1100,6 +1120,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
 	case "rights":
 		return a.chooseRights(l, p, now)
+	case "metabase-ai":
+		return a.setMetabaseAI(ctx, l, p, !aiOn)
 	default:
 		return a.projectsRemove(p.Dir, false)
 	}

@@ -146,6 +146,9 @@ type Apps struct {
 // HasApps reports whether the course has apps.
 func (s Spec) HasApps() bool { return len(s.Apps.On) > 0 }
 
+// HasApp reports whether the course runs the app name.
+func (s Spec) HasApp(name string) bool { return slices.Contains(s.Apps.On, name) }
+
 // Use says who uses a key of the course. With the OpenRouter key, the
 // course may name the model its agents take (part 7q): Model, such as
 // "openai/gpt-oss-20b"; without one, kingo-pod's (keys.KingoModel). Context
@@ -584,7 +587,7 @@ func checkApps(s Spec, lines lineMap) error {
 			return fail(fmt.Sprintf("variants in [apps] chooses the variant %q of %q, but the app versions of kingo-pod %s have only %s", v, a, s.Apps.From, strings.Join(quoted(have), ", ")), "apps", "variants")
 		}
 	}
-	if s.Apps.MetabaseAI && !slices.Contains(s.Apps.On, "metabase") {
+	if s.Apps.MetabaseAI && !s.HasApp("metabase") {
 		return fail(`metabase-ai in [apps] turns on Metabase's AI, but on does not name "metabase"`, "apps", "metabase-ai")
 	}
 	if s.PortOffset <= 0 || s.PortOffset > apps.MaxOffset {

@@ -583,7 +583,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 		return apps.Course{}, err
 	}
 	if cur == nil {
-		return apps.Course{}, fmt.Errorf("the course %s of the project %s is not on this laptop. Install it with: kp install <its address>", p.Course, p.Name)
+		return apps.Course{}, notOnLaptop(p)
 	}
 	if !cur.Spec.HasApps() {
 		return apps.Course{}, fmt.Errorf("the course %s has no apps", p.Course)
@@ -596,14 +596,20 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 	c.Dir, c.Keys, c.Version = p.Dir, ks, cur.Spec.Version
 	c.Data, c.Templates = filepath.Join(cur.Dir, course.DataFolder), filepath.Join(cur.Dir, course.TemplatesFolder)
 	c.Source, c.Workspace = cur.Dir, a.Places.Hermes(p.Course)
-	c.Rights = rightsIn(p, &cur.Spec)
+	c.Rights, c.MetabaseAI = rightsIn(p, &cur.Spec), metabaseAIIn(p.MetabaseAI, &cur.Spec)
 	return c, nil
 }
 
+// notOnLaptop is the error for p, whose course is not on this laptop.
+func notOnLaptop(p *project.Project) error {
+	return fmt.Errorf("the course %s of the project %s is not on this laptop. Install it with: kp install <its address>", p.Course, p.Name)
+}
+
 // specApps are the apps of the course name, as its spec has them: where
-// they run, without a project.
+// they run, without a project. What the project chooses for them
+// (Rights, MetabaseAI) projectApps adds: only it starts them.
 func specApps(name string, spec *course.Spec) apps.Course {
-	return apps.Course{Name: name, Offset: spec.PortOffset, On: spec.Apps.On, From: spec.Apps.From, Variants: spec.Apps.Variants, MetabaseAI: spec.Apps.MetabaseAI}
+	return apps.Course{Name: name, Offset: spec.PortOffset, On: spec.Apps.On, From: spec.Apps.From, Variants: spec.Apps.Variants}
 }
 
 // appKeys are the project's keys for the apps, by kind, each with where it

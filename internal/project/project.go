@@ -85,6 +85,11 @@ type Project struct {
 	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.
 	PermissionsInApps string `toml:"permissions-in-apps,omitempty"`
+	// MetabaseAI turns Metabase's AI, Metabot, on or off in the course's
+	// apps when this project starts them: "on" or "off" (Frank, 20 Dec
+	// 2026: "kp projects metabase-ai on|off", as the agents' permissions).
+	// "" takes the course's ([apps] metabase-ai).
+	MetabaseAI string `toml:"metabase-ai,omitempty"`
 	// RightsInApps is the same choice as rc.32 wrote it, "limited" or
 	// "yours"; Load moves it into PermissionsInApps.
 	RightsInApps string `toml:"rights-in-apps,omitempty"`
