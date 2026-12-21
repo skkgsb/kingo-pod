@@ -328,6 +328,12 @@ question:** the names of tables and columns, some of their values, and the
 rows of the queries it runs. kingo-pod cannot turn that off. Use it only
 with data that may go to the provider.
 
+**The same line turns on Metabase's MCP server and its Agent API**
+(`/api/metabase-mcp`, `/api/agent/v1/`). They need no key in Metabase: an
+AI client brings its own model and uses Metabase's tools on the course's
+data. The agents can call them with their own key to Metabase
+(`$METABASE_API_KEY`), with the permissions they have in the apps.
+
 A student can turn Metabot on or off on their laptop with
 `kp projects metabase-ai on|off`; what the student chooses counts over your
 line. Turned on against your line, Metabot gets none of the course's keys:

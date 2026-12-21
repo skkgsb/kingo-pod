@@ -468,6 +468,17 @@ func TestMetabaseInPodman(t *testing.T) {
 			json.Unmarshal([]byte(out), &props)
 			return props["ai-features-enabled?"]
 		}
+		// Metabase's Agent API and MCP server, which its AI turns on with
+		// it (Yanbo's point; mcp/settings.clj, agent_api/settings.clj): with
+		// the agents' key, and without a key for a model, which an MCP
+		// client brings itself (docs/ai/mcp.md)
+		agentAPI := func() (ping, mcp int, out string) {
+			ping, _ = call(http.DefaultClient, "GET", mbURL+"/api/agent/v1/ping", "", "X-API-Key", sec.Metabase.AgentKey)
+			mcp, out = call(http.DefaultClient, "POST", mbURL+"/api/metabase-mcp",
+				`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kingo-pod-test","version":"1"}}}`,
+				"X-API-Key", sec.Metabase.AgentKey, "Accept", "application/json, text/event-stream")
+			return ping, mcp, out
+		}
 		keyLeft := func() string {
 			return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "metabase", "-qAtc", "SELECT value FROM setting WHERE key = 'llm-providers'")
 		}
@@ -481,6 +492,9 @@ func TestMetabaseInPodman(t *testing.T) {
 		}
 		if on := aiOn(); on != false {
 			t.Errorf("AI after the student's off: %v", on)
+		}
+		if ping, mcp, out := agentAPI(); ping == 200 || mcp == 200 {
+			t.Errorf("the Agent API (%d) or the MCP server (%d) with the AI off: %.300s", ping, mcp, out)
 		}
 		if left := keyLeft(); strings.Contains(left, "kingo-pod") || strings.Contains(left, fakeKey) {
 			t.Errorf("the key stays after the student's off: %.300s", left)
@@ -517,6 +531,9 @@ func TestMetabaseInPodman(t *testing.T) {
 		}
 		if on := aiOn(); on != true {
 			t.Errorf("AI with the student's on against the course: %v", on)
+		}
+		if ping, mcp, out := agentAPI(); ping != 200 || mcp != 200 || !strings.Contains(out, "protocolVersion") {
+			t.Errorf("the Agent API (%d) and the MCP server (%d) without a key for a model: %.300s", ping, mcp, out)
 		}
 	})
 
