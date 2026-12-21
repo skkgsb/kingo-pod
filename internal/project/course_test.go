@@ -511,10 +511,10 @@ func TestCourseWithApps(t *testing.T) {
 	// with Metabase's AI on: its Agent API (Frank, 21 Dec 2026)
 	c.MetabaseAI = true
 	ensureCourse(t, dir, id, c)
-	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`") {
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`") ||
+		!strings.Contains(agents, "then query them on the database `classroom (agents)`") {
 		t.Errorf("AGENTS.md with Metabase's AI lacks the Agent API:\n%s", agents)
 	}
-	c.MetabaseAI = false
 	if s := read(t, skill); !strings.Contains(s, "/api/agent/v1/search") {
 		t.Errorf("the skill lacks the Agent API:\n%s", s)
 	}
@@ -534,6 +534,15 @@ func TestCourseWithApps(t *testing.T) {
 	}
 	if strings.Contains(agents, "your role cannot read a mailbox") || strings.Contains(agents, "it does not delete workflows") {
 		t.Errorf("AGENTS.md with yours keeps the limited lines:\n%s", agents)
+	}
+	if !strings.Contains(agents, "then query them; the skill /use-the-apps") {
+		t.Errorf("AGENTS.md with full and Metabase's AI: the Agent API without the agents' database:\n%s", agents)
+	}
+	// the AI off again: the line goes
+	c.MetabaseAI = false
+	ensureCourse(t, dir, id, c)
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); strings.Contains(agents, "Agent API") {
+		t.Errorf("AGENTS.md keeps the Agent API with Metabase's AI off:\n%s", agents)
 	}
 }
 

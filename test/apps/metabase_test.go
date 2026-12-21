@@ -484,6 +484,23 @@ func TestMetabaseInPodman(t *testing.T) {
 				if code, out := call(client, "POST", mbURL+"/api/agent/v1/search", `{"term_queries": ["sales"]}`, "X-API-Key", agentKey); code != 200 || !strings.Contains(out, `"data"`) {
 					t.Errorf("the Agent API's search: %d %.300s", code, out)
 				}
+				// the skill's execute-sql, on the agents' connection only
+				var dbs struct {
+					Data []struct {
+						ID   int
+						Name string
+					}
+				}
+				get(t, "/api/database", &dbs)
+				for _, d := range dbs.Data {
+					code, out := call(client, "POST", mbURL+"/api/agent/v1/execute-sql", fmt.Sprintf(`{"database_id": %d, "sql": "SELECT 1"}`, d.ID), "X-API-Key", agentKey)
+					switch {
+					case d.Name == apps.MetabaseAgentsDB && code/100 != 2:
+						t.Errorf("the Agent API's execute-sql on %s: %d %.300s", d.Name, code, out)
+					case d.Name == "classroom" && code/100 == 2:
+						t.Errorf("the Agent API's execute-sql on classroom with limited rights: %d %.300s", code, out)
+					}
+				}
 			}
 			mcp, out = call(client, "POST", mbURL+"/api/metabase-mcp", mcpInit,
 				"X-API-Key", agentKey, "Accept", "application/json, text/event-stream")

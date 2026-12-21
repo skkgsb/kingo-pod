@@ -599,7 +599,11 @@ func appsSection(names []string, r apps.Rights, metabaseAI bool) string {
 			b.WriteString("Make questions and dashboards on the database `" + apps.MetabaseAgentsDB + "`, where you are the role `agent`, and keep them in the collection `" + apps.MetabaseAgentsCollection + "`, where the student finds them. The connection `classroom` and the student's collections are not yours.\n")
 		}
 		if metabaseAI {
-			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them; the skill /use-the-apps has it.\n")
+			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them")
+			if !yours {
+				b.WriteString(" on the database `" + apps.MetabaseAgentsDB + "`")
+			}
+			b.WriteString("; the skill /use-the-apps has it.\n")
 		}
 	}
 	if slices.Contains(names, "mail") {
@@ -726,6 +730,7 @@ A question, with ` + "`display`" + ` such as ` + "`table`" + `, ` + "`bar`" + `,
 ` + "```" + `
 
 - With limited rights, use the database ` + "`" + apps.MetabaseAgentsDB + "`" + ` and the collection ` + "`" + apps.MetabaseAgentsCollection + "`" + `.
+- The student opens a question at ` + "`$METABASE_URL/question/<id>`" + ` and a dashboard at ` + "`$METABASE_URL/dashboard/<id>`" + `: name them so.
 
 ### Its Agent API, where AGENTS.md says Metabase's AI is on
 
@@ -733,10 +738,12 @@ Made for agents, with the same header and rights (Metabase Docs, "Agent API"):
 
 ` + "```" + `sh
 curl -s -H "$H" "$METABASE_URL/api/agent/v1/ping"             # pong: the Agent API is on (H and J as above)
-curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/search" -d '{"term_queries": ["sales"]}'   # tables, metrics and questions, with their ids
+curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/search" -d '{"term_queries": ["sales"]}'   # tables, metrics and questions, with their database_id
 curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/execute-sql" -d '{"database_id": <id>, "sql": "SELECT 1"}'   # run SQL
 ` + "```" + `
-- The student opens a question at ` + "`$METABASE_URL/question/<id>`" + ` and a dashboard at ` + "`$METABASE_URL/dashboard/<id>`" + `: name them so.
+
+- With limited rights, take what search finds on the database ` + "`" + apps.MetabaseAgentsDB + "`" + `: on ` + "`classroom`" + ` your queries are refused.
+- If ping does not answer, Metabase has not started with its AI yet: ask the student to run ` + "`kp up`" + `.
 
 ## PostgreSQL
 
