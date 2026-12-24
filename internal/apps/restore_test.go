@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -518,5 +519,32 @@ func TestOwnCredentials(t *testing.T) {
 	same := `{"id":"wf2","nodes":[{"credentials":{"postgres":{"id":"c2","name":"classroom"}}}]}`
 	if got, _ := ownCredentials([]byte(same), have); string(got) != same {
 		t.Errorf("changed though all were there: %s", got)
+	}
+}
+
+func TestKeyGone(t *testing.T) {
+	c, f, m, _, _ := upWithApps(t)
+	ctx := context.Background()
+	made := time.Date(2026, 12, 24, 8, 42, 59, 0, time.UTC)
+	if gone, err := m.KeyGone(ctx, c, "n8n", made); gone || err == nil {
+		t.Errorf("Podman does not say: %v %v", gone, err)
+	}
+	f.volumeMade = "2026-12-24T17:42:59.396+09:00"
+	for when, want := range map[time.Time]bool{made.Add(-time.Hour): true, made.Add(time.Hour): false} {
+		if gone, err := m.KeyGone(ctx, c, "n8n", when); gone != want || err != nil {
+			t.Errorf("a moment of %s: %v %v", when, gone, err)
+		}
+	}
+}
+
+func TestAllIn(t *testing.T) {
+	inactive, out := notActive{errors.New("no credential")}, errors.New("did not go in")
+	for i, x := range []struct {
+		err  error
+		want bool
+	}{{nil, true}, {errors.Join(inactive, inactive), true}, {errors.Join(inactive, out), false}, {out, false}} {
+		if AllIn(x.err) != x.want {
+			t.Errorf("%d: not %v", i, x.want)
+		}
 	}
 }

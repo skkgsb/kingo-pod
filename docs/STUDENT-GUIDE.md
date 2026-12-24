@@ -370,7 +370,8 @@ your project folder with File Explorer (see
 ### More projects
 
 Each project is a folder of its own, with its own agent sessions and
-memory. **To make one, and to open it:**
+memory, and with [apps of its own](#apps-in-a-project-of-your-own) if you
+want some. **To make one, and to open it:**
 
 ```sh
 kp projects new ~/projects/thesis
@@ -512,13 +513,13 @@ The addresses stay the same for the whole course.
 
 | Command | What it does |
 |---|---|
-| `kp up` | start the apps of your course |
+| `kp up` | start the apps |
 | `kp down` | stop the apps; their data stays |
 | `kp logs` | show what the apps wrote last, to find an error |
 | `kp mailbox` | set up the mailbox of the course's mail app, if your course has one: one made for the course, or your own |
 | `kp hermes` | chat with Hermes, or run another of its commands, if your course has it |
 
-**Only one course's apps run at a time.** Their data stays when you stop them,
+**Only the apps of one course or project run at a time.** Their data stays when you stop them,
 when you close the terminal and when you restart the laptop.
 
 **Put files for n8n and Langflow into `files-for-apps/`** in your project,
@@ -557,6 +558,40 @@ mails, or put drafts into your mailbox; the changes they asked for
 before happen then. **Forget the account** in `kp mailbox` deletes the
 mails that kingo-pod fetched; what workflows and flows made of them
 stays.
+
+### Apps in a project of your own
+
+**In a project without a course, you choose the apps yourself,** for example
+n8n for your thesis. Go to the project's folder and type:
+
+```sh
+kp projects apps
+```
+
+**Tick the apps with Space, then press Enter.** The list shows how much room
+each app takes on your disk. PostgreSQL, the database, always comes along.
+In `kp projects`, the entry **Choose its apps** shows the same list, and so
+does `kp up` in a project that has no apps yet.
+
+**Each project has its own data in the apps:** its own workflows, flows,
+tables and logins. The rest of this chapter holds for these apps too. Only
+Mail needs a course.
+
+**n8n and Langflow get your project's key,** as in a course. Hermes and
+Metabase's AI get it only when you say yes. Hermes also works while you are
+away, and Metabase keeps the key in its database.
+
+**To take an app away, remove its tick.** kingo-pod stops the app and keeps
+its data, for when you tick it again. When you take away the last app,
+kingo-pod asks whether to delete the data.
+
+**The apps keep their versions until you update them:** when a new kingo-pod
+brings newer ones, `kp projects` shows the entry **Update its apps**.
+kingo-pod saves your data before the new versions start. n8n and Langflow
+cannot go back to older versions.
+
+**When you remove the project from the list, the data in its apps goes too.**
+kingo-pod asks you to type the project's name first. Your files stay.
 
 ### Hermes, an agent in Telegram
 
@@ -668,7 +703,7 @@ cd ~/ai-mba-2027 && explorer.exe .
 ## When something breaks
 
 **Bring it back with `kp undo`.** kingo-pod saves your project before each
-session: your files, and in a course with apps, n8n's workflows and
+session: your files, and in a project with apps, n8n's workflows and
 Langflow's flows. Outside a project's folder, `kp undo` first asks which
 project, when you have two or more. Then it shows these moments, the newest first, with the
 reason for each. Pick one, then what should go back: everything, your files
@@ -676,12 +711,16 @@ only, n8n only, Langflow only, or one workflow, flow or file. kingo-pod
 saves how it is now first, so you can undo an undo too. **+ Save this
 moment** saves how it is now, before you try something risky. The entry
 **the beginning** starts n8n, Langflow or the course's data anew, as at the
-start of the course. A project without a course has these moments too, for
-its files.
+start of the course.
 
 **`kp undo` is still a beta: it has had little testing so far.** Before you
 undo something that matters, copy the files you need to keep somewhere
 else, and check what comes back.
+
+**If the data of n8n was deleted since that moment**, only your workflows
+come back. Make your credentials in n8n again. The data tables and the past
+runs from that moment are gone. Langflow's flows come back, but you make
+your own global variables again.
 
 ![kingo-pod saves your project before each session and before an update, and
 when you save a moment yourself. kp undo takes you back to one of them, with
@@ -730,8 +769,8 @@ brings new apps waits for `kp update`, which saves your project first.
 
 **Old versions of the apps go by themselves.** Once the apps run in their
 new versions, kingo-pod deletes the old ones from Podman and says so. It
-deletes only what kingo-pod downloaded itself and no course on your laptop
-needs. Your data in the apps stays.
+deletes only what kingo-pod downloaded itself and no course or project on
+your laptop needs. Your data in the apps stays.
 
 ## Keys and models
 
@@ -1092,5 +1131,9 @@ course's name. Otherwise it stays in Podman, in case you install kingo-pod
 again. Old versions of the apps go too. If you delete kingo-pod's
 data too, the downloaded apps go as well, except those of a course whose
 data you keep. Hermes' folder in `~/hermes` stays.
+
+**Pack the workflows and flows of your own projects first,** with `kp
+projects pack`, if you delete kingo-pod's data too. A new kingo-pod cannot
+open the data in the apps of your own projects again, even if you keep it.
 
 **On a Mac,** it also removes its right-click entries.

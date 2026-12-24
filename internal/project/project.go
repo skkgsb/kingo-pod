@@ -9,6 +9,7 @@
 package project
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -90,9 +92,53 @@ type Project struct {
 	// 2026: "kp projects metabase-ai on|off", as the agents' permissions).
 	// "" takes the course's ([apps] metabase-ai).
 	MetabaseAI string `toml:"metabase-ai,omitempty"`
+	// Apps are the apps the student chose for a project without a course
+	// (Frank, 21 Dec 2026: "Apps auch für eigene Projekte erlauben klingt
+	// sinnvoll"); nil: none so far. Here, not in the project, where the
+	// agent could choose apps for itself. A course's stand in its
+	// kingo-pod-course.toml.
+	Apps *OwnApps `toml:"apps,omitempty"`
 	// RightsInApps is the same choice as rc.32 wrote it, "limited" or
 	// "yours"; Load moves it into PermissionsInApps.
 	RightsInApps string `toml:"rights-in-apps,omitempty"`
+}
+
+// OwnApps are the apps of a project without a course, as [apps] of a
+// course has them.
+type OwnApps struct {
+	// On are the apps that run, without PostgreSQL. Empty: the student took
+	// all away again; their data is still in Podman, so the rest stays.
+	On     []string `toml:"on"`
+	From   string   `toml:"from"`        // the set of app versions
+	Offset int      `toml:"port-offset"` // moves the apps' ports, as a course's
+	// Hermes is the name of Hermes' folder in ~/hermes, which no course and
+	// no other project had when the student chose Hermes; "" without it.
+	Hermes string `toml:"hermes,omitempty"`
+	// Keys are the apps that work with a model by themselves, such as
+	// Hermes, and that the student let use the project's keys.
+	Keys []string `toml:"keys,omitempty"`
+}
+
+// ownApps starts the name of a project's own apps (AppsName). No course
+// has -- in its name (course.CheckName).
+const ownApps = "own--"
+
+// IsOwnApps reports whether name (AppsName) is that of a project's own
+// apps, not a course's; also when the project is gone.
+func IsOwnApps(name string) bool { return strings.HasPrefix(name, ownApps) }
+
+// AppsName is the name kingo-pod keeps p's apps by, in Podman and for
+// their passwords: the course's, else the project's own, by its ID, which
+// stays when the project's folder moves. "" for an ID kingo-pod does not
+// make: such a project has no apps of its own.
+func (p *Project) AppsName() string {
+	switch {
+	case p.Course != "":
+		return p.Course
+	case ValidID(p.ID):
+		return ownApps + p.ID
+	}
+	return ""
 }
 
 // Login is what AgentKeys holds for an agent that takes the student's own
@@ -177,22 +223,32 @@ func (f Folder) How() string {
 // List is the content of projects.toml.
 type List struct {
 	Projects []Project `toml:"project"`
+
+	read []byte // the file as it was when l had what it says, for Save
 }
 
 const listHeader = "# The projects kingo-pod knows. kingo-pod writes this file; change it with: kp projects\n\n"
 
 // Load reads the list; a missing file is an empty list.
 func Load(path string) (*List, error) {
-	l := &List{}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return l, nil
+		return &List{read: []byte{}}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := toml.Unmarshal(data, l); err != nil {
+	l, err := parseList(data)
+	if err != nil {
 		return nil, fmt.Errorf("kingo-pod cannot read %s: %w", path, err)
+	}
+	return l, nil
+}
+
+func parseList(data []byte) (*List, error) {
+	l := &List{read: data}
+	if err := toml.Unmarshal(data, l); err != nil {
+		return nil, err
 	}
 	for i := range l.Projects {
 		p := &l.Projects[i]
@@ -201,13 +257,110 @@ func Load(path string) (*List, error) {
 	return l, nil
 }
 
-// Save writes the list in one step.
+// ErrClash: another kp changed the list since Load, and the two changes do
+// not fit together (check). Nothing is written.
+var ErrClash = errors.New("another kingo-pod changed your projects at the same time, and the two changes do not fit together, so this one is not saved. Run the command again")
+
+// Save writes the list in one step. What another kp wrote since Load, while
+// this one asked a question or got the apps, stays: its new projects, and
+// each field that l left as it was. l itself does not change. The caller
+// holds the lock of the list (places.ProjectsLock).
 func (l *List) Save(path string) error {
-	body, err := toml.Marshal(l)
+	ours, err := l.marshal()
 	if err != nil {
 		return err
 	}
-	return fsx.WriteFile(path, append([]byte(listHeader), body...), 0o600, 0o700)
+	write := ours
+	there, err := os.ReadFile(path)
+	if err == nil && l.read != nil && !bytes.Equal(there, l.read) {
+		both, err := merged(l.read, ours, there)
+		if errors.Is(err, ErrClash) {
+			return err
+		}
+		if err != nil {
+			return fmt.Errorf("kingo-pod cannot read %s: %w", path, err)
+		}
+		if err := both.check(); err != nil {
+			return err
+		}
+		if write, err = both.marshal(); err != nil {
+			return err
+		}
+	}
+	if err := fsx.WriteFile(path, write, 0o600, 0o700); err != nil {
+		return err
+	}
+	l.read = ours
+	return nil
+}
+
+func (l *List) marshal() ([]byte, error) {
+	body, err := toml.Marshal(l)
+	return append([]byte(listHeader), body...), err
+}
+
+// merged is the list ours, made from was, with what there, made from was
+// too, changed beside it. Both changed the same field: ours counts. A
+// project that ours lacks and there got other apps is ErrClash: their data
+// would have no project.
+func merged(was, ours, there []byte) (*List, error) {
+	var lists [3]*List
+	for i, data := range [][]byte{was, ours, there} {
+		var err error
+		if lists[i], err = parseList(data); err != nil {
+			return nil, err
+		}
+	}
+	w, o, t := lists[0], lists[1], lists[2]
+	var out List
+	for _, p := range o.Projects {
+		before, now := w.ByID(p.ID), t.ByID(p.ID)
+		switch {
+		case before == nil: // new
+		case now == nil && reflect.DeepEqual(p, *before):
+			continue // the other kp removed it
+		case now != nil:
+			ov, bv, nv := reflect.ValueOf(&p).Elem(), reflect.ValueOf(before).Elem(), reflect.ValueOf(now).Elem()
+			for i := range ov.NumField() {
+				if reflect.DeepEqual(ov.Field(i).Interface(), bv.Field(i).Interface()) {
+					ov.Field(i).Set(nv.Field(i))
+				}
+			}
+		}
+		out.Projects = append(out.Projects, p)
+	}
+	for _, p := range t.Projects {
+		if o.ByID(p.ID) != nil {
+			continue
+		}
+		switch before := w.ByID(p.ID); {
+		case before == nil: // new
+			out.Projects = append(out.Projects, p)
+		case p.Apps != nil && !reflect.DeepEqual(p.Apps, before.Apps):
+			return nil, ErrClash
+		}
+	}
+	return &out, nil
+}
+
+// check is ErrClash for a list that no kp makes alone: a project with a
+// course and apps of its own, whose data then had no owner, or two
+// projects whose apps share their ports or Hermes' folder.
+func (l *List) check() error {
+	ports, folders := map[int]bool{}, map[string]bool{}
+	for _, p := range l.Projects {
+		if p.Apps == nil {
+			continue
+		}
+		if p.Course != "" || ports[p.Apps.Offset] || folders[p.Apps.Hermes] {
+			return ErrClash
+		}
+		ports[p.Apps.Offset] = true
+		if p.Apps.Hermes != "" {
+			folders[p.Apps.Hermes] = true
+		}
+	}
+	return nil
 }
 
 // NewID is a fresh project ID: ten letters and digits, short enough for
@@ -245,6 +398,17 @@ func (l *List) ByCourse(name string) *Project {
 		}
 	}
 	return nil
+}
+
+// ByApps is the project whose apps have this name (AppsName), or nil.
+func (l *List) ByApps(name string) *Project {
+	if id, own := strings.CutPrefix(name, ownApps); own {
+		if p := l.ByID(id); p != nil && p.AppsName() == name {
+			return p
+		}
+		return nil // it has a course now, or is gone
+	}
+	return l.ByCourse(name)
 }
 
 // ByID is the project with this ID, or nil.

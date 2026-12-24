@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // What kingo undo brings back into the apps (plan of step 4, part 4g): a
@@ -30,7 +31,8 @@ import (
 // place in one step, which Ctrl-C does not cut, and the app starts again,
 // and kingo sets it up as at each start. The app's volume stays: n8n and
 // Langflow keep there the keys that lock their credentials and variables
-// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt").
+// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt"). When that volume is
+// another one than the dump's (KeyGone), n8n does not start with the dump.
 func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.Reader) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -311,6 +313,22 @@ func (m *Manager) PutItems(ctx context.Context, c Course, app string, raws [][]b
 	return errors.Join(errs...)
 }
 
+// notActive is the error of a workflow that is in n8n, but n8n did not
+// activate it, as when its credential is missing.
+type notActive struct{ error }
+
+func (e notActive) Unwrap() error { return e.error }
+
+// AllIn reports whether PutItems put everything in, though it gave err: n8n
+// only did not activate some of the workflows.
+func AllIn(err error) bool {
+	if list, ok := err.(interface{ Unwrap() []error }); ok {
+		return !slices.ContainsFunc(list.Unwrap(), func(e error) bool { return !AllIn(e) })
+	}
+	_, ok := err.(notActive)
+	return ok || err == nil
+}
+
 // putWorkflows puts the workflows raws into n8n with their IDs: in place of
 // the ones with those IDs, or anew. n8n's own import keeps the IDs (probe 2
 // of step 4) and takes a list of them in one file, as its export writes
@@ -382,7 +400,7 @@ func (m *Manager) putWorkflows(ctx context.Context, c Course, key api, raws [][]
 	for _, w := range ready {
 		if w.Active {
 			if err := key.do(ctx, "POST", "/api/v1/workflows/"+w.ID+"/activate", nil, nil); err != nil {
-				errs = append(errs, fmt.Errorf("n8n did not activate the workflow %s: %w", w.ID, err))
+				errs = append(errs, notActive{fmt.Errorf("n8n did not activate the workflow %s: %w", w.ID, err)})
 			}
 		}
 	}
@@ -435,4 +453,22 @@ func putFlowAs(ctx context.Context, key api, id string, f map[string]any) error 
 		err = key.do(ctx, "POST", "/api/v1/flows/", f, nil)
 	}
 	return err
+}
+
+// KeyGone reports whether the app called name has another volume than at
+// the moment when: its data was deleted since. n8n and Langflow keep there
+// the key to what is locked in their databases. With a database from then,
+// Langflow starts and cannot open its global variables; n8n 2.47 does not
+// start, as it cannot open what it locked for itself (its signing keys,
+// the sources it trusts; CI runs 51626536977 and 51629958932).
+func (m *Manager) KeyGone(ctx context.Context, c Course, name string, when time.Time) (bool, error) {
+	out, err := output(ctx, m.Podman, nil, "volume", "inspect", c.Volume(name))
+	if err != nil {
+		return false, err
+	}
+	var list []struct{ CreatedAt time.Time }
+	if err := json.Unmarshal(out, &list); err != nil || len(list) != 1 {
+		return false, fmt.Errorf("podman does not say when it made the volume %s", c.Volume(name))
+	}
+	return when.Before(list[0].CreatedAt), nil
 }

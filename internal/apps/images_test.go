@@ -268,3 +268,85 @@ func TestRemoveDeletesTheImagesOfTheApps(t *testing.T) {
 		t.Errorf("rmi: %v", got)
 	}
 }
+
+// An app that a course or a project no longer has: Up and Drop take its
+// container away, with n8n its runners, and leave its data and every other
+// container; Drop without an app takes them all.
+func TestDrop(t *testing.T) {
+	was := Course{Name: "own--aaaaaaaaaa", Shown: "thesis", Offset: freeOffset(t), On: []string{"n8n", "qdrant"}, From: "2.0.0", Dir: t.TempDir()}
+	var rows []string
+	for _, name := range []string{was.Container("postgres"), was.Container("n8n"), was.Container("n8n-runners"), was.Container("qdrant")} {
+		rows = append(rows, fmt.Sprintf(`{"Names":[%q],"State":"running","Labels":{"io.kp.course":%q}}`, name, was.Name))
+	}
+	rows = append(rows, `{"Names":["kingo-pod-om-2027-n8n"],"State":"exited","Labels":{"io.kp.course":"om-2027"}}`)
+	for _, tc := range []struct {
+		on, gone []string
+		said     string
+	}{
+		{[]string{"n8n", "qdrant"}, nil, ""},
+		{[]string{"qdrant"}, []string{"n8n", "n8n-runners"}, "✓ kingo-pod stopped what thesis no longer has: n8n. The data stays."},
+		{nil, []string{"n8n", "n8n-runners", "qdrant", "postgres"}, "✓ kingo-pod stopped what thesis no longer has: PostgreSQL, n8n, Qdrant. The data stays."},
+	} {
+		f := &fake{ps: "[" + strings.Join(rows, ",") + "]"}
+		m := newManager(t, f)
+		var said []string
+		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+		c := was
+		c.On = tc.on
+		if err := m.Drop(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+		var gone []string
+		for _, call := range f.called("rm") {
+			for _, arg := range call {
+				if strings.HasPrefix(arg, "kingo-pod-") {
+					gone = append(gone, strings.TrimPrefix(arg, "kingo-pod-"+was.Name+"-"))
+				}
+			}
+		}
+		slices.Sort(gone)
+		slices.Sort(tc.gone)
+		if !slices.Equal(gone, tc.gone) || strings.Join(said, "\n") != tc.said {
+			t.Errorf("%v: rm %v, said %q", tc.on, gone, said)
+		}
+		if len(f.called("volume")) != 0 {
+			t.Errorf("%v: %v", tc.on, f.calls)
+		}
+	}
+}
+
+// The images of every project come from one question to Podman.
+func TestImagesOf(t *testing.T) {
+	c := Course{Name: "om-2027", On: []string{"n8n", "qdrant"}, From: "2.0.0"}
+	ref := func(app string) string { img, _ := c.Image(app); return img.Ref() }
+	n8n := row("n", ref("n8n"))
+	n8n.RepoDigests = append(n8n.RepoDigests, "docker.io/n8nio/n8n@sha256:platform")
+	n8n.Size = 1300
+	pg := row("p", ref("postgres"))
+	pg.Size = 400
+	f := &fake{images: imagesJSON(t, n8n, pg, row("x", "docker.io/library/other@sha256:1"))}
+	have, err := newManager(t, f).Images(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, missing, err := have.Of(c)
+	if err != nil || size != 1700 || !slices.Equal(missing, []string{"n8n-runners", "qdrant"}) || len(f.calls) != 1 {
+		t.Errorf("%d %v %v after %v", size, missing, err, f.calls)
+	}
+	if size, missing, err := Images(nil).Of(c); size != 0 || missing != nil || err != nil {
+		t.Errorf("nobody knows: %d %v %v", size, missing, err)
+	}
+	c.From = "9.9.9"
+	if _, _, err := have.Of(c); err == nil {
+		t.Error("versions this kingo-pod does not know: no error")
+	}
+}
+
+// Each app a student can choose says what it is for.
+func TestAbout(t *testing.T) {
+	for _, name := range Choosable(Latest()) {
+		if a, _ := Lookup(name); a.About == "" && a.CourseFolder == "" {
+			t.Errorf("%s says nothing", name)
+		}
+	}
+}

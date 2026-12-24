@@ -31,7 +31,7 @@ import (
 // packProject packs the project want (see pick) into one file in the
 // student's Downloads.
 func (a *App) packProject(ctx context.Context, want string) error {
-	p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
+	_, p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -244,8 +244,8 @@ func (a *App) knownSecrets(p *project.Project) (map[string]string, *keys.File) {
 	if err != nil {
 		f = &keys.File{}
 	}
-	if p.Course != "" {
-		if sec, err := apps.LoadSecrets(a.Places.AppsSecrets(p.Course)); err == nil {
+	if name := p.AppsName(); name != "" {
+		if sec, err := apps.LoadSecrets(a.Places.AppsSecrets(name)); err == nil {
 			maps.Copy(out, sec.Named())
 		}
 	}
@@ -294,7 +294,7 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	}
 	same := func(p *project.Project) bool { return p.Course == pk.About.Course }
 	none := fmt.Sprintf("%s comes from %s, and kingo-pod finds none on this laptop", a.short(a.full(file)), projectOf(pk.About.Course))
-	p, err := a.wantProject(want, none,
+	_, p, err := a.wantProject(want, none,
 		a.asking("Load "+filepath.Base(file)+" into which project?", a.pickFor(same), same))
 	if err != nil {
 		return err
@@ -310,11 +310,18 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 			continue
 		}
 		if !u.hasApps() || !slices.Contains(u.spec.Apps.On, app) {
-			return fmt.Errorf("the packed file holds %ss of %s, but the course %s has no %s", apps.ItemWord(app), partWords[app], p.Course, partWords[app])
+			how := ""
+			if p.Course == "" && p.AppsName() != "" {
+				how = fmt.Sprintf(". To give it %s: kp projects apps add %s %s", partWords[app], app, quoteArg(a.short(p.Dir)))
+			}
+			return fmt.Errorf("the packed file holds %ss of %s, but %s has no %s%s", apps.ItemWord(app), partWords[app], whose(p), partWords[app], how)
 		}
 		sel.parts = append(sel.parts, app)
 	}
 	if u.hasApps() && newerSet(pk.About.Apps, u.spec.Apps.From) {
+		if p.Course == "" && apps.HasSet(pk.About.Apps) {
+			return fmt.Errorf("the packed file comes from newer versions of the apps, the ones of kingo-pod %s. n8n and Langflow cannot load it into older versions. Update the apps of %s first with: kp projects apps update %s", pk.About.Apps, p.Name, quoteArg(a.short(p.Dir)))
+		}
 		return fmt.Errorf("the packed file comes from newer versions of the apps, the ones of kingo-pod %s. n8n and Langflow cannot load it into older versions. Update kingo-pod first with: kp update", pk.About.Apps)
 	}
 

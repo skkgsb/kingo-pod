@@ -54,6 +54,10 @@ func (m *Manager) Alone() *Manager {
 // ErrNoPodman: Podman is not on this laptop.
 var ErrNoPodman = errors.New("Podman is not on this laptop")
 
+// ErrMachineStopped: on a Mac, Podman's machine stands still, so Podman
+// cannot say what it holds.
+var ErrMachineStopped = errors.New("Podman's machine does not run")
+
 // FindPodman finds the podman program: on the PATH, and where its
 // installers put it. A right-click starts kingo with a short PATH.
 func FindPodman(path string) (string, error) {
@@ -100,10 +104,16 @@ func exitCode(err error) int {
 	return -1
 }
 
-// lastWords is the last line of what Podman said, without "Error: ".
+// lastWords is the last line of what Podman said, without "Error: "; of
+// what psql said, its last ERROR: lines on where it was come after it.
 func lastWords(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	last := strings.TrimSpace(lines[len(lines)-1])
+	for _, line := range lines {
+		if strings.Contains(line, "ERROR:  ") {
+			last = strings.TrimSpace(line)
+		}
+	}
 	last = strings.TrimPrefix(last, "Error: ")
 	if len(last) > 400 {
 		last = last[:400] + " …"

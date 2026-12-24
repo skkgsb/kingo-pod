@@ -982,7 +982,7 @@ func TestDevPortNeverAnAppPort(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
-	if !strings.Contains(r.err, "! KINGO_DEV_PORT=5678 is a port of the course's apps") {
+	if !strings.Contains(r.err, "! KINGO_DEV_PORT=5678 is a port of the apps") {
 		t.Errorf("no word about it:\n%s", r.err)
 	}
 	p := readJSON(t, profileFile(t, l, "kingo-claude-course-key"))
@@ -999,7 +999,7 @@ func TestDevPortNeverAnAppPort(t *testing.T) {
 	l.cwd = ""
 	l.env["KINGO_DEV_PORT"] = strconv.Itoa(n8nPort)
 	r = l.run("", "kpc", "~/projects/practice")
-	if r.code != 0 || !strings.Contains(r.err, "! KINGO_DEV_PORT="+strconv.Itoa(n8nPort)+" is a port of the course's apps") {
+	if r.code != 0 || !strings.Contains(r.err, "! KINGO_DEV_PORT="+strconv.Itoa(n8nPort)+" is a port of the apps") {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 	p = readJSON(t, profileFile(t, l, "kingo-claude-course-key"))

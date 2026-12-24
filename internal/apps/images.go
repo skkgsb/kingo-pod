@@ -3,7 +3,6 @@ package apps
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 )
@@ -98,6 +97,17 @@ type imageRow struct {
 	RepoDigests []string `json:"RepoDigests"`
 	Names       []string `json:"Names"`
 	Containers  int      `json:"Containers"`
+	Size        uint64   `json:"Size"` // in bytes
+}
+
+// images are all images in Podman, in one question for them all.
+func (m *Manager) images(ctx context.Context) ([]imageRow, error) {
+	out, err := output(ctx, m.Podman, nil, "images", "--format", "json")
+	if err != nil {
+		return nil, err
+	}
+	var rows []imageRow
+	return rows, json.Unmarshal(out, &rows)
 }
 
 // tagged reports whether someone gave the image a name (rule 2): a name
@@ -133,12 +143,8 @@ func (r imageRow) mine(own map[string]bool) bool {
 // Not the room: an old version shares most of its layers with the new one.
 // Podman's errors leave an image where it is, for the next time.
 func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
-	out, err := output(ctx, m.Podman, nil, "images", "--format", "json")
+	rows, err := m.images(ctx)
 	if err != nil {
-		return
-	}
-	var rows []imageRow
-	if json.Unmarshal(out, &rows) != nil {
 		return
 	}
 	own, n := ownImages(), 0
@@ -159,9 +165,10 @@ func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
 }
 
 // pruneOld deletes the images that nothing on this laptop needs any more:
-// all but LibreOffice's and those of the courses Needed names (rule 3).
-// Without Needed, or when it cannot tell, nothing goes.
-func (m *Manager) pruneOld(ctx context.Context) {
+// all but LibreOffice's and those of the courses Needed names (rule 3),
+// without gone, whose data is deleted. Without Needed, or when it cannot
+// tell, nothing goes.
+func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 	if m.Needed == nil {
 		return
 	}
@@ -171,6 +178,9 @@ func (m *Manager) pruneOld(ctx context.Context) {
 	}
 	keep := map[string]bool{officeImage.Ref(): true}
 	for _, c := range courses {
+		if slices.Contains(gone, c.Name) {
+			continue
+		}
 		for _, a := range c.Apps() {
 			img, err := c.Image(a.Name)
 			if err != nil { // app versions this kingo-pod does not know
@@ -196,7 +206,7 @@ func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 	case err != nil:
 		return err
 	case down == "stopped":
-		return errors.New("Podman's machine does not run")
+		return ErrMachineStopped
 	case down == "none": // no machine, no images
 		return nil
 	}

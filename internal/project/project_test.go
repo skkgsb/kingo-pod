@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -34,7 +35,7 @@ func newProject(t *testing.T, dir string) (id, sum string) {
 	t.Helper()
 	os.MkdirAll(dir, 0o755)
 	id = NewID()
-	res, err := Ensure(dir, id, "", now, nil)
+	res, err := Ensure(dir, id, "", now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestEnsure(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, NotesFile), []byte("We stopped at step 3.\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "rules.md"), []byte("Use English.\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "my notes.md"), []byte("x\n"), 0o644)
-	res, err := Ensure(dir, id, sum, now, nil)
+	res, err := Ensure(dir, id, sum, now, nil, nil)
 	sum2, notes := res.Sum, res.Notes
 	if err != nil || len(notes) != 0 {
 		t.Fatalf("%v %v", notes, err)
@@ -179,7 +180,7 @@ func TestEnsure(t *testing.T) {
 
 	// the student changed AGENTS.md: their text moves to team/
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(Header(id)+"\nAlways answer in German.\n"), 0o644)
-	res, err = Ensure(dir, id, sum2, now, nil)
+	res, err = Ensure(dir, id, sum2, now, nil, nil)
 	notes = res.Notes
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("%v %v", notes, err)
@@ -194,7 +195,7 @@ func TestEnsureKeepsAForeignAgentsMD(t *testing.T) {
 	dir := filepath.Join(home(t), "thesis")
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Our rules\n"), 0o644)
-	res, err := Ensure(dir, NewID(), "", now, nil)
+	res, err := Ensure(dir, NewID(), "", now, nil, nil)
 	notes := res.Notes
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("%v %v", notes, err)
@@ -236,7 +237,7 @@ func TestLinkSkills(t *testing.T) {
 	own := filepath.Join(dir, ".claude", "skills", "mine")
 	os.MkdirAll(own, 0o755)
 	os.Symlink("../../ai-skills/team/gone", filepath.Join(dir, ".claude", "skills", "gone"))
-	if _, err := Ensure(dir, id, sum, now, nil); err != nil {
+	if _, err := Ensure(dir, id, sum, now, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	links := map[string]string{}
@@ -430,7 +431,7 @@ func TestEnsureReplacesLinks(t *testing.T) {
 	link(out, filepath.Join("ai-sessions", "claude"))
 	link(out, filepath.Join("ai-skills", "from-kingo-pod", "write-notes-for-next-session"))
 
-	res, err := Ensure(dir, id, sum, now, nil)
+	res, err := Ensure(dir, id, sum, now, nil, nil)
 	notes := res.Notes
 	if err != nil {
 		t.Fatal(err)
@@ -460,7 +461,7 @@ func TestEnsureReplacesLinks(t *testing.T) {
 	// a skill or a briefing file that leads out: not listed, not linked
 	os.Symlink(out, filepath.Join(dir, "ai-skills", "team", "evil"))
 	os.WriteFile(filepath.Join(out, "SKILL.md"), []byte("---\nname: evil\n---\n"), 0o644)
-	if _, err := Ensure(dir, id, "", now, nil); err != nil {
+	if _, err := Ensure(dir, id, "", now, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".claude", "skills", "evil")); err == nil {
@@ -574,8 +575,8 @@ func TestCourseReservesKingosFiles(t *testing.T) {
 	h := home(t)
 	dir := filepath.Join(h, "practice")
 	os.MkdirAll(dir, 0o755)
-	c := &Course{Name: "ai-mba-2027", Apps: []string{"n8n"}, Written: filepath.Join(h, "written.toml")}
-	if _, err := Ensure(dir, "id1", "", now, c); err != nil {
+	c := &Course{Name: "ai-mba-2027", Written: filepath.Join(h, "written.toml")}
+	if _, err := Ensure(dir, "id1", "", now, c, &Apps{On: []string{"n8n"}, Course: true}); err != nil {
 		t.Fatal(err)
 	}
 	n := 0
@@ -609,5 +610,101 @@ func TestByCourse(t *testing.T) {
 	}
 	if p := l.ByCourse("om-2027"); p != nil {
 		t.Errorf("another course gave %+v", p)
+	}
+}
+
+// Two kp at once: what the other wrote since Load stays, field by field,
+// and a later Save of the same list still knows it (code review of the
+// apps in one's own projects).
+func TestListSaveBesideAnother(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "projects.toml")
+	first := &List{}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		first.Add(Project{Name: name, Dir: "/h/" + name, ID: strings.Repeat(name, 10), Added: now})
+	}
+	if err := first.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	load := func() *List {
+		t.Helper()
+		l, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	id := func(name string) string { return strings.Repeat(name, 10) }
+	slow, quick := load(), load()
+
+	// the other: apps for a and b, d goes, e is new
+	quick.ByID(id("a")).Apps = &OwnApps{On: []string{"n8n"}, From: "2.0.0", Offset: 4101}
+	quick.ByID(id("b")).Apps = &OwnApps{On: []string{"qdrant"}, From: "2.0.0", Offset: 4102}
+	quick.Remove(id("d"))
+	quick.Add(Project{Name: "e", Dir: "/h/e", ID: id("e"), Added: now})
+	if err := quick.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	// this one, which read the list before: a moved, c goes
+	p := slow.ByID(id("a"))
+	p.Dir = "/h/moved"
+	slow.Remove(id("c"))
+	p = slow.ByID(id("a"))
+	for i := range 2 { // the second Save knows the other's too
+		if err := slow.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		got := load()
+		var names []string
+		for _, q := range got.Projects {
+			names = append(names, q.Name)
+		}
+		a := got.ByID(id("a"))
+		if !slices.Equal(names, []string{"a", "b", "e"}) || a.Apps == nil || a.Apps.Offset != 4101 || a.Dir != "/h/moved" || got.ByID(id("b")).Apps == nil {
+			t.Fatalf("save %d: %v %+v", i+1, names, a)
+		}
+		p.Browser = true
+	}
+	if a := load().ByID(id("a")); !a.Browser {
+		t.Errorf("a pointer into the list no longer counts: %+v", a)
+	}
+}
+
+// Two changes that do not fit together: the second one is not saved.
+func TestListSaveClash(t *testing.T) {
+	a, b := strings.Repeat("a", 10), strings.Repeat("b", 10)
+	n8n := func(offset int, hermes string) *OwnApps {
+		return &OwnApps{On: []string{"n8n"}, From: "2.0.0", Offset: offset, Hermes: hermes}
+	}
+	for name, tc := range map[string]struct {
+		quick, slow func(l *List)
+		clash       bool
+	}{
+		"a course and apps of its own": {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(a).Course = "om-2027" }, true},
+		"the same ports":               {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4101, "") }, true},
+		"the same folder for Hermes":   {func(l *List) { l.ByID(a).Apps = n8n(4101, "x") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "x") }, true},
+		"a removed one with new apps":  {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.Projects = l.Projects[1:] }, true},
+		"a removed one, renamed":       {func(l *List) { l.ByID(a).Name = "c" }, func(l *List) { l.Projects = l.Projects[1:] }, false},
+		"two that fit":                 {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "") }, false},
+	} {
+		path := filepath.Join(t.TempDir(), "projects.toml")
+		first := &List{}
+		first.Add(Project{Name: "a", Dir: "/h/a", ID: a, Added: now})
+		first.Add(Project{Name: "b", Dir: "/h/b", ID: b, Added: now})
+		if err := first.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		quick, _ := Load(path)
+		slow, _ := Load(path)
+		tc.quick(quick)
+		if err := quick.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadFile(path)
+		tc.slow(slow)
+		err := slow.Save(path)
+		after, _ := os.ReadFile(path)
+		if tc.clash != errors.Is(err, ErrClash) || !tc.clash && err != nil || tc.clash != bytes.Equal(before, after) {
+			t.Errorf("%s: %v\n%s", name, err, after)
+		}
 	}
 }

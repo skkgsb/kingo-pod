@@ -70,6 +70,17 @@ type Manager struct {
 	// when it cannot tell. nil: only kp uninstall with its data deletes
 	// images.
 	Needed func() ([]Course, error)
+	// Shown is what the student reads for the name of a course or of a
+	// project's own apps (Course.Shown). nil: the name.
+	Shown func(name string) string
+}
+
+// shown is what the student reads for name.
+func (m *Manager) shown(name string) string {
+	if m.Shown == nil {
+		return name
+	}
+	return m.Shown(name)
 }
 
 // sayMu lets one line through Say at a time: the apps start, answer and
@@ -87,12 +98,13 @@ func (m *Manager) say(format string, args ...any) {
 // as /files-for-apps (Skizze, "Projekt-Ordner").
 const FilesForApps = "files-for-apps"
 
-// OtherCourseError: the apps of another course run. Only one course's apps
-// run at a time (Skizze, "Apps und Ports").
+// OtherCourseError: the apps of another course or project run. Only one's
+// run at a time (Skizze, "Apps und Ports"). Courses are what the student
+// reads for them (Manager.Shown).
 type OtherCourseError struct{ Courses []string }
 
 func (e *OtherCourseError) Error() string {
-	return fmt.Sprintf("the apps of %s are running now. Only the apps of one course can run at a time", strings.Join(e.Courses, " and "))
+	return fmt.Sprintf("the apps of %s are running now. Only the apps of one course or project can run at a time", strings.Join(e.Courses, " and "))
 }
 
 // PortError: a port the course needs is taken by another program.
@@ -115,6 +127,18 @@ func others(list []container, c Course) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// othersRun is an *OtherCourseError while others than c's apps run.
+func (m *Manager) othersRun(have []container, c Course) error {
+	names := others(have, c)
+	if len(names) == 0 {
+		return nil
+	}
+	for i, name := range names {
+		names[i] = m.shown(name)
+	}
+	return &OtherCourseError{Courses: names}
 }
 
 // Runs are the courses whose apps run now: others of no course.
@@ -168,7 +192,7 @@ func (m *Manager) sayEnded(ctx context.Context, names []string) {
 		if k.ExitCode == 137 && slices.Contains(names, k.Name) {
 			// StopAll stops every course's apps: which course's n8n it was
 			a, ok := appOf(k.Name)
-			what := a.Label + " of " + k.Course
+			what := a.Label + " of " + m.shown(k.Course)
 			if !ok { // an app this kp does not know
 				what = k.Name
 			}
@@ -246,8 +270,8 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err != nil {
 		return err
 	}
-	if others := others(have, c); len(others) > 0 {
-		return &OtherCourseError{Courses: others}
+	if err := m.othersRun(have, c); err != nil {
+		return err
 	}
 	// every port first, so that a taken one shows before a long download
 	stopped := false
@@ -273,7 +297,8 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.filesForApps(c); err != nil {
 		return err
 	}
-	if m.changing(c, have) && m.BeforeNewVersions != nil {
+	saved := m.changing(c, have) && m.BeforeNewVersions != nil
+	if saved {
 		was := wasCourse(c, have)
 		if err := m.startAsWere(ctx, was); err != nil {
 			return fmt.Errorf("the apps did not start in their old versions, so kingo-pod could not save their data before the new versions: %w", err)
@@ -284,6 +309,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		if have, err = containers(ctx, m.Podman); err != nil { // they run now
 			return err
 		}
+	}
+	if err := m.drop(ctx, c, c.Apps(), have); err != nil {
+		return err
 	}
 	sec, err := EnsureSecrets(m.Secrets)
 	if err != nil {
@@ -345,10 +373,20 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			return fmt.Errorf("%s did not start: %w", a.Label, err)
 		}
 		started = started || began[a.Name]
+		if a.DB && sec.Ran[a.Name] != img.Ref() {
+			if err := sec.ran(m.Secrets, map[string]string{a.Name: img.Ref()}); err != nil {
+				return err
+			}
+		}
 		switch {
 		case a.Name == "postgres":
 			if err := m.preparePostgres(ctx, c, sec); err != nil {
 				return err
+			}
+			if !saved && m.BeforeNewVersions != nil && comesBackNewer(c, have, sec) {
+				if err := m.BeforeNewVersions(ctx, c); err != nil {
+					return fmt.Errorf("kingo-pod did not start the new versions of the apps, because it could not save their data first: %w", err)
+				}
 			}
 		case began["postgres"] && !began[a.Name] && a.DB:
 			// it ran on with its connection to the PostgreSQL that went (a
@@ -378,6 +416,77 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	}
 	if c.Runs("mail") {
 		m.mailSynced(ctx, c, mailAt)
+	}
+	return nil
+}
+
+// Drop takes away the containers of the apps that c no longer has, all of
+// them when it has none, and then the images that nothing needs any more.
+// Their data stays in their volumes, for when the app comes back.
+func (m *Manager) Drop(ctx context.Context, c Course) error {
+	release, err := m.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	switch down, err := m.machineState(ctx); {
+	case err != nil:
+		return err
+	case down != "": // nothing runs, and Up drops them once it does
+		return nil
+	}
+	have, err := containers(ctx, m.Podman)
+	if err != nil {
+		return err
+	}
+	var keep []App
+	if len(c.On) > 0 { // PostgreSQL runs only for the others
+		keep = c.Apps()
+	}
+	if err := m.drop(ctx, c, keep, have); err != nil {
+		return err
+	}
+	m.pruneOld(ctx)
+	return nil
+}
+
+// drop takes c's containers in have away, but those of keep. Up does it
+// too: a course's new version, or the student's choice, can leave an app
+// out, and its container ran on.
+func (m *Manager) drop(ctx context.Context, c Course, keep []App, have []container) error {
+	var gone, labels []string
+	ran := map[string]string{} // an older kingo-pod did not note it
+	for _, k := range have {
+		if k.Course != c.Name || slices.ContainsFunc(keep, func(a App) bool { return c.Container(a.Name) == k.Name }) {
+			continue
+		}
+		gone = append(gone, k.Name)
+		if a, ok := appOf(k.Name); ok {
+			if a.DB {
+				ran[a.Name] = k.Image
+			}
+			if a.With == "" {
+				labels = append(labels, a.Label)
+			}
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	if len(ran) > 0 {
+		sec, err := LoadSecrets(m.Secrets)
+		if err != nil {
+			return err
+		}
+		if err := sec.ran(m.Secrets, ran); err != nil {
+			return err
+		}
+	}
+	if err := stopEach(ctx, m.Podman, []string{"rm", "-f"}, gone); err != nil {
+		return err
+	}
+	if len(labels) > 0 {
+		m.say("✓ kingo-pod stopped what %s no longer has: %s. The data stays.", c.Title(), strings.Join(labels, ", "))
 	}
 	return nil
 }
@@ -681,8 +790,8 @@ func (m *Manager) anew(ctx context.Context, c Course, name string, then func() e
 	if err != nil {
 		return err
 	}
-	if others := others(have, c); len(others) > 0 {
-		return &OtherCourseError{Courses: others}
+	if err := m.othersRun(have, c); err != nil {
+		return err
 	}
 	a, _ := Lookup(name)
 	if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", a.wait(), c.Container(name)); err != nil {
@@ -807,6 +916,19 @@ func (m *Manager) changing(c Course, have []container) bool {
 		}
 	}
 	return false
+}
+
+// comesBackNewer reports whether an app of c with a database starts again
+// in another version than it ran last (Secrets.Ran), and its container is
+// gone: drop took it away, or the student did in Podman. changing, which
+// looks at the containers, cannot see that. PostgreSQL must run for the
+// backup, and the app itself need not.
+func comesBackNewer(c Course, have []container, sec Secrets) bool {
+	return slices.ContainsFunc(c.Apps(), func(a App) bool {
+		was := sec.Ran[a.Name]
+		img, err := c.Image(a.Name)
+		return a.DB && err == nil && was != "" && was != img.Ref() && find(have, c.Container(a.Name)) == nil
+	})
 }
 
 // wasCourse is c as its containers in have were made: on the ports they

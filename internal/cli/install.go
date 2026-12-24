@@ -261,15 +261,14 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	// Installation zeigt kingo die Adresse, die Apps und was die Sandbox
 	// öffnet")
 	if spec.HasApps() {
-		var labels, names []string
+		var labels []string
 		c := specApps(name, &spec)
 		for _, app := range c.Apps() {
-			names = append(names, app.Name)
 			if app.With == "" { // n8n's runner is part of n8n for the student
 				labels = append(labels, app.Label)
 			}
 		}
-		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(names), 1e9))
+		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(c.Names()), 1e9))
 	}
 	if len(spec.Keys) > 0 {
 		var kinds []string
@@ -443,11 +442,16 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 	if err != nil {
 		return nil, err
 	}
+	p, moved := l.Find(res.Dir, a.Places.Home)
+	if p != nil && p.Course == "" && p.Apps != nil {
+		// the course's apps would take the place of its own, whose data
+		// then had no project
+		return nil, fmt.Errorf("the project %s in %s has apps of its own, so it cannot be the course's project. Run kp install again and choose another folder for %s", p.Name, a.short(p.Dir), name)
+	}
 	given, err := a.courseKeys(ctx, name, spec)
 	if err != nil {
 		return nil, err
 	}
-	p, moved := l.Find(res.Dir, a.Places.Home)
 	switch {
 	case p != nil && p.Course != "" && p.Course != name:
 		return nil, fmt.Errorf("%s is the project of the course %s. Run kp install again and choose another folder for %s", a.short(p.Dir), p.Course, name)
@@ -504,7 +508,7 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	}
 	m, err := a.courseManager(c, true)
 	if err != nil {
-		fmt.Fprintf(a.Out, "! The apps of %s need Podman, which is not on this laptop. Get Podman with %s. After that, kpc downloads the apps and starts them.\n", c.Name, a.podmanHow())
+		fmt.Fprintf(a.Out, "! The apps of %s need Podman, which is not on this laptop. Get Podman with %s. After that, kpc downloads the apps and starts them.\n", c.Title(), a.podmanHow())
 		return
 	}
 	// a Mac's machine first: one that stands still cannot say which images
@@ -514,8 +518,9 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
-	_, missing, err := m.Images(ctx, c)
-	if err != nil {
+	have, err := m.Images(ctx)
+	_, missing, ofErr := have.Of(c)
+	if err = cmp.Or(err, ofErr); err != nil {
 		fmt.Fprintf(a.Err, "! Podman did not answer: %v. kpc gets the apps at its next start in the course's project.\n", err)
 		return
 	}
@@ -525,18 +530,19 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	// the room first, so that the line below does not promise a download
 	// that Pull refuses
 	need := c.DiskNeed(missing)
-	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Name, need); err != nil {
+	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Title(), need); err != nil {
 		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start in the course's project.\n", upper(err.Error()))
 		return
 	}
-	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))
+	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Title(), size(need, 1e9))
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, "  "+format+"\n", args...) }
 	if err := m.Pull(ctx, c); err != nil {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
-	have, _, _ := m.Images(ctx, c)
-	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Name, size(have, 1e9))
+	have, _ = m.Images(ctx)
+	took, _, _ := have.Of(c)
+	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Title(), size(took, 1e9))
 }
 
 // offerData asks whether to load the course's new course data into

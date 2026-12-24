@@ -129,7 +129,7 @@ func TestLocalModel(t *testing.T) {
 		want string
 	}{
 		{[]string{"x", "--address", "http://localhost:" + deadPort(t), "--model", "m", "--context", "65536"}, "nothing answers at http://localhost:"},
-		{[]string{"x", "--address", "http://localhost:5678", "--model", "m", "--context", "65536"}, "the port 5678 is one of the course's apps"},
+		{[]string{"x", "--address", "http://localhost:5678", "--model", "m", "--context", "65536"}, "the port 5678 is one of the apps"},
 		{[]string{"x", "--address", ollama.address(), "--model", "qwen3-coder:31b", "--context", "65536"}, "Ollama lists no model qwen3-coder:31b. Did you mean qwen3-coder:30b? Nothing changed"},
 	} {
 		if r := add("", c.args...); r.code != 1 || !strings.Contains(r.err, c.want) {
@@ -209,7 +209,7 @@ func TestLocalModel(t *testing.T) {
 	// here; a course installed later may take one)
 	good, _ := os.ReadFile(l.places.ModelsFile())
 	os.WriteFile(l.places.ModelsFile(), []byte(strings.ReplaceAll(string(good), ":"+port, ":8888")), 0o600)
-	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, `kp: your model "ollama" has the port 8888 on this laptop, which is one of the course's apps`) {
+	if r := l.run("", "kpc", dir, "-p", "hello"); r.code != 1 || !strings.Contains(r.err, `kp: your model "ollama" has the port 8888 on this laptop, which is one of the apps`) {
 		t.Errorf("kpc at an app's port: %d %s %s", r.code, r.out, r.err)
 	}
 	os.WriteFile(l.places.ModelsFile(), good, 0o600)

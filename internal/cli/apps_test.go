@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -34,11 +33,14 @@ type fakePodman struct {
 	onRun func(args []string) // podman run made a container
 	// runFails: podman run fails, as when an image cannot be pulled
 	runFails error
-	version  string // podman --version says it; "" is 4.9.3
-	machines string // podman machine list's JSON; "" is one that runs, with 4 GB
-	noImages bool   // no image is here yet, but those pulled
-	pulled   map[string]bool
-	volumes  map[string]string // name -> course, for volume ls
+	// importFails: n8n's import of workflows fails
+	importFails bool
+	version     string // podman --version says it; "" is 4.9.3
+	machines    string // podman machine list's JSON; "" is one that runs, with 4 GB
+	noImages    bool   // no image is here yet, but those pulled
+	pulled      map[string]bool
+	volumeMade  string            // when it made the volumes; "" is long ago
+	volumes     map[string]string // name -> course, for volume ls
 	// live: ps answers with the containers run made and rm did not take
 	live bool
 	made [][]string
@@ -73,6 +75,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 	}
 	switch args[0] {
 	case "exec":
+		if f.importFails && strings.Contains(args[len(args)-1], "import:workflow") {
+			return exitError(137)
+		}
 		if slices.Contains(args, "mailctl") && slices.Contains(args, "--json") {
 			io.WriteString(out, cmp.Or(f.mail, "{}"))
 		}
@@ -106,15 +111,17 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 		f.pulled[args[len(args)-1]] = true
 	case "volume":
-		if args[1] == "ls" {
+		switch args[1] {
+		case "ls":
 			io.WriteString(out, volumeList(f.volumes, args))
+		case "inspect":
+			fmt.Fprintf(out, `[{"Name":"x","CreatedAt":%q}]`, cmp.Or(f.volumeMade, "2020-01-01T00:00:00Z"))
 		}
+	case "images":
+		io.WriteString(out, f.images())
 	case "image":
 		if f.noImages && args[1] == "exists" && !f.pulled[args[len(args)-1]] {
 			return exitError(1)
-		}
-		if args[1] == "inspect" {
-			io.WriteString(out, "1400000000\n")
 		}
 	case "run":
 		if f.runFails != nil {
@@ -128,6 +135,27 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 	}
 	return nil
+}
+
+// images are podman images' JSON: every app's, or with noImages those
+// pulled, each held by a container, so that none is an old one.
+func (f *fakePodman) images() string {
+	var rows []string
+	add := func(ref string) {
+		rows = append(rows, fmt.Sprintf(`{"Id":%q,"RepoDigests":[%q],"Containers":1,"Size":1400000000}`, ref, ref))
+	}
+	for ref := range f.pulled {
+		add(ref)
+	}
+	for _, variants := range []map[string]string{nil, {"jupyter": "ml"}} {
+		c := apps.Course{On: apps.All(), From: apps.Latest(), Variants: variants}
+		for _, name := range c.Names() {
+			if img, err := c.Image(name); err == nil && !f.noImages {
+				add(img.Ref())
+			}
+		}
+	}
+	return "[" + strings.Join(rows, ",") + "]"
 }
 
 // livePS is ps's JSON of the containers made, with the label that args
@@ -209,23 +237,7 @@ func (f *fakePodman) called(prefix ...string) int {
 // would.
 func appsCoursePreview(t *testing.T, l *laptop, name string) (dir string, n8nPort int, serve func() *fakeapps.N8n) {
 	t.Helper()
-	// an offset at which every app's port is free, below 32768 as kingo
-	// wants them
-	offset := 0
-	for i := 0; offset == 0 && i < 200; i++ {
-		offset = 1000 + rand.IntN(apps.MaxOffset-1000)
-		for _, port := range apps.Ports(offset) {
-			ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-			if err != nil {
-				offset = 0
-				break
-			}
-			ln.Close()
-		}
-	}
-	if offset == 0 {
-		t.Fatal("no free ports")
-	}
+	offset := freeOffset(t)
 	n8nPort = 5678 + offset
 	serve = func() *fakeapps.N8n {
 		n8n := &fakeapps.N8n{}
@@ -256,6 +268,23 @@ func appsCoursePreview(t *testing.T, l *laptop, name string) (dir string, n8nPor
 	dir = l.places.Preview(name)
 	l.cwd = dir
 	return dir, n8nPort, serve
+}
+
+// freeOffset is an offset at which every app's port is free, below 32768
+// as kingo wants them.
+func freeOffset(t *testing.T) int {
+	t.Helper()
+	offset := 0
+	for i := 0; offset == 0 && i < 200; i++ {
+		offset = 1000 + rand.IntN(apps.MaxOffset-1000)
+		if slices.ContainsFunc(apps.Ports(offset), func(port int) bool { return !apps.PortFree(port) }) {
+			offset = 0
+		}
+	}
+	if offset == 0 {
+		t.Fatal("no free ports")
+	}
+	return offset
 }
 
 func TestAppsUp(t *testing.T) {
@@ -329,7 +358,7 @@ func TestAppsUpWithAnotherCourse(t *testing.T) {
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-n8n"],"Id":"a","State":"running","Labels":{"io.kp.course":"om-2027","io.kp.app":"n8n"}}]`}
 	l.podman = f
 	r := l.run("", "up")
-	if r.code != 1 || !strings.Contains(r.err, "the apps of om-2027 are running now. Only the apps of one course can run at a time. Stop them first with: kp down") {
+	if r.code != 1 || !strings.Contains(r.err, "the apps of om-2027 are running now. Only the apps of one course or project can run at a time. Stop them first with: kp down") {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
 	}
 	if f.called("run") != 0 {
@@ -361,7 +390,7 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	l := newLaptop(t)
 	l.podman = &fakePodman{}
 	l.cwd = newProject(t, l, "practice")
-	if r := l.run("", "up"); r.code != 1 || !strings.Contains(r.err, "the project practice has no course, so it has no apps") {
+	if r := l.run("", "up"); r.code != 1 || !strings.Contains(r.err, "the project practice has no apps. To give it some: kp projects apps add n8n\n") {
 		t.Errorf("no course: %d %s", r.code, r.err)
 	}
 	src := filepath.Join(l.places.Home, "courses", "om-2027")
@@ -377,8 +406,8 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	practice := l.cwd
 	appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = practice
-	there := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
-	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
+	there := "the project practice has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
+	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\nOr give practice apps of its own: kp projects apps add n8n\n"
 	for _, c := range []struct {
 		cmd  []string
 		tail string
@@ -386,7 +415,7 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 		{[]string{"apps"}, goThere},
 		{[]string{"logs"}, goThere},
 		// the folder was named: a cd would not help
-		{[]string{"up", practice}, there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"},
+		{[]string{"up", practice}, there + "Name that folder instead of ~/projects/practice, or give practice apps of its own: kp projects apps add n8n ~/projects/practice\n"},
 	} {
 		if r := l.run("", c.cmd...); r.code != 1 || !strings.HasSuffix(r.err, c.tail) {
 			t.Errorf("%v: %d %q", c.cmd, r.code, r.err)
@@ -413,7 +442,7 @@ func TestAppKeys(t *testing.T) {
 		t.Fatalf("keys add: %q", r.err)
 	}
 	a, _ := l.app()
-	p := &project.Project{Keys: map[string]string{"openrouter": "course-key", "anthropic": "gone"}}
+	p := &project.Project{Course: "om-2027", Keys: map[string]string{"openrouter": "course-key", "anthropic": "gone"}}
 	for for_, want := range map[string][]string{
 		`["agents"]`:             nil,
 		`["agents", "langflow"]`: {"langflow"},
@@ -441,6 +470,16 @@ func TestAppKeys(t *testing.T) {
 	}
 	if v, err := ks[0].Open(context.Background()); err != nil || v != goodKey {
 		t.Errorf("the key itself: %q %v", v, err)
+	}
+	// a project's own apps: Hermes and Metabase only after a yes
+	p.Course = ""
+	for _, yes := range [][]string{nil, {"hermes"}, {"metabase"}} {
+		p.Apps = &project.OwnApps{On: []string{"n8n"}, From: "2.0.0", Keys: yes}
+		got, _ := a.appKeys(p, ownSpec(&project.Project{ID: "abcdefghij", Apps: p.Apps}))
+		want := slices.DeleteFunc(apps.KeyApps("2.0.0"), func(app string) bool { return app != "n8n" && app != "langflow" && !slices.Contains(yes, app) })
+		if len(got) != 1 || !slices.Equal(got[0].Apps, want) {
+			t.Errorf("own apps, yes to %v: %+v, want %v", yes, got, want)
+		}
 	}
 }
 
@@ -941,7 +980,7 @@ func TestRemoveTheApps(t *testing.T) {
 	typed := "ai-mba-2027"
 	typedName = func(*App, string, string) (string, bool, error) { return typed, true, nil }
 	a, out := l.app()
-	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"ai-mba-2027" is not `+course) {
+	if _, err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"ai-mba-2027" is not `+course) {
 		t.Errorf("another name: %v %s", err, out)
 	}
 
@@ -949,7 +988,7 @@ func TestRemoveTheApps(t *testing.T) {
 	// another course's
 	typed = course
 	a, out = l.app()
-	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), "✓ kingo-pod deleted the apps of "+course) {
+	if _, err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), "✓ kingo-pod deleted the apps of "+course) {
 		t.Fatalf("the name: %v %s", err, out)
 	}
 	want := [][]string{
@@ -1100,14 +1139,14 @@ func TestProjectMenuAndTheRunningCourse(t *testing.T) {
 	}
 
 	// kp logs and kp mailbox: the course whose apps run, else the one used last
-	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(ai) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, home); p == nil || p.ID != id(ai) {
 		t.Errorf("no apps run: pickRunning took %+v", p)
 	}
 	f.ps = `[{"Names":["kingo-pod-om-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027-preview"}}]`
-	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(om) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, home); p == nil || p.ID != id(om) {
 		t.Errorf("om's apps run: pickRunning took %+v", p)
 	}
-	if p := a.pickRunning(t.Context())(list, practice); p == nil || p.ID != id(practice) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, practice); p == nil || p.ID != id(practice) {
 		t.Errorf("in practice's folder: pickRunning took %+v", p)
 	}
 	l.cwd = home

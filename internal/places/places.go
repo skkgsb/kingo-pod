@@ -138,6 +138,9 @@ func (p Places) ModelsLock() string { return filepath.Join(p.State, "models.lock
 // ProjectsFile lists the projects kingo knows.
 func (p Places) ProjectsFile() string { return filepath.Join(p.Share, "projects.toml") }
 
+// ProjectsLock is held while kp writes ProjectsFile.
+func (p Places) ProjectsLock() string { return filepath.Join(p.State, "projects.lock") }
+
 // SessionLock is held, shared, by the agents' sessions in the project id,
 // and alone by what deletes the project (cli, noAgentIn).
 func (p Places) SessionLock(id string) string {

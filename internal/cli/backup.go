@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -253,15 +254,22 @@ func (a *App) sessionBackup(ctx context.Context, p *project.Project, outOfGit []
 }
 
 // backupBeforeNewVersions saves the data of the apps of c before they start
-// in new versions (apps.Manager.BeforeNewVersions); with the files of the
-// course's project, if it has one.
+// in new versions (apps.Manager.BeforeNewVersions); with the files of
+// their project, if there is one. A course's apps without a project have
+// their backups with the course's; a project's own apps without it (its
+// list broke) have none, so their new versions do not start.
 func (a *App) backupBeforeNewVersions(ctx context.Context, c apps.Course, m *apps.Manager) error {
 	t := toBackUp{course: c.Name, apps: &c, m: m, why: backup.Update}
-	if l, err := a.loadProjects(); err == nil {
-		if p := l.ByCourse(c.Name); p != nil {
+	l, err := a.loadProjects()
+	if err == nil {
+		if p := l.ByApps(c.Name); p != nil {
 			pc, _ := a.projectCourse(p)
+			t.course, t.id = p.Course, p.ID
 			t.version, t.dir, t.outOfGit = p.CourseVersion, p.Dir, pc.OutOfGit()
 		}
+	}
+	if project.IsOwnApps(c.Name) && t.id == "" {
+		return cmp.Or(err, fmt.Errorf("kingo-pod does not find the project %s any more", c.Title()))
 	}
 	m.Say("kingo-pod is saving the data of the apps before it starts their new versions …")
 	b, err := a.startBackup(ctx, t)
@@ -294,7 +302,7 @@ func (a *App) backupCmd() *cobra.Command {
 }
 
 func (a *App) backupNow(ctx context.Context, want string, executions bool) error {
-	p, err := a.wantProject(want, backupsBelong, quiet(a.pick))
+	_, p, err := a.wantProject(want, backupsBelong, quiet(a.pick))
 	if err != nil {
 		return err
 	}

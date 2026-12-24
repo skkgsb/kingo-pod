@@ -36,11 +36,14 @@ type Course struct {
 	// course, with each file's SHA-256 (places.Written): outside the
 	// project, so that no agent can make kingo delete a student's file.
 	Written string
-	// Apps are the course's apps besides PostgreSQL: "n8n", "langflow".
-	// AGENTS.md says how the agent reaches them, with Rights: what the
-	// agents may do there ("" is limited).
-	Apps   []string
-	Rights apps.Rights
+}
+
+// Apps are the project's apps, as Ensure tells the agent of them in
+// AGENTS.md.
+type Apps struct {
+	On     []string    // besides PostgreSQL: "n8n", "langflow"
+	Course bool        // the course brings them; else the student chose them
+	Rights apps.Rights // what the agents may do there ("" is limited)
 	// MetabaseAI: Metabase's AI is on (the course's [apps] metabase-ai, or
 	// the student's kp projects metabase-ai), and with it Metabase's Agent
 	// API, which AGENTS.md then names (Frank, 21 Dec 2026).

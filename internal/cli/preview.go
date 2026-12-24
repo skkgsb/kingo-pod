@@ -116,7 +116,7 @@ func (a *App) previewAgain(l *project.List, p *project.Project, changed []string
 		return errors.New("kingo-pod could not put the course into the preview project")
 	}
 	c.New = true // also at the same version
-	placed, err := a.place(p, c)
+	placed, err := a.place(p, c, spec)
 	if err != nil {
 		return err
 	}

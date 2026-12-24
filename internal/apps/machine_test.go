@@ -263,7 +263,11 @@ func TestStatesWithoutTheMachine(t *testing.T) {
 		if tc.f.did("ps") != 0 {
 			t.Errorf("asked Podman in a machine that does not run: %v", tc.f.calls)
 		}
-		size, missing, err := m.Images(context.Background(), n8nAndLangflow())
+		have, err := m.Images(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		size, missing, err := have.Of(n8nAndLangflow())
 		if tc.want == "not made yet" && (err != nil || size != 0 || len(missing) != all) {
 			t.Errorf("without machine: %d %v %v", size, missing, err)
 		}

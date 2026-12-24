@@ -108,8 +108,9 @@ type looked struct {
 	p       *project.Project // what kc opens without a folder; nil: kc makes the playground
 	why     reason           // and why
 	openErr error            // kc would refuse p's folder
-	c       *project.Project // its course shows: what kp apps takes (pickCourse)
-	away    string           // c's folder, when the student is in a project's without a course
+	c       *project.Project // its course shows (pickCourse, but never one without a course)
+	appsOf  *project.Project // its apps show: what kp apps takes (pickApps, but one with apps before the folder's without)
+	away    string           // appsOf's folder, when the student is in a project's without apps
 
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
@@ -139,7 +140,7 @@ type looked struct {
 	entries  []string // right-click bundles
 	login    bool     // a Claude login for kcl
 
-	apps *appsLook // the apps of p's course; nil for none
+	apps *appsLook // the apps of appsOf; nil for none
 
 	wait func() // until the answer from GitHub (and the size) is in
 }
@@ -207,13 +208,18 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
 		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
 	}
-	if p, _ := a.here(lk.projects, cwd); p != nil && p.Course != "" {
-		lk.c = p
-	} else if lk.c = a.usedCourse(lk.projects); lk.c != nil && p != nil {
-		// in the folder of a project without a course, such as the
-		// playground after kpc: kp apps and kpc take the course only
-		// from its folder
-		lk.away = quoteArg(a.short(lk.c.Dir))
+	here, _ := a.here(lk.projects, cwd)
+	if here != nil && here.Course != "" {
+		lk.c = here
+	} else {
+		lk.c = a.usedCourse(lk.projects)
+	}
+	if here != nil && (here.Course != "" || a.hasApps(here)) {
+		lk.appsOf = here
+	} else if lk.appsOf = a.usedApps(lk.projects); lk.appsOf != nil && here != nil {
+		// in the folder of a project without apps, such as the playground
+		// after kpc: kp apps and kpc take the others only from their folder
+		lk.away = quoteArg(a.short(lk.appsOf.Dir))
 	}
 	// what kc takes: the login or the key that the student chose for it
 	// (--login, --key), else the project's
@@ -226,7 +232,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		lk.key, lk.keyChoice = lk.models.agentKey(lk.keys, lk.p, "claude")
 		lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
 	}
-	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.c, wait) })
+	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.appsOf, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if lk.rcErr == nil {
@@ -453,15 +459,25 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		for _, r := range a.courseRows(lk.c, false, lk.c != lk.p) {
 			row(r[0], r[1])
 		}
-		if lk.apps != nil {
-			row("Apps", a.appsText(lk.apps, lk.away))
+	}
+	appsLine := func() {
+		if lk.apps == nil {
+			return
 		}
+		text := a.appsText(lk.apps, lk.away, lk.appsOf == lk.p)
+		if lk.appsOf != lk.p && lk.appsOf != lk.c { // no row above names it
+			text = lk.appsOf.Name + ": " + text
+		}
+		row("Apps", text)
 	}
 	if lk.p != nil {
 		row("kpc opens", fmt.Sprintf("%s, because %s", lk.p.Name, lk.why))
 		row("Folder", a.short(lk.p.Dir))
 		if lk.c == lk.p {
 			courseLines()
+		}
+		if lk.appsOf == lk.p {
+			appsLine()
 		}
 		if last := a.lastBackup(lk.p); last != "" {
 			row("Backup", last+". To go back: kp undo")
@@ -474,6 +490,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	}
 	if lk.c != lk.p {
 		courseLines()
+	}
+	if lk.appsOf != lk.p {
+		appsLine()
 	}
 	if lk.kcLogin {
 		row("AI", "Claude's models with your own Claude account: kpc takes your login here")

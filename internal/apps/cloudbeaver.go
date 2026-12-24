@@ -30,7 +30,7 @@ func init() {
 				// the image sets no cap: the JVM took 1.5 GB of a 6 GB
 				// machine for ~75 MB of heap in class (kingo 1.x, compose.yml)
 				"JAVA_OPTS":      "-Xmx512m",
-				"CB_SERVER_NAME": "kingo-pod " + r.c.Name,
+				"CB_SERVER_NAME": "kingo-pod " + r.c.Title(),
 				"CB_SERVER_URL":  fmt.Sprintf("http://localhost:%d", r.c.HostPort(r.a)),
 				// the first start only, while the workspace is empty
 				"CB_ADMIN_NAME":     CloudBeaverUser,

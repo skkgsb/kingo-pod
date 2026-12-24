@@ -57,10 +57,10 @@ func (a *App) undoCmd() *cobra.Command {
 type undoing struct {
 	p        *project.Project
 	outOfGit []string
-	spec     *course.Spec // nil while the course is not on this laptop
+	spec     *course.Spec // nil while the course is not on this laptop; without a course, of p's own apps (ownSpec)
 	c        *apps.Course // nil: no apps, or they cannot run here (appsErr)
 	m        *apps.Manager
-	appsErr  error // why c is nil although the course has apps
+	appsErr  error // why c is nil although p has apps
 }
 
 // undoingFor is what kingo undo works on in the project p.
@@ -82,7 +82,7 @@ func (a *App) undoingFor(p *project.Project) *undoing {
 	return u
 }
 
-// hasApps reports whether the course has apps, whether they can run or not.
+// hasApps reports whether the project has apps, whether they can run or not.
 func (u *undoing) hasApps() bool { return u.spec != nil && u.spec.HasApps() }
 
 // name names whose moments these are: the course's, or the project's
@@ -97,7 +97,7 @@ func (u *undoing) backUp(why string, executions bool) toBackUp {
 }
 
 func (a *App) undo(ctx context.Context, want, to, what string, executions bool) error {
-	p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
+	_, p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (a *App) writeMoments(u *undoing, list []backup.About) {
 		fmt.Fprintln(a.Out, "  "+a.moment(u, b))
 	}
 	anew := ""
-	if u.hasApps() {
+	if u.startsAnew() {
 		anew = ", or to start the apps anew"
 	}
 	fmt.Fprintf(a.Out, "To bring one back%s, run kp undo in a terminal.\n", anew)
@@ -186,8 +186,12 @@ func (a *App) undoMenu(ctx context.Context, u *undoing, list []backup.About, exe
 		if len(shown) < len(list) {
 			menu = append(menu, choice{"Older moments …", "older"})
 		}
-		if u.hasApps() {
-			menu = append(menu, choice{fmt.Sprintf("%-16s %s", "the beginning", "start n8n, Langflow or the course data anew"), "beginning"})
+		if u.startsAnew() {
+			anew := "start n8n, Langflow or the course data anew"
+			if u.p.Course == "" {
+				anew = "start one of its apps anew"
+			}
+			menu = append(menu, choice{fmt.Sprintf("%-16s %s", "the beginning", anew), "beginning"})
 		}
 		menu = append(menu, choice{"+ Save this moment", "now"})
 		picked, err := a.choose("Go back to which moment?", menu)
@@ -245,13 +249,13 @@ func (a *App) save(ctx context.Context, t toBackUp) (backup.About, error) {
 // appsReady starts the course's apps, if they do not run.
 func (a *App) appsReady(ctx context.Context, u *undoing) error {
 	if u.c == nil {
-		return cmp.Or(u.appsErr, fmt.Errorf("the course %s has no apps", u.p.Course))
+		return cmp.Or(u.appsErr, errors.New(noApps(u.p)))
 	}
 	switch err := a.upInstead(ctx, u.m, *u.c, a.upLocked(ctx, u.m, *u.c)); {
 	case errors.Is(err, errNotChanged):
-		return fmt.Errorf("the apps of %s must run for this", u.c.Name)
+		return fmt.Errorf("the apps of %s must run for this", u.c.Title())
 	case err != nil:
-		return fmt.Errorf("the apps of %s did not start: %w", u.c.Name, err)
+		return fmt.Errorf("the apps of %s did not start: %w", u.c.Title(), err)
 	}
 	return nil
 }
@@ -608,29 +612,62 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		return err
 	}
 	defer unlock()
-	var done []string
+	came := sel // what came back so far
+	came.parts = nil
+	var notes []string // what did not, though its part did
+	stop := func(what string, err error) error {
+		for _, n := range notes {
+			fmt.Fprintln(a.Out, "! "+n)
+		}
+		var done []string
+		for _, p := range came.parts {
+			done = append(done, partWords[p])
+		}
+		return halfway(fmt.Errorf("%s did not come back: %w", what, err), "came back", done, before)
+	}
 	for _, p := range sel.parts {
+		gone := false
+		if p == partN8n || p == partLangflow {
+			if gone, err = u.m.KeyGone(ctx, *u.c, p, b.When); err != nil {
+				return stop(partWords[p], err)
+			}
+		}
 		switch {
 		case p == partFiles:
 			_, err = project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...)
 		case apps.HasSnapshots(p):
 			err = a.restoreSnapshots(ctx, u, b, p)
+		case p == partN8n && gone:
+			err = a.restoreWorkflows(ctx, u, b)
 		default:
 			err = a.restoreDatabase(ctx, u, b, p)
 		}
-		if err != nil {
-			return halfway(fmt.Errorf("%s did not come back: %w", partWords[p], err), "came back", done, before)
+		if errors.Is(err, errNoWorkflows) && len(sel.parts) > 1 {
+			notes = append(notes, "n8n stays as it is now: "+err.Error()+".")
+			continue // the other parts come back
 		}
-		done = append(done, partWords[p])
+		if err != nil {
+			return stop(partWords[p], err)
+		}
+		came.parts = append(came.parts, p)
+		switch {
+		case p == partN8n && gone:
+			notes = append(notes, "Only the workflows of n8n came back, because its data was deleted since this moment. Make your credentials again. The data tables and the past runs from this moment did not come back.")
+		case p == partLangflow && gone:
+			notes = append(notes, "Langflow cannot open the global variables from this moment that you made yourself, because its data was deleted since. Make them again.")
+		}
 	}
 	if sel.kind != "" {
 		if err := a.restoreItem(ctx, u, b, sel); err != nil {
-			return halfway(fmt.Errorf("%s did not come back: %w", a.selWords(b, sel), err), "came back", done, before)
+			return stop(a.selWords(b, sel), err)
 		}
 	}
-	fmt.Fprintf(a.Out, "✓ kingo-pod brought back %s from the moment %s.\n  %s.\n", a.selWords(b, sel), a.day(b.When), before)
-	if slices.Contains(sel.parts, partN8n) {
+	fmt.Fprintf(a.Out, "✓ kingo-pod brought back %s from the moment %s.\n  %s.\n", a.selWords(b, came), a.day(b.When), before)
+	if slices.Contains(came.parts, partN8n) {
 		fmt.Fprintln(a.Out, "  To see your login for n8n, run kp apps and pick n8n, then Show the login.")
+	}
+	for _, n := range notes {
+		fmt.Fprintln(a.Out, "! "+n)
 	}
 	return nil
 }
@@ -652,6 +689,42 @@ func (a *App) restoreDatabase(ctx context.Context, u *undoing, b backup.About, d
 		parts = append(parts, r)
 	}
 	return u.m.Restore(ctx, *u.c, db, parts...)
+}
+
+// errNoWorkflows: restoreWorkflows found none in the moment.
+var errNoWorkflows = errors.New("its data was deleted since this moment, and this moment holds no workflows as files")
+
+// restoreWorkflows puts n8n's workflows back as b has them, beside those
+// n8n has now, in place of its database, which it cannot open any more
+// (apps.Manager.KeyGone).
+func (a *App) restoreWorkflows(ctx context.Context, u *undoing, b backup.About) error {
+	var raws [][]byte
+	for _, part := range slices.Sorted(maps.Keys(b.Parts)) {
+		if app, _, ok := backup.ItemOf(part); !ok || app != partN8n {
+			continue
+		}
+		r, err := b.Open(part)
+		if err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			return err
+		}
+		raws = append(raws, raw)
+	}
+	if len(raws) == 0 {
+		return errNoWorkflows
+	}
+	err := u.m.PutItems(ctx, *u.c, partN8n, raws)
+	if err != nil && apps.AllIn(err) {
+		// one that is not active, as its credential is missing, does not
+		// keep the other parts from coming back
+		fmt.Fprintf(a.Err, "! %v\n", err)
+		return nil
+	}
+	return err
 }
 
 // restoreSnapshots puts the data of the app app back as b has it: each of
@@ -706,6 +779,13 @@ func everythingGoes(all []string) string {
 	return andList(labels) + "; your files stay"
 }
 
+// startsAnew reports whether kp undo can start something of the apps anew:
+// not with Jupyter or CloudBeaver alone. Whether a course has data that
+// loads again, beginAgain sees.
+func (u *undoing) startsAnew() bool {
+	return u.hasApps() && len(u.spec.AnewParts(u.p.Course != "")) > 0
+}
+
 // beginAgain starts parts of the apps anew, as at the course's start:
 // part, or the one the student picks (ask), after the student typed its
 // name.
@@ -722,6 +802,9 @@ func (a *App) beginAgain(ctx context.Context, u *undoing, part string, ask bool)
 	}
 	// kingo course build let only parts the course has into [reset]
 	parts, all := u.spec.ResetParts(len(files) > 0), u.spec.AnewParts(len(files) > 0)
+	if len(all) == 0 {
+		return fmt.Errorf("nothing in the apps of %s can start anew. Your files go back with: kp undo", u.name())
+	}
 	if ask {
 		var menu []choice
 		for _, p := range parts {
@@ -779,7 +862,11 @@ func (a *App) startAnew(ctx context.Context, u *undoing, todo []string, why stri
 		}
 		done = append(done, anewWords[p].label)
 	}
-	fmt.Fprintf(a.Out, "✓ kingo-pod started %s anew, as at the start of the course. Your files stayed as they were.\n  %s.\n", andList(done), before)
+	start := ", as at the start of the course"
+	if u.p.Course == "" {
+		start = ""
+	}
+	fmt.Fprintf(a.Out, "✓ kingo-pod started %s anew%s. Your files stayed as they were.\n  %s.\n", andList(done), start, before)
 	if slices.Contains(todo, partN8n) {
 		fmt.Fprintln(a.Out, "  n8n has a new login now. To see it, run kp apps and pick n8n, then Show the login.")
 	}

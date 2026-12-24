@@ -126,7 +126,7 @@ func TestDevPortProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for port, want := range map[string]string{"5173": "", "05173": "without leading zeros", "70000": "is not a port", "5678": "a port of the course's apps",
+	for port, want := range map[string]string{"5173": "", "05173": "without leading zeros", "70000": "is not a port", "5678": "a port of the apps",
 		"11434": "the port of the model on this laptop", "8080": "nono's proxy", "": "without leading zeros"} {
 		cmd := exec.Command("bash", "-c", `me=t; here=$1; . "$here/launch.sh"; dev_port_problem "$2"`, "x", dir, port)
 		cmd.Env = []string{"KINGO_APP_PORTS=5678 7860", "KINGO_MODEL_PORTS=1234 11434", "HTTPS_PROXY=http://nono:secret@127.0.0.1:8080", "PATH=/usr/bin:/bin"}

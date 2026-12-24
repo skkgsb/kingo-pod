@@ -347,7 +347,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		}()
 		sessEnv = sess.Env()
 	}
-	appPorts := appPorts(onLaptop)
+	appPorts := appPorts(onLaptop, l)
 	up, upCA := modelUpstream(a.Getenv)
 	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's
 	env := agent.Env{
@@ -799,13 +799,22 @@ func (a *App) psqlFor(self string) string {
 
 // appPorts are the ports no dev server may have, because apps answer
 // there: the usual ones (tools.AppPorts), LibreOffice's container's, and
-// those of the apps of every course on this laptop, with its port-offset.
-// Another course's apps may run while this project's agent works.
-func appPorts(courses map[string]*course.Spec) []int {
+// those of the apps of every course on this laptop and of every project in
+// l (nil: none) with apps of its own, each with its port-offset. Another
+// course's apps may run while this project's agent works.
+func appPorts(courses map[string]*course.Spec, l *project.List) []int {
 	ports := append(slices.Clone(tools.AppPorts), apps.OfficePort)
-	for _, s := range courses {
+	add := func(s *course.Spec) {
 		if s != nil && s.HasApps() {
 			ports = append(ports, apps.Ports(s.PortOffset)...)
+		}
+	}
+	for _, s := range courses {
+		add(s)
+	}
+	if l != nil {
+		for i := range l.Projects {
+			add(ownSpec(&l.Projects[i]))
 		}
 	}
 	slices.Sort(ports)
@@ -823,7 +832,7 @@ func (a *App) devPort(appPorts, modelPorts []int) int {
 			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
 		case slices.Contains(appPorts, n):
 			// the sandbox would open it to every program in it (kingo 1.4)
-			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
 		case slices.Contains(modelPorts, n):
 			// a page could ask the model server then
 			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)

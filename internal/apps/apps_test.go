@@ -232,6 +232,7 @@ type fake struct {
 	// provider out again (hermesTries)
 	hermes     map[string]string
 	loseHermes int
+	volumeMade string // volume inspect: when the volume was made; "": it says nothing
 }
 
 var (
@@ -364,6 +365,8 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		return exitErr(125)
 	}
 	switch {
+	case args[0] == "volume" && args[1] == "inspect" && f.volumeMade != "":
+		fmt.Fprintf(out, `[{"Name":%q,"CreatedAt":%q}]`, args[2], f.volumeMade)
 	case args[0] == "ps" && slices.Contains(args, "--external"):
 		for name, id := range f.ghosts {
 			if slices.Contains(args, "{{.ID}} {{.Names}}") {
@@ -725,7 +728,7 @@ func TestUpWithAnotherCourse(t *testing.T) {
 	f := &fake{ps: psOf(first, "ai-mba-2027", "running")}
 	err := newManager(t, f).Up(context.Background(), c)
 	var other *OtherCourseError
-	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"ai-mba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course can run at a time") {
+	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"ai-mba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course or project can run at a time") {
 		t.Fatalf("got %v", err)
 	}
 	if len(f.called("run")) != 0 {
@@ -984,6 +987,18 @@ func TestStartBeforeMakingAnew(t *testing.T) {
 		})
 		if ran != tc.want {
 			t.Errorf("%s: before ran %v: %v", tc.name, ran, tc.f.calls)
+		}
+	}
+}
+
+func TestLastWords(t *testing.T) {
+	for said, want := range map[string]string{
+		"": "",
+		"Trying to pull…\nError: no such image\n": "no such image",
+		"ERROR:  Deployment keys must not be deleted\nCONTEXT:  PL/pgSQL function f() line 3 at RAISE\nPL/pgSQL function inline_code_block line 1 at SQL statement\n": "ERROR:  Deployment keys must not be deleted",
+	} {
+		if got := lastWords(said); got != want {
+			t.Errorf("%q: %q", said, got)
 		}
 	}
 }

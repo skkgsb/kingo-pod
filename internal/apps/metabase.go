@@ -136,7 +136,7 @@ func (m *Manager) metabaseAdmin(ctx context.Context, c Course, sec *Secrets, sav
 		// Metabase 0.64 takes these fields only (setup_rest/api.clj)
 		body := map[string]any{"token": props.Token,
 			"user":  map[string]string{"email": MetabaseEmail, "password": sec.Metabase.Password, "first_name": "kingo", "last_name": "student"},
-			"prefs": map[string]string{"site_name": "kingo-pod " + c.Name, "site_locale": "en"}}
+			"prefs": map[string]string{"site_name": "kingo-pod " + c.Title(), "site_locale": "en"}}
 		if err := rest.do(ctx, "POST", "/api/setup", body, nil); err != nil {
 			return fmt.Errorf("Metabase did not make the account: %w", err)
 		}

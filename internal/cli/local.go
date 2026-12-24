@@ -411,13 +411,13 @@ func (a *App) checkLocal(ctx context.Context, km keyModel) error {
 }
 
 // appPortWhy is why kp refuses a model server at a port of the apps.
-const appPortWhy = "is one of the course's apps (n8n, Langflow and others), and kingo-pod never opens those to the agents"
+const appPortWhy = "is one of the apps (n8n, Langflow and others), and kingo-pod never opens those to the agents"
 
 // appPortOf is the first port of the model server p on this laptop where
 // the apps of a course on this laptop answer (appPorts); the sandbox
 // would open that app to the agent.
 func (m *models) appPortOf(p provider.Provider) (int, bool) {
-	taken := appPorts(m.courses())
+	taken := appPorts(m.courses(), m.projects())
 	ports := p.Ports()
 	if i := slices.IndexFunc(ports, func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
 		return ports[i], true

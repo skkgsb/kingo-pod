@@ -36,7 +36,7 @@ func TestHermesCommand(t *testing.T) {
 
 	l.exec = nil
 	f.ps = `[{"Names":["kingo-pod-om-2027-hermes"],"State":"exited","Labels":{"io.kp.course":"om-2027","io.kp.app":"hermes"}}]`
-	if r := l.run("", "hermes"); r.code != 1 || !strings.Contains(r.err, "Hermes is not running. It runs with the apps of a course that has it") || l.exec != nil {
+	if r := l.run("", "hermes"); r.code != 1 || !strings.Contains(r.err, "Hermes is not running. It runs with the apps of a project that has it") || l.exec != nil {
 		t.Errorf("not running: %d %s %v", r.code, r.err, l.exec)
 	}
 	l.podman = nil

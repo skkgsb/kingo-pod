@@ -236,7 +236,20 @@ example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow.
   keys. `kp mailbox forget` removes your own mailbox's mails from
   `classroom`. The course's case goes into `mail-case/` of the course,
   with its calendar in `mail-case/calendar.csv`.
-- Only one course's apps run at a time.
+- A project without a course can have apps of its own (Frank, 24 Dec
+  2026): `kp projects apps` shows them as a list to tick, `kp projects
+  apps add|remove <app>` is for scripts, and `kp up` and `kp apps` offer
+  the list in a project without apps. The choice stands in
+  `projects.toml`, which the sandbox does not reach, so no agent turns an
+  app on. Containers, passwords and data go by the project's ID
+  (`own--<project ID>`), and kingo-pod picks a `port-offset` from 4101 on
+  that no course and no other project has. Every app but Mail, which reads
+  the course's files. The versions stay until `kp projects apps update`.
+  Hermes and Metabase's AI get the project's key only after a yes. An app
+  taken away keeps its volume; `kp projects remove` deletes the data once
+  the student typed the project's name, else the project stays; `kp
+  install` refuses such a project's folder. `internal/cli/ownapps.go`.
+- Only the apps of one course or project run at a time.
 - `files-for-apps/` in the project is `/files-for-apps` in n8n and
   Langflow; what they write there belongs to you.
 - Inside the apps, each reaches the others, and itself, by the app's
@@ -333,8 +346,8 @@ change their databases:
 - the project's files as git would hold them, read without `.git/`, which
   the agent can change.
 
-A project without a course has backups of its files, as the project of a
-course without apps; they are kept by the project's ID, in
+A project without a course has backups too, of its files and of its own
+apps; they are kept by the project's ID, in
 `backups/projects/<ID>/`, so two such projects never share them. `kp
 projects remove` deletes them with the project, and `kp uninstall
 --keys-and-data` deletes them all: a folder that becomes a project again
@@ -551,7 +564,7 @@ reads it here.
 | Place | What |
 |---|---|
 | `~/.local/bin/kp` | the program |
-| `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop |
+| `~/.config/kingo-pod/` | `settings.toml`, `keys.toml` (readable by you only; with Touch ID each key locked), `models.toml` (the models chosen for your keys); `courses.toml`, `course-keys/`; `apps/<course>.toml`: the passwords and keys of a course's apps, made on this laptop (`apps/own--<project ID>.toml`: of a project's own apps) |
 | `~/.local/share/kingo-pod/` | `programs/`: fixed copies of nono, Claude Code, OpenCode, Codex, the browser, Node.js, playwright-core, and `tools/`, look and clickthrough as kingo-pod wrote them, and psql, a link to `kp`; `projects.toml`, the list of projects; `agents/<agent>/<project ID>/`: the agents' settings, login and data; `backups/<course>/` and `backups/projects/<project ID>/`: the backups of a course's project and of a project without a course, which the sandbox does not reach |
 | `~/.local/state/kingo-pod/` | `kingo-pod.log`, `last-project` (the projects used last, the newest first); `claude-login.json`: the real tokens of your Claude login (plain text, readable by you only), and the locks of the login (`claude-login*.lock`); `sandbox/<project ID>/`: the sandbox profiles; `apps/lock`: one kingo-pod at a time starts or stops apps |
 | `~/.cache/kingo-pod/` | downloads; `agents/<agent>/<project ID>/`: the agents' temp files and caches (delete them between sessions only); `right-click/`: the file Terminal opens for a right-click entry, which removes itself |
@@ -595,13 +608,15 @@ as `kp install` names a key pasted there. A key of the student's own
 stays theirs when a course uses it too (Frank, 17 Dec 2026: "Name
 entscheidet"). `kp undo`, `kp backup` and `kp projects pack` and `load`
 still take the project used last, a course's too: "run `kp undo` in a
-second terminal" finds the course. `kp apps`, `kp status` and the
-course's commands take the course's project used last (Frank, 17 Dec
-2026), so that a `kpc` in the playground does not leave them without a
-course; in the folder of a project without a course they say where the
-course's project is. `kp logs` and `kp mailbox` take the course whose
-apps run, else the course's project used last. In a terminal, `kp up`
-(with two projects or more whose courses have apps), `kp undo` and
+second terminal" finds the course. `kp apps` and `kp status` take the
+project with apps used last, and the course's commands the course's
+project used last (Frank, 17 Dec 2026), so that a `kpc` in the playground
+does not leave them without apps; in the folder of a project without apps,
+`kp up` and `kp apps` ask in a terminal whether the student means the
+others or wants apps here, and without one they say where the others are.
+`kp logs` and `kp mailbox` take the project whose apps run, else the one
+used last (`kp mailbox` only one whose course has Mail). In a terminal, `kp up` (with two projects or more that
+have apps), `kp undo` and
 `kp projects pack` (with two projects or more) ask which one first, with
 the cursor on the one they would take (Frank, 18 Dec 2026).
 

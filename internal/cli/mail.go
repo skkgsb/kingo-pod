@@ -46,12 +46,12 @@ func (a *App) mailCmd() *cobra.Command {
 // mail does what kp mailbox's args say; none: the menu, or without a
 // terminal the status.
 func (a *App) mail(ctx context.Context, args []string, address string, own bool) error {
-	c, err := a.appsCourse("", quiet(a.pickRunning(ctx)))
+	c, err := a.appsCourse("", quiet(a.pickRunning(ctx, a.hasMail)))
 	if err != nil {
 		return err
 	}
 	if !c.Runs("mail") {
-		return fmt.Errorf("the course %s has no mail service", c.Name)
+		return fmt.Errorf("%s has no mail service", c.Whose())
 	}
 	m, err := a.courseManager(c, false)
 	if err != nil {
@@ -114,7 +114,7 @@ func (a *App) mailMenu(ctx context.Context, m *apps.Manager, c apps.Course) (wha
 		list = append(list, choice{"Status", "status"}, choice{"Load the course's mails", "case"},
 			choice{"Set up the account again", "setup"}, choice{"Forget the account", "forget"})
 	}
-	title := "The mailbox of " + c.Name
+	title := "The mailbox of " + c.Title()
 	if s.Address != "" {
 		kind := "a mailbox made for the course"
 		if s.Own {

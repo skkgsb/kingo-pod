@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -31,40 +30,50 @@ func (m *Manager) Version(ctx context.Context) (string, error) {
 	return f[len(f)-1], nil
 }
 
-// Images says how much room the images of c's apps take on this laptop,
-// in bytes, and which apps have none yet. On a Mac they are in Podman's
-// machine: without one, none is here; while it stands still, Images says
-// nothing.
-func (m *Manager) Images(ctx context.Context, c Course) (size uint64, missing []string, err error) {
+// Images are the images in Podman by their references with a digest, each
+// with its size in bytes; nil: nobody knows.
+type Images map[string]uint64
+
+// Images asks Podman for its images, once for all apps. On a Mac they are
+// in its machine: without one, none is here; while it stands still, nobody
+// knows.
+func (m *Manager) Images(ctx context.Context) (Images, error) {
 	switch down, err := m.machineState(ctx); {
 	case err != nil:
-		return 0, nil, err
+		return nil, err
 	case down == "stopped":
-		return 0, nil, nil
+		return nil, nil
 	case down == "none":
-		for _, a := range c.Apps() {
-			missing = append(missing, a.Name)
-		}
-		return 0, missing, nil
+		return Images{}, nil
 	}
-	for _, a := range c.Apps() {
-		img, err := c.Image(a.Name)
+	rows, err := m.images(ctx)
+	if err != nil {
+		return nil, err
+	}
+	have := Images{}
+	for _, r := range rows {
+		for _, ref := range r.RepoDigests {
+			have[ref] = r.Size
+		}
+	}
+	return have, nil
+}
+
+// Of says how much room the images of c's apps take on this laptop, in
+// bytes, and which apps have none yet; nothing when nobody knows.
+func (have Images) Of(c Course) (size uint64, missing []string, err error) {
+	if have == nil {
+		return 0, nil, nil
+	}
+	for _, name := range c.Names() {
+		img, err := c.Image(name)
 		if err != nil {
 			return 0, nil, err
 		}
-		have, err := exists(ctx, m.Podman, "image", img.Ref())
-		if err != nil {
-			return 0, nil, err
+		n, ok := have[img.Ref()]
+		if !ok {
+			missing = append(missing, name)
 		}
-		if !have {
-			missing = append(missing, a.Name)
-			continue
-		}
-		out, err := output(ctx, m.Podman, nil, "image", "inspect", "--format", "{{.Size}}", img.Ref())
-		if err != nil {
-			return 0, nil, err
-		}
-		n, _ := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64)
 		size += n
 	}
 	return size, missing, nil
@@ -92,7 +101,7 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 			todo = append(todo, a)
 		}
 	}
-	if err := m.room(ctx, "the apps of "+c.Name, c, todo); err != nil {
+	if err := m.room(ctx, "the apps of "+c.Title(), c, todo); err != nil {
 		return err
 	}
 	var wg sync.WaitGroup
@@ -130,8 +139,18 @@ func (m *Manager) room(ctx context.Context, what string, c Course, list []App) e
 }
 
 // Leftovers are what Podman holds of the course name: its containers and
-// volumes, which kingo marks with the label io.kingo.course.
+// volumes, which kingo marks with the label io.kingo.course. On a Mac
+// without Podman's machine there are none; while it stands still, the
+// error is ErrMachineStopped.
 func (m *Manager) Leftovers(ctx context.Context, name string) (names, volumes []string, err error) {
+	switch down, err := m.machineState(ctx); {
+	case err != nil:
+		return nil, nil, err
+	case down == "stopped":
+		return nil, nil, ErrMachineStopped
+	case down == "none":
+		return nil, nil, nil
+	}
 	list, err := containers(ctx, m.Podman)
 	if err != nil {
 		return nil, nil, err
@@ -185,7 +204,7 @@ func (m *Manager) Remove(ctx context.Context, name string) error {
 	if err := os.Remove(m.Secrets); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	m.pruneOld(ctx)
+	m.pruneOld(ctx, name)
 	return nil
 }
 

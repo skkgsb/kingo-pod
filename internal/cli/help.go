@@ -105,7 +105,7 @@ var helpGroups = []struct {
 	names []string
 }{
 	{"Your projects and keys", []string{"status", "projects", "keys", "undo", "login"}},
-	{"The apps of your course", []string{"apps", "up", "down", "logs", "mailbox", "hermes", "install"}},
+	{"Apps and courses", []string{"apps", "up", "down", "logs", "mailbox", "hermes", "install"}},
 	{"kingo-pod on this laptop", []string{"update", "setup", "doctor", "uninstall", "help"}},
 	{"For teachers", []string{"course"}},
 }
