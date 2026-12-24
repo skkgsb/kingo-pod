@@ -172,7 +172,7 @@ func (m *models) takeErr(p *project.Project, agent string, k keys.Key) error {
 		return err
 	}
 	label := versions.Label(agent)
-	if with := agentsOf(m.providerOf(k, p)); len(with) > 0 {
+	if with := agentsOf(m.providerOf(k, p), true); len(with) > 0 {
 		return fmt.Errorf("%s cannot take your key %q. That key works with %s", label, k.Name, andList(with))
 	}
 	return fmt.Errorf("%s cannot take your key %q. kingo-pod does not know where it goes", label, k.Name)

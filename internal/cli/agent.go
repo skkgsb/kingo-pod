@@ -630,8 +630,7 @@ func (a *App) keyAtStart(ctx context.Context, ms *models, f *keys.File, p *proje
 	if shortcut.TakesLogin(agent) {
 		fmt.Fprintf(a.Out, "  To use your Claude subscription in place of a key, press Esc, then run: kp %s --login\n", agent)
 	}
-	_, _, err := a.newKey(ctx, name, "", "", 0, nil, false)
-	return err
+	return a.newKey(ctx, name, "", "", 0, nil, false, func(*keys.File, keys.Key) {})
 }
 
 // whyNot says why the agent cannot take k in p, when one of these is why:
@@ -672,7 +671,7 @@ func (a *App) backToKey(l *project.List, p *project.Project, agent string) strin
 // which KT does not offer for the course ai-mba-2027. Its key works with
 // kpc and kpo."
 func notOffered(agent string, k keys.Key, km keyModel) string {
-	with := agentsOf(km.Provider)
+	with := agentsOf(km.Provider, true)
 	label, needs := versions.Label(agent), provider.AgentAPITitles(agent)
 	if km.From == fromAddress {
 		return fmt.Sprintf("%s needs %s, and you gave your key %q no address for it. That key works with %s. To give it one: kp keys add %q --replace --address %s=<address> --address …",

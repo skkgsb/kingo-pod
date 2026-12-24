@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,7 @@ type fakeServer struct {
 	mu      sync.Mutex
 	version string
 	models  []string
+	holds   map[string]int // the tokens of a model, where the server says them (vLLM)
 	asked   []string
 	srv     *httptest.Server
 }
@@ -45,7 +47,11 @@ func newFakeServer(t *testing.T, version string, models ...string) *fakeServer {
 		case r.URL.Path == "/v1/models":
 			var data []string
 			for _, m := range s.models {
-				data = append(data, fmt.Sprintf(`{"id":%q,"object":"model"}`, m))
+				said := "null"
+				if n := s.holds[m]; n > 0 {
+					said = strconv.Itoa(n)
+				}
+				data = append(data, fmt.Sprintf(`{"id":%q,"object":"model","max_model_len":%s}`, m, said))
 			}
 			fmt.Fprintf(w, `{"object":"list","data":[%s]}`, strings.Join(data, ","))
 		default:
@@ -303,6 +309,20 @@ func TestLocalServers(t *testing.T) {
 	r = l.run("", "keys", "add", "lm studio", "--replace", "--address", old.address(), "--model", "llama3.2:3b", "--context", "65536")
 	if f, _ := keys.Load(l.places.KeysFile()); r.code != 0 || func() string { k, _ := f.Find("lm studio"); return k.Kind }() != "local" {
 		t.Errorf("replaced: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// vLLM says how many tokens a model holds: another model takes no more
+	vllm := newFakeServer(t, "", "big", "small", "tiny")
+	vllm.holds = map[string]int{"big": 131072, "small": 65536, "tiny": 32768}
+	if r := l.run("", "keys", "add", "vllm", "--address", vllm.address(), "--model", "tiny", "--context", "65536"); r.code != 1 || !strings.Contains(r.err, "tiny holds 32768 tokens at ") {
+		t.Errorf("more tokens than it holds: %d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "keys", "add", "vllm", "--address", vllm.address(), "--model", "big", "--context", "131072"); r.code != 0 {
+		t.Fatalf("vLLM: %d %s %s", r.code, r.out, r.err)
+	}
+	r = l.run("", "keys", "model", "vllm", "small")
+	if mf, _ := keys.LoadModels(l.places.ModelsFile()); r.code != 0 || mf.Providers["vllm"].Model != "small" || mf.Providers["vllm"].Context != 65536 {
+		t.Errorf("a smaller model: %d %s %s", r.code, r.out, r.err)
 	}
 
 	empty := newFakeServer(t, "0.21.0")

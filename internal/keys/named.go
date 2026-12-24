@@ -30,17 +30,13 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // do not read; without a key (value ""), with no Authorization, as a
 // model server on this laptop takes none. A list ({"data": [...]}, as
 // OpenAI's and Anthropic's APIs give it) means it accepts the key; with list, CheckModels reads the
-// models in it, else it reads no further than the list's start (an agent's start
-// waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
+// models in it, else it reads no further than the list's start (a start with
+// a course's key waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
 // may come for a key that may use models but not list them (OpenAI's
 // restricted keys), and a 200 that is no list from a web page at a wrong
 // address.
 func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]ModelAt, error) {
-	header := []string{"anthropic-version", anthropicVersion}
-	if value != "" {
-		header = append(header, "Authorization", "Bearer "+value)
-	}
-	resp, err := get(ctx, client, url, header...)
+	resp, err := get(ctx, client, url, apiHeader(value)...)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +53,17 @@ func CheckModels(ctx context.Context, client *http.Client, url, value string, li
 		return nil, fmt.Errorf("%w (its answer is no list)", ErrNoList)
 	}
 	return models, nil
+}
+
+// apiHeader is the header, in pairs, that a provider named by its address
+// gets with the key value: as nono sends it for the agents, with Anthropic's
+// version, which others do not read; no Authorization without a key.
+func apiHeader(value string) []string {
+	header := []string{"anthropic-version", anthropicVersion}
+	if value != "" {
+		header = append(header, "Authorization", "Bearer "+value)
+	}
+	return header
 }
 
 // readList reads a list of models, {"data": [{"id": …}, …], …}, from dec:
@@ -112,9 +119,12 @@ func Listed(id, named string, models []ModelAt) error {
 }
 
 // InList is the model id among models, as a provider lists it: by its ID,
-// or behind a folder of the provider's own (Listed).
+// else behind a folder of the provider's own (Listed).
 func InList(id string, models []ModelAt) (ModelAt, bool) {
-	i := slices.IndexFunc(models, func(m ModelAt) bool { return m.ID == id || strings.HasSuffix(m.ID, "/"+id) })
+	i := slices.IndexFunc(models, func(m ModelAt) bool { return m.ID == id })
+	if i < 0 { // cheap/glm-5 may stand before glm-5, and is another
+		i = slices.IndexFunc(models, func(m ModelAt) bool { return strings.HasSuffix(m.ID, "/"+id) })
+	}
 	if i < 0 {
 		return ModelAt{}, false
 	}

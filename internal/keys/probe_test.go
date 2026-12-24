@@ -32,7 +32,7 @@ func TestModelAt(t *testing.T) {
 
 // Whether an API is at an address, by its answer to an empty request; a
 // redirect is not followed, so the key stays with the server.
-func TestOffers(t *testing.T) {
+func TestAskAPI(t *testing.T) {
 	var followed bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -52,17 +52,17 @@ func TestOffers(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	for status, want := range map[int]bool{400: true, 422: true, 415: true, 429: true, 500: true, 503: true,
-		200: false, 307: false, 401: false, 403: false, 404: false, 405: false, 501: false} {
-		if ok, err := Offers(context.Background(), srv.Client(), fmt.Sprintf("%s/%d", srv.URL, status), "good"); ok != want || err != nil {
-			t.Errorf("%d: %v %v", status, ok, err)
+	for status, want := range map[int]Offer{400: Offered, 422: Offered, 415: Offered, 429: Busy, 500: Busy, 503: Busy, 401: Refused,
+		200: NoAPI, 307: NoAPI, 403: NoAPI, 404: NoAPI, 405: NoAPI, 501: NoAPI} {
+		if got := AskAPI(context.Background(), srv.Client(), fmt.Sprintf("%s/%d", srv.URL, status), "good"); got != want {
+			t.Errorf("%d: %v", status, got)
 		}
 	}
 	if followed {
 		t.Error("kp followed a redirect with the key")
 	}
-	if ok, err := Offers(context.Background(), srv.Client(), "http://127.0.0.1:1/400", "good"); ok || !errors.Is(err, ErrOffline) {
-		t.Errorf("offline: %v %v", ok, err)
+	if got := AskAPI(context.Background(), srv.Client(), "http://127.0.0.1:1/400", "good"); got != NoAnswer {
+		t.Errorf("offline: %v", got)
 	}
 }
 

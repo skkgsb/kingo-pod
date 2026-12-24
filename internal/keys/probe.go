@@ -75,44 +75,44 @@ func post(ctx context.Context, client *http.Client, url, value string, body any)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("anthropic-version", anthropicVersion)
-	if value != "" {
-		req.Header.Set("Authorization", "Bearer "+value)
-	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrOffline, errors.Unwrap(err))
-	}
-	return resp, nil
+	return send(ctx, &c, http.MethodPost, url, bytes.NewReader(data), append(apiHeader(value), "Content-Type", "application/json")...)
 }
 
-// Offers says whether a provider offers an API at url, the address of its
-// requests, such as https://api.example.com/v1/messages: it asks there
-// with an empty request, which names no model and so costs no tokens. An
-// API answers that something is missing (400, 422). No API: 404, 405, a
-// redirect, and also a 200, which no API gives an empty request (LM Studio
-// answers 200 where it has none, and so does a web page); 401 and 403 too,
-// as the agents' requests with this key would get them. A server that is
-// busy or broken (429, 5xx) offers it: only that it does not work now.
-func Offers(ctx context.Context, client *http.Client, url, value string) (bool, error) {
+// Offer is what a provider's server says to an empty request at the address
+// of an API (AskAPI).
+type Offer int
+
+const (
+	NoAPI    Offer = iota // none there: 404, 405, a redirect, a page
+	Refused               // 401: not with this key, or none there
+	NoAnswer              // none in time
+	Busy                  // 429, 5xx: maybe one that does not work now
+	Offered               // one that misses something in the request
+)
+
+// AskAPI asks whether a provider offers an API at url, the address of its
+// requests, such as https://api.example.com/v1/messages, with an empty
+// request, which names no model and so costs no tokens. An API answers that
+// something is missing (400, 422). A 200 is none, as no API gives it to an
+// empty request (LM Studio answers 200 where it has none, and so does a web
+// page); nor is a 403, as the agents' requests with this key would get it.
+func AskAPI(ctx context.Context, client *http.Client, url, value string) Offer {
 	resp, err := post(ctx, client, url, value, struct{}{})
 	if err != nil {
-		return false, err
+		return NoAnswer
 	}
 	resp.Body.Close()
-	switch c := resp.StatusCode; c {
-	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusUnsupportedMediaType, http.StatusTooManyRequests:
-		return true, nil
-	default:
-		return c >= 500 && c != http.StatusNotImplemented, nil
+	switch c := resp.StatusCode; {
+	case c == http.StatusBadRequest, c == http.StatusUnprocessableEntity, c == http.StatusUnsupportedMediaType:
+		return Offered
+	case c == http.StatusUnauthorized:
+		return Refused
+	case c == http.StatusTooManyRequests, c >= 500 && c != http.StatusNotImplemented:
+		return Busy
 	}
+	return NoAPI
 }
 
 // ErrNoTool: the model answered, but it did not use the tool.

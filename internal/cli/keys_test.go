@@ -98,6 +98,7 @@ type laptop struct {
 	mu        sync.Mutex                                                             // of asked: kp asks a provider's APIs at the same time
 	listed    string                                                                 // the list of models of a provider that a course or the student names; "" for the usual one
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
+	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -133,6 +134,13 @@ func newLaptop(t *testing.T) *laptop {
 			lap.mu.Lock()
 			lap.asked = append(lap.asked, r.URL.Path)
 			lap.mu.Unlock()
+			switch c := lap.status[r.URL.Path]; {
+			case c < 0:
+				panic(http.ErrAbortHandler) // the connection ends
+			case c > 0:
+				w.WriteHeader(c)
+				return
+			}
 			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer sk-kt-") {
 				w.WriteHeader(http.StatusUnauthorized)
 				return

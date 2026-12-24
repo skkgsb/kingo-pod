@@ -90,7 +90,7 @@ func (a *App) ownKind(ms *models, f *keys.File, name, kind string, old keys.Key,
 }
 
 // contextAnswer reads an answer to a question about the tokens the model
-// id holds, which check takes (keys.CheckContext).
+// id holds, which check takes (keys.CheckLocalContext, Model.CheckFor).
 func contextAnswer(id, s string, check func(id string, tokens int) error) (int, error) {
 	tokens, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(s), ",", ""))
 	if err != nil {
@@ -134,7 +134,11 @@ func (a *App) askProvider(ctx context.Context, ms *models, k keys.Key) (*ownFoun
 	if err != nil {
 		return nil, err
 	}
-	return a.ownProvider(ctx, k, at, all, "", 0)
+	own, err := a.ownProvider(ctx, k, at, all, "", 0)
+	if err == nil && own == nil {
+		a.noAddress()
+	}
+	return own, err
 }
 
 // askAddresses asks, in a terminal, for the address of each API at the
@@ -149,9 +153,6 @@ func (a *App) askAddresses(kind string) (map[string]string, error) {
 		if v != "" {
 			at[string(api)] = v
 		}
-	}
-	if len(at) == 0 {
-		a.noAddress()
 	}
 	return at, nil
 }
@@ -182,13 +183,13 @@ func ownArgs(o keys.OwnProvider) string {
 // deepseek-chat at api.deepseek.com." It also says which APIs kp did not
 // find there, or that one address counts for all three.
 func (a *App) ownNote(km keyModel, kind string, found ownFound) {
-	with := agentsOf(km.Provider)
+	with := agentsOf(km.Provider, true)
 	verb := "take"
 	if len(with) == 1 {
 		verb = "takes"
 	}
 	fmt.Fprintf(a.Out, "  With it, %s %s the model %s.\n", andList(with), verb, km.which())
-	a.missingNote(km.Provider, andList(km.Provider.Hosts()), found.missing)
+	a.missingNote(km.Provider, andList(km.Provider.Hosts()), found.missing, found.silent)
 	if all := found.all; all != "" {
 		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address %s.\n", all, kind, eachAddress())
 	}
@@ -228,12 +229,12 @@ func agentsSpeaking(api provider.API, yes bool) (shortcuts, labels []string) {
 	return shortcuts, labels
 }
 
-// agentsOf are the shortcuts of the agents that speak one of p's APIs,
-// in the order of the shortcuts: "kpc", "kpo", "kpp".
-func agentsOf(p provider.Provider) []string {
+// agentsOf are the shortcuts of the agents that speak one of p's APIs
+// (yes) or none, in the order of the shortcuts: "kpc", "kpo", "kpp".
+func agentsOf(p provider.Provider, yes bool) []string {
 	var out []string
 	for _, sc := range shortcut.All {
-		if p.APIFor(sc.Agent) != "" {
+		if (p.APIFor(sc.Agent) != "") == yes {
 			out = append(out, sc.Name)
 		}
 	}

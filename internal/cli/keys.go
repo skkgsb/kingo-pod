@@ -185,7 +185,7 @@ func (a *App) checkKey(ctx context.Context, f *keys.File, k keys.Key, p provider
 func (a *App) providerURL(u string) string {
 	v := a.Getenv("KINGO_PROVIDER_URL")
 	pu, err := url.Parse(u)
-	if !onThisLaptop(v, false) || err != nil {
+	if !onThisLaptop(v, false) || err != nil || provider.OnLaptop(u) { // a model server here is asked itself
 		return u
 	}
 	return strings.TrimRight(v, "/") + "/" + pu.Host + pu.Path
@@ -198,70 +198,66 @@ func (a *App) providerURL(u string) string {
 // (addresses: --address), with the model there and its context, which
 // models.toml keeps beside it (plan "Anbieter mit Adresse", part D).
 func (a *App) keysAdd(ctx context.Context, name, kind, modelID string, tokens int, addresses []string, replace bool) error {
-	f, k, err := a.newKey(ctx, name, kind, modelID, tokens, addresses, replace)
-	if err == nil && f != nil { // after its model: the agents' menu names it
-		a.offerProjects(f, k)
-	}
-	return err
+	return a.newKey(ctx, name, kind, modelID, tokens, addresses, replace, a.offerProjects)
 }
 
-// newKey is keysAdd without the question about the projects: f are the keys
-// with the new key k, nil when k replaced one or the student changed their
-// mind. It changes no project, so an agent's start may call it, which
-// holds the list of the projects itself (keyAtStart).
-func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int, addresses []string, replace bool) (_ *keys.File, k keys.Key, _ error) {
+// newKey is keysAdd, which at its end calls added with the keys and the new
+// key among them, unless it replaced one. It changes no project itself, so
+// an agent's start may call it, which holds the list of the projects
+// (keyAtStart).
+func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int, addresses []string, replace bool, added func(*keys.File, keys.Key)) error {
 	if err := keys.CheckName(name); err != nil {
-		return nil, k, usageError{err.Error()}
+		return usageError{err.Error()}
 	}
 	if kind != "" {
 		if err := keys.CheckKind(kind); err != nil {
-			return nil, k, usageError{err.Error()}
+			return usageError{err.Error()}
 		}
 	}
 	at, all, local, err := ownAddresses(addresses)
 	if err != nil {
-		return nil, k, usageError{err.Error()}
+		return usageError{err.Error()}
 	}
 	if at == nil {
 		if modelID != "" {
 			if err := keys.CheckModel(modelID); err != nil {
-				return nil, k, usageError{err.Error()}
+				return usageError{err.Error()}
 			}
 		}
 		if err := checkTokens(tokens, modelID, "kp keys add <name> --model <ID> --context <tokens>"); err != nil {
-			return nil, k, err
+			return err
 		}
 	}
 	f, checks, err := a.loadKeys()
 	if err != nil {
-		return nil, k, err
+		return err
 	}
 	if err := foreignSeal(f); err != nil {
-		return nil, k, err
+		return err
 	}
 	old, existed := f.Find(name)
 	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
 	if local {
-		return a.addLocal(ctx, ms, f, name, kind, modelID, tokens, at, all, replace)
+		return a.addLocal(ctx, ms, f, name, kind, modelID, tokens, at, all, replace, added)
 	}
 	there := "" // the model at the address, not one at OpenRouter
 	if at != nil {
 		if kind, err = a.ownKind(ms, f, name, kind, old, existed, at); err != nil {
-			return nil, k, err
+			return err
 		}
 		if there, modelID = modelID, ""; there != "" {
 			if err := keys.CheckModelAt(there, kind); err != nil {
-				return nil, k, usageError{err.Error()}
+				return usageError{err.Error()}
 			}
 		}
 		if tokens != 0 {
 			if err := keys.CheckContext(cmp.Or(there, "at "+kind), tokens); err != nil {
-				return nil, k, usageError{err.Error()}
+				return usageError{err.Error()}
 			}
 		}
 	}
 	if err := a.courseKeyKind(f, name, kind); err != nil {
-		return nil, k, err
+		return err
 	}
 	// What can be refused without the network comes before the model's
 	// lookup, and the lookup before the key is pasted: nobody pastes a key
@@ -272,15 +268,15 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 	switch {
 	case modelID == "":
 	case kind != "" && kind != "openrouter" || existed && old.Kind != "openrouter":
-		return nil, k, usageError{"--model is for an OpenRouter key, or, with --address, for the key of a provider whose address you give: the agents take its model"}
+		return usageError{"--model is for an OpenRouter key, or, with --address, for the key of a provider whose address you give: the agents take its model"}
 	case a.isCourseKey(name):
-		return nil, k, courseKeyError(name, ms.courseKey(name, nil))
+		return courseKeyError(name, ms.courseKey(name, nil))
 	default:
 		kind = "openrouter"
 	}
 	if existed && !replace {
 		if yes, err := a.confirmReplace(old); err != nil || !yes {
-			return nil, k, err
+			return err
 		}
 	}
 	if existed && old.Keyless() && at == nil && modelID == "" { // a model on this laptop takes no key: its questions again
@@ -289,24 +285,24 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 			if o, ok := ms.own[old.ID()]; ok {
 				args = strings.TrimSpace(ownArgs(o))
 			}
-			return nil, k, fmt.Errorf("your key %q is a model on this laptop, which takes no key. To replace it, give its address: kp keys add %q --replace %s", old.Name, old.Name, args)
+			return fmt.Errorf("your key %q is a model on this laptop, which takes no key. To replace it, give its address: kp keys add %q --replace %s", old.Name, old.Name, args)
 		}
-		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true)
+		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true, added)
 	}
 	var model keys.Model
 	if modelID != "" {
 		if model, err = a.lookUpForKey(ctx, modelID, tokens); err != nil {
-			return nil, k, err
+			return err
 		}
 		// the keys as they are after the lookup; a key of this name that
 		// came or went meanwhile would skip the question above or ask it
 		// for nothing
 		if f, checks, err = a.loadKeys(); err != nil {
-			return nil, k, err
+			return err
 		}
 		var still bool
 		if old, still = f.Find(name); still != existed {
-			return nil, k, fmt.Errorf("your keys changed while kingo-pod asked OpenRouter. Nothing changed. Run it again: kp keys add %q --model %s%s", name, modelID, contextArg(tokens))
+			return fmt.Errorf("your keys changed while kingo-pod asked OpenRouter. Nothing changed. Run it again: kp keys add %q --model %s%s", name, modelID, contextArg(tokens))
 		}
 	}
 	stopDisk := func() {}
@@ -326,29 +322,29 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 	}
 	value, err := a.askSecret(prompt)
 	if err != nil {
-		return nil, k, err
+		return err
 	}
 	value = strings.TrimSpace(value)
 	switch {
 	case value == "" && enter && a.interactive():
 		stopDisk() // a model on this laptop keeps no secret
-		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true)
+		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true, added)
 	case value == "" && enter:
-		return nil, k, fmt.Errorf("you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add %q %s", name, localLine)
+		return fmt.Errorf("you gave no key. Nothing changed. For a model on this laptop, give its address in place of a key: kp keys add %q %s", name, localLine)
 	case value == "":
-		return nil, k, errors.New("you gave no key. Nothing changed")
+		return errors.New("you gave no key. Nothing changed")
 	}
 	if err := keys.CheckValue(value); err != nil {
-		return nil, k, fmt.Errorf("%w. Nothing changed", err)
+		return fmt.Errorf("%w. Nothing changed", err)
 	}
 	if seen, _ := keys.KindOf(value); kind == "" && existed && seen == "" {
 		kind = old.Kind // a new key of the kind it replaces, as its beginning tells none
 	}
 	if kind, err = a.keyKind(name, value, kind); err != nil {
-		return nil, k, err
+		return err
 	}
 	if err := a.courseKeyKind(f, name, kind); err != nil {
-		return nil, k, err
+		return err
 	}
 	if existed && old.Kind != kind {
 		var other string
@@ -357,26 +353,26 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		} else {
 			other = newKeyName(f, kind)
 		}
-		return nil, k, fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
+		return fmt.Errorf("your key %q is for %s, and this one is for %s. Nothing changed. Give the new key a name of its own: %s",
 			old.Name, keys.KindName(old.Kind), keys.KindName(kind), addKey(other))
 	}
-	k = keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
+	k := keys.Key{Name: name, Kind: kind, Value: value, Added: a.Now()}
 	var own *ownFound
 	switch {
 	case at != nil:
-		own, err = a.ownProvider(ctx, k, at, all, there, tokens)
+		// without an address, the new key would go to the provider that
+		// the key of this name had before
+		if own, err = a.ownProvider(ctx, k, at, all, there, tokens); err == nil && own == nil {
+			err = fmt.Errorf("kingo-pod knows no address for the key %q. Nothing changed", name)
+		}
 	case !existed && a.interactive():
 		own, err = a.askProvider(ctx, ms, k)
 	}
 	if err != nil {
-		return nil, k, err
+		return err
 	}
-	var to *keys.OwnProvider
-	if own != nil {
-		to = &own.OwnProvider
-	}
-	if err := a.saveKey(ctx, ms, f, checks, k, existed, to); err != nil {
-		return nil, k, err
+	if err := a.saveKey(ctx, ms, f, checks, k, existed, own); err != nil {
+		return err
 	}
 	switch {
 	case own != nil:
@@ -387,7 +383,7 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		}
 	case modelID != "":
 		if err := a.changeModel(k.ID(), model); err != nil {
-			return nil, k, fmt.Errorf("kingo-pod saved your key %q, but not its model: %w. Choose it again: kp keys model %q %s%s", k.Name, err, k.Name, modelID, contextArg(tokens))
+			return fmt.Errorf("kingo-pod saved your key %q, but not its model: %w. Choose it again: kp keys model %q %s%s", k.Name, err, k.Name, modelID, contextArg(tokens))
 		}
 		fmt.Fprintf(a.Out, "  With it, the agents take the model %s, in every project.\n", keyModel{Model: model, From: fromChoice})
 		a.compactNote(tokens)
@@ -397,10 +393,10 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
 		}
 	}
-	if existed {
-		return nil, k, nil
+	if !existed { // after its model: the agents' menu names it
+		added(f, k)
 	}
-	return f, k, nil
+	return nil
 }
 
 // confirmReplace asks whether the key old may be replaced; without a
@@ -456,19 +452,18 @@ func (a *App) keyKind(name, value, given string) (string, error) {
 // the provider's list lacks the model, and models.toml keeps own beside
 // the key; a new key without one takes nothing there of a key of its name
 // before.
-func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys.Checks, k keys.Key, existed bool, own *keys.OwnProvider) error {
+func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys.Checks, k keys.Key, existed bool, own *ownFound) error {
 	if err := foreignSeal(f); err != nil { // every save of a key comes here, keysRemove or touchID
 		return err
 	}
 	if err := f.Accepts(k); err != nil {
 		return err
 	}
-	var listed *[]keys.ModelAt
 	if own != nil { // where it goes from now on, also for its check
 		if ms.own == nil {
 			ms.own = keys.OwnProviders{}
 		}
-		ms.own[k.ID()], listed = *own, &[]keys.ModelAt{}
+		ms.own[k.ID()] = own.OwnProvider
 	}
 	to, who := ms.providerOf(k, nil), ms.kindName(k, nil) // "KT" for the provider a course names
 	// the disk's check next to the key's, which may take seconds
@@ -478,7 +473,17 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 	disk := make(chan diskState, 1)
 	go func() { disk <- a.disk(ctx) }()
 	delete(checks, k.ID()) // what was found of a key of this name before
-	credit, cerr := a.checkKey(ctx, f, k, to, checks, 10*time.Second, listed)
+	var credit keys.Credit
+	var cerr error
+	var listed []keys.ModelAt
+	switch {
+	case own != nil && own.models != nil: // ownProvider read the list with this key
+		listed, checks[k.ID()] = own.models, keys.Check{Checked: a.Now()}
+	case own != nil && own.offline != nil: // nor would it answer now
+		cerr = own.offline
+	default:
+		credit, cerr = a.checkKey(ctx, f, k, to, checks, 10*time.Second, &listed)
+	}
 	if errors.Is(cerr, keys.ErrRejected) {
 		return notAccepted(who)
 	}
@@ -491,8 +496,8 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 	checks.Save(a.checksFile())
 	switch {
 	case own != nil:
-		if err := a.setProvider(k, *own); err != nil {
-			return fmt.Errorf("kingo-pod saved your key %q, but not where it goes: %w. Add it again: kp keys add %q --replace %s", k.Name, err, k.Name, ownArgs(*own))
+		if err := a.setProvider(k, own.OwnProvider); err != nil {
+			return fmt.Errorf("kingo-pod saved your key %q, but not where it goes: %w. Add it again: kp keys add %q --replace %s", k.Name, err, k.Name, ownArgs(own.OwnProvider))
 		}
 	case !existed:
 		a.forgetModel(k)
@@ -515,7 +520,7 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 		fmt.Fprintf(a.Out, "! kingo-pod could not check the key. The error was: %v.\n", cerr)
 	}
 	if own != nil {
-		if err := keys.Listed(own.Model, who, *listed); err != nil {
+		if err := keys.Listed(own.Model, who, listed); err != nil {
 			fmt.Fprintf(a.Out, "! %s kingo-pod keeps the model as you gave it. To change it: kp keys model %q\n", sentence(err), k.Name)
 		}
 	}
@@ -611,14 +616,12 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 		who := ms.kindName(k, nil)
 		var listed []keys.ModelAt
 		credit, err := a.checkKey(ctx, f, k, ms.providerOf(k, nil), checks, 10*time.Second, &listed)
-		if gone := modelGone(k, ms.of(k, nil), listed); gone != "" {
-			failed = true
-			fmt.Fprintf(a.Out, "✗ %s\n", gone)
-			continue
-		}
 		switch {
 		case err == nil && !credit.Known:
 			fmt.Fprintf(a.Out, "✓ %s accepts your key %q.\n", who, k.Name)
+			if gone := modelGone(k, ms.of(k, nil), listed); gone != "" { // a list may leave out what the provider serves
+				fmt.Fprintf(a.Out, "! %s\n", gone)
+			}
 		case err == nil && credit.Low():
 			fmt.Fprintf(a.Out, "! Your key %q has only %s.\n", k.Name, credit)
 		case err == nil:

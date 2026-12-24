@@ -52,51 +52,49 @@ var localLine = fmt.Sprintf("--address %s --model <ID> --context %d", ollamaServ
 // given (--kind); modelID the model there (--model; "": the student picks
 // one of its list in a terminal); tokens what a session holds (--context;
 // 0: asked in a terminal). replace: replace a key of this name without
-// asking, or kp keys add asked already. It returns what newKey does.
-func (a *App) addLocal(ctx context.Context, ms *models, f *keys.File, name, kind, modelID string, tokens int, at map[string]string, all string, replace bool) (_ *keys.File, k keys.Key, _ error) {
+// asking, or kp keys add asked already. added is newKey's.
+func (a *App) addLocal(ctx context.Context, ms *models, f *keys.File, name, kind, modelID string, tokens int, at map[string]string, all string, replace bool, added func(*keys.File, keys.Key)) error {
 	if !a.interactive() && (modelID == "" || tokens == 0) {
-		return nil, k, usageError{"a model on this laptop needs its ID, from the model server's list, and how many tokens a session holds: kp keys add <name> " + localLine}
+		return usageError{"a model on this laptop needs its ID, from the model server's list, and how many tokens a session holds: kp keys add <name> " + localLine}
 	}
 	if modelID != "" {
 		if err := keys.CheckModelAt(modelID, "the model server"); err != nil {
-			return nil, k, usageError{err.Error()}
+			return usageError{err.Error()}
 		}
 	}
 	if tokens != 0 {
 		if err := keys.CheckLocalContext(cmp.Or(modelID, "on this laptop"), tokens); err != nil {
-			return nil, k, usageError{err.Error()}
+			return usageError{err.Error()}
 		}
 	}
 	if ms.err != nil {
-		return nil, k, ms.err // models.toml would not keep where the model is
+		return ms.err // models.toml would not keep where the model is
 	}
 	old, existed := f.Find(name)
 	if existed && !replace {
 		if yes, err := a.confirmReplace(old); err != nil || !yes {
-			return nil, k, err
+			return err
 		}
 	}
 	p, at, forAll, err := a.localServer(ctx, ms, f, name, kind, at, all)
 	if err != nil {
-		return nil, k, err
+		return err
 	}
-	o := keys.OwnProvider{Address: at}
 	place := a.contextPlace(ctx, p)
-	if o.Model, o.Context, err = a.localModel(ctx, p, modelID, tokens, place); err != nil {
-		return nil, k, err
-	}
-	if err := o.Check(p.Kind); err != nil { // as models.toml takes it
-		return nil, k, usageError{err.Error()}
-	}
-	f, k, err = a.saveLocal(name, existed, p.Kind, o)
+	m, err := a.localModel(ctx, p, modelID, tokens, place)
 	if err != nil {
-		return nil, k, err
+		return err
+	}
+	o := keys.OwnProvider{Model: m.ID, Context: m.Context, Address: at}
+	f, k, err := a.saveLocal(name, existed, p.Kind, o)
+	if err != nil {
+		return err
 	}
 	a.localNotes(name, o, p, forAll, place)
-	if existed {
-		return nil, k, nil
+	if !existed {
+		added(f, k)
 	}
-	return f, k, nil
+	return nil
 }
 
 // localServer asks the model server at the addresses at, or at all, or at
@@ -144,7 +142,7 @@ func (a *App) localServer(ctx context.Context, ms *models, f *keys.File, name, k
 	default:
 		kind = localKindName
 	}
-	var missing []provider.API
+	var there apisThere
 	switch {
 	case all == "": // each API by its address in the line
 	case version != "": // Ollama's APIs where it offers them, as far as its version does
@@ -154,10 +152,10 @@ func (a *App) localServer(ctx context.Context, ms *models, f *keys.File, name, k
 		for api, base := range asked.Bases {
 			guesses[api] = []string{base}
 		}
-		there := a.findAPIs(ctx, "", guesses, func(u string) string { return u })
+		there = a.findAPIs(ctx, "", guesses)
 		switch {
-		case len(there) > 0:
-			at, missing = there, missingAPIs(there)
+		case len(there.at) > 0:
+			at = there.at
 		case at != nil:
 			forAll = all
 		default:
@@ -175,45 +173,34 @@ func (a *App) localServer(ctx context.Context, ms *models, f *keys.File, name, k
 	if version != "" {
 		fmt.Fprintf(a.Out, "Ollama %s answers at %s.\n", version, shownServer(server))
 	}
-	a.missingNote(p, shownServer(server), missing)
+	a.missingNote(p, shownServer(server), there.missing, there.silent)
 	return p, at, forAll, nil
 }
 
 // localModel is the model the agents take at the model server p on this
 // laptop, with the tokens a session holds: modelID, which p must list,
-// else the one the student picks of its list in a terminal; tokens, else
-// the student's answer to a question that names place (contextPlace).
-func (a *App) localModel(ctx context.Context, p provider.Provider, modelID string, tokens int, place string) (string, int, error) {
+// else the one the student picks of its list (pickModel); tokens, else
+// what the list says, else the student's answer to a question that names
+// place (contextPlace).
+func (a *App) localModel(ctx context.Context, p provider.Provider, modelID string, tokens int, place string) (m keys.Model, err error) {
 	models, err := a.localModels(ctx, p)
 	if err != nil {
-		return "", 0, fmt.Errorf("%v. Nothing changed", err)
+		return m, fmt.Errorf("%v. Nothing changed", err)
 	}
-	who := localName(p)
-	if modelID != "" {
-		if err := keys.Listed(modelID, who, models); err != nil {
-			return "", 0, fmt.Errorf("%s Nothing changed", sentence(err))
+	if modelID == "" {
+		if modelID, err = a.pickModel(p, models, ""); err != nil {
+			return m, err
 		}
-	} else {
-		var list []choice
-		for _, m := range models {
-			if keys.CheckModelAt(m.ID, who) == nil { // an ID that models.toml takes
-				list = append(list, choice{m.ID, m.ID})
-			}
-		}
-		if len(list) == 0 {
-			return "", 0, fmt.Errorf("%s lists no model whose ID kingo-pod takes. Nothing changed", who)
-		}
-		if modelID, err = a.choose("Which model should the agents take?", list); err != nil {
-			return "", 0, err
-		}
+	} else if err := keys.Listed(modelID, localName(p), models); err != nil {
+		return m, fmt.Errorf("%s Nothing changed", sentence(err))
 	}
-	if tokens == 0 {
+	if listed, _ := keys.InList(modelID, models); tokens == 0 && listed.Context == 0 {
 		check := func(s string) (err error) { tokens, err = localContextAnswer(modelID, s); return err }
 		if _, err := a.askText(fmt.Sprintf("How many tokens may a session hold? At least %d. Set the same number in %s. Press Enter for %d", keys.MinLocalContext, place, localContext), strconv.Itoa(localContext), check); err != nil {
-			return "", 0, err
+			return m, err
 		}
 	}
-	return modelID, tokens, nil
+	return a.modelThere(p, models, modelID, tokens)
 }
 
 // saveLocal keeps the model on this laptop name of the kind: a key k
@@ -482,7 +469,10 @@ func lostLocal(k keys.Key) string {
 // localName is how kp names the model server p on this laptop in a
 // sentence: Ollama, or the model server.
 func localName(p provider.Provider) string {
-	if p.Kind == ollamaKind {
+	switch {
+	case !p.Local:
+		return p.Name
+	case p.Kind == ollamaKind:
 		return "Ollama"
 	}
 	return "the model server"

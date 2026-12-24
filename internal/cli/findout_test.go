@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestKeyFindsOut(t *testing.T) {
 
 	// the school changes its models: the check, the start and kp keys model
 	l.listed = `{"data":[{"id":"glm-6","max_model_len":131072},{"id":"embed-1"},{"id":"tiny","max_model_len":8192}]}`
-	if r := l.run("", "keys", "check", "spark"); r.code != 1 || !strings.Contains(r.out, "✗ example lists no model qwen3.8-flash-next. Copy its ID from example's list of models. Choose another for your key \"spark\": kp keys model \"spark\"") {
+	if r := l.run("", "keys", "check", "spark"); r.code != 0 || !strings.Contains(r.out, "✓ example accepts your key \"spark\".\n! example lists no model qwen3.8-flash-next. Copy its ID from example's list of models. Choose another for your key \"spark\": kp keys model \"spark\"") {
 		t.Errorf("check: %d %s %s", r.code, r.out, r.err)
 	}
 	installed(t, l, "nono", "claude")
@@ -124,7 +125,7 @@ func TestKeyFindsOutLess(t *testing.T) {
 		t.Errorf("no list: %d %s %s", r.code, r.out, r.err)
 	}
 	l.listed = ""
-	if r = add("not-the-providers-0123456789", at); r.code != 1 || !strings.Contains(r.err, "example does not accept this key. Nothing changed") {
+	if r = add("not-the-providers-0123456789", at); r.code != 1 || !strings.Contains(r.err, "example does not accept this key at "+at+". Nothing changed") {
 		t.Errorf("a wrong key: %d %s %s", r.code, r.out, r.err)
 	}
 	if f, _ := keys.Load(l.places.KeysFile()); len(f.Keys) != 0 {
@@ -141,7 +142,7 @@ func TestKeyFindsOutLess(t *testing.T) {
 		t.Errorf("offline: %d %s %s", r.code, r.out, r.err)
 	}
 	r = add(ownKey, at, "--replace", "--model", "glm-5", "--context", "131072")
-	if r.code != 0 || !strings.Contains(r.out, "! kingo-pod could not reach api.x.example.com.") || !strings.Contains(r.out, "kingo-pod takes "+at+" for all three APIs.") || strings.Contains(r.out, "to use a tool") {
+	if r.code != 0 || !strings.Contains(r.out, "! kingo-pod could not reach example at api.x.example.com. If the address is right, it checks the key at your next start.") || !strings.Contains(r.out, "kingo-pod takes "+at+" for all three APIs.") || strings.Contains(r.out, "to use a tool") {
 		t.Errorf("offline, with the model: %d %s %s", r.code, r.out, r.err)
 	}
 }
@@ -154,7 +155,7 @@ func TestFindAPIs(t *testing.T) {
 	a, _ := l.app()
 	for _, address := range []string{"https://api.ds.example.com", "https://api.ds.example.com/v1", "https://api.ds.example.com/anthropic"} {
 		l.asked = nil
-		got := a.findAPIs(context.Background(), ownKey, provider.Guesses(address), a.providerURL)
+		got := a.findAPIs(context.Background(), ownKey, provider.Guesses(address)).at
 		if len(got) != 2 || got["anthropic"] != "https://api.ds.example.com/anthropic" || got["openai-chat"] != "https://api.ds.example.com" {
 			t.Errorf("%s: %v", address, got)
 		}
@@ -164,7 +165,93 @@ func TestFindAPIs(t *testing.T) {
 			}
 		}
 	}
-	if got := a.findAPIs(context.Background(), "wrong", provider.Guesses("https://api.ds.example.com"), a.providerURL); len(got) != 0 {
-		t.Errorf("with a wrong key: %v", got)
+	if got := a.findAPIs(context.Background(), "wrong", provider.Guesses("https://api.ds.example.com")); len(got.at) != 0 || !got.refused {
+		t.Errorf("with a wrong key: %+v", got)
+	}
+}
+
+// A server that answers oddly where it has nothing, or not at all: kp
+// takes the API that is there, keeps a right key, and says what it could
+// not find out.
+func TestFindOutOddServers(t *testing.T) {
+	const at, host = "https://api.odd.example.com", "/api.odd.example.com"
+	add := func(l *laptop, key string, args ...string) result {
+		l.offers = map[string]string{host + "/v1/chat/completions": usedChat}
+		return l.run(key+"\n", append([]string{"keys", "add", "x", "--address", at}, args...)...)
+	}
+	model := []string{"--model", "glm-5", "--context", "131072"}
+	address := func(l *laptop) map[string]string {
+		t.Helper()
+		f, err := keys.LoadModels(l.places.ModelsFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Providers["x"].Address
+	}
+
+	// a gateway that breaks at an address it does not have
+	l := newLaptop(t)
+	l.status = map[string]int{host + "/chat/completions": 502, host + "/models": 502}
+	if r := add(l, ownKey, model...); r.code != 0 || address(l)["openai-chat"] != at+"/v1" {
+		t.Errorf("502: %d %s %s %v", r.code, r.out, r.err, address(l))
+	}
+
+	// one that gives no list, and refuses every address it does not have
+	l = newLaptop(t)
+	l.status = map[string]int{host + "/v1/models": 403, host + "/models": 401, host + "/anthropic/v1/models": 401, host + "/anthropic/v1/messages": 401}
+	if r := add(l, ownKey, model...); r.code != 0 || len(address(l)) != 1 || !strings.Contains(r.out, "  It gives kingo-pod no list of its models.\n") {
+		t.Errorf("401 elsewhere: %d %s %s %v", r.code, r.out, r.err, address(l))
+	}
+
+	// a wrong key at one without a list: the key, not the address
+	l = newLaptop(t)
+	l.status = map[string]int{host + "/v1/models": 404, host + "/models": 404, host + "/anthropic/v1/models": 404}
+	if r := add(l, "not-the-providers-0123456789", model...); r.code != 1 || !strings.Contains(r.err, "example does not accept this key at "+at+". Nothing changed.") {
+		t.Errorf("a wrong key: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// one address does not answer, the next has the list
+	l = newLaptop(t)
+	l.status = map[string]int{host + "/models": -1, host + "/v1/messages": -1}
+	r := add(l, ownKey, model...)
+	if r.code != 0 || !strings.Contains(r.out, "  example accepts it.\n") ||
+		!strings.Contains(r.out, "! api.odd.example.com gave no answer about Anthropic's Messages API, and does not offer OpenAI's Responses API, so kpc and kpx do not work with it. To have kingo-pod look again, add the key again with --replace.\n") {
+		t.Errorf("no answer: %d %s %s", r.code, r.out, r.err)
+	}
+}
+
+// kp keys model keeps the tokens the student set, as far as the model holds
+// them, and never brings back a provider that was replaced meanwhile.
+func TestKeyModelKeeps(t *testing.T) {
+	l := newLaptop(t)
+	l.offers = map[string]string{"/api.k.example.com/v1/chat/completions": usedChat}
+	l.listed = `{"data":[{"id":"cheap/glm-6","context_length":32768},{"id":"glm-6","context_length":200000}]}`
+	at := map[string]string{"openai-chat": "https://api.k.example.com/v1"}
+	if r := l.run(ownKey+"\n", "keys", "add", "school", "--address", "https://api.k.example.com/v1", "--model", "glm-6", "--context", "120000"); r.code != 0 {
+		t.Fatalf("%d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "keys", "model", "school", "glm-6"); r.code != 0 || !strings.Contains(r.out, "Nothing changed:") {
+		t.Errorf("the same model: %d %s %s", r.code, r.out, r.err)
+	}
+	l.listed = `{"data":[{"id":"glm-6","context_length":110000}]}`
+	if r := l.run("", "keys", "model", "school", "glm-6"); r.code != 0 || !strings.Contains(r.out, "✓ With your key") {
+		t.Errorf("it holds less now: %d %s %s", r.code, r.out, r.err)
+	}
+	a, _ := l.app()
+	k := keys.Key{Name: "school", Kind: "example"}
+	was := keys.OwnProvider{Model: "glm-6", Context: 110000, Address: at}
+	if f, err := keys.LoadModels(l.places.ModelsFile()); err != nil || f.Providers["school"].Context != 110000 || !maps.Equal(f.Providers["school"].Address, at) {
+		t.Fatalf("%+v %v", f.Providers, err)
+	}
+	now := was
+	now.Address = map[string]string{"openai-chat": "https://api.new.example.com/v1"}
+	if err := a.setProvider(k, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.setOwnModel(k, was, keys.Model{ID: "other", Context: 100000}); err == nil || !strings.Contains(err.Error(), "changed while kingo-pod asked") {
+		t.Errorf("replaced meanwhile: %v", err)
+	}
+	if f, _ := keys.LoadModels(l.places.ModelsFile()); f.Providers["school"].Model != "glm-6" || !maps.Equal(f.Providers["school"].Address, now.Address) {
+		t.Errorf("the old provider came back: %+v", f.Providers["school"])
 	}
 }
