@@ -238,7 +238,8 @@ jobs:
   # test/apps/upgrade_test.go; plan of step 6, part 6-0), Metabase in
   # a course of its own (apps-metabase, part 7b), and an old image that
   # goes beside a named one that stays (apps-images, part U), and Hermes
-  # with a stand-in for a model and a cron job (apps-hermes, part V).
+  # with a stand-in for a model and a cron job (apps-hermes, part V), and
+  # a project without a course with apps of its own (apps-own).
   # apps (ubuntu-26.04) runs the first on Ubuntu 26.04 too (Podman 5.7.0;
   # its AppArmor: images/mailbox-postgres-sync/Dockerfile); the guides
   # name 24.04.
@@ -256,6 +257,7 @@ jobs:
           - {name: apps-metabase, test: TestMetabaseInPodman, timeout: 25}
           - {name: apps-images, test: TestOldImagesGoInPodman, timeout: 15}
           - {name: apps-hermes, test: TestHermesInPodman, timeout: 25}
+          - {name: apps-own, test: TestOwnAppsInPodman, timeout: 20}
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.timeout }}
     steps:

@@ -87,7 +87,9 @@ locks on this page may not hold; NF1 and NF2 show two of them
   `clickthrough --dev` refuses them too
 - look and clickthrough, which kingo-pod puts first on the agent's PATH (see
   below)
-- the course's apps, once `kp up` has set them up:
+- the apps of the course, or those the student chose for a project of their
+  own (`kp projects apps`; the choice stands in `projects.toml`, outside the
+  sandbox, so an agent cannot turn an app on), once `kp up` has set them up:
   - each on its port, which is open as the dev server's is: on a Mac to
     connect, under Linux and WSL also to listen.
   - n8n and Langflow at `$N8N_BASE_URL` and `$LANGFLOW_BASE_URL`, with the
