@@ -50,6 +50,11 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 		return err
 	}
 	had := metabaseAIIn(p.MetabaseAI, spec)
+	if on && !had { // before anything is saved: Esc leaves all as it was
+		if err := a.askMetabaseKey(p); err != nil {
+			return err
+		}
+	}
 	if want := onOff(on); p.MetabaseAI != want { // also the course's: the student's choice counts over a later course's
 		p.MetabaseAI = want
 		if err := a.saveProjects(l); err != nil {
@@ -62,9 +67,6 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 	}
 	fmt.Fprintf(a.Out, "✓ Metabase's AI is %s for %s from the next start of the apps (kp up, or an agent's start). Metabase restarts then, for about a minute; its data stays.\n", onOff(on), p.Name)
 	if on {
-		if err := a.askMetabaseKey(l, p); err != nil {
-			return err
-		}
 		fmt.Fprintln(a.Out, "  Metabot sends the provider your questions, the names of tables and columns, some of their values, and the rows of the queries it runs.")
 		if c, err := a.projectApps(p); err == nil && !apps.MetabaseGetsKey(c) { // also a key the course names but the project lacks
 			fmt.Fprintln(a.Out, "  kingo-pod gives Metabot no AI key here. To use Metabot, add an AI provider's key in Metabase under Admin, AI.")
@@ -76,8 +78,9 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 
 // askMetabaseKey asks whether Metabase's AI may use the key of p, a project
 // with apps of its own: once, and only when p has a key that Metabase
-// takes. For a course's project the course says it.
-func (a *App) askMetabaseKey(l *project.List, p *project.Project) error {
+// takes. It notes a yes in p, which the caller saves. For a course's
+// project the course says it.
+func (a *App) askMetabaseKey(p *project.Project) error {
 	if p.Course != "" || p.Apps == nil || slices.Contains(p.Apps.Keys, "metabase") {
 		return nil
 	}
@@ -85,11 +88,11 @@ func (a *App) askMetabaseKey(l *project.List, p *project.Project) error {
 	p.Apps.Keys = append(slices.Clone(was), "metabase")
 	yes := false
 	c, err := a.projectApps(p)
-	if err == nil && apps.MetabaseGetsKey(c) {
-		if yes, err = a.askOwnKey("metabase", false); yes && err == nil {
-			return a.saveProjects(l)
-		}
+	if c.MetabaseAI = true; err == nil && apps.MetabaseGetsKey(c) {
+		yes, err = a.askOwnKey("metabase", false)
 	}
-	p.Apps.Keys = was
+	if !yes || err != nil {
+		p.Apps.Keys = was
+	}
 	return err
 }
