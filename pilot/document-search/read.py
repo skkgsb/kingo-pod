@@ -99,7 +99,7 @@ def prepare(ocr):
 def main():
     logging.basicConfig(level=logging.ERROR)
     args = argparse.ArgumentParser()
-    args.add_argument("--ocr", default="rapidocr")
+    args.add_argument("--ocr", default="easyocr")
     args.add_argument("--prepare", action="store_true")
     args = args.parse_args()
     if args.prepare:

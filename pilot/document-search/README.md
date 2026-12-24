@@ -24,11 +24,17 @@ cd ~/document-search-pilot/pilot/document-search && ./run.sh ~/pilot-documents
 
 **Write about ten real questions** into `questions.txt`, one per line, with
 a part of the name of the file that has the answer. Then run the same line
-again. The first time, it downloads about 10 to 20 GB.
+again. The first time, it downloads about 5 GB, and with a graphics card
+about 8 GB.
 
 **Read the report,** `work/report.html`: for each question the best hits by
 words, by meaning and by both. It holds passages from your documents.
 `work/summary.txt` has only numbers.
+
+**Scanned pages read badly?** EasyOCR reads them. Try the other program,
+RapidOCR: `OCR=rapidocr ./run.sh ~/pilot-documents`. In the made-up Korean
+scan of the test, EasyOCR made two small mistakes, one of them in a number;
+RapidOCR lost most of one page. Check a number from a scan in the original.
 
 ## What stays on the computer
 

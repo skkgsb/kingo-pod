@@ -62,14 +62,21 @@ async function search(searches, rerank) {
   return { seconds: (Date.now() - start) / 1000, hits: (await r.json()).results.map(hit) };
 }
 
-// a hit of qmd as a file of the student's, with its page
+// a hit of qmd as a file of the student's: the passage from the line that
+// qmd names on, up to the end of its page, and that page
 const texts = new Map();
+const mark = /^<!-- page (\d+) -->$/;
 function hit(r) {
   const id = r.file.match(/([0-9a-f]{12})\.md$/)?.[1];
   if (!texts.has(id)) texts.set(id, readFileSync(`/work/text/${id}.md`, "utf8").split("\n"));
-  const marks = texts.get(id).slice(0, r.line + 3).join("\n").match(/<!-- page \d+ -->/g);
-  const text = r.snippet.split("\n").map((l) => l.replace(/^\s*\d+[:|]\s?/, "")).filter((l) => !/^(@@|<!--)/.test(l.trim())).join("\n").trim();
-  return { name: files[id]?.name ?? id, page: marks ? Number(marks.at(-1).match(/\d+/)[0]) : 0, text };
+  const lines = texts.get(id);
+  const says = (l, i) => i > 0 && l.trim() && !mark.test(l); // line 0 is the file's name
+  let from = lines.findIndex((l, i) => i >= r.line - 1 && says(l, i));
+  if (from < 0) from = lines.findIndex(says);
+  const page = lines.slice(0, from).findLast((l) => mark.test(l))?.match(mark)[1];
+  const next = lines.findIndex((l, i) => i > from && mark.test(l));
+  const text = lines.slice(from, next < 0 ? undefined : next).filter((l) => l.trim()).join("\n");
+  return { name: files[id]?.name ?? id, page: Number(page ?? 0), text };
 }
 
 const lex = (query) => ({ type: "lex", query });

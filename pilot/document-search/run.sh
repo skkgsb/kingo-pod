@@ -10,14 +10,14 @@
 # documents have no network, and the folder is mounted read-only.
 #
 #   CPU=1 ./run.sh …      without the graphics card
-#   OCR=easyocr ./run.sh …  the other program for scanned pages (rapidocr)
+#   OCR=rapidocr ./run.sh …  the other program for scanned pages (easyocr)
 #   ALL=1 ./run.sh …      also a folder with more than 200 files
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=${WORK:-$here/work}
 questions=${QUESTIONS:-$here/questions.txt}
-ocr=${OCR:-rapidocr}
+ocr=${OCR:-easyocr}
 docling_cpu=quay.io/docling-project/docling-serve-cpu:v1.43.0@sha256:1e16b2a58b0c54aece1b2fbed1f6fa6c9934d6b35222fd4678dd4f92aaecb731
 docling_gpu=quay.io/docling-project/docling-serve-cu13:v1.43.0@sha256:60e967bb55bd046744fdeae6a6115215751f24ee69ac2f169c5cba121cd9a3c2
 search=localhost/document-search-pilot:qmd-2.9.0
@@ -69,6 +69,11 @@ finder=("${box[@]}" -v document-search-pilot-models:/index/qmd/models
 say "1 of 5: getting the programs (several GB the first time)"
 podman pull -q "$image" >/dev/null
 podman build -q -t "$search" "$here" >/dev/null
+if [ ${#device[@]} -gt 0 ] && ! "${box[@]}" --network none "$image" python -c 'import torch, sys; sys.exit(not torch.cuda.is_available())'; then
+	die "The container does not reach the graphics card. After an update of NVIDIA's driver, run this once, then try again:
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+To go on without the graphics card: CPU=1 ./run.sh …"
+fi
 
 say "2 of 5: getting the models (about 2 GB the first time)"
 "${reader[@]}" "$image" python /pilot/read.py --ocr "$ocr" --prepare
