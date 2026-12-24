@@ -234,6 +234,12 @@ func TestNothingGoesUnderAnAgent(t *testing.T) {
 				t.Errorf("%v: %d %s %s", args, r.code, r.out, r.err)
 			}
 		}
+		// nor its settings, when the folder is gone already
+		os.Rename(dir, dir+"-away")
+		if r := l.run("", "course", "preview", "~/courses/ai-mba-2027"); r.code != 1 || !strings.Contains(r.err, "an agent runs in ai-mba-2027-preview now") {
+			t.Errorf("without its folder: %d %s %s", r.code, r.out, r.err)
+		}
+		os.Rename(dir+"-away", dir)
 	}
 	if r := l.run("", "kpc", dir); r.code != 0 || !ran {
 		t.Fatalf("kpc: %d %v %s", r.code, ran, r.err)

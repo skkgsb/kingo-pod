@@ -469,7 +469,10 @@ const quickEnd = 10 * time.Second
 // shown; nono is silent (-s), and kp said nothing either. "" for any other
 // end, also by a signal, such as a closed window's.
 func endNote(label string, code int, took time.Duration) string {
-	failed := code > 0 && code < 128
+	if code >= 128 {
+		return ""
+	}
+	failed := code != 0
 	soon := ""
 	if took < quickEnd {
 		soon = fmt.Sprintf(" %s after its start", count(max(int(took.Seconds()), 1), "second"))

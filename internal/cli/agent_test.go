@@ -1019,6 +1019,7 @@ func TestEndNote(t *testing.T) {
 		{1, time.Hour, "! Claude Code ended with the error code 1."},
 		{0, time.Hour, ""},
 		{129, time.Hour, ""}, // the window closed
+		{129, time.Second, ""},
 	} {
 		if got := endNote("Claude Code", c.code, c.took); got != c.want {
 			t.Errorf("%d after %s: %q, not %q", c.code, c.took, got, c.want)

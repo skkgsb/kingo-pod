@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
@@ -37,13 +38,8 @@ func (a *App) coursePreview(args []string, fresh bool) error {
 	}
 	p := l.ByCourse(name)
 	switch {
-	case p != nil && fresh:
+	case p != nil && (fresh || !isDir(p.Dir)): // anew, or its folder is gone
 		if err := a.dropPreview(l, p, place); err != nil {
-			return err
-		}
-		p = nil
-	case p != nil && !isDir(p.Dir): // its folder is gone: a new one
-		if err := a.forget(l, p.ID); err != nil {
 			return err
 		}
 		p = nil
@@ -58,11 +54,10 @@ func (a *App) coursePreview(args []string, fresh bool) error {
 	// into the project, such as the course's own (hand test of rc.36), and
 	// whether the course data does, which kingo leaves in classroom
 	var changed []string
-	newData := false
 	if old, err := course.Installed(a.Places.Courses(), name); err == nil && old != nil {
 		changed, _ = c.ChangedFrom(old.Dir)
-		newData, _ = dataChanged(old.Dir, c.Dir)
 	}
+	newData := slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, course.DataFolder+"/") })
 	// the course where kingo keeps courses, as kingo install puts it there:
 	// only this version, so that a lower one after --fresh counts
 	err = fsx.ReplaceDir(a.Places.Course(name), func(tmp string) error {
@@ -170,7 +165,7 @@ func (a *App) dropPreview(l *project.List, p *project.Project, place string) err
 	defer unlock()
 	// p.Dir is a real path (folder.Check); place may lead through a link,
 	// as /tmp does on a Mac
-	if real, err := filepath.EvalSymlinks(place); err == nil && real == p.Dir {
+	if real, err := filepath.EvalSymlinks(place); err == nil && real == p.Dir && isDir(real) {
 		if err := os.RemoveAll(p.Dir); err != nil {
 			return fmt.Errorf("kingo-pod could not delete the preview project %s: %w", a.short(place), err)
 		}

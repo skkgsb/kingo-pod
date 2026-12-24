@@ -244,30 +244,11 @@ func (c *Contents) Copy(dir string) error {
 // ChangedFrom are the files of the course that are not as in dir, an
 // earlier copy of it (Copy): new, changed or gone, by their path, sorted.
 func (c *Contents) ChangedFrom(dir string) ([]string, error) {
-	root, err := os.OpenRoot(dir)
+	was, err := fsx.HashTree(dir, ".")
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
-	was := map[string]string{}
-	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		was[name], _, err = fsx.HashIn(root, name)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for name, sum := range c.Files {
-		if was[name] != sum {
-			out = append(out, name)
-		}
-		delete(was, name)
-	}
-	out = slices.AppendSeq(out, maps.Keys(was))
+	out := slices.Concat(c.Since(&Built{Files: was}))
 	slices.Sort(out)
 	return out, nil
 }
