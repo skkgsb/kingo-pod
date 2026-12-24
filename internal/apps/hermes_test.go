@@ -259,6 +259,46 @@ func TestSetUpHermes(t *testing.T) {
 	}
 }
 
+// Hermes' own write, right after its first start, can take a line of kp's
+// out: kp gives it the model again. When Hermes never keeps it, kp up says
+// so, starts it with the key, and tries again the next time.
+func TestHermesLosesTheModel(t *testing.T) {
+	c := hermesCourse(t)
+	c.Keys = []Key{{Kind: "openrouter", Provider: provider.OpenRouter, Sum: "s1", Apps: []string{"hermes"},
+		Open: func(context.Context) (string, error) { return "sk-or-v1-0123", nil }}}
+	m := newManager(t, nil)
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	sec := Secrets{}
+	run := func(f *fake) (sets int) {
+		t.Helper()
+		said = nil
+		m.Podman = f
+		if err := m.setUpHermes(context.Background(), c, &sec, func() error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return len(f.called("exec", "kingo-pod-om-2027-hermes", "sh", "-c", hermesSetScript))
+	}
+	f := &fake{loseHermes: 1}
+	if n := run(f); n != 2 || len(said) != 0 || f.hermes["provider"] != "openrouter" || len(f.called("restart")) != 1 {
+		t.Errorf("lost once: %d times, %q, %v", n, said, f.hermes)
+	}
+	if n := run(&fake{}); n != 0 {
+		t.Errorf("after it: %d times", n)
+	}
+	c.Keys[0].Sum = "s2"
+	f = &fake{loseHermes: 9}
+	if n := run(f); n != hermesTries || len(said) != 1 || !strings.Contains(said[0], "The next kp up tries again") || len(f.called("restart")) != 1 {
+		t.Errorf("never kept: %d times, %q, %v", n, said, f.calls)
+	}
+	if sec.Sums[hermesSlot] != "OPENROUTER_API_KEY" { // without the sum; the name, to take the key out
+		t.Errorf("noted: %q", sec.Sums[hermesSlot])
+	}
+	if n := run(&fake{}); n != 1 || len(said) != 0 {
+		t.Errorf("the next kp up: %d times, %q", n, said)
+	}
+}
+
 // Before a chat, kp hermes waits for Hermes' gateway: at once when it is
 // ready, else with a note, and with another when it waits in vain, such
 // as with a wrong token for Telegram.

@@ -227,6 +227,11 @@ type fake struct {
 	// execFail: podman exec fails (exit 1) for a command that holds one
 	// of these, as grep does for a line it does not find
 	execFail []string
+	// hermes: the model's lines in Hermes' config.yaml, as hermes config
+	// set wrote them; loseHermes: so often its own write takes the
+	// provider out again (hermesTries)
+	hermes     map[string]string
+	loseHermes int
 }
 
 var (
@@ -429,6 +434,18 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		return f.psql(args, stdin, out, errOut)
 	case args[0] == "exec" && slices.ContainsFunc(f.execFail, func(s string) bool { return strings.Contains(strings.Join(args, " "), s) }):
 		return exitErr(1)
+	case args[0] == "exec" && slices.Contains(args, hermesSetScript):
+		pairs := args[slices.Index(args, hermesSetScript)+2:]
+		f.hermes = map[string]string{}
+		for i := 0; i < len(pairs); i += 2 {
+			f.hermes[strings.TrimPrefix(pairs[i], "model.")] = pairs[i+1]
+		}
+		if f.loseHermes > 0 {
+			f.loseHermes--
+			f.hermes["provider"] = "auto"
+		}
+	case args[0] == "exec" && strings.HasSuffix(strings.Join(args, " "), " config get model --json --raw"):
+		return json.NewEncoder(out).Encode(f.hermes)
 	case args[0] == "exec" && len(args) > 2 && f.execOut[strings.Join(args[2:], " ")] != "":
 		io.WriteString(out, f.execOut[strings.Join(args[2:], " ")])
 	case args[0] == "exec" && strings.Contains(strings.Join(args, " "), "n8n import:workflow"):
