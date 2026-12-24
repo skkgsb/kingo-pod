@@ -978,11 +978,17 @@ var typedName = func(a *App, title, keep string) (typed string, asked bool, err 
 // removeApps offers to delete the apps of the course name and their data
 // (workflows, flows, its database), once the course goes: only when the
 // student types the course's name (plan of step 4, part 4d). Enter, --yes
-// and a script keep them, and kingo says where they are.
-func (a *App) removeApps(ctx context.Context, name string) error {
+// and a script keep them, and kingo says where they are. gone: Podman
+// holds nothing of them any more.
+func (a *App) removeApps(ctx context.Context, name string) (gone bool, err error) {
 	m, err := a.manager(name)
 	if err != nil {
-		return nil // without Podman no apps
+		return true, nil // without Podman no apps
+	}
+	// a project's own apps go before the project does (projectsRemove)
+	m.Needed = func() ([]apps.Course, error) {
+		cs, err := a.neededCourses()
+		return slices.DeleteFunc(cs, func(c apps.Course) bool { return c.Name == name }), err
 	}
 	shown, db := a.appsShown(name), "the course's database"
 	if shown != name {
@@ -991,28 +997,28 @@ func (a *App) removeApps(ctx context.Context, name string) error {
 	ks, vs, err := m.Leftovers(ctx, name)
 	if err != nil {
 		fmt.Fprintf(a.Err, "! Podman did not answer: %v. The apps of %s stay as they are.\n", err, shown)
-		return nil
+		return false, nil
 	}
 	if len(ks)+len(vs) == 0 {
 		os.Remove(m.Secrets)
-		return nil
+		return true, nil
 	}
 	typed, asked, err := typedName(a, fmt.Sprintf("Delete the apps of %s and their data too? Their data is your workflows, your flows and %s. Type %s to delete them.", shown, db, shown), "Enter keeps them")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if typed != shown {
 		if asked && typed != "" {
 			fmt.Fprintf(a.Out, "%q is not %s, so nothing was deleted.\n", typed, shown)
 		}
 		fmt.Fprintf(a.Out, "  The apps of %s keep their data in Podman, in the volumes %s-….\n", shown, apps.Course{Name: name}.Network())
-		return nil
+		return false, nil
 	}
 	if err := m.Remove(ctx, name); err != nil {
-		return err
+		return false, err
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod deleted the apps of %s and their data.\n", shown)
-	return nil
+	return true, nil
 }
 
 // uninstallApps stops the apps of every course and deletes LibreOffice's
@@ -1054,7 +1060,7 @@ func (a *App) stopCourses(ctx context.Context, m *apps.Manager, all bool) {
 		return
 	}
 	for _, name := range names {
-		if err := a.removeApps(ctx, name); err != nil {
+		if _, err := a.removeApps(ctx, name); err != nil {
 			fmt.Fprintf(a.Err, "! %v\n", err)
 		}
 	}

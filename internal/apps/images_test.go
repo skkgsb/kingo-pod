@@ -268,3 +268,49 @@ func TestRemoveDeletesTheImagesOfTheApps(t *testing.T) {
 		t.Errorf("rmi: %v", got)
 	}
 }
+
+// An app that a course or a project no longer has: Up and Drop take its
+// container away, with n8n its runners, and leave its data and every other
+// container; Drop without an app takes them all.
+func TestDrop(t *testing.T) {
+	was := Course{Name: "own--aaaaaaaaaa", Shown: "thesis", Offset: freeOffset(t), On: []string{"n8n", "qdrant"}, From: "2.0.0", Dir: t.TempDir()}
+	var rows []string
+	for _, name := range []string{was.Container("postgres"), was.Container("n8n"), was.Container("n8n-runners"), was.Container("qdrant")} {
+		rows = append(rows, fmt.Sprintf(`{"Names":[%q],"State":"running","Labels":{"io.kp.course":%q}}`, name, was.Name))
+	}
+	rows = append(rows, `{"Names":["kingo-pod-om-2027-n8n"],"State":"exited","Labels":{"io.kp.course":"om-2027"}}`)
+	for _, tc := range []struct {
+		on, gone []string
+		said     string
+	}{
+		{[]string{"n8n", "qdrant"}, nil, ""},
+		{[]string{"qdrant"}, []string{"n8n", "n8n-runners"}, "✓ kingo-pod stopped what thesis no longer has: n8n. The data stays."},
+		{nil, []string{"n8n", "n8n-runners", "qdrant", "postgres"}, "✓ kingo-pod stopped what thesis no longer has: PostgreSQL, n8n, Qdrant. The data stays."},
+	} {
+		f := &fake{ps: "[" + strings.Join(rows, ",") + "]"}
+		m := newManager(t, f)
+		var said []string
+		m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+		c := was
+		c.On = tc.on
+		if err := m.Drop(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+		var gone []string
+		for _, call := range f.called("rm") {
+			for _, arg := range call {
+				if strings.HasPrefix(arg, "kingo-pod-") {
+					gone = append(gone, strings.TrimPrefix(arg, "kingo-pod-"+was.Name+"-"))
+				}
+			}
+		}
+		slices.Sort(gone)
+		slices.Sort(tc.gone)
+		if !slices.Equal(gone, tc.gone) || strings.Join(said, "\n") != tc.said {
+			t.Errorf("%v: rm %v, said %q", tc.on, gone, said)
+		}
+		if len(f.called("volume")) != 0 {
+			t.Errorf("%v: %v", tc.on, f.calls)
+		}
+	}
+}

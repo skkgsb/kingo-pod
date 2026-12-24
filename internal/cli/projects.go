@@ -873,6 +873,17 @@ func (a *App) projectsRemove(want string, yes bool) error {
 			return nil
 		}
 	}
+	if p.Course == "" && p.Apps != nil {
+		// their data has no owner once the project is gone: it goes first,
+		// or the project stays
+		gone, err := a.removeApps(context.Background(), p.AppsName())
+		if err != nil {
+			return err
+		}
+		if !gone {
+			return fmt.Errorf("the project %s stays, because its apps have data. kingo-pod removes it once you typed its name in a terminal, which deletes that data: kp projects remove %s", p.Name, quoteArg(a.short(p.Dir)))
+		}
+	}
 	name, dir, crs := p.Name, p.Dir, p.Course
 	if err := a.forget(l, p.ID); err != nil {
 		return err
@@ -905,7 +916,8 @@ func (a *App) removeCourse(name string, l *project.List, yes bool) error {
 			if err := a.forgetCourse(name); err != nil {
 				return err
 			}
-			return a.removeApps(context.Background(), name)
+			_, err := a.removeApps(context.Background(), name)
+			return err
 		}
 		return nil
 	}
@@ -922,7 +934,8 @@ func (a *App) removeCourse(name string, l *project.List, yes bool) error {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod forgot the course %s too.\n", name)
-	return a.removeApps(context.Background(), name)
+	_, err = a.removeApps(context.Background(), name)
+	return err
 }
 
 // forget takes the project id off the list, and, for an ID kingo-pod

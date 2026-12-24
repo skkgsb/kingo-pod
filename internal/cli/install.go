@@ -443,11 +443,16 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 	if err != nil {
 		return nil, err
 	}
+	p, moved := l.Find(res.Dir, a.Places.Home)
+	if p != nil && p.Course == "" && p.Apps != nil {
+		// the course's apps would take the place of its own, whose data
+		// then had no project
+		return nil, fmt.Errorf("the project %s in %s has apps of its own, so it cannot be the course's project. Run kp install again and choose another folder for %s", p.Name, a.short(p.Dir), name)
+	}
 	given, err := a.courseKeys(ctx, name, spec)
 	if err != nil {
 		return nil, err
 	}
-	p, moved := l.Find(res.Dir, a.Places.Home)
 	switch {
 	case p != nil && p.Course != "" && p.Course != name:
 		return nil, fmt.Errorf("%s is the project of the course %s. Run kp install again and choose another folder for %s", a.short(p.Dir), p.Course, name)

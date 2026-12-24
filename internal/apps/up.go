@@ -309,6 +309,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			return err
 		}
 	}
+	if err := m.drop(ctx, c, c.Apps(), have); err != nil {
+		return err
+	}
 	sec, err := EnsureSecrets(m.Secrets)
 	if err != nil {
 		return err
@@ -402,6 +405,62 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	}
 	if c.Runs("mail") {
 		m.mailSynced(ctx, c, mailAt)
+	}
+	return nil
+}
+
+// Drop takes away the containers of the apps that c no longer has, all of
+// them when it has none, and then the images that nothing needs any more.
+// Their data stays in their volumes, for when the app comes back.
+func (m *Manager) Drop(ctx context.Context, c Course) error {
+	release, err := m.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	switch down, err := m.machineState(ctx); {
+	case err != nil:
+		return err
+	case down != "": // nothing runs, and Up drops them once it does
+		return nil
+	}
+	have, err := containers(ctx, m.Podman)
+	if err != nil {
+		return err
+	}
+	var keep []App
+	if len(c.On) > 0 { // PostgreSQL runs only for the others
+		keep = c.Apps()
+	}
+	if err := m.drop(ctx, c, keep, have); err != nil {
+		return err
+	}
+	m.pruneOld(ctx)
+	return nil
+}
+
+// drop takes c's containers in have away, but those of keep. Up does it
+// too: a course's new version, or the student's choice, can leave an app
+// out, and its container ran on.
+func (m *Manager) drop(ctx context.Context, c Course, keep []App, have []container) error {
+	var gone, labels []string
+	for _, k := range have {
+		if k.Course != c.Name || slices.ContainsFunc(keep, func(a App) bool { return c.Container(a.Name) == k.Name }) {
+			continue
+		}
+		gone = append(gone, k.Name)
+		if a, ok := appOf(k.Name); ok && a.With == "" {
+			labels = append(labels, a.Label)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	if err := stopEach(ctx, m.Podman, []string{"rm", "-f"}, gone); err != nil {
+		return err
+	}
+	if len(labels) > 0 {
+		m.say("✓ kingo-pod stopped what %s no longer has: %s. The data stays.", c.Title(), strings.Join(labels, ", "))
 	}
 	return nil
 }

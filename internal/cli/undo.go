@@ -187,7 +187,11 @@ func (a *App) undoMenu(ctx context.Context, u *undoing, list []backup.About, exe
 			menu = append(menu, choice{"Older moments …", "older"})
 		}
 		if u.hasApps() {
-			menu = append(menu, choice{fmt.Sprintf("%-16s %s", "the beginning", "start n8n, Langflow or the course data anew"), "beginning"})
+			anew := "start n8n, Langflow or the course data anew"
+			if u.p.Course == "" {
+				anew = "start one of its apps anew"
+			}
+			menu = append(menu, choice{fmt.Sprintf("%-16s %s", "the beginning", anew), "beginning"})
 		}
 		menu = append(menu, choice{"+ Save this moment", "now"})
 		picked, err := a.choose("Go back to which moment?", menu)
@@ -779,7 +783,11 @@ func (a *App) startAnew(ctx context.Context, u *undoing, todo []string, why stri
 		}
 		done = append(done, anewWords[p].label)
 	}
-	fmt.Fprintf(a.Out, "✓ kingo-pod started %s anew, as at the start of the course. Your files stayed as they were.\n  %s.\n", andList(done), before)
+	start := ", as at the start of the course"
+	if u.p.Course == "" {
+		start = ""
+	}
+	fmt.Fprintf(a.Out, "✓ kingo-pod started %s anew%s. Your files stayed as they were.\n  %s.\n", andList(done), start, before)
 	if slices.Contains(todo, partN8n) {
 		fmt.Fprintln(a.Out, "  n8n has a new login now. To see it, run kp apps and pick n8n, then Show the login.")
 	}

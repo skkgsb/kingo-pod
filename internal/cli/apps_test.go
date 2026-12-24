@@ -209,23 +209,7 @@ func (f *fakePodman) called(prefix ...string) int {
 // would.
 func appsCoursePreview(t *testing.T, l *laptop, name string) (dir string, n8nPort int, serve func() *fakeapps.N8n) {
 	t.Helper()
-	// an offset at which every app's port is free, below 32768 as kingo
-	// wants them
-	offset := 0
-	for i := 0; offset == 0 && i < 200; i++ {
-		offset = 1000 + rand.IntN(apps.MaxOffset-1000)
-		for _, port := range apps.Ports(offset) {
-			ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-			if err != nil {
-				offset = 0
-				break
-			}
-			ln.Close()
-		}
-	}
-	if offset == 0 {
-		t.Fatal("no free ports")
-	}
+	offset := freeOffset(t)
 	n8nPort = 5678 + offset
 	serve = func() *fakeapps.N8n {
 		n8n := &fakeapps.N8n{}
@@ -256,6 +240,28 @@ func appsCoursePreview(t *testing.T, l *laptop, name string) (dir string, n8nPor
 	dir = l.places.Preview(name)
 	l.cwd = dir
 	return dir, n8nPort, serve
+}
+
+// freeOffset is an offset at which every app's port is free, below 32768
+// as kingo wants them.
+func freeOffset(t *testing.T) int {
+	t.Helper()
+	offset := 0
+	for i := 0; offset == 0 && i < 200; i++ {
+		offset = 1000 + rand.IntN(apps.MaxOffset-1000)
+		for _, port := range apps.Ports(offset) {
+			ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+			if err != nil {
+				offset = 0
+				break
+			}
+			ln.Close()
+		}
+	}
+	if offset == 0 {
+		t.Fatal("no free ports")
+	}
+	return offset
 }
 
 func TestAppsUp(t *testing.T) {
@@ -941,7 +947,7 @@ func TestRemoveTheApps(t *testing.T) {
 	typed := "ai-mba-2027"
 	typedName = func(*App, string, string) (string, bool, error) { return typed, true, nil }
 	a, out := l.app()
-	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"ai-mba-2027" is not `+course) {
+	if _, err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), `"ai-mba-2027" is not `+course) {
 		t.Errorf("another name: %v %s", err, out)
 	}
 
@@ -949,7 +955,7 @@ func TestRemoveTheApps(t *testing.T) {
 	// another course's
 	typed = course
 	a, out = l.app()
-	if err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), "✓ kingo-pod deleted the apps of "+course) {
+	if _, err := a.removeApps(context.Background(), course); err != nil || !strings.Contains(out.String(), "✓ kingo-pod deleted the apps of "+course) {
 		t.Fatalf("the name: %v %s", err, out)
 	}
 	want := [][]string{
