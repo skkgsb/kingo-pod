@@ -107,6 +107,22 @@ func TestMetabaseInPodman(t *testing.T) {
 		id, _ := databases(t)
 		return id
 	}
+	// synced has Metabase look for the tables of its connection id, until
+	// it knows sales, with its columns looked at (its fingerprints)
+	synced := func(t *testing.T, id int) {
+		t.Helper()
+		if code, out := call(http.DefaultClient, "POST", fmt.Sprintf("%s/api/database/%d/sync_schema", mbURL, id), "", key()...); code != 200 {
+			t.Fatalf("sync: %d %.300s", code, out)
+		}
+		out := ""
+		for end := time.Now().Add(2 * time.Minute); time.Now().Before(end); time.Sleep(2 * time.Second) {
+			_, out = call(http.DefaultClient, "GET", fmt.Sprintf("%s/api/database/%d/metadata", mbURL, id), "", key()...)
+			if strings.Contains(out, `"name":"sales"`) && strings.Contains(out, `"distinct-count"`) {
+				return
+			}
+		}
+		t.Fatalf("Metabase did not find the table sales: %.500s", out)
+	}
 	question := func(t *testing.T, name string) int {
 		t.Helper()
 		return post(t, "/api/card", map[string]any{"name": name, "type": "question", "display": "table", "visualization_settings": map[string]any{},
@@ -167,17 +183,7 @@ func TestMetabaseInPodman(t *testing.T) {
 		w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-qc",
 			"CREATE TABLE public.sales (id int PRIMARY KEY, amount numeric); INSERT INTO public.sales VALUES (1, 10), (2, 32)")
 		id := classroom(t)
-		if code, out := call(http.DefaultClient, "POST", fmt.Sprintf("%s/api/database/%d/sync_schema", mbURL, id), "", key()...); code != 200 {
-			t.Fatalf("sync: %d %.300s", code, out)
-		}
-		synced := false
-		for end := time.Now().Add(2 * time.Minute); !synced && time.Now().Before(end); time.Sleep(2 * time.Second) {
-			_, out := call(http.DefaultClient, "GET", fmt.Sprintf("%s/api/database/%d/metadata", mbURL, id), "", key()...)
-			synced = strings.Contains(out, `"name":"sales"`)
-		}
-		if !synced {
-			t.Fatal("Metabase did not find the table sales")
-		}
+		synced(t, id)
 		query := func(sql string) (int, string) {
 			body, _ := json.Marshal(map[string]any{"database": id, "type": "native", "native": map[string]any{"query": sql}})
 			return call(http.DefaultClient, "POST", mbURL+"/api/dataset", string(body), key()...)
@@ -301,6 +307,10 @@ func TestMetabaseInPodman(t *testing.T) {
 	t.Run("backups: Metabase's database, and nothing that changes by itself", func(t *testing.T) {
 		card := question(t, "Sales")
 		dashboard := post(t, "/api/dashboard", map[string]any{"name": "Sales board"})
+		// the agents' connection knows the table sales too, before its
+		// hourly sync finds it between the two backups (CI run 50734866605)
+		_, agents := databases(t)
+		synced(t, agents)
 		first := w.saveBackup(t, dir, c)
 		if first.Parts[backup.Database("metabase")] == "" {
 			t.Fatalf("no metabase: %v", first.Parts)

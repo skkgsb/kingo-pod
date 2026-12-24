@@ -858,6 +858,11 @@ func (a *App) projectsRemove(want string, yes bool) error {
 	if p == nil {
 		return fmt.Errorf("%s is not a kingo-pod project. See yours: kp projects", want)
 	}
+	unlock, err := a.noAgentIn(p)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	moments := a.ownMoments(p)
 	if !yes {
 		if !a.interactive() {
@@ -960,6 +965,7 @@ func (a *App) forget(l *project.List, id string) error {
 		}
 	}
 	os.Remove(a.Places.Written(id))
+	os.Remove(a.Places.SessionLock(id))
 	if dir, err := a.ownBackups(id); err == nil {
 		if err := backup.Remove(dir); err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod could not delete all the moments kp undo saved of this project, in %s: %v\n", a.short(dir), err)

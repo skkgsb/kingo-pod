@@ -10,6 +10,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
@@ -131,6 +132,22 @@ func TestCoursePreview(t *testing.T) {
 		t.Errorf("welcome.md: %q", got)
 	}
 
+	// only the course's own file, and one that students get but no project
+	// does: said too (hand test of rc.36)
+	os.MkdirAll(filepath.Join(src, "commands"), 0o755)
+	os.WriteFile(filepath.Join(src, "commands", "hello.sh"), []byte("echo hello\n"), 0o644)
+	spec := read(t, filepath.Join(src, course.SpecFile))
+	os.WriteFile(filepath.Join(src, course.SpecFile), []byte(spec+"\n# a word for colleagues\n"), 0o644)
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
+	if r.code != 0 || !strings.Contains(r.err, "These files changed since your last preview:\n  commands/hello.sh\n  kingo-pod-course.toml\n") {
+		t.Errorf("the course's file: %d %s %s", r.code, r.out, r.err)
+	}
+	os.RemoveAll(filepath.Join(src, "commands"))
+	r = l.run("", "course", "preview", "~/courses/ai-mba-2027")
+	if r.code != 0 || !strings.Contains(r.err, "These files changed since your last preview:\n  commands/hello.sh\n") || strings.Contains(r.err, course.SpecFile) {
+		t.Errorf("a file that went: %d %s %s", r.code, r.out, r.err)
+	}
+
 	// a new version: as the students see it, with the student's change kept
 	os.Chmod(welcome, 0o644)
 	os.WriteFile(welcome, []byte("my notes"), 0o644)
@@ -190,6 +207,46 @@ func TestCoursePreview(t *testing.T) {
 	}
 	if len(projects(t, l).Projects) != 1 {
 		t.Errorf("projects: %+v", projects(t, l).Projects)
+	}
+}
+
+// While an agent runs in a project, kp deletes neither the preview's
+// folder nor the project (hand test of rc.36).
+func TestNothingGoesUnderAnAgent(t *testing.T) {
+	l := newLaptop(t)
+	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	fresh := []string{"course", "preview", "--fresh", "~/courses/ai-mba-2027"}
+	if r := l.run("", fresh...); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	installed(t, l, "nono", "claude")
+	if r := l.run(goodKey+"\n", "keys", "add", "work"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	dir := previewOf(t, l, "ai-mba-2027").Dir
+	id, ran := previewOf(t, l, "ai-mba-2027").ID, false
+	l.during = func() {
+		ran = true
+		for _, args := range [][]string{fresh, {"projects", "remove", dir, "--yes"}} {
+			if r := l.run("", args...); r.code != 1 || !strings.Contains(r.err, "an agent runs in ai-mba-2027-preview now. Nothing changed. Close it first") {
+				t.Errorf("%v: %d %s %s", args, r.code, r.out, r.err)
+			}
+		}
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !ran {
+		t.Fatalf("kpc: %d %v %s", r.code, ran, r.err)
+	}
+	l.during = nil
+	if p := previewOf(t, l, "ai-mba-2027"); p == nil || p.ID != id || !isDir(dir) {
+		t.Fatalf("the project went: %+v", p)
+	}
+	if r := l.run("", fresh...); r.code != 0 || previewOf(t, l, "ai-mba-2027").ID == id {
+		t.Errorf("after the session: %d %s", r.code, r.err)
+	}
+	if _, err := os.Stat(l.places.SessionLock(id)); err == nil {
+		t.Error("the old project's lock is still there")
 	}
 }
 

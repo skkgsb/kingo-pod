@@ -138,6 +138,12 @@ func (p Places) ModelsLock() string { return filepath.Join(p.State, "models.lock
 // ProjectsFile lists the projects kingo knows.
 func (p Places) ProjectsFile() string { return filepath.Join(p.Share, "projects.toml") }
 
+// SessionLock is held, shared, by the agents' sessions in the project id,
+// and alone by what deletes the project (cli, noAgentIn).
+func (p Places) SessionLock(id string) string {
+	return filepath.Join(p.State, "sessions", id+".lock")
+}
+
 // LogFile is kingo's log. It holds command names and results, never keys.
 func (p Places) LogFile() string { return filepath.Join(p.State, "kingo-pod.log") }
 

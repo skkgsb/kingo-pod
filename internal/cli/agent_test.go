@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
@@ -1001,5 +1002,26 @@ func TestDevPortNeverAnAppPort(t *testing.T) {
 	p = readJSON(t, profileFile(t, l, "kingo-claude-course-key"))
 	if rules := fmt.Sprint(p["unsafe_macos_seatbelt_rules"]); strings.Contains(rules, strconv.Itoa(n8nPort)) {
 		t.Errorf("the sandbox opens n8n's port %d: %s", n8nPort, rules)
+	}
+}
+
+// How an agent's session ended: said when the student may not have seen
+// why, and always in the log (hand test of rc.36).
+func TestEndNote(t *testing.T) {
+	for _, c := range []struct {
+		code int
+		took time.Duration
+		want string
+	}{
+		{0, 5700 * time.Millisecond, "  Claude Code ended 5 seconds after its start. If you did not close it yourself, start it again."},
+		{0, 100 * time.Millisecond, "  Claude Code ended 1 second after its start. If you did not close it yourself, start it again."},
+		{1, 2 * time.Second, "! Claude Code ended 2 seconds after its start, with the error code 1."},
+		{1, time.Hour, "! Claude Code ended with the error code 1."},
+		{0, time.Hour, ""},
+		{129, time.Hour, ""}, // the window closed
+	} {
+		if got := endNote("Claude Code", c.code, c.took); got != c.want {
+			t.Errorf("%d after %s: %q, not %q", c.code, c.took, got, c.want)
+		}
 	}
 }

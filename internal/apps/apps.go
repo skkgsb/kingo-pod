@@ -212,10 +212,11 @@ var table = []App{
 	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Keys: true, ByLine: true, Memory: 1536, Disk: 1090,
 		Anew: "an empty Metabase: your questions and dashboards go", Holds: "questions, dashboards and collections",
 		// its log of each query (in monthly parts: query_execution_2027_01)
-		// and how long each took, of its own tasks (sync, scans), of what
+		// and how long each took, of its own tasks (sync, scans; task_run:
+		// its hourly sync, CI run 50734866605), of what
 		// the student opened, and the notes of its search index, which it
 		// builds again without them
-		Logs: []string{"query_execution*", "query", "task_history", "audit_log*", "view_log*", "login_history", "recent_views",
+		Logs: []string{"query_execution*", "query", "task_history", "task_run", "audit_log*", "view_log*", "login_history", "recent_views",
 			"search_index_metadata"},
 		// what Metabase 0.64 writes by itself (CI runs 47538822268,
 		// 47540007407): the browser's logins and when one was last, its

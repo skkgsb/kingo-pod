@@ -873,7 +873,7 @@ func (s *startingApps) wait(ctx context.Context, a *App) (officeUp bool) {
 	s.mu.Unlock()
 	s.m.Say = func(format string, args ...any) { fmt.Fprintf(a.Err, format+"\n", args...) }
 	if officeUp = s.office != nil && officeErr == nil; officeUp {
-		fmt.Fprintln(a.Err, "  ✓ LibreOffice for the agents is running.")
+		fmt.Fprintln(a.Err, "✓ LibreOffice for the agents is running.")
 	} else if s.office != nil {
 		a.sayOfficeDown(officeErr)
 	}
@@ -889,7 +889,7 @@ func (s *startingApps) wait(ctx context.Context, a *App) (officeUp bool) {
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The apps of %s did not start: %v. The agent starts without the apps.\n  kp logs shows why. kp up tries again.\n", s.c.Name, err)
 	default:
-		fmt.Fprintf(a.Err, "  ✓ The apps of %s are running. kp apps shows their addresses.\n", s.c.Name)
+		fmt.Fprintf(a.Err, "✓ The apps of %s are running. kp apps shows their addresses.\n", s.c.Name)
 	}
 	return officeUp
 }

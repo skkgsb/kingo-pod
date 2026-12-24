@@ -865,7 +865,7 @@ func TestProjectsMetabaseAI(t *testing.T) {
 	// on against the course: no key of the course's goes to Metabase
 	r := l.run("", "projects", "metabase-ai", "on", dir)
 	if r.code != 0 || !strings.Contains(r.out, "✓ Metabase's AI is on for ai-mba-2027-preview from the next start of the apps") ||
-		!strings.Contains(r.out, "kingo-pod gives Metabase no key here: type one in Metabase under Admin, AI.") || ai() != "on" {
+		!strings.Contains(r.out, "kingo-pod gives Metabot no AI key here. To use Metabot, add an AI provider's key in Metabase under Admin, AI.") || ai() != "on" {
 		t.Fatalf("on: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := l.run("", "projects"); !strings.Contains(r.out, "Metabase's AI") {
