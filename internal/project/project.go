@@ -259,7 +259,7 @@ func parseList(data []byte) (*List, error) {
 
 // ErrClash: another kp changed the list since Load, and the two changes do
 // not fit together (check). Nothing is written.
-var ErrClash = errors.New("another kingo-pod changed your projects at the same time, and the two changes do not fit together. Nothing changed. Run the command again")
+var ErrClash = errors.New("another kingo-pod changed your projects at the same time, and the two changes do not fit together, so this one is not saved. Run the command again")
 
 // Save writes the list in one step. What another kp wrote since Load, while
 // this one asked a question or got the apps, stays: its new projects, and
@@ -274,6 +274,9 @@ func (l *List) Save(path string) error {
 	there, err := os.ReadFile(path)
 	if err == nil && l.read != nil && !bytes.Equal(there, l.read) {
 		both, err := merged(l.read, ours, there)
+		if errors.Is(err, ErrClash) {
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("kingo-pod cannot read %s: %w", path, err)
 		}
@@ -297,7 +300,9 @@ func (l *List) marshal() ([]byte, error) {
 }
 
 // merged is the list ours, made from was, with what there, made from was
-// too, changed beside it. Both changed the same field: ours counts.
+// too, changed beside it. Both changed the same field: ours counts. A
+// project that ours lacks and there got other apps is ErrClash: their data
+// would have no project.
 func merged(was, ours, there []byte) (*List, error) {
 	var lists [3]*List
 	for i, data := range [][]byte{was, ours, there} {
@@ -325,8 +330,14 @@ func merged(was, ours, there []byte) (*List, error) {
 		out.Projects = append(out.Projects, p)
 	}
 	for _, p := range t.Projects {
-		if w.ByID(p.ID) == nil && o.ByID(p.ID) == nil {
+		if o.ByID(p.ID) != nil {
+			continue
+		}
+		switch before := w.ByID(p.ID); {
+		case before == nil: // new
 			out.Projects = append(out.Projects, p)
+		case p.Apps != nil && !reflect.DeepEqual(p.Apps, before.Apps):
+			return nil, ErrClash
 		}
 	}
 	return &out, nil

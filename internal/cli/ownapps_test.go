@@ -504,7 +504,7 @@ func TestUndoBeforeTheDataWent(t *testing.T) {
 	list, _ := backup.List(l.places.Backups(course))
 	saved := filepath.Base(list[0].Dir)
 	for made, gone := range map[string]bool{"2020-01-01T00:00:00Z": false, "2090-01-01T00:00:00.5+09:00": true} {
-		f.volumeMade, f.inputs = `[{"Name":"x","CreatedAt":"`+made+`"}]`, nil
+		f.volumeMade, f.inputs = made, nil
 		r := l.run("", "undo", "--to", saved, "--what", "n8n")
 		if r.code != 0 || strings.Contains(r.out, "! Only the workflows of n8n came back, because its data was deleted since this moment.") != gone {
 			t.Errorf("a volume of %s: %d %s %s", made, r.code, r.out, r.err)
@@ -514,6 +514,13 @@ func TestUndoBeforeTheDataWent(t *testing.T) {
 			t.Errorf("a volume of %s: into Podman went %q", made, in)
 		}
 	}
+
+	// the import fails, though n8n has a workflow with that ID already
+	f.importFails, f.volumeMade = true, "2090-01-01T00:00:00Z"
+	if r := l.run("", "undo", "--to", saved, "--what", "n8n"); r.code != 1 || !strings.Contains(r.err, "n8n did not come back: the workflow wf1 did not go into n8n") || strings.Contains(r.out, "✓ kingo-pod brought back") {
+		t.Errorf("a failed import: %d %s %s", r.code, r.out, r.err)
+	}
+	f.importFails = false
 
 	// a moment without the workflows as files: n8n stays as it is
 	os.Remove(filepath.Join(list[0].Dir, "n8n", "wf1.json"))
@@ -525,6 +532,13 @@ func TestUndoBeforeTheDataWent(t *testing.T) {
 	r := l.run("", "undo", "--to", saved, "--what", "n8n")
 	if r.code != 1 || !strings.Contains(r.err, "n8n did not come back: its data was deleted since this moment, and this moment holds no workflows as files.") || strings.Contains(strings.Join(f.inputs, "\n"), "n8n_kingo_back") {
 		t.Errorf("no workflows: %d %s %s", r.code, r.out, r.err)
+	}
+	// the other parts of everything come back all the same
+	f.inputs = nil
+	r = l.run("", "undo", "--to", saved, "--what", "everything")
+	if in := strings.Join(f.inputs, "\n"); r.code != 0 || !strings.Contains(r.out, "! n8n stays as it is now: its data was deleted since this moment, and this moment holds no workflows as files.") ||
+		!strings.Contains(r.out, "✓ kingo-pod brought back your files and classroom from") || strings.Contains(in, "n8n_kingo_back") || !strings.Contains(in, "classroom_kingo_back") {
+		t.Errorf("everything but n8n: %d %s %s\n%s", r.code, r.out, r.err, in)
 	}
 }
 

@@ -32,13 +32,15 @@ type fakePodman struct {
 	ps    string
 	onRun func(args []string) // podman run made a container
 	// runFails: podman run fails, as when an image cannot be pulled
-	runFails   error
-	version    string // podman --version says it; "" is 4.9.3
-	machines   string // podman machine list's JSON; "" is one that runs, with 4 GB
-	noImages   bool   // no image is here yet, but those pulled
-	pulled     map[string]bool
-	volumeMade string            // what volume inspect says
-	volumes    map[string]string // name -> course, for volume ls
+	runFails error
+	// importFails: n8n's import of workflows fails
+	importFails bool
+	version     string // podman --version says it; "" is 4.9.3
+	machines    string // podman machine list's JSON; "" is one that runs, with 4 GB
+	noImages    bool   // no image is here yet, but those pulled
+	pulled      map[string]bool
+	volumeMade  string            // when it made the volumes; "" is long ago
+	volumes     map[string]string // name -> course, for volume ls
 	// live: ps answers with the containers run made and rm did not take
 	live bool
 	made [][]string
@@ -73,6 +75,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 	}
 	switch args[0] {
 	case "exec":
+		if f.importFails && strings.Contains(args[len(args)-1], "import:workflow") {
+			return exitError(137)
+		}
 		if slices.Contains(args, "mailctl") && slices.Contains(args, "--json") {
 			io.WriteString(out, cmp.Or(f.mail, "{}"))
 		}
@@ -110,7 +115,7 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		case "ls":
 			io.WriteString(out, volumeList(f.volumes, args))
 		case "inspect":
-			io.WriteString(out, cmp.Or(f.volumeMade, "[]"))
+			fmt.Fprintf(out, `[{"Name":"x","CreatedAt":%q}]`, cmp.Or(f.volumeMade, "2020-01-01T00:00:00Z"))
 		}
 	case "images":
 		io.WriteString(out, f.images())

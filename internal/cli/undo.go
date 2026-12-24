@@ -612,46 +612,69 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		return err
 	}
 	defer unlock()
-	var done []string
+	came := sel // what came back so far
+	came.parts = nil
+	var notes []string // what did not, though its part did
+	stop := func(what string, err error) error {
+		for _, n := range notes {
+			fmt.Fprintln(a.Out, "! "+n)
+		}
+		var done []string
+		for _, p := range came.parts {
+			done = append(done, partWords[p])
+		}
+		return halfway(fmt.Errorf("%s did not come back: %w", what, err), "came back", done, before)
+	}
 	for _, p := range sel.parts {
+		gone := false
+		if p == partN8n || p == partLangflow {
+			if gone, err = u.m.KeyGone(ctx, *u.c, p, b.When); err != nil {
+				return stop(partWords[p], err)
+			}
+		}
 		switch {
 		case p == partFiles:
 			_, err = project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...)
 		case apps.HasSnapshots(p):
 			err = a.restoreSnapshots(ctx, u, b, p)
+		case p == partN8n && gone:
+			err = a.restoreWorkflows(ctx, u, b)
 		default:
 			err = a.restoreDatabase(ctx, u, b, p)
 		}
-		if err != nil {
-			return halfway(fmt.Errorf("%s did not come back: %w", partWords[p], err), "came back", done, before)
+		if errors.Is(err, errNoWorkflows) && len(sel.parts) > 1 {
+			notes = append(notes, "n8n stays as it is now: "+err.Error()+".")
+			continue // the other parts come back
 		}
-		done = append(done, partWords[p])
+		if err != nil {
+			return stop(partWords[p], err)
+		}
+		came.parts = append(came.parts, p)
+		switch {
+		case p == partN8n && gone:
+			notes = append(notes, "Only the workflows of n8n came back, because its data was deleted since this moment. Make your credentials again. The data tables and the past runs from this moment did not come back.")
+		case p == partLangflow && gone:
+			notes = append(notes, "Langflow cannot open the global variables from this moment that you made yourself, because its data was deleted since. Make them again.")
+		}
 	}
 	if sel.kind != "" {
 		if err := a.restoreItem(ctx, u, b, sel); err != nil {
-			return halfway(fmt.Errorf("%s did not come back: %w", a.selWords(b, sel), err), "came back", done, before)
+			return stop(a.selWords(b, sel), err)
 		}
 	}
-	fmt.Fprintf(a.Out, "✓ kingo-pod brought back %s from the moment %s.\n  %s.\n", a.selWords(b, sel), a.day(b.When), before)
-	if slices.Contains(sel.parts, partN8n) {
+	fmt.Fprintf(a.Out, "✓ kingo-pod brought back %s from the moment %s.\n  %s.\n", a.selWords(b, came), a.day(b.When), before)
+	if slices.Contains(came.parts, partN8n) {
 		fmt.Fprintln(a.Out, "  To see your login for n8n, run kp apps and pick n8n, then Show the login.")
 	}
-	if slices.Contains(sel.parts, partN8n) && u.m.KeyGone(ctx, *u.c, partN8n, b.When) {
-		fmt.Fprintln(a.Out, "! Only the workflows of n8n came back, because its data was deleted since this moment. Make your credentials again. The data tables and the past runs from this moment are gone.")
-	}
-	if slices.Contains(sel.parts, partLangflow) && u.m.KeyGone(ctx, *u.c, partLangflow, b.When) {
-		fmt.Fprintln(a.Out, "! Langflow cannot open the global variables from this moment that you made yourself, because its data was deleted since. Make them again.")
+	for _, n := range notes {
+		fmt.Fprintln(a.Out, "! "+n)
 	}
 	return nil
 }
 
 // restoreDatabase puts the database db of b back: n8n with its executions,
-// if b has them, or only its workflows, when it cannot open that database
-// any more (apps.Manager.KeyGone).
+// if b has them.
 func (a *App) restoreDatabase(ctx context.Context, u *undoing, b backup.About, db string) error {
-	if db == partN8n && u.m.KeyGone(ctx, *u.c, db, b.When) {
-		return a.restoreWorkflows(ctx, u, b)
-	}
 	names := []string{backup.Database(db)}
 	if db == partN8n && b.Parts[backup.Executions] != "" {
 		names = append(names, backup.Executions)
@@ -668,14 +691,16 @@ func (a *App) restoreDatabase(ctx context.Context, u *undoing, b backup.About, d
 	return u.m.Restore(ctx, *u.c, db, parts...)
 }
 
+// errNoWorkflows: restoreWorkflows found none in the moment.
+var errNoWorkflows = errors.New("its data was deleted since this moment, and this moment holds no workflows as files")
+
 // restoreWorkflows puts n8n's workflows back as b has them, beside those
-// n8n has now.
+// n8n has now, in place of its database, which it cannot open any more
+// (apps.Manager.KeyGone).
 func (a *App) restoreWorkflows(ctx context.Context, u *undoing, b backup.About) error {
-	var ids []string
 	var raws [][]byte
 	for _, part := range slices.Sorted(maps.Keys(b.Parts)) {
-		app, id, ok := backup.ItemOf(part)
-		if !ok || app != partN8n {
+		if app, _, ok := backup.ItemOf(part); !ok || app != partN8n {
 			continue
 		}
 		r, err := b.Open(part)
@@ -687,23 +712,19 @@ func (a *App) restoreWorkflows(ctx context.Context, u *undoing, b backup.About) 
 		if err != nil {
 			return err
 		}
-		ids, raws = append(ids, id), append(raws, raw)
+		raws = append(raws, raw)
 	}
 	if len(raws) == 0 {
-		return errors.New("its data was deleted since this moment, and this moment holds no workflows as files. Pick another moment for n8n")
+		return errNoWorkflows
 	}
 	err := u.m.PutItems(ctx, *u.c, partN8n, raws)
-	if err == nil {
+	if err != nil && apps.AllIn(err) {
+		// one that is not active, as its credential is missing, does not
+		// keep the other parts from coming back
+		fmt.Fprintf(a.Err, "! %v\n", err)
 		return nil
 	}
-	// one that is there but not active, as its credential is missing, does
-	// not keep the other parts from coming back
-	now, listErr := u.m.Items(ctx, *u.c, partN8n)
-	if listErr != nil || slices.ContainsFunc(ids, func(id string) bool { return now[id] == nil }) {
-		return err
-	}
-	fmt.Fprintf(a.Err, "! %v\n", err)
-	return nil
+	return err
 }
 
 // restoreSnapshots puts the data of the app app back as b has it: each of

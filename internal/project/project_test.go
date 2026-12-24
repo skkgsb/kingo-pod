@@ -682,6 +682,8 @@ func TestListSaveClash(t *testing.T) {
 		"a course and apps of its own": {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(a).Course = "om-2027" }, true},
 		"the same ports":               {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4101, "") }, true},
 		"the same folder for Hermes":   {func(l *List) { l.ByID(a).Apps = n8n(4101, "x") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "x") }, true},
+		"a removed one with new apps":  {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.Projects = l.Projects[1:] }, true},
+		"a removed one, renamed":       {func(l *List) { l.ByID(a).Name = "c" }, func(l *List) { l.Projects = l.Projects[1:] }, false},
 		"two that fit":                 {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "") }, false},
 	} {
 		path := filepath.Join(t.TempDir(), "projects.toml")
