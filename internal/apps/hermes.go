@@ -219,9 +219,20 @@ with os.fdopen(fd, "w") as f:
 os.replace(path + ".kp", path)
 `
 
-// hermesSetScript runs hermes config set for each pair of its arguments.
-const hermesSetScript = `set -e
-while [ $# -gt 1 ]; do ` + hermesBin + ` config set "$1" "$2" >/dev/null; shift 2; done`
+// hermesSetScript runs hermes config set for each pair of its arguments,
+// reads them back, and sets them again when one is gone, three times at
+// most; then it says "lost". After its first start Hermes goes on installing
+// its default plugins and notes each in config.yaml, and config set takes no
+// lock against that (hermes_cli/default_plugins.py and config.py of v1.0.4):
+// kp's model.provider was gone once (CI run 51583570748, 24 Dec 2026).
+const hermesSetScript = `each() { do=$1; shift; while [ $# -gt 1 ]; do $do "$1" "$2" || return 1; shift 2; done; }
+put() { ` + hermesBin + ` config set "$1" "$2" >/dev/null; }
+kept() { [ "$(` + hermesBin + ` config get "$1" --raw)" = "$2" ]; }
+for try in 1 2 3; do
+	each put "$@" || exit 1
+	if each kept "$@"; then exit 0; fi
+done
+echo lost`
 
 // hermesSlot is where kp notes the key it gave Hermes: "NAME sum", the
 // variable of Hermes' .env that holds it, and a sum of the key and its
@@ -280,8 +291,12 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 	if err := m.hermesEnv(ctx, name, r.Env, v, drop...); err != nil {
 		return err
 	}
-	if _, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...); err != nil {
+	out, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...)
+	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(string(out)) == "lost" {
+		m.say("! Hermes did not keep the model kingo-pod gave it. See what it has with: kp hermes config get model")
 	}
 	return m.hermesRestart(ctx, c)
 }

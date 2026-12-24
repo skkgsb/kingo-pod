@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -256,6 +257,50 @@ func TestSetUpHermes(t *testing.T) {
 	run(f)
 	if len(f.calls) != 0 || len(said) != 1 || !strings.Contains(said[0], "Hermes got no key for a model") {
 		t.Errorf("no key again: %v %q", f.calls, said)
+	}
+}
+
+// hermesSetScript with a stand-in for hermes that keeps each setting in a
+// file: it sets each once, sets them again when Hermes' own write took one
+// out, and says so when Hermes never keeps one.
+func TestHermesSetScript(t *testing.T) {
+	for _, tc := range []struct {
+		lose, out string
+		sets      int
+	}{
+		{"0", "", 3},
+		{"1", "", 6},
+		{"9", "lost\n", 9},
+	} {
+		dir := t.TempDir()
+		bin := filepath.Join(dir, "hermes")
+		// the first LOSE times, model.default takes model.provider out
+		os.WriteFile(bin, []byte(`#!/bin/sh
+cd "$(dirname "$0")"
+case $2 in
+set)
+	echo "$3" >>sets
+	printf '%s\n' "$4" >"$3"
+	if [ "$3" = model.default ] && [ "$(grep -c model.default sets)" -le "$LOSE" ]; then echo auto >model.provider; fi
+	echo "Set $3" ;;
+get) cat "$3" ;;
+esac
+`), 0o755)
+		cmd := exec.Command("sh", append([]string{"-c", strings.ReplaceAll(hermesSetScript, hermesBin, bin), "sh"},
+			hermesRoute{"openrouter", "https://openrouter.ai/api/v1", "z-ai/glm 5", "X"}.settings()...)...)
+		cmd.Env = append(os.Environ(), "LOSE="+tc.lose)
+		out, err := cmd.CombinedOutput()
+		sets, _ := os.ReadFile(filepath.Join(dir, "sets"))
+		if n := strings.Count(string(sets), "\n"); err != nil || string(out) != tc.out || n != tc.sets {
+			t.Errorf("lost %s times: %v %q, %d settings", tc.lose, err, out, n)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, "model.provider")); tc.out == "" && string(got) != "openrouter\n" {
+			t.Errorf("lost %s times: the provider %q", tc.lose, got)
+		}
+	}
+	// Hermes refuses a setting: an error, as before
+	if err := exec.Command("sh", "-c", strings.ReplaceAll(hermesSetScript, hermesBin, "false"), "sh", "a", "b").Run(); err == nil {
+		t.Error("a refused setting")
 	}
 }
 
