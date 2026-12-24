@@ -115,7 +115,7 @@ func TestHermesInPodman(t *testing.T) {
 	if !strings.Contains(errOut, "✓ Hermes is running") {
 		t.Errorf("up did not say Hermes runs:\n%s", errOut)
 	}
-	if strings.Contains(errOut, "did not keep") { // hermesSetScript reads the settings back
+	if strings.Contains(errOut, "did not keep") { // hermesHas reads the settings back
 		t.Errorf("Hermes lost kp's settings:\n%s", errOut)
 	}
 	t.Logf("the image: %s", w.podmanOut(t, "images", "--filter", "reference=docker.io/nousresearch/hermes-agent", "--format", "{{.Repository}} {{.Size}}"))

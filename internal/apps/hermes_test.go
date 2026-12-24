@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -260,47 +259,43 @@ func TestSetUpHermes(t *testing.T) {
 	}
 }
 
-// hermesSetScript with a stand-in for hermes that keeps each setting in a
-// file: it sets each once, sets them again when Hermes' own write took one
-// out, and says so when Hermes never keeps one.
-func TestHermesSetScript(t *testing.T) {
-	for _, tc := range []struct {
-		lose, out string
-		sets      int
-	}{
-		{"0", "", 3},
-		{"1", "", 6},
-		{"9", "lost\n", 9},
-	} {
-		dir := t.TempDir()
-		bin := filepath.Join(dir, "hermes")
-		// the first LOSE times, model.default takes model.provider out
-		os.WriteFile(bin, []byte(`#!/bin/sh
-cd "$(dirname "$0")"
-case $2 in
-set)
-	echo "$3" >>sets
-	printf '%s\n' "$4" >"$3"
-	if [ "$3" = model.default ] && [ "$(grep -c model.default sets)" -le "$LOSE" ]; then echo auto >model.provider; fi
-	echo "Set $3" ;;
-get) cat "$3" ;;
-esac
-`), 0o755)
-		cmd := exec.Command("sh", append([]string{"-c", strings.ReplaceAll(hermesSetScript, hermesBin, bin), "sh"},
-			hermesRoute{"openrouter", "https://openrouter.ai/api/v1", "z-ai/glm 5", "X"}.settings()...)...)
-		cmd.Env = append(os.Environ(), "LOSE="+tc.lose)
-		out, err := cmd.CombinedOutput()
-		sets, _ := os.ReadFile(filepath.Join(dir, "sets"))
-		if n := strings.Count(string(sets), "\n"); err != nil || string(out) != tc.out || n != tc.sets {
-			t.Errorf("lost %s times: %v %q, %d settings", tc.lose, err, out, n)
+// Hermes' own write, right after its first start, can take a line of kp's
+// out: kp gives it the model again. When Hermes never keeps it, kp up says
+// so, starts it with the key, and tries again the next time.
+func TestHermesLosesTheModel(t *testing.T) {
+	c := hermesCourse(t)
+	c.Keys = []Key{{Kind: "openrouter", Provider: provider.OpenRouter, Sum: "s1", Apps: []string{"hermes"},
+		Open: func(context.Context) (string, error) { return "sk-or-v1-0123", nil }}}
+	m := newManager(t, nil)
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	sec := Secrets{}
+	run := func(f *fake) (sets int) {
+		t.Helper()
+		said = nil
+		m.Podman = f
+		if err := m.setUpHermes(context.Background(), c, &sec, func() error { return nil }); err != nil {
+			t.Fatal(err)
 		}
-		if got, _ := os.ReadFile(filepath.Join(dir, "model.provider")); tc.out == "" && string(got) != "openrouter\n" {
-			t.Errorf("lost %s times: the provider %q", tc.lose, got)
-		}
+		return len(f.called("exec", "kingo-pod-om-2027-hermes", "sh", "-c", hermesSetScript))
 	}
-	// Hermes refuses a setting: an error, as before
-	if err := exec.Command("sh", "-c", strings.ReplaceAll(hermesSetScript, hermesBin, "false"), "sh", "a", "b").Run(); err == nil {
-		t.Error("a refused setting")
+	f := &fake{loseHermes: 1}
+	if n := run(f); n != 2 || len(said) != 0 || f.hermes["provider"] != "openrouter" || len(f.called("restart")) != 1 {
+		t.Errorf("lost once: %d times, %q, %v", n, said, f.hermes)
+	}
+	if n := run(&fake{}); n != 0 {
+		t.Errorf("after it: %d times", n)
+	}
+	c.Keys[0].Sum = "s2"
+	f = &fake{loseHermes: 9}
+	if n := run(f); n != hermesTries || len(said) != 1 || !strings.Contains(said[0], "The next kp up tries again") || len(f.called("restart")) != 1 {
+		t.Errorf("never kept: %d times, %q, %v", n, said, f.calls)
+	}
+	if sec.Sums[hermesSlot] != "OPENROUTER_API_KEY" { // without the sum; the name, to take the key out
+		t.Errorf("noted: %q", sec.Sums[hermesSlot])
+	}
+	if n := run(&fake{}); n != 1 || len(said) != 0 {
+		t.Errorf("the next kp up: %d times, %q", n, said)
 	}
 }
 

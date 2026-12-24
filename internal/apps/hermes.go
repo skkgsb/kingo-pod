@@ -3,6 +3,8 @@ package apps
 import (
 	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -219,20 +221,19 @@ with os.fdopen(fd, "w") as f:
 os.replace(path + ".kp", path)
 `
 
-// hermesSetScript runs hermes config set for each pair of its arguments,
-// reads them back, and sets them again when one is gone, three times at
-// most; then it says "lost". After its first start Hermes goes on installing
-// its default plugins and notes each in config.yaml, and config set takes no
-// lock against that (hermes_cli/default_plugins.py and config.py of v1.0.4):
+// hermesSetScript runs hermes config set for each pair of its arguments.
+const hermesSetScript = `set -e
+while [ $# -gt 1 ]; do ` + hermesBin + ` config set "$1" "$2" >/dev/null; shift 2; done`
+
+// hermesTries is how often kp gives Hermes its model when a line of it is
+// gone after. After its first start Hermes goes on installing its default
+// plugins and notes each in config.yaml, and config set takes no lock
+// against that (hermes_cli/default_plugins.py and config.py of v1.0.4):
 // kp's model.provider was gone once (CI run 51583570748, 24 Dec 2026).
-const hermesSetScript = `each() { do=$1; shift; while [ $# -gt 1 ]; do $do "$1" "$2" || return 1; shift 2; done; }
-put() { ` + hermesBin + ` config set "$1" "$2" >/dev/null; }
-kept() { [ "$(` + hermesBin + ` config get "$1" --raw)" = "$2" ]; }
-for try in 1 2 3; do
-	each put "$@" || exit 1
-	if each kept "$@"; then exit 0; fi
-done
-echo lost`
+const hermesTries = 3
+
+// errHermesLost: Hermes has the key, but did not keep the model's lines.
+var errHermesLost = errors.New("Hermes did not keep the model")
 
 // hermesSlot is where kp notes the key it gave Hermes: "NAME sum", the
 // variable of Hermes' .env that holds it, and a sum of the key and its
@@ -269,6 +270,12 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 	_, err := output(ctx, m.Podman, nil, "exec", "-u", "hermes", name, "grep", "-q", "^"+r.Env+"=", "/opt/data/.env")
 	put := func() error { return m.hermesPut(ctx, c, k, r, gave) }
 	err = sec.put(hermesSlot, r.Env+" "+sumOf(r, k.Sum), err == nil, put, put, save)
+	if errors.Is(err, errHermesLost) {
+		m.say("! Hermes did not keep the model kingo-pod gave it. The next kp up tries again.")
+		// the variable without its sum: kp can take the key out, and does
+		// not take the model for given
+		return sec.note(hermesSlot, r.Env, save)
+	}
 	if m.skipKey(ctx, "Hermes", err) {
 		return nil
 	}
@@ -277,7 +284,7 @@ func (m *Manager) setUpHermes(ctx context.Context, c Course, sec *Secrets, save 
 
 // hermesPut writes the key k and the route r into the course c's Hermes,
 // in place of the key in the variable gave that kp gave it before, and
-// starts it again.
+// starts it again; errHermesLost when it has the key without the model.
 func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute, gave string) error {
 	name := c.Container("hermes")
 	v, err := k.open(ctx)
@@ -291,14 +298,38 @@ func (m *Manager) hermesPut(ctx context.Context, c Course, k Key, r hermesRoute,
 	if err := m.hermesEnv(ctx, name, r.Env, v, drop...); err != nil {
 		return err
 	}
-	out, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...)
-	if err != nil {
+	kept := false
+	for try := 0; try < hermesTries && !kept; try++ {
+		if _, err := output(ctx, m.Podman, nil, slices.Concat([]string{"exec", name, "sh", "-c", hermesSetScript, "sh"}, r.settings())...); err != nil {
+			return err
+		}
+		kept = m.hermesHas(ctx, name, r)
+	}
+	if err := m.hermesRestart(ctx, c); err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(out)) == "lost" {
-		m.say("! Hermes did not keep the model kingo-pod gave it. See what it has with: kp hermes config get model")
+	if !kept {
+		return errHermesLost
 	}
-	return m.hermesRestart(ctx, c)
+	return nil
+}
+
+// hermesHas reports whether the config.yaml of the Hermes in the container
+// name has r's lines: all read at once, for each call of hermes takes
+// seconds, and --raw, as Hermes masks what looks like a key. Without a
+// model in it, hermes config get fails.
+func (m *Manager) hermesHas(ctx context.Context, name string, r hermesRoute) bool {
+	out, err := output(ctx, m.Podman, nil, "exec", name, hermesBin, "config", "get", "model", "--json", "--raw")
+	var has map[string]any
+	if err != nil || json.Unmarshal(out, &has) != nil {
+		return false
+	}
+	for i, want := 0, r.settings(); i < len(want); i += 2 {
+		if has[strings.TrimPrefix(want[i], "model.")] != want[i+1] {
+			return false
+		}
+	}
+	return true
 }
 
 // hermesEnv runs hermesEnvScript in the container name: the line set=key
