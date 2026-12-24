@@ -59,13 +59,31 @@ func (a *App) holdAgents() (unlock func(), err error) {
 	return fsx.LockShared(a.agentsLock())
 }
 
-// holdProject holds the project id for an agent's session in it, so that
-// kp does not delete the project under it (noAgentIn).
-func (a *App) holdProject(id string) (unlock func(), err error) {
-	if !project.ValidID(id) { // projects.toml changed by hand: no file under such a name
+// holdProject holds p for an agent's session in it, so that kp does not
+// delete the project under it (noAgentIn). It does not wait for a kp that
+// holds p to delete it, which may ask its question in another terminal, and
+// it reads the list of projects again: p was read before the hold, and a
+// deleted project must not come back with the agent's start (code review).
+func (a *App) holdProject(p *project.Project) (unlock func(), err error) {
+	if !project.ValidID(p.ID) { // projects.toml changed by hand: no file under such a name
 		return func() {}, nil
 	}
-	return fsx.LockShared(a.Places.SessionLock(id))
+	unlock, err = fsx.TryLockShared(a.Places.SessionLock(p.ID))
+	if errors.Is(err, fsx.ErrHeld) {
+		return nil, fmt.Errorf("another kp, perhaps in another terminal, is about to remove %s. The agent did not start. Answer that kp first, then try again", p.Name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	l, err := a.loadProjects()
+	if err == nil && l.ByID(p.ID) == nil {
+		err = fmt.Errorf("kingo-pod removed the project %s just now, in another terminal. The agent did not start", p.Name)
+	}
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
 }
 
 // noAgentIn is an error while an agent runs in p, whose folder or settings

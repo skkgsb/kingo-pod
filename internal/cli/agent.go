@@ -188,7 +188,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		}
 		defer unlock()
 		// and p, which kp does not delete under the agent
-		leave, err := a.holdProject(p.ID)
+		leave, err := a.holdProject(p)
 		if err != nil {
 			return err
 		}

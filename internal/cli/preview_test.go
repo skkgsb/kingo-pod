@@ -248,6 +248,27 @@ func TestNothingGoesUnderAnAgent(t *testing.T) {
 	if _, err := os.Stat(l.places.SessionLock(id)); err == nil {
 		t.Error("the old project's lock is still there")
 	}
+
+	// the other way round: while kp is about to delete the project, and
+	// once it has, no agent starts there
+	a, _ := l.app()
+	p := previewOf(t, l, "ai-mba-2027")
+	leave, err := a.noAgentIn(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.exec = nil
+	if r := l.run("", "kpc", dir); r.code != 1 || !strings.Contains(r.err, "another kp, perhaps in another terminal, is about to remove ai-mba-2027-preview. The agent did not start") || l.exec != nil {
+		t.Errorf("while kp holds it: %d %s", r.code, r.err)
+	}
+	leave()
+	old := *p
+	if r := l.run("", "projects", "remove", dir, "--yes"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if _, err := a.holdProject(&old); err == nil || !strings.Contains(err.Error(), "kingo-pod removed the project ai-mba-2027-preview just now") {
+		t.Errorf("a project that went: %v", err)
+	}
 }
 
 // The preview project never touches a real project of the same course.
