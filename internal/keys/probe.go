@@ -121,6 +121,13 @@ func AskAPI(ctx context.Context, client *http.Client, url, value string) Offer {
 	return NoAPI
 }
 
+// ClaudeEffort is how much Claude Code has a model think that a provider
+// elsewhere or a server on this laptop has, unless the student chooses
+// another level. Without it Claude Code sends high for a model it does not
+// know, which Qwen3.8 behind vLLM refuses: it takes xhigh, medium and low
+// (Frank's tests with the Spark API, 19 Nov and 24 Dec 2026; kingo 1.4.31).
+const ClaudeEffort = "medium"
+
 // ErrNoTool: the model answered, but it did not use the tool.
 var ErrNoTool = errors.New("the model answered without the tool")
 
@@ -137,6 +144,7 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 	switch api {
 	case provider.Messages:
 		body["max_tokens"], body["messages"] = 4096, says
+		body["output_config"] = map[string]any{"effort": ClaudeEffort} // Claude Code's: a server that refuses it shows here
 		body["tools"] = []any{map[string]any{"name": name, "description": what, "input_schema": takes}}
 	case provider.Chat:
 		body["messages"] = says

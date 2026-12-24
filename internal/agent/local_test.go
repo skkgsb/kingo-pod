@@ -66,6 +66,9 @@ func TestLocalModel(t *testing.T) {
 			t.Errorf("claude: no %q in %v", want, p.Env)
 		}
 	}
+	if s := string(file(p, "claude", "kingo-settings.json")); !strings.Contains(s, `"effortLevel": "medium"`) {
+		t.Errorf("claude, the effort: %s", s)
+	}
 	if strings.Contains(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW") {
 		t.Errorf("claude: a window below %d: %v", claudeWindowMin, p.Env)
 	}

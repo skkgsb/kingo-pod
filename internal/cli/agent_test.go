@@ -106,6 +106,9 @@ func TestKcDryRun(t *testing.T) {
 	if s["autoMemoryDirectory"] != filepath.Join(dir, "ai-memory") {
 		t.Errorf("autoMemoryDirectory %v", s["autoMemoryDirectory"])
 	}
+	if s["effortLevel"] != nil { // Claude Code's own, through OpenRouter
+		t.Errorf("effortLevel %v", s["effortLevel"])
+	}
 	// the mode that asks, in the settings: a mode the student types wins
 	if mode := s["permissions"].(map[string]any)["defaultMode"]; mode != "default" || strings.Contains(r.out, "--permission-mode") {
 		t.Errorf("permission mode %v:\n%s", mode, r.out)

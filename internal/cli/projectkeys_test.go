@@ -206,6 +206,9 @@ func TestKcWithAnthropicKey(t *testing.T) {
 	if env := s["env"].(map[string]any); env["ANTHROPIC_MODEL"] != "" || env["CLAUDE_CODE_SUBAGENT_MODEL"] != "" || env["ANTHROPIC_API_KEY"] != "" {
 		t.Errorf("model settings %v", env)
 	}
+	if s["effortLevel"] != nil {
+		t.Errorf("effortLevel %v", s["effortLevel"])
+	}
 
 	r = l.run("", "kpo", dir)
 	if r.code != 1 || !strings.Contains(r.err, "OpenCode takes only an OpenRouter key, and you have none yet") {

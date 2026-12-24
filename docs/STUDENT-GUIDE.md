@@ -902,6 +902,10 @@ with your key's name. kingo-pod shows the models that are there now. When
 the provider takes your model away, kingo-pod says so at the agent's next
 start.
 
+**To change how much the model thinks in Claude Code,** type `/effort`
+there. With such a key, Claude Code starts at `medium`, as some models do
+not take its usual level `high` and answer with the error 400.
+
 **To see the key's model and the provider's server,** run `kp keys`. If
 the provider offers OpenAI's Chat Completions API or Anthropic's Messages
 API, n8n gets the key too, at that address. `kp keys add --help` shows how

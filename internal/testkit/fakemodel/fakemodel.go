@@ -48,6 +48,7 @@ type Note struct {
 	Results []string
 	Saw     []string // the words of Look in the request
 	Tools   []string // the names of the tools the request offered
+	Effort  string   // how much the model should think, in a request to the Messages API
 	body    []byte
 }
 
@@ -142,6 +143,9 @@ type request struct {
 	Tools    []struct {
 		Name string `json:"name"`
 	} `json:"tools"`
+	Output struct {
+		Effort string `json:"effort"`
+	} `json:"output_config"`
 }
 
 // texts returns the text in a content: a string, or a list of blocks.
@@ -301,7 +305,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_1", "name": bash,
 			"input": map[string]string{"command": s.Probe, "description": "Run the probe of the CI"}}}
 	}
-	s.note(Note{Path: path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: names, body: body})
+	s.note(Note{Path: path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: names, Effort: req.Output.Effort, body: body})
 	model := req.Model
 	if model == "" {
 		model = "stand-in"

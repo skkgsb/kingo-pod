@@ -63,9 +63,15 @@ func TestNamedProvider(t *testing.T) {
 	if p.Profile.Upstream != "https://api.kt.example.com/anthropic" || p.Profile.Name != "kingo-claude-kt-ai-mba-2027-key" {
 		t.Errorf("claude, the profile: %+v", p.Profile)
 	}
-	var settings struct{ Env map[string]string }
+	var settings struct {
+		Env         map[string]string
+		EffortLevel string
+	}
 	if err := json.Unmarshal(file(p, "claude", "kingo-settings.json"), &settings); err != nil {
 		t.Fatal(err)
+	}
+	if settings.EffortLevel != "medium" {
+		t.Errorf("claude, the effort: %q", settings.EffortLevel)
 	}
 	if settings.Env["ANTHROPIC_MODEL"] != "deepseek-chat" || settings.Env["CLAUDE_CODE_SUBAGENT_MODEL"] != "deepseek-chat" {
 		t.Errorf("claude, the model: %v", settings.Env)

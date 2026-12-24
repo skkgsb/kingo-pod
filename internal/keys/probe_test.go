@@ -109,6 +109,10 @@ func TestTryTool(t *testing.T) {
 		if tools, _ := asked["tools"].([]any); asked["model"] != "qwen" || len(tools) != 1 {
 			t.Errorf("%s asked %v", api, asked)
 		}
+		// Claude Code's level of thinking, only in its API
+		if out, _ := asked["output_config"].(map[string]any); (out["effort"] == ClaudeEffort) != (api == provider.Messages) {
+			t.Errorf("%s, the effort: %v", api, asked)
+		}
 	}
 	for _, words := range []string{`{"content":[{"type":"text","text":"Sunny."}]}`, `{"choices":[{"message":{"content":"Sunny."}}]}`, `{"output":[{"type":"message"}]}`} {
 		if answer = words; !errors.Is(try(provider.Chat), ErrNoTool) {
