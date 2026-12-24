@@ -708,7 +708,7 @@ func TestUpWithAnotherCourse(t *testing.T) {
 	f := &fake{ps: psOf(first, "ai-mba-2027", "running")}
 	err := newManager(t, f).Up(context.Background(), c)
 	var other *OtherCourseError
-	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"ai-mba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course can run at a time") {
+	if !errors.As(err, &other) || !slices.Equal(other.Courses, []string{"ai-mba-2027"}) || !strings.Contains(err.Error(), "Only the apps of one course or project can run at a time") {
 		t.Fatalf("got %v", err)
 	}
 	if len(f.called("run")) != 0 {

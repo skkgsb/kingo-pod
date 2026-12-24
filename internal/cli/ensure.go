@@ -16,21 +16,21 @@ import (
 // finishes an update that stopped (plan of step 3).
 func (a *App) ensure(p *project.Project) (*project.Course, *course.Spec, error) {
 	c, spec := a.projectCourse(p)
-	placed, err := a.place(p, c)
+	placed, err := a.place(p, c, spec)
 	if err != nil {
 		return nil, nil, err
 	}
-	if spec != nil {
+	if c != nil && spec != nil {
 		a.sayCourse(p, spec, placed)
 		p.CourseVersion = spec.Version
 	}
 	return c, spec, nil
 }
 
-// place puts kingo's files and the course c into p (project.Ensure), and
-// says what kingo found there.
-func (a *App) place(p *project.Project, c *project.Course) (project.Placed, error) {
-	res, err := project.Ensure(p.Dir, p.ID, p.AgentsMD, a.Now(), c)
+// place puts kingo's files and the course c into p, with what spec says
+// of p's apps (project.Ensure), and says what kingo found there.
+func (a *App) place(p *project.Project, c *project.Course, spec *course.Spec) (project.Placed, error) {
+	res, err := project.Ensure(p.Dir, p.ID, p.AgentsMD, a.Now(), c, briefApps(p, spec))
 	if err != nil {
 		return project.Placed{}, err
 	}
@@ -42,12 +42,12 @@ func (a *App) place(p *project.Project, c *project.Course) (project.Placed, erro
 }
 
 // projectCourse is the course of p as Ensure takes it, and its
-// kingo-course.toml; nil, nil for a project without a course. A course
-// that is not on this laptop (or only older than the project's) gives a
+// kingo-course.toml; without a course nil, and p's own apps as such a spec
+// (ownSpec). A course that is not on this laptop (or only older than the project's) gives a
 // Course without Dir: the project starts without the course's files.
 func (a *App) projectCourse(p *project.Project) (*project.Course, *course.Spec) {
 	if p.Course == "" {
-		return nil, nil
+		return nil, ownSpec(p)
 	}
 	c := &project.Course{Name: p.Course, Written: a.Places.Written(p.ID)}
 	in, err := course.Installed(a.Places.Courses(), p.Course)
@@ -67,7 +67,6 @@ func (a *App) projectCourse(p *project.Project) (*project.Course, *course.Spec) 
 		}
 	}
 	c.Title, c.Version, c.Dir, c.Lines = in.Spec.Title, in.Spec.Version, in.Dir, in.Spec.Ignore.Lines
-	c.Apps, c.Rights, c.MetabaseAI = in.Spec.Apps.On, rightsIn(p, &in.Spec), metabaseAIIn(p.MetabaseAI, &in.Spec)
 	c.New = p.CourseVersion != in.Spec.Version
 	return c, &in.Spec
 }

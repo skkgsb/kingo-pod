@@ -27,29 +27,24 @@ func metabaseAIIn(choice string, spec *course.Spec) bool {
 	return spec != nil && spec.Apps.MetabaseAI
 }
 
-// metabaseCourse is the spec of p's course, as on this laptop, if its
-// apps have Metabase.
-func (a *App) metabaseCourse(p *project.Project) (*course.Spec, error) {
-	if p.Course == "" {
-		return nil, fmt.Errorf("the project %s has no course, so it has no Metabase", p.Name)
-	}
-	in, err := course.Installed(a.Places.Courses(), p.Course)
-	if err != nil {
+// metabaseSpec is the spec that p's apps come from (appsFrom), if they have
+// Metabase.
+func (a *App) metabaseSpec(p *project.Project) (*course.Spec, error) {
+	spec := a.appsSpec(p)
+	if spec == nil && p.Course != "" { // why it cannot be read
+		_, _, err := a.appsFrom(p)
 		return nil, err
 	}
-	if in == nil {
-		return nil, notOnLaptop(p)
+	if spec == nil || !spec.HasApp("metabase") {
+		return nil, fmt.Errorf("%s has no Metabase", whose(p))
 	}
-	if !in.Spec.HasApp("metabase") {
-		return nil, fmt.Errorf("the course %s has no Metabase", p.Course)
-	}
-	return &in.Spec, nil
+	return spec, nil
 }
 
 // setMetabaseAI turns Metabase's AI on or off for p, from the next start
 // of the apps.
 func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Project, on bool) error {
-	spec, err := a.metabaseCourse(p)
+	spec, err := a.metabaseSpec(p)
 	if err != nil {
 		return err
 	}

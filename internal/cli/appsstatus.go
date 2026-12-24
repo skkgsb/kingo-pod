@@ -130,7 +130,7 @@ func (a *App) appsFinding(al *appsLook, total uint64) finding {
 	switch {
 	case al == nil:
 	case errors.Is(al.err, apps.ErrNoPodman):
-		return finding{warn, fmt.Sprintf("The apps of %s need Podman, which is not on this laptop. Until you get it, kpc starts the agent without the apps. Get it with %s", al.c.Name, a.podmanHow())}
+		return finding{warn, fmt.Sprintf("The apps of %s need Podman, which is not on this laptop. Until you get it, kpc starts the agent without the apps. Get it with %s", al.c.Title(), a.podmanHow())}
 	case al.machine != nil:
 		return memoryFinding(al.c, *al.machine, total, true)
 	}
@@ -145,12 +145,12 @@ func memoryFinding(c apps.Course, mc apps.Machine, total uint64, onlyIfMore bool
 	switch {
 	case mc.Memory == 0 || have >= want:
 		return finding{}
-	case len(memorySizes(have, limit, want, c.Name)) > 0: // what kingo apps offers
-		return finding{warn, fmt.Sprintf("The apps of %s want %s of memory, and Podman's machine has %s. To give it more, run kp apps and choose Give the apps more memory", c.Name, apps.GiB(want), apps.GiB(have))}
+	case len(memorySizes(have, limit, want, c.Title())) > 0: // what kingo apps offers
+		return finding{warn, fmt.Sprintf("The apps of %s want %s of memory, and Podman's machine has %s. To give it more, run kp apps and choose Give the apps more memory", c.Title(), apps.GiB(want), apps.GiB(have))}
 	case onlyIfMore || limit == 0: // the Mac's memory unknown: kingo cannot say
 		return finding{}
 	}
-	return finding{warn, fmt.Sprintf("The apps of %s want %s of memory, and Podman's machine has %s. That is all this Mac can spare, because macOS keeps %s for itself. The apps may be slow. Close the programs that you do not need", c.Name, apps.GiB(want), apps.GiB(have), apps.GiB(apps.MacKeeps))}
+	return finding{warn, fmt.Sprintf("The apps of %s want %s of memory, and Podman's machine has %s. That is all this Mac can spare, because macOS keeps %s for itself. The apps may be slow. Close the programs that you do not need", c.Title(), apps.GiB(want), apps.GiB(have), apps.GiB(apps.MacKeeps))}
 }
 
 // appsRows are the apps in status --all: Podman's version, the set of
@@ -160,9 +160,9 @@ func (a *App) appsRows(al *appsLook) []string {
 		return nil
 	}
 	if al.err != nil || !al.done {
-		return []string{al.c.Name + ": " + a.appsText(al, "")}
+		return []string{al.c.Title() + ": " + a.appsText(al, "")}
 	}
-	out := []string{fmt.Sprintf("%s · the versions of kingo-pod %s · Podman %s", al.c.Name, al.c.From, al.podman)}
+	out := []string{fmt.Sprintf("%s · the versions of kingo-pod %s · Podman %s", al.c.Title(), al.c.From, al.podman)}
 	if mc := al.machine; mc != nil {
 		state := "stopped"
 		if mc.Running {
@@ -201,7 +201,7 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 	}
 	names := make([]string, len(cs))
 	for i, c := range cs {
-		names[i] = c.Name
+		names[i] = c.Title()
 	}
 	who := "The apps of " + strings.Join(names, " and ")
 	m, err := a.manager(cs[0].Name)
@@ -230,10 +230,10 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 			continue
 		}
 		need := c.DiskNeed(missing)
-		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Name, need); err != nil {
+		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Title(), need); err != nil {
 			out = append(out, finding{bad, upper(err.Error())})
 		} else {
-			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start in the course's project. To get them now, run: kp up", c.Name, size(need, 1e9))})
+			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start in the course's project. To get them now, run: kp up", c.Title(), size(need, 1e9))})
 		}
 	}
 	return out

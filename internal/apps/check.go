@@ -92,7 +92,7 @@ func (m *Manager) Pull(ctx context.Context, c Course) error {
 			todo = append(todo, a)
 		}
 	}
-	if err := m.room(ctx, "the apps of "+c.Name, c, todo); err != nil {
+	if err := m.room(ctx, "the apps of "+c.Title(), c, todo); err != nil {
 		return err
 	}
 	var wg sync.WaitGroup

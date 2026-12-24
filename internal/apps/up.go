@@ -70,6 +70,17 @@ type Manager struct {
 	// when it cannot tell. nil: only kp uninstall with its data deletes
 	// images.
 	Needed func() ([]Course, error)
+	// Shown is what the student reads for the name of a course or of a
+	// project's own apps (Course.Shown). nil: the name.
+	Shown func(name string) string
+}
+
+// shown is what the student reads for name.
+func (m *Manager) shown(name string) string {
+	if m.Shown == nil {
+		return name
+	}
+	return m.Shown(name)
 }
 
 // sayMu lets one line through Say at a time: the apps start, answer and
@@ -87,12 +98,13 @@ func (m *Manager) say(format string, args ...any) {
 // as /files-for-apps (Skizze, "Projekt-Ordner").
 const FilesForApps = "files-for-apps"
 
-// OtherCourseError: the apps of another course run. Only one course's apps
-// run at a time (Skizze, "Apps und Ports").
+// OtherCourseError: the apps of another course or project run. Only one's
+// run at a time (Skizze, "Apps und Ports"). Courses are what the student
+// reads for them (Manager.Shown).
 type OtherCourseError struct{ Courses []string }
 
 func (e *OtherCourseError) Error() string {
-	return fmt.Sprintf("the apps of %s are running now. Only the apps of one course can run at a time", strings.Join(e.Courses, " and "))
+	return fmt.Sprintf("the apps of %s are running now. Only the apps of one course or project can run at a time", strings.Join(e.Courses, " and "))
 }
 
 // PortError: a port the course needs is taken by another program.
@@ -115,6 +127,18 @@ func others(list []container, c Course) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// othersRun is an *OtherCourseError while others than c's apps run.
+func (m *Manager) othersRun(have []container, c Course) error {
+	names := others(have, c)
+	if len(names) == 0 {
+		return nil
+	}
+	for i, name := range names {
+		names[i] = m.shown(name)
+	}
+	return &OtherCourseError{Courses: names}
 }
 
 // Runs are the courses whose apps run now: others of no course.
@@ -168,7 +192,7 @@ func (m *Manager) sayEnded(ctx context.Context, names []string) {
 		if k.ExitCode == 137 && slices.Contains(names, k.Name) {
 			// StopAll stops every course's apps: which course's n8n it was
 			a, ok := appOf(k.Name)
-			what := a.Label + " of " + k.Course
+			what := a.Label + " of " + m.shown(k.Course)
 			if !ok { // an app this kp does not know
 				what = k.Name
 			}
@@ -246,8 +270,8 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err != nil {
 		return err
 	}
-	if others := others(have, c); len(others) > 0 {
-		return &OtherCourseError{Courses: others}
+	if err := m.othersRun(have, c); err != nil {
+		return err
 	}
 	// every port first, so that a taken one shows before a long download
 	stopped := false
@@ -681,8 +705,8 @@ func (m *Manager) anew(ctx context.Context, c Course, name string, then func() e
 	if err != nil {
 		return err
 	}
-	if others := others(have, c); len(others) > 0 {
-		return &OtherCourseError{Courses: others}
+	if err := m.othersRun(have, c); err != nil {
+		return err
 	}
 	a, _ := Lookup(name)
 	if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", a.wait(), c.Container(name)); err != nil {

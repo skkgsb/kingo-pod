@@ -329,7 +329,7 @@ func TestAppsUpWithAnotherCourse(t *testing.T) {
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-n8n"],"Id":"a","State":"running","Labels":{"io.kp.course":"om-2027","io.kp.app":"n8n"}}]`}
 	l.podman = f
 	r := l.run("", "up")
-	if r.code != 1 || !strings.Contains(r.err, "the apps of om-2027 are running now. Only the apps of one course can run at a time. Stop them first with: kp down") {
+	if r.code != 1 || !strings.Contains(r.err, "the apps of om-2027 are running now. Only the apps of one course or project can run at a time. Stop them first with: kp down") {
 		t.Fatalf("%d %s %s", r.code, r.out, r.err)
 	}
 	if f.called("run") != 0 {

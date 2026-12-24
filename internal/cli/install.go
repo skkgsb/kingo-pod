@@ -504,7 +504,7 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	}
 	m, err := a.courseManager(c, true)
 	if err != nil {
-		fmt.Fprintf(a.Out, "! The apps of %s need Podman, which is not on this laptop. Get Podman with %s. After that, kpc downloads the apps and starts them.\n", c.Name, a.podmanHow())
+		fmt.Fprintf(a.Out, "! The apps of %s need Podman, which is not on this laptop. Get Podman with %s. After that, kpc downloads the apps and starts them.\n", c.Title(), a.podmanHow())
 		return
 	}
 	// a Mac's machine first: one that stands still cannot say which images
@@ -525,18 +525,18 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 	// the room first, so that the line below does not promise a download
 	// that Pull refuses
 	need := c.DiskNeed(missing)
-	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Name, need); err != nil {
+	if err := a.roomForApps(ctx, a.Laptop(ctx), "the apps of "+c.Title(), need); err != nil {
 		fmt.Fprintf(a.Err, "! %s. Then kpc gets them at its next start in the course's project.\n", upper(err.Error()))
 		return
 	}
-	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Name, size(need, 1e9))
+	fmt.Fprintf(a.Out, "kingo-pod is downloading the apps of %s, about %s. That takes a while …\n", c.Title(), size(need, 1e9))
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, "  "+format+"\n", args...) }
 	if err := m.Pull(ctx, c); err != nil {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
 	have, _, _ := m.Images(ctx, c)
-	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Name, size(have, 1e9))
+	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Title(), size(have, 1e9))
 }
 
 // offerData asks whether to load the course's new course data into

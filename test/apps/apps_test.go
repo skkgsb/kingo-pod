@@ -2036,7 +2036,7 @@ func TestAppsInPodman(t *testing.T) {
 	t.Run("one course's apps at a time", func(t *testing.T) {
 		other := w.course("other-2027", "n8n")
 		code, _, errOut := w.kingo(other, "up")
-		if code != 1 || !strings.Contains(errOut, "the apps of "+c+" are running now. Only the apps of one course can run at a time. Stop them first with: kp down") {
+		if code != 1 || !strings.Contains(errOut, "the apps of "+c+" are running now. Only the apps of one course or project can run at a time. Stop them first with: kp down") {
 			t.Errorf("%d %s", code, errOut)
 		}
 		if len(w.ids("other-2027-preview")) != 0 {

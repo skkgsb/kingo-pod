@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -71,8 +72,8 @@ func rightsHelp(r apps.Rights) string {
 // setRights gives p's agents the rights r in its course's apps, from their
 // next start; the student's choice counts over the course's.
 func (a *App) setRights(l *project.List, p *project.Project, r apps.Rights) error {
-	if p.Course == "" {
-		return fmt.Errorf("the project %s has no course, so its agents reach no apps", p.Name)
+	if p.Course == "" && !a.hasApps(p) {
+		return errors.New(noApps(p))
 	}
 	return a.setRightsFrom(l, p, a.rightsInApps(p), r)
 }
@@ -102,14 +103,14 @@ func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rig
 // student's choice, else the course's ([agents] permissions-in-apps in the
 // version on this laptop), else limited.
 func (a *App) rightsInApps(p *project.Project) apps.Rights {
-	return rightsIn(p, a.courseSpec(p))
+	return rightsIn(p, a.appsSpec(p))
 }
 
-// courseSpec is the spec of p's course, as on this laptop; nil without
-// one.
-func (a *App) courseSpec(p *project.Project) *course.Spec {
+// appsSpec is the spec that p's apps come from, as appsFrom; also of a
+// course without apps. nil without one.
+func (a *App) appsSpec(p *project.Project) *course.Spec {
 	if p.Course == "" {
-		return nil
+		return ownSpec(p)
 	}
 	if in := a.courseOf(p.Course); in != nil {
 		return &in.Spec
@@ -130,24 +131,16 @@ func rightsIn(p *project.Project, spec *course.Spec) apps.Rights {
 	return apps.Limited
 }
 
-// yoursLogins reports whether a project of the course name gives its
-// agents the student's rights: the logins with them stay while one does
+// yoursLogins reports whether the project whose apps are called name gives
+// its agents the student's rights: the logins with them stay while it does
 // (apps.Manager.YoursLogins). ok is false when kingo-pod cannot tell.
 func (a *App) yoursLogins(name string) (yours, ok bool) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return false, false
 	}
-	var spec *course.Spec
-	if in := a.courseOf(name); in != nil {
-		spec = &in.Spec
-	}
-	for i := range l.Projects {
-		if q := &l.Projects[i]; q.Course == name && rightsIn(q, spec) == apps.Full {
-			return true, true
-		}
-	}
-	return false, true
+	p := l.ByApps(name)
+	return p != nil && a.rightsInApps(p) == apps.Full, true
 }
 
 // chooseRights asks which rights p's agents get in the apps; they have

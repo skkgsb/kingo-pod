@@ -74,8 +74,9 @@ type Result struct {
 
 // Ensure puts kingo's files into a project folder: when it becomes a
 // project, and again at each start of an agent, so that new briefing files
-// and skills are found; with a course c, the course's files too. lastSum is
-// the SHA-256 of the AGENTS.md kingo wrote last.
+// and skills are found; with a course c, the course's files too, and with
+// apps ap (nil: none), how the agent reaches them. lastSum is the SHA-256
+// of the AGENTS.md kingo wrote last.
 //
 // kingo runs outside the sandbox, the agent inside, with the project open
 // to it. So Ensure reads and writes through os.Root: no path and no link
@@ -83,7 +84,7 @@ type Result struct {
 // links; Ensure replaces one it finds. Before, an agent could make AGENTS.md
 // a link to kingo's keys file, and kingo copied the keys into
 // ai-briefing/team/, where the agent reads (plan of step 3, part 0).
-func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err error) {
+func Ensure(dir, id, lastSum string, now time.Time, c *Course, ap *Apps) (res Result, err error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return res, err
@@ -110,7 +111,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 		filepath.Join("ai-briefing", "from-kingo-pod", "look-at-pages.md"): tools.Briefing,
 		filepath.Join("ai-briefing", "from-kingo-pod", "uv-and-pnpm.md"):   tools.PackagesBriefing,
 	}
-	if c != nil && len(c.Apps) > 0 {
+	if ap != nil {
 		write[filepath.Join(appsSkillDir, "SKILL.md")] = appsSkill
 	}
 	for _, name := range slices.Sorted(maps.Keys(write)) {
@@ -145,7 +146,7 @@ func Ensure(dir, id, lastSum string, now time.Time, c *Course) (res Result, err 
 	if err != nil {
 		return res, err
 	}
-	res.Sum, n, err = writeAgentsMD(root, id, lastSum, now, c)
+	res.Sum, n, err = writeAgentsMD(root, id, lastSum, now, c, ap)
 	note(n)
 	if err != nil {
 		return res, err
@@ -223,8 +224,8 @@ func sha(data []byte) string {
 // writeAgentsMD writes AGENTS.md, the entry for every agent (Skizze:
 // "CLAUDE.md fällt weg"). An AGENTS.md kingo did not write, or one changed
 // since, moves into ai-briefing/team/, where the agent still reads it.
-func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course) (sum, note string, err error) {
-	text := agentsMD(id, BriefingIn(root), c)
+func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course, ap *Apps) (sum, note string, err error) {
+	text := agentsMD(id, BriefingIn(root), c, ap)
 	old, err := readOwn(root, "AGENTS.md")
 	switch {
 	case err == nil && string(old) == text:
@@ -248,7 +249,7 @@ func writeAgentsMD(root *os.Root, id, lastSum string, now time.Time, c *Course) 
 			return "", "", err
 		}
 		note = fmt.Sprintf("kingo-pod writes AGENTS.md. The text that was in it is now in %s, where the agent reads it too.", filepath.ToSlash(keep))
-		text = agentsMD(id, BriefingIn(root), c)
+		text = agentsMD(id, BriefingIn(root), c, ap)
 	}
 	if err := fsx.WriteFileIn(root, "AGENTS.md", []byte(text), 0o644, 0o755); err != nil {
 		return "", "", err
@@ -314,7 +315,7 @@ func BriefingIn(root *os.Root) []string {
 // Runde 9), so the text says in words which files to read, and kingo lists
 // them under instructions in OpenCode's config too. With a course c, it
 // names the course and its folders (plan of step 3).
-func agentsMD(id string, briefing []string, c *Course) string {
+func agentsMD(id string, briefing []string, c *Course, ap *Apps) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n# This project\n\n", Header(id))
 	b.WriteString("You work with a student in this folder")
@@ -348,8 +349,8 @@ kingo-pod commits the student's files before and after each session. What kingo-
 	for _, f := range briefing {
 		b.WriteString(atLine(f))
 	}
-	if c != nil && len(c.Apps) > 0 {
-		b.WriteString(appsSection(c))
+	if ap != nil {
+		b.WriteString(appsSection(ap))
 	}
 	b.WriteString(`
 ## Where the last session stopped
@@ -530,14 +531,18 @@ func linkSkills(root *os.Root) error {
 	return nil
 }
 
-// appsSection tells the agent how it reaches the apps of the course c
-// (plan of step 4, part 4c): each on its port, nothing else, with c's
+// appsSection tells the agent how it reaches the project's apps ap
+// (plan of step 4, part 4c): each on its port, nothing else, with its
 // Rights and, with MetabaseAI, Metabase's Agent API; the skill
 // use-the-apps has the recipes.
-func appsSection(c *Course) string {
-	names, yours := c.Apps, c.Rights == apps.Full
+func appsSection(ap *Apps) string {
+	names, yours := ap.On, ap.Rights == apps.Full
+	head, data := "\n## The apps of this course\n\nThe course brings apps", "the course's data"
+	if !ap.Course {
+		head, data = "\n## The apps of this project\n\nThis project has apps", "the student's data"
+	}
 	var b strings.Builder
-	b.WriteString("\n## The apps of this course\n\nThe course brings apps that run on this laptop, each with its own data: PostgreSQL")
+	b.WriteString(head + " that run on this laptop, each with its own data: PostgreSQL")
 	for _, a := range names {
 		if app, ok := apps.Lookup(a); ok {
 			b.WriteString(", " + app.Label)
@@ -598,7 +603,7 @@ func appsSection(c *Course) string {
 		} else {
 			b.WriteString("Make questions and dashboards on the database `" + apps.MetabaseAgentsDB + "`, where you are the role `agent`, and keep them in the collection `" + apps.MetabaseAgentsCollection + "`, where the student finds them. The connection `classroom` and the student's collections are not yours.\n")
 		}
-		if c.MetabaseAI {
+		if ap.MetabaseAI {
 			b.WriteString("- Metabase's AI is on, so its Agent API is there too, made for agents: `$METABASE_URL/api/agent/`, with the same header and the same rights. Search the tables, metrics and questions there first, then query them; the skill /use-the-apps has it.\n")
 		}
 	}
@@ -614,9 +619,9 @@ func appsSection(c *Course) string {
 		b.WriteString("- Langflow: its API at `$LANGFLOW_BASE_URL/api/v1/`, with the header `x-api-key: $LANGFLOW_API_KEY`. The project's keys are global variables named like their kind, such as `openrouter`; the OpenRouter key is also `" + apps.OpenRouterVariable + "`, the name older flows use. A flow that uses the key of a provider named by its address needs that address in its component too, such as the base URL of the OpenAI component: take it from the course's flows, or ask the student.\n")
 	}
 	if yours {
-		b.WriteString("- PostgreSQL: run `psql`; you are the role `" + apps.AgentYoursRole + "` in the database `classroom`, with the rights of the roles `student` and `agent`: you read and change the course's data in the schema `public`, and make tables in the schema `project`.")
+		b.WriteString("- PostgreSQL: run `psql`; you are the role `" + apps.AgentYoursRole + "` in the database `classroom`, with the rights of the roles `student` and `agent`: you read and change " + data + " in the schema `public`, and make tables in the schema `project`.")
 	} else {
-		b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read the course's data in the schema `public`; make your own tables only in the schema `project`.")
+		b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read " + data + " in the schema `public`; make your own tables only in the schema `project`.")
 	}
 	b.WriteString(" When `psql --version` names kingo-pod, it is kingo-pod's small psql: SQL, and of the backslash commands only those `psql --help` names.\n")
 	b.WriteString("- The apps' pages are for the student, in the browser; look and clickthrough do not open them.\n")
@@ -637,10 +642,10 @@ func networkURL(name string) string {
 
 var appsSkill = `---
 name: use-the-apps
-description: Recipes for the course's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), Metabase's API (SQL, questions, dashboards) and its Agent API, and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow, Metabase or the database.
+description: Recipes for the project's apps on this laptop: n8n's API (workflows, executions, webhooks, a node that runs code in Jupyter), Langflow's API (flows, running a flow), Metabase's API (SQL, questions, dashboards) and its Agent API, and PostgreSQL with psql. Use it when the student asks you to look into, build or change something in n8n, Langflow, Metabase or the database.
 ---
 
-# Use the apps of the course
+# Use the project's apps
 
 kingo-pod started you with the apps' addresses and your keys in your environment. Use them from there, as ` + "`$N8N_API_KEY`" + ` and the others: never write a key itself into a file, a workflow or a flow, where it would land in git and in what the student hands in.
 
@@ -666,7 +671,7 @@ curl -s -H "$H" "$N8N_BASE_URL/api/v1/credentials"                  # their name
 
 ### Code in Jupyter, from a workflow
 
-If the course has Jupyter, n8n has the credential ` + "`" + apps.CredJupyter + "`" + ` (Bearer Auth), and a workflow runs code in Jupyter's kernel through jupyter-mcp. Its address in n8n is in ` + "`$N8N_JUPYTER_MCP_URL`" + `, ` + "`" + networkURL("jupyter") + "/mcp`" + `: Jupyter's name in the course's network, which n8n reaches; ` + "`$JUPYTER_URL`" + ` is this laptop's address, which n8n does not reach. The node, with the credential's ID from the list:
+If Jupyter is among the apps, n8n has the credential ` + "`" + apps.CredJupyter + "`" + ` (Bearer Auth), and a workflow runs code in Jupyter's kernel through jupyter-mcp. Its address in n8n is in ` + "`$N8N_JUPYTER_MCP_URL`" + `, ` + "`" + networkURL("jupyter") + "/mcp`" + `: Jupyter's name in the course's network, which n8n reaches; ` + "`$JUPYTER_URL`" + ` is this laptop's address, which n8n does not reach. The node, with the credential's ID from the list:
 
 ` + "```" + `json
 {"name": "Jupyter", "type": "@n8n/n8n-nodes-langchain.mcpClient", "typeVersion": 1.1, "position": [400, 0],
@@ -682,7 +687,7 @@ If the course has Jupyter, n8n has the credential ` + "`" + apps.CredJupyter + "
 
 ### A Langflow flow, from a workflow
 
-If the course has Langflow, n8n has the credential ` + "`" + apps.CredLangflow + "`" + ` (Header Auth, a key of Langflow's), only for Langflow's name in the course's network. An HTTP Request node runs a flow, with the flow's id from Langflow's list and the credential's ID from n8n's:
+If Langflow is among the apps, n8n has the credential ` + "`" + apps.CredLangflow + "`" + ` (Header Auth, a key of Langflow's), only for Langflow's name in the apps' network. An HTTP Request node runs a flow, with the flow's id from Langflow's list and the credential's ID from n8n's:
 
 ` + "```" + `json
 {"name": "Run flow", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [400, 0],
@@ -746,7 +751,7 @@ curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/execute-sql" -d '{"d
 ` + "`psql`" + ` needs no arguments: the variables ` + "`PGHOST`" + `, ` + "`PGPORT`" + `, ` + "`PGUSER`" + `, ` + "`PGDATABASE`" + ` and ` + "`PGPASSWORD`" + ` hold the way in.
 
 ` + "```" + `sh
-psql -c '\dt public.*'                                   # the course's tables
+psql -c '\dt public.*'                                   # the course's tables, or the student's own
 psql -c 'SELECT * FROM public.<table> LIMIT 5'
 psql -c 'CREATE TABLE project.results (id serial PRIMARY KEY, note text)'
 ` + "```" + `

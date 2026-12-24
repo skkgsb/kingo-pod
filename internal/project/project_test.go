@@ -34,7 +34,7 @@ func newProject(t *testing.T, dir string) (id, sum string) {
 	t.Helper()
 	os.MkdirAll(dir, 0o755)
 	id = NewID()
-	res, err := Ensure(dir, id, "", now, nil)
+	res, err := Ensure(dir, id, "", now, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestEnsure(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, NotesFile), []byte("We stopped at step 3.\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "rules.md"), []byte("Use English.\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "ai-briefing", "team", "my notes.md"), []byte("x\n"), 0o644)
-	res, err := Ensure(dir, id, sum, now, nil)
+	res, err := Ensure(dir, id, sum, now, nil, nil)
 	sum2, notes := res.Sum, res.Notes
 	if err != nil || len(notes) != 0 {
 		t.Fatalf("%v %v", notes, err)
@@ -179,7 +179,7 @@ func TestEnsure(t *testing.T) {
 
 	// the student changed AGENTS.md: their text moves to team/
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(Header(id)+"\nAlways answer in German.\n"), 0o644)
-	res, err = Ensure(dir, id, sum2, now, nil)
+	res, err = Ensure(dir, id, sum2, now, nil, nil)
 	notes = res.Notes
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("%v %v", notes, err)
@@ -194,7 +194,7 @@ func TestEnsureKeepsAForeignAgentsMD(t *testing.T) {
 	dir := filepath.Join(home(t), "thesis")
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Our rules\n"), 0o644)
-	res, err := Ensure(dir, NewID(), "", now, nil)
+	res, err := Ensure(dir, NewID(), "", now, nil, nil)
 	notes := res.Notes
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("%v %v", notes, err)
@@ -236,7 +236,7 @@ func TestLinkSkills(t *testing.T) {
 	own := filepath.Join(dir, ".claude", "skills", "mine")
 	os.MkdirAll(own, 0o755)
 	os.Symlink("../../ai-skills/team/gone", filepath.Join(dir, ".claude", "skills", "gone"))
-	if _, err := Ensure(dir, id, sum, now, nil); err != nil {
+	if _, err := Ensure(dir, id, sum, now, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	links := map[string]string{}
@@ -430,7 +430,7 @@ func TestEnsureReplacesLinks(t *testing.T) {
 	link(out, filepath.Join("ai-sessions", "claude"))
 	link(out, filepath.Join("ai-skills", "from-kingo-pod", "write-notes-for-next-session"))
 
-	res, err := Ensure(dir, id, sum, now, nil)
+	res, err := Ensure(dir, id, sum, now, nil, nil)
 	notes := res.Notes
 	if err != nil {
 		t.Fatal(err)
@@ -460,7 +460,7 @@ func TestEnsureReplacesLinks(t *testing.T) {
 	// a skill or a briefing file that leads out: not listed, not linked
 	os.Symlink(out, filepath.Join(dir, "ai-skills", "team", "evil"))
 	os.WriteFile(filepath.Join(out, "SKILL.md"), []byte("---\nname: evil\n---\n"), 0o644)
-	if _, err := Ensure(dir, id, "", now, nil); err != nil {
+	if _, err := Ensure(dir, id, "", now, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".claude", "skills", "evil")); err == nil {
@@ -574,8 +574,8 @@ func TestCourseReservesKingosFiles(t *testing.T) {
 	h := home(t)
 	dir := filepath.Join(h, "practice")
 	os.MkdirAll(dir, 0o755)
-	c := &Course{Name: "ai-mba-2027", Apps: []string{"n8n"}, Written: filepath.Join(h, "written.toml")}
-	if _, err := Ensure(dir, "id1", "", now, c); err != nil {
+	c := &Course{Name: "ai-mba-2027", Written: filepath.Join(h, "written.toml")}
+	if _, err := Ensure(dir, "id1", "", now, c, &Apps{On: []string{"n8n"}, Course: true}); err != nil {
 		t.Fatal(err)
 	}
 	n := 0

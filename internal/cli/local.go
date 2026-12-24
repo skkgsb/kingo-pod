@@ -417,7 +417,7 @@ const appPortWhy = "is one of the course's apps (n8n, Langflow and others), and 
 // the apps of a course on this laptop answer (appPorts); the sandbox
 // would open that app to the agent.
 func (m *models) appPortOf(p provider.Provider) (int, bool) {
-	taken := appPorts(m.courses())
+	taken := appPorts(m.courses(), m.projects())
 	ports := p.Ports()
 	if i := slices.IndexFunc(ports, func(n int) bool { return slices.Contains(taken, n) }); i >= 0 {
 		return ports[i], true

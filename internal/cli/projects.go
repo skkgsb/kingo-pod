@@ -494,15 +494,6 @@ func (a *App) usedOrFirst(l *project.List, keep func(*project.Project) bool) *pr
 	return nil
 }
 
-// hasApps: p's course is on this laptop and has apps.
-func (a *App) hasApps(p *project.Project) bool {
-	if p.Course == "" {
-		return false
-	}
-	c := a.courseOf(p.Course)
-	return c != nil && c.Spec.HasApps()
-}
-
 // pickApps is the project kp up takes without a folder: the one whose
 // folder the student is in, else the one used last whose course has apps,
 // else the first such; nil if none.
@@ -581,8 +572,8 @@ func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *proj
 		}
 		var withApps []string
 		for i := range l.Projects {
-			if p := &l.Projects[i]; !slices.Contains(withApps, p.Course) && a.hasApps(p) {
-				withApps = append(withApps, p.Course)
+			if p := &l.Projects[i]; !slices.Contains(withApps, p.AppsName()) && a.hasApps(p) {
+				withApps = append(withApps, p.AppsName())
 			}
 		}
 		if len(withApps) < 2 {
@@ -590,7 +581,7 @@ func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *proj
 		}
 		if m, err := a.manager(""); err == nil {
 			if runs, err := m.Runs(ctx); err == nil {
-				if p := a.usedOrFirst(l, func(p *project.Project) bool { return p.Course != "" && slices.Contains(runs, p.Course) }); p != nil {
+				if p := a.usedOrFirst(l, func(p *project.Project) bool { return p.AppsName() != "" && slices.Contains(runs, p.AppsName()) }); p != nil {
 					return p
 				}
 			}
@@ -1010,7 +1001,7 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if spec := a.courseSpec(&p); spec != nil {
+	if spec := a.appsSpec(&p); spec != nil {
 		if rightsIn(&p, spec) == apps.Full {
 			parts = append(parts, "full permissions in the apps")
 		}
@@ -1069,7 +1060,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	var rights []choice
-	spec := a.courseSpec(p)
+	spec := a.appsSpec(p)
 	now := rightsIn(p, spec)
 	if p.Course != "" {
 		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})

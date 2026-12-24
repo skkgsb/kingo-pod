@@ -57,10 +57,10 @@ func (a *App) undoCmd() *cobra.Command {
 type undoing struct {
 	p        *project.Project
 	outOfGit []string
-	spec     *course.Spec // nil while the course is not on this laptop
+	spec     *course.Spec // nil while the course is not on this laptop; without a course, of p's own apps (ownSpec)
 	c        *apps.Course // nil: no apps, or they cannot run here (appsErr)
 	m        *apps.Manager
-	appsErr  error // why c is nil although the course has apps
+	appsErr  error // why c is nil although p has apps
 }
 
 // undoingFor is what kingo undo works on in the project p.
@@ -82,7 +82,7 @@ func (a *App) undoingFor(p *project.Project) *undoing {
 	return u
 }
 
-// hasApps reports whether the course has apps, whether they can run or not.
+// hasApps reports whether the project has apps, whether they can run or not.
 func (u *undoing) hasApps() bool { return u.spec != nil && u.spec.HasApps() }
 
 // name names whose moments these are: the course's, or the project's
@@ -245,13 +245,13 @@ func (a *App) save(ctx context.Context, t toBackUp) (backup.About, error) {
 // appsReady starts the course's apps, if they do not run.
 func (a *App) appsReady(ctx context.Context, u *undoing) error {
 	if u.c == nil {
-		return cmp.Or(u.appsErr, fmt.Errorf("the course %s has no apps", u.p.Course))
+		return cmp.Or(u.appsErr, errors.New(noApps(u.p)))
 	}
 	switch err := a.upInstead(ctx, u.m, *u.c, a.upLocked(ctx, u.m, *u.c)); {
 	case errors.Is(err, errNotChanged):
-		return fmt.Errorf("the apps of %s must run for this", u.c.Name)
+		return fmt.Errorf("the apps of %s must run for this", u.c.Title())
 	case err != nil:
-		return fmt.Errorf("the apps of %s did not start: %w", u.c.Name, err)
+		return fmt.Errorf("the apps of %s did not start: %w", u.c.Title(), err)
 	}
 	return nil
 }

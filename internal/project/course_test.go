@@ -65,7 +65,12 @@ var v1 = map[string]string{
 
 func ensureCourse(t *testing.T, dir, id string, c *Course) Result {
 	t.Helper()
-	res, err := Ensure(dir, id, "", now, c)
+	return ensureApps(t, dir, id, c, nil)
+}
+
+func ensureApps(t *testing.T, dir, id string, c *Course, ap *Apps) Result {
+	t.Helper()
+	res, err := Ensure(dir, id, "", now, c, ap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +350,7 @@ func TestCourseUpdateStopped(t *testing.T) {
 	data := filepath.Join(dir, "course-material", "data")
 	os.Chmod(data, 0o555)
 	c := tc.version("1.1.0", true, v2)
-	if _, err := Ensure(dir, id, "", now, c); err == nil {
+	if _, err := Ensure(dir, id, "", now, c, nil); err == nil {
 		t.Fatal("no error")
 	}
 	if after, _ := os.ReadFile(tc.written); string(after) != string(before) {
@@ -471,8 +476,8 @@ func TestCourseWithApps(t *testing.T) {
 	if _, err := os.Stat(skill); err == nil {
 		t.Error("the skill without apps")
 	}
-	c.Apps = []string{"n8n"}
-	ensureCourse(t, dir, id, c)
+	ap := &Apps{On: []string{"n8n"}, Course: true}
+	ensureApps(t, dir, id, c, ap)
 	agents := read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"## The apps of this course", "PostgreSQL, n8n.", "`$N8N_BASE_URL/api/v1/`", "`X-N8N-API-KEY: $N8N_API_KEY`", "the schema `project`", "/use-the-apps"} {
 		if !strings.Contains(agents, want) {
@@ -493,8 +498,8 @@ func TestCourseWithApps(t *testing.T) {
 	}
 	// every app by its name, Jupyter's way for the agent and for n8n
 	// (part 6o)
-	c.Apps = []string{"n8n", "langflow", "qdrant", "cloudbeaver", "jupyter", "mail", "metabase"}
-	ensureCourse(t, dir, id, c)
+	ap.On = []string{"n8n", "langflow", "qdrant", "cloudbeaver", "jupyter", "mail", "metabase"}
+	ensureApps(t, dir, id, c, ap)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"PostgreSQL, n8n, Langflow, Qdrant, CloudBeaver, Jupyter, Mail, Metabase.", "your MCP server `jupyter`", "`$N8N_JUPYTER_MCP_URL`", "the credential `Jupyter (run code)`", "`api-key: $QDRANT_API_KEY`", "In n8n it is the credential `Qdrant (vector search)`", "CloudBeaver is the student's page", "`X-API-Key: $METABASE_API_KEY`", "the database `classroom (agents)`", "the collection `Made by the agents`", "`n8n_workshop_mail`",
 		// the names in the course's network, the way to Langflow and the
@@ -509,8 +514,8 @@ func TestCourseWithApps(t *testing.T) {
 		t.Errorf("AGENTS.md names the Agent API with Metabase's AI off:\n%s", agents)
 	}
 	// with Metabase's AI on: its Agent API (Frank, 21 Dec 2026)
-	c.MetabaseAI = true
-	ensureCourse(t, dir, id, c)
+	ap.MetabaseAI = true
+	ensureApps(t, dir, id, c, ap)
 	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "`$METABASE_URL/api/agent/`") {
 		t.Errorf("AGENTS.md with Metabase's AI lacks the Agent API:\n%s", agents)
 	}
@@ -519,8 +524,8 @@ func TestCourseWithApps(t *testing.T) {
 		t.Errorf("the skill lacks the Agent API, or the node for Jupyter or Langflow:\n%s", s)
 	}
 	// with the student's rights (Frank, 19 Dec 2026)
-	c.Rights = apps.Full
-	ensureCourse(t, dir, id, c)
+	ap.Rights = apps.Full
+	ensureApps(t, dir, id, c, ap)
 	agents = read(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"The student gave you full permissions in the apps", "Ask the student before you change or delete",
 		"Your key may do all that the API offers", "Your key may do what the student's account may, in every database", "the role `agent_yours`", "the rights of the roles `student` and `agent`", "also when it holds a mailbox of the student's own"} {
@@ -535,10 +540,59 @@ func TestCourseWithApps(t *testing.T) {
 		t.Errorf("AGENTS.md with full lacks the Agent API:\n%s", agents)
 	}
 	// the AI off again: the line goes
-	c.MetabaseAI = false
-	ensureCourse(t, dir, id, c)
+	ap.MetabaseAI = false
+	ensureApps(t, dir, id, c, ap)
 	if agents := read(t, filepath.Join(dir, "AGENTS.md")); strings.Contains(agents, "Agent API") {
 		t.Errorf("AGENTS.md keeps the Agent API with Metabase's AI off:\n%s", agents)
+	}
+}
+
+// A project without a course whose apps the student chose: the same
+// section and skill, without a word of a course.
+func TestOwnApps(t *testing.T) {
+	dir := filepath.Join(home(t), "thesis")
+	id, _ := newProject(t, dir)
+	for _, r := range []apps.Rights{apps.Limited, apps.Full} {
+		ensureApps(t, dir, id, nil, &Apps{On: []string{"n8n", "metabase"}, Rights: r})
+		agents := read(t, filepath.Join(dir, "AGENTS.md"))
+		_, section, ok := strings.Cut(agents, "## The apps of this project\n")
+		section, _, _ = strings.Cut(section, "\n## ")
+		if !ok || !strings.Contains(section, "This project has apps that run on this laptop") || !strings.Contains(section, "the student's data in the schema `public`") {
+			t.Errorf("%s: AGENTS.md:\n%s", r, agents)
+		}
+		if strings.Contains(section, "this course") || strings.Contains(section, "the course's") {
+			t.Errorf("%s: a course in a project without one:\n%s", r, section)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ai-skills", "from-kingo-pod", "use-the-apps", "SKILL.md")); err != nil {
+		t.Error(err)
+	}
+}
+
+// The name of a project's apps: its course's, else one of its own that no
+// course can have; ByApps finds the project by it.
+func TestAppsName(t *testing.T) {
+	l := &List{Projects: []Project{
+		{Name: "abp", ID: "aaaaaaaaaa", Course: "ai-mba-2027"},
+		{Name: "thesis", ID: "bbbbbbbbbb"},
+		{Name: "odd", ID: "x"}, // projects.toml changed by hand
+	}}
+	for i, want := range []string{"ai-mba-2027", "own--bbbbbbbbbb", ""} {
+		p := &l.Projects[i]
+		if got := p.AppsName(); got != want {
+			t.Errorf("%s: %q", p.Name, got)
+		}
+		if want != "" && l.ByApps(want) != p {
+			t.Errorf("ByApps(%s): %v", want, l.ByApps(want))
+		}
+	}
+	if course.CheckName("own--bbbbbbbbbb") == nil {
+		t.Error("a course may have the name of a project's own apps")
+	}
+	for _, name := range []string{"", "own--", "own--aaaaaaaaaa", "own--x", "gone"} { // the first ID has a course
+		if p := l.ByApps(name); p != nil {
+			t.Errorf("ByApps(%q): %s", name, p.Name)
+		}
 	}
 }
 

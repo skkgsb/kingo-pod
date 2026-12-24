@@ -5,6 +5,7 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -376,7 +377,13 @@ func VariantsOf(from, app string) []string {
 
 // Course is what kingo needs of a course to run its apps.
 type Course struct {
-	Name   string   // as kingo keeps it: "ai-mba-2027", or "ai-mba-2027-preview"
+	// Name is what kingo-pod keeps the apps by (project.AppsName):
+	// "ai-mba-2027", "ai-mba-2027-preview", or for a project's own apps
+	// "own--" and the project's ID.
+	Name string
+	// Shown is what the student reads for a Name they do not know: the
+	// name of the project whose own apps these are. "" for Name.
+	Shown  string
 	Offset int      // port-offset
 	On     []string // the chosen apps, without PostgreSQL
 	From   string   // the set of versions
@@ -409,6 +416,18 @@ type Course struct {
 	YoursLogins bool
 	// MetabaseAI: Metabase's AI is on ([apps] metabase-ai).
 	MetabaseAI bool
+}
+
+// Title is what kingo-pod calls the course or the project to the student.
+func (c Course) Title() string { return cmp.Or(c.Shown, c.Name) }
+
+// Whose says whose apps these are: "the course ai-mba-2027", or "the
+// project thesis" for its own.
+func (c Course) Whose() string {
+	if c.Shown != "" {
+		return "the project " + c.Shown
+	}
+	return "the course " + c.Name
 }
 
 // Key is a key of the project that apps get: in n8n a credential, in
@@ -525,12 +544,12 @@ func (c Course) networkNames(app string) []string {
 func (c Course) Image(app string) (Image, error) {
 	set, ok := sets[c.From]
 	if !ok {
-		return Image{}, fmt.Errorf("the course %s needs the app versions of kingo-pod %s, and this kingo-pod does not know them. Get a newer kingo-pod with: kp update", c.Name, c.From)
+		return Image{}, fmt.Errorf("%s needs the app versions of kingo-pod %s, and this kingo-pod does not know them. Get a newer kingo-pod with: kp update", c.Whose(), c.From)
 	}
 	if v := c.Variants[app]; v != "" {
 		img, ok := set[app+":"+v]
 		if !ok { // the course was checked by another kingo-pod (code review of 6m)
-			return Image{}, fmt.Errorf("the course %s chooses the variant %s of %s, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update", c.Name, v, app)
+			return Image{}, fmt.Errorf("%s chooses the variant %s of %s, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update", c.Whose(), v, app)
 		}
 		return img, nil
 	}

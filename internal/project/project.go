@@ -90,9 +90,46 @@ type Project struct {
 	// 2026: "kp projects metabase-ai on|off", as the agents' permissions).
 	// "" takes the course's ([apps] metabase-ai).
 	MetabaseAI string `toml:"metabase-ai,omitempty"`
+	// Apps are the apps the student chose for a project without a course
+	// (Frank, 21 Dec 2026: "Apps auch für eigene Projekte erlauben klingt
+	// sinnvoll"); nil: none so far. Here, not in the project, where the
+	// agent could choose apps for itself. A course's stand in its
+	// kingo-pod-course.toml.
+	Apps *OwnApps `toml:"apps,omitempty"`
 	// RightsInApps is the same choice as rc.32 wrote it, "limited" or
 	// "yours"; Load moves it into PermissionsInApps.
 	RightsInApps string `toml:"rights-in-apps,omitempty"`
+}
+
+// OwnApps are the apps of a project without a course, as [apps] of a
+// course has them.
+type OwnApps struct {
+	// On are the apps that run, without PostgreSQL. Empty: the student took
+	// all away again; their data is still in Podman, so the rest stays.
+	On     []string `toml:"on"`
+	From   string   `toml:"from"`        // the set of app versions
+	Offset int      `toml:"port-offset"` // moves the apps' ports, as a course's
+	// Hermes is the name of Hermes' folder in ~/hermes, which no course and
+	// no other project had when the student chose Hermes; "" without it.
+	Hermes string `toml:"hermes,omitempty"`
+}
+
+// ownApps starts the name of a project's own apps (AppsName). No course
+// has -- in its name (course.CheckName).
+const ownApps = "own--"
+
+// AppsName is the name kingo-pod keeps p's apps by, in Podman and for
+// their passwords: the course's, else the project's own, by its ID, which
+// stays when the project's folder moves. "" for an ID kingo-pod does not
+// make: such a project has no apps of its own.
+func (p *Project) AppsName() string {
+	switch {
+	case p.Course != "":
+		return p.Course
+	case ValidID(p.ID):
+		return ownApps + p.ID
+	}
+	return ""
 }
 
 // Login is what AgentKeys holds for an agent that takes the student's own
@@ -245,6 +282,17 @@ func (l *List) ByCourse(name string) *Project {
 		}
 	}
 	return nil
+}
+
+// ByApps is the project whose apps have this name (AppsName), or nil.
+func (l *List) ByApps(name string) *Project {
+	if id, own := strings.CutPrefix(name, ownApps); own {
+		if p := l.ByID(id); p != nil && p.AppsName() == name {
+			return p
+		}
+		return nil // it has a course now, or is gone
+	}
+	return l.ByCourse(name)
 }
 
 // ByID is the project with this ID, or nil.
