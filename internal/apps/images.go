@@ -192,7 +192,7 @@ func (m *Manager) RemoveImages(ctx context.Context, all bool) error {
 		return err
 	}
 	defer release()
-	switch down, err := m.machineState(ctx); {
+	switch down, err := m.MachineState(ctx); {
 	case err != nil:
 		return err
 	case down == "stopped":

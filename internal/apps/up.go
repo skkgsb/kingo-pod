@@ -157,7 +157,7 @@ func (m *Manager) StopAll(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
+	if down, err := m.MachineState(ctx); err != nil || down != "" {
 		return err // without the machine nothing runs
 	}
 	list, err := containers(ctx, m.Podman)
@@ -297,7 +297,8 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.filesForApps(c); err != nil {
 		return err
 	}
-	if m.changing(c, have) && m.BeforeNewVersions != nil {
+	saved := m.changing(c, have) && m.BeforeNewVersions != nil
+	if saved {
 		was := wasCourse(c, have)
 		if err := m.startAsWere(ctx, was); err != nil {
 			return fmt.Errorf("the apps did not start in their old versions, so kingo-pod could not save their data before the new versions: %w", err)
@@ -377,6 +378,11 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			if err := m.preparePostgres(ctx, c, sec); err != nil {
 				return err
 			}
+			if !saved && m.BeforeNewVersions != nil && comesBackNewer(c, have, sec) {
+				if err := m.BeforeNewVersions(ctx, c); err != nil {
+					return fmt.Errorf("kingo-pod did not start the new versions of the apps, because it could not save their data first: %w", err)
+				}
+			}
 		case began["postgres"] && !began[a.Name] && a.DB:
 			// it ran on with its connection to the PostgreSQL that went (a
 			// PostgreSQL started again, or one stopUsers could not stop):
@@ -418,7 +424,7 @@ func (m *Manager) Drop(ctx context.Context, c Course) error {
 		return err
 	}
 	defer release()
-	switch down, err := m.machineState(ctx); {
+	switch down, err := m.MachineState(ctx); {
 	case err != nil:
 		return err
 	case down != "": // nothing runs, and Up drops them once it does
@@ -444,17 +450,32 @@ func (m *Manager) Drop(ctx context.Context, c Course) error {
 // out, and its container ran on.
 func (m *Manager) drop(ctx context.Context, c Course, keep []App, have []container) error {
 	var gone, labels []string
+	images := map[string]string{}
 	for _, k := range have {
 		if k.Course != c.Name || slices.ContainsFunc(keep, func(a App) bool { return c.Container(a.Name) == k.Name }) {
 			continue
 		}
 		gone = append(gone, k.Name)
-		if a, ok := appOf(k.Name); ok && a.With == "" {
-			labels = append(labels, a.Label)
+		if a, ok := appOf(k.Name); ok {
+			images[a.Name] = k.Image
+			if a.With == "" {
+				labels = append(labels, a.Label)
+			}
 		}
 	}
 	if len(gone) == 0 {
 		return nil
+	}
+	sec, err := LoadSecrets(m.Secrets)
+	if err != nil {
+		return err
+	}
+	if sec.Dropped == nil {
+		sec.Dropped = map[string]string{}
+	}
+	maps.Copy(sec.Dropped, images)
+	if err := SaveSecrets(m.Secrets, sec); err != nil {
+		return err
 	}
 	if err := stopEach(ctx, m.Podman, []string{"rm", "-f"}, gone); err != nil {
 		return err
@@ -892,6 +913,18 @@ func (m *Manager) changing(c Course, have []container) bool {
 	return false
 }
 
+// comesBackNewer reports whether an app of c with a database starts again
+// in another version than it had when drop took its container away.
+// changing, which looks at the containers, cannot see that. PostgreSQL
+// must run for the backup, and the app itself need not.
+func comesBackNewer(c Course, have []container, sec Secrets) bool {
+	return slices.ContainsFunc(c.Apps(), func(a App) bool {
+		was := sec.Dropped[a.Name]
+		img, err := c.Image(a.Name)
+		return a.DB && err == nil && was != "" && was != img.Ref() && find(have, c.Container(a.Name)) == nil
+	})
+}
+
 // wasCourse is c as its containers in have were made: on the ports they
 // publish, which a new version may have changed (code review of step 4).
 func wasCourse(c Course, have []container) Course {
@@ -1152,7 +1185,7 @@ type AppState struct {
 // States are the course's apps and how they are; it asks the apps that
 // run at the same time. On a Mac whose machine does not run, none runs.
 func (m *Manager) States(ctx context.Context, c Course) ([]AppState, error) {
-	down, err := m.machineState(ctx)
+	down, err := m.MachineState(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -611,3 +611,59 @@ func TestByCourse(t *testing.T) {
 		t.Errorf("another course gave %+v", p)
 	}
 }
+
+// Two kp at once: what the other wrote since Load stays, field by field,
+// and a later Save of the same list still knows it (code review of the
+// apps in one's own projects).
+func TestListSaveBesideAnother(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "projects.toml")
+	first := &List{}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		first.Add(Project{Name: name, Dir: "/h/" + name, ID: strings.Repeat(name, 10), Added: now})
+	}
+	if err := first.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	load := func() *List {
+		t.Helper()
+		l, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	id := func(name string) string { return strings.Repeat(name, 10) }
+	slow, quick := load(), load()
+
+	// the other: apps for a and b, d goes, e is new
+	quick.ByID(id("a")).Apps = &OwnApps{On: []string{"n8n"}, From: "2.0.0", Offset: 4101}
+	quick.ByID(id("b")).Apps = &OwnApps{On: []string{"qdrant"}, From: "2.0.0", Offset: 4102}
+	quick.Remove(id("d"))
+	quick.Add(Project{Name: "e", Dir: "/h/e", ID: id("e"), Added: now})
+	if err := quick.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	// this one, which read the list before: a moved, c goes
+	p := slow.ByID(id("a"))
+	p.Dir = "/h/moved"
+	slow.Remove(id("c"))
+	p = slow.ByID(id("a"))
+	for i := range 2 { // the second Save knows the other's too
+		if err := slow.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		got := load()
+		var names []string
+		for _, q := range got.Projects {
+			names = append(names, q.Name)
+		}
+		a := got.ByID(id("a"))
+		if !slices.Equal(names, []string{"a", "b", "e"}) || a.Apps == nil || a.Apps.Offset != 4101 || a.Dir != "/h/moved" || got.ByID(id("b")).Apps == nil {
+			t.Fatalf("save %d: %v %+v", i+1, names, a)
+		}
+		p.Browser = true
+	}
+	if a := load().ByID(id("a")); !a.Browser {
+		t.Errorf("a pointer into the list no longer counts: %+v", a)
+	}
+}

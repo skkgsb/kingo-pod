@@ -46,7 +46,7 @@ func (a *App) mailCmd() *cobra.Command {
 // mail does what kp mailbox's args say; none: the menu, or without a
 // terminal the status.
 func (a *App) mail(ctx context.Context, args []string, address string, own bool) error {
-	c, err := a.appsCourse("", quiet(a.pickRunning(ctx)))
+	c, err := a.appsCourse("", quiet(a.pickRunning(ctx, a.hasMail)))
 	if err != nil {
 		return err
 	}

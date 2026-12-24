@@ -386,3 +386,150 @@ func TestOwnMetabaseAI(t *testing.T) {
 		t.Errorf("Metabase: %+v %v", c, err)
 	}
 }
+
+// kp projects remove when kingo-pod cannot see into Podman: a project whose
+// apps never started goes, one whose apps started stays, with the way on.
+func TestRemoveOwnAppsUnseen(t *testing.T) {
+	stopped := `[{"Name":"podman-machine-default*","Default":true,"Running":false,"Memory":"4294967296"}]`
+	for _, tc := range []struct {
+		name    string
+		podman  *fakePodman // nil: not on this laptop
+		started bool
+		stays   string
+	}{
+		{"never started, no Podman", nil, false, ""},
+		{"never started, a stopped machine", &fakePodman{machines: stopped}, false, ""},
+		{"no machine", &fakePodman{machines: "[]"}, true, ""},
+		{"no Podman any more", nil, true, "Podman is not on this laptop"},
+		{"a stopped machine", &fakePodman{machines: stopped}, true, "Podman's machine does not run"},
+	} {
+		l := newLaptop(t)
+		l.goos = "darwin"
+		dir := newProject(t, l, "thesis")
+		name, _ := ownApps(t, l, dir, "n8n")
+		if tc.podman != nil {
+			l.podman = tc.podman
+		}
+		if tc.started {
+			if _, err := apps.EnsureSecrets(l.places.AppsSecrets(name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := l.run("", "projects", "remove", dir, "--yes")
+		if tc.stays == "" {
+			if r.code != 0 || len(projects(t, l).Projects) != 0 {
+				t.Errorf("%s: %d %s", tc.name, r.code, r.err)
+			}
+			continue
+		}
+		if want := "cannot see whether its apps have data: " + tc.stays + ". Start its apps once, then remove it again: kp up ~/projects/thesis"; r.code != 1 || !strings.Contains(r.err, want) || len(projects(t, l).Projects) != 1 {
+			t.Errorf("%s: %d %s", tc.name, r.code, r.err)
+		}
+	}
+}
+
+// --give-key counts for the app it names, and each project's Hermes has a
+// folder of its own, also before the first start.
+func TestOwnKeysAndFolders(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir := newProject(t, l, "thesis")
+	twin := filepath.Join(l.places.Home, "uni", "thesis")
+	if r := l.run("", "projects", "new", twin); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	for _, d := range []string{dir, twin} {
+		if r := l.run("", "projects", "apps", "add", "hermes", "metabase", d); r.code != 0 {
+			t.Fatal(r.err)
+		}
+	}
+	if r := l.run("", "projects", "apps", "add", "hermes", "--give-key", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	a, b := projects(t, l).Projects[0].Apps, projects(t, l).Projects[1].Apps
+	if !slices.Equal(a.Keys, []string{"hermes"}) || b.Keys != nil {
+		t.Errorf("keys: %v and %v", a.Keys, b.Keys)
+	}
+	if a.Hermes != "thesis" || b.Hermes != "thesis-2" {
+		t.Errorf("folders: %q and %q", a.Hermes, b.Hermes)
+	}
+}
+
+// Versions of a newer kingo-pod: this one takes no app away.
+func TestOwnAppsOfANewerKingo(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir := newProject(t, l, "thesis")
+	ownApps(t, l, dir, "n8n")
+	list := projects(t, l)
+	list.Projects[0].Apps.From = "9.9.9"
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "qdrant", dir}, {"remove", "n8n", dir}, {"update", dir}} {
+		if r := l.run("", append([]string{"projects", "apps"}, args...)...); r.code != 1 || !strings.Contains(r.err, "the versions of kingo-pod 9.9.9, and this kingo-pod does not know them. Get a newer kingo-pod with: kp update") {
+			t.Errorf("%v: %d %s", args, r.code, r.err)
+		}
+	}
+	if got := projects(t, l).Projects[0].Apps; !slices.Equal(got.On, []string{"n8n"}) {
+		t.Errorf("the apps: %+v", got)
+	}
+}
+
+// Jupyter alone has nothing that starts anew.
+func TestUndoNothingAnew(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir := newProject(t, l, "thesis")
+	// a moment of the files alone: Jupyter would not answer here
+	if r := l.run("", "undo", dir, "--to", "now"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	ownApps(t, l, dir, "jupyter")
+	if r := l.run("", "undo", dir, "--to", "beginning"); r.code != 1 || !strings.Contains(r.err, "nothing in the apps of thesis can start anew") {
+		t.Errorf("%d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "undo", dir); r.code != 0 || !strings.Contains(r.out, "To bring one back, run kp undo in a terminal.") {
+		t.Errorf("the list: %s", r.out)
+	}
+}
+
+// A moment from before the data was deleted: the key to n8n's credentials
+// is gone, and kp undo says so.
+func TestUndoBeforeTheDataWent(t *testing.T) {
+	l, dir, _, f := ownN8n(t)
+	if r := l.run("", "undo", "--to", "now"); r.code != 0 {
+		t.Fatalf("save: %d %s", r.code, r.err)
+	}
+	saved := filepath.Base(momentsOf(t, l, dir)[0].Dir)
+	for made, want := range map[string]bool{"2020-01-01T00:00:00Z": false, "2090-01-01T00:00:00.5+09:00": true} {
+		f.volumeMade = `[{"Name":"x","CreatedAt":"` + made + `"}]`
+		r := l.run("", "undo", "--to", saved, "--what", "n8n")
+		if r.code != 0 || strings.Contains(r.out, "! n8n cannot open the credentials that you made yourself before") != want {
+			t.Errorf("a volume of %s: %d %s %s", made, r.code, r.out, r.err)
+		}
+	}
+}
+
+// Outside a project's folder, kp mailbox takes the course with Mail, not
+// the student's own project used last; kp logs takes the latter.
+func TestMailboxTakesTheCourse(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	own := newProject(t, l, "thesis")
+	ownApps(t, l, own, "n8n")
+	list := projects(t, l)
+	thesis, _ := list.Find(own, l.places.Home)
+	course, _ := list.Find(dir, l.places.Home)
+	if err := os.WriteFile(filepath.Join(l.places.State, "last-project"), []byte(thesis.ID+"\n"+course.ID+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.cwd = l.places.Home
+	if r := l.run("", "mailbox"); r.code != 1 || !strings.Contains(r.err, "the course ai-mba-2027-preview has no mail service") {
+		t.Errorf("mailbox: %d %s", r.code, r.err)
+	}
+	if r := l.run("", "logs", "langflow"); !strings.Contains(r.err, `the project thesis has no app "langflow"`) {
+		t.Errorf("logs: %d %s", r.code, r.err)
+	}
+}

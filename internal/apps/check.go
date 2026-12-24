@@ -36,7 +36,7 @@ func (m *Manager) Version(ctx context.Context) (string, error) {
 // machine: without one, none is here; while it stands still, Images says
 // nothing.
 func (m *Manager) Images(ctx context.Context, c Course) (size uint64, missing []string, err error) {
-	switch down, err := m.machineState(ctx); {
+	switch down, err := m.MachineState(ctx); {
 	case err != nil:
 		return 0, nil, err
 	case down == "stopped":

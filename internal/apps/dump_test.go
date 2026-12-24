@@ -176,3 +176,40 @@ func TestPodmanAlone(t *testing.T) {
 		t.Errorf("groups: %d %d, ours %d", group(false), group(true), syscall.Getpgrp())
 	}
 }
+
+// An app that comes back in a newer version than it had when it went: its
+// container cannot tell, so drop notes the image, and Up saves the data
+// once PostgreSQL runs, before the app starts.
+func TestUpSavesAnAppThatComesBack(t *testing.T) {
+	c := Course{Name: "own--aaaaaaaaaa", Shown: "thesis", Offset: freeOffset(t), On: []string{"n8n"}, From: "2.0.0", Dir: t.TempDir()}
+	img, _ := c.Image("n8n")
+	for _, tc := range []struct {
+		image string
+		saves int
+	}{{"docker.io/n8nio/n8n@sha256:old", 1}, {img.Ref(), 0}, {"", 0}} {
+		f := &fake{ps: fmt.Sprintf(`[{"Names":[%q],"State":"exited","Image":%q,"Labels":{"io.kp.course":%q}}]`, c.Container("n8n"), tc.image, c.Name)}
+		m := newManager(t, f)
+		m.Wait = 100 * time.Millisecond // no n8n answers here
+		gone := c
+		gone.On = nil
+		if err := m.Drop(context.Background(), gone); err != nil {
+			t.Fatal(err)
+		}
+		f.ps = "[]"
+		saved := 0
+		m.BeforeNewVersions = func(context.Context, Course) error {
+			saved++
+			if len(f.called("exec", c.Container("postgres"), "pg_isready")) == 0 || len(f.called("run", "-d", "--name", c.Container("n8n"))) != 0 {
+				t.Errorf("not between PostgreSQL and n8n: %v", f.calls)
+			}
+			return errors.New("no room")
+		}
+		err := m.Up(context.Background(), c)
+		if saved != tc.saves || tc.saves == 1 && (err == nil || !strings.Contains(err.Error(), "could not save their data first: no room")) {
+			t.Errorf("from %q: saved %d, %v", tc.image, saved, err)
+		}
+		if n8n := len(f.called("run", "-d", "--name", c.Container("n8n"))); n8n != 1-tc.saves {
+			t.Errorf("from %q: n8n started %d times", tc.image, n8n)
+		}
+	}
+}

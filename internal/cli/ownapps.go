@@ -133,7 +133,7 @@ func (a *App) ownAppsCmd() *cobra.Command {
 			return a.changeOwnApps(c.Context(), args, giveKey, func(had, names []string) []string { return append(slices.Clone(had), names...) })
 		},
 	}
-	add.Flags().BoolVar(&giveKey, "give-key", false, "let Hermes and Metabase's AI use the project's keys")
+	add.Flags().BoolVar(&giveKey, "give-key", false, "let the Hermes or Metabase you name use its keys")
 	remove := &cobra.Command{
 		Use:   "remove <app>... [<folder>]",
 		Short: "take apps away from it; their data stays",
@@ -197,6 +197,15 @@ func ownVersions(p *project.Project) string {
 		return p.Apps.From
 	}
 	return apps.Latest()
+}
+
+// knownVersions is an error when a newer kingo-pod chose the versions of
+// p's apps: this one knows neither their images nor which apps they are.
+func knownVersions(p *project.Project) error {
+	if apps.HasSet(ownVersions(p)) {
+		return nil
+	}
+	return fmt.Errorf("the apps of %s have the versions of kingo-pod %s, and this kingo-pod does not know them. Get a newer kingo-pod with: kp update", p.Name, p.Apps.From)
 }
 
 // ownOn are the apps p has now, without PostgreSQL.
@@ -264,6 +273,9 @@ func (a *App) changeOwnApps(ctx context.Context, args []string, giveKey bool, ch
 	if err != nil {
 		return err
 	}
+	if err := knownVersions(p); err != nil {
+		return err
+	}
 	on := change(ownOn(p), names)
 	for _, name := range on {
 		if !slices.Contains(ownChoosable(ownVersions(p)), name) {
@@ -271,7 +283,10 @@ func (a *App) changeOwnApps(ctx context.Context, args []string, giveKey bool, ch
 			return fmt.Errorf("%s has the app versions of kingo-pod %s, which have no %s. Get newer ones first: kp projects apps update %s", p.Name, ownVersions(p), app.Label, quoteArg(a.short(p.Dir)))
 		}
 	}
-	added, err := a.setOwnApps(ctx, l, p, on, giveKey)
+	if !giveKey {
+		names = nil
+	}
+	added, err := a.setOwnApps(ctx, l, p, on, names)
 	if err != nil || !added {
 		return err
 	}
@@ -291,6 +306,9 @@ func (a *App) ownAppsMenu(ctx context.Context, l *project.List, p *project.Proje
 // takes on the disk, and gives p what the student ticked. added: p has an
 // app that it did not have before.
 func (a *App) tickOwnApps(ctx context.Context, l *project.List, p *project.Project) (added bool, err error) {
+	if err := knownVersions(p); err != nil {
+		return false, err
+	}
 	from := ownVersions(p)
 	var list []choice
 	for _, name := range ownChoosable(from) {
@@ -301,7 +319,7 @@ func (a *App) tickOwnApps(ctx context.Context, l *project.List, p *project.Proje
 	if err != nil {
 		return false, err
 	}
-	return a.setOwnApps(ctx, l, p, on, false)
+	return a.setOwnApps(ctx, l, p, on, nil)
 }
 
 // ownNeed is what the images of the app name take on the disk, with those
@@ -318,10 +336,10 @@ func ownNeed(from, name string) uint64 {
 }
 
 // setOwnApps gives p the apps on, in kingo-pod's list at once, stops those
-// it no longer has, and says so. giveKey: Hermes and Metabase's AI get the
-// project's keys without a question. added: p has an app that it did not
+// it no longer has, and says so. give are apps that get the project's keys
+// without a question (askOwnKey). added: p has an app that it did not
 // have before.
-func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Project, on []string, giveKey bool) (added bool, err error) {
+func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Project, on, give []string) (added bool, err error) {
 	had, want := slices.Clone(ownOn(p)), []string{}
 	for _, name := range apps.All() { // each once, in the order they start
 		if slices.Contains(on, name) {
@@ -343,15 +361,16 @@ func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Projec
 	p.Apps.On = want
 	p.Apps.Keys = slices.DeleteFunc(p.Apps.Keys, func(app string) bool { return !slices.Contains(want, app) })
 	if slices.Contains(want, "hermes") && p.Apps.Hermes == "" {
-		p.Apps.Hermes = a.hermesFolder(p)
+		p.Apps.Hermes = a.hermesFolder(l, p)
 	}
 	var keyed []string // the apps that get the keys now
 	for _, app := range want {
 		// Metabase's AI is off until kp projects metabase-ai on, which asks
-		if ownKeyWhat[app][0] == "" || slices.Contains(p.Apps.Keys, app) || !giveKey && (app == "metabase" || slices.Contains(had, app)) {
+		given := slices.Contains(give, app)
+		if ownKeyWhat[app][0] == "" || slices.Contains(p.Apps.Keys, app) || !given && (app == "metabase" || slices.Contains(had, app)) {
 			continue
 		}
-		yes, err := a.askOwnKey(app, giveKey)
+		yes, err := a.askOwnKey(app, given)
 		if err != nil {
 			return false, err
 		}
@@ -403,11 +422,11 @@ func (a *App) dropOwnApps(ctx context.Context, p *project.Project) {
 	if len(p.Apps.On) > 0 {
 		return
 	}
-	gone, err := a.removeApps(ctx, name)
+	left, err := a.removeApps(ctx, name)
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not delete the data of the apps: %v\n", err)
 	}
-	if !gone {
+	if left != "" || err != nil {
 		return
 	}
 	// read again: the question may have waited for long
@@ -496,9 +515,11 @@ func (a *App) appsOrChoose(ctx context.Context, want string, pick picker) (apps.
 	if err != nil {
 		return apps.Course{}, err
 	}
+	dir := p.Dir // where wantProject found it, maybe moved since the list knew
 	if p = l.ByID(p.ID); p == nil {
 		return apps.Course{}, errNoneChosen
 	}
+	p.Dir = dir
 	if others := a.withApps(l); want == "" && len(others) > 0 {
 		var list []choice
 		for _, q := range others {
@@ -549,14 +570,15 @@ func (a *App) withApps(l *project.List) []*project.Project {
 // from their next start, which saves their data first
 // (apps.Manager.BeforeNewVersions).
 func (a *App) updateOwnApps(l *project.List, p *project.Project) error {
-	switch {
-	case ownSpec(p) == nil:
+	if ownSpec(p) == nil {
 		return errors.New(noApps(p))
-	case p.Apps.From == apps.Latest():
+	}
+	if err := knownVersions(p); err != nil {
+		return err
+	}
+	if p.Apps.From == apps.Latest() {
 		fmt.Fprintf(a.Out, "The apps of %s have the newest versions that this kingo-pod knows, those of %s. Nothing changed.\n", p.Name, p.Apps.From)
 		return nil
-	case !apps.HasSet(p.Apps.From):
-		return fmt.Errorf("the apps of %s have the versions of kingo-pod %s, and this kingo-pod does not know them. Get a newer kingo-pod with: kp update", p.Name, p.Apps.From)
 	}
 	p.Apps.From = apps.Latest()
 	if err := a.saveProjects(l); err != nil {
@@ -607,12 +629,14 @@ func portsFree(ports []int) bool {
 
 // hermesFolder is a name for p's folder in ~/hermes, where p's Hermes
 // works: the project's, with a number when something has that folder, such
-// as a course's Hermes or the one of a project that is gone.
-func (a *App) hermesFolder(p *project.Project) string {
+// as a course's Hermes, another project's in l, which may not have started
+// yet, or the one of a project that is gone.
+func (a *App) hermesFolder(l *project.List, p *project.Project) string {
 	name := p.Name
 	for n := 2; ; n++ {
 		_, err := os.Lstat(a.Places.Hermes(name))
-		if errors.Is(err, os.ErrNotExist) && !isDir(a.Places.Course(name)) {
+		if errors.Is(err, os.ErrNotExist) && !isDir(a.Places.Course(name)) &&
+			!slices.ContainsFunc(l.Projects, func(q project.Project) bool { return q.Apps != nil && q.Apps.Hermes == name }) {
 			return name
 		}
 		name = fmt.Sprintf("%s-%d", p.Name, n)

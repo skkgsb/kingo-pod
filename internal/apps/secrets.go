@@ -59,9 +59,12 @@ type Secrets struct {
 	// Sums of what kingo put into the apps last: "n8n OpenRouter (your key)" → the
 	// sum of the credential. kingo puts it again only when it changed.
 	Sums map[string]string `toml:"sums,omitempty"`
+	// Dropped are the images of the apps whose containers kingo-pod took
+	// away (Manager.drop), by app: what their data in PostgreSQL is of.
+	Dropped map[string]string `toml:"dropped,omitempty"`
 }
 
-const secretsNote = "# The passwords and keys of this course's apps. kingo-pod made them on this\n" +
+const secretsNote = "# The passwords and keys of these apps. kingo-pod made them on this\n" +
 	"# laptop; only you can read this file. Do not share it.\n\n"
 
 // LoadSecrets reads the file at path; a missing file gives empty secrets.

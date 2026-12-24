@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // What kingo undo brings back into the apps (plan of step 4, part 4g): a
@@ -435,4 +436,22 @@ func putFlowAs(ctx context.Context, key api, id string, f map[string]any) error 
 		err = key.do(ctx, "POST", "/api/v1/flows/", f, nil)
 	}
 	return err
+}
+
+// VolumeMade says when Podman made the volume of the app called name: a
+// backup from before that holds credentials that the app cannot open any
+// more, as n8n and Langflow keep the key to them in their volume.
+func (m *Manager) VolumeMade(ctx context.Context, c Course, name string) (time.Time, error) {
+	out, err := output(ctx, m.Podman, nil, "volume", "inspect", c.Container(name))
+	if err != nil {
+		return time.Time{}, err
+	}
+	var list []struct{ CreatedAt time.Time }
+	if err := json.Unmarshal(out, &list); err != nil {
+		return time.Time{}, err
+	}
+	if len(list) == 0 {
+		return time.Time{}, fmt.Errorf("no volume %s", c.Container(name))
+	}
+	return list[0].CreatedAt, nil
 }

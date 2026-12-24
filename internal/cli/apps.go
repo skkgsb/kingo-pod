@@ -937,7 +937,7 @@ func (a *App) appsDown(ctx context.Context) error {
 // appsLogs shows what the apps of the course wrote last; in a terminal it
 // goes on showing, until Ctrl-C.
 func (a *App) appsLogs(ctx context.Context, args []string) error {
-	c, err := a.appsCourse("", quiet(a.pickRunning(ctx)))
+	c, err := a.appsCourse("", quiet(a.pickRunning(ctx, a.hasApps)))
 	if err != nil {
 		return err
 	}
@@ -985,15 +985,28 @@ var typedName = func(a *App, title, keep string) (typed string, asked bool, err 
 	return v, true, err
 }
 
+// leftData: the student did not type the name, so the data stays.
+const leftData = "its apps have data"
+
 // removeApps offers to delete the apps of the course name and their data
 // (workflows, flows, its database), once the course goes: only when the
 // student types the course's name (plan of step 4, part 4d). Enter, --yes
-// and a script keep them, and kingo says where they are. gone: Podman
-// holds nothing of them any more.
-func (a *App) removeApps(ctx context.Context, name string) (gone bool, err error) {
+// and a script keep them, and kingo says where they are. left says why
+// they are still there, leftData or why kingo-pod cannot see them; "" once
+// nothing of them is.
+func (a *App) removeApps(ctx context.Context, name string) (left string, err error) {
+	started := true // the first kp up makes the file with the passwords
+	if _, err := os.Stat(a.Places.AppsSecrets(name)); errors.Is(err, fs.ErrNotExist) {
+		started = false
+	}
 	m, err := a.manager(name)
-	if err != nil {
-		return true, nil // without Podman no apps
+	switch {
+	case err != nil && !started:
+		return "", nil
+	case errors.Is(err, apps.ErrNoPodman):
+		return "Podman is not on this laptop", nil
+	case err != nil:
+		return err.Error(), nil
 	}
 	// a project's own apps go before the project does (projectsRemove)
 	m.Needed = func() ([]apps.Course, error) {
@@ -1004,31 +1017,40 @@ func (a *App) removeApps(ctx context.Context, name string) (gone bool, err error
 	if shown != name {
 		db = "your database"
 	}
-	ks, vs, err := m.Leftovers(ctx, name)
-	if err != nil {
-		fmt.Fprintf(a.Err, "! Podman did not answer: %v. The apps of %s stay as they are.\n", err, shown)
-		return false, nil
+	var ks, vs []string
+	down, err := m.MachineState(ctx)
+	if err == nil && down == "" {
+		ks, vs, err = m.Leftovers(ctx, name)
 	}
-	if len(ks)+len(vs) == 0 {
+	switch {
+	case (err != nil || down == "stopped") && !started:
+		return "", nil
+	case err != nil:
+		fmt.Fprintf(a.Err, "! Podman did not answer: %v. The apps of %s stay as they are.\n", err, shown)
+		return "Podman did not answer", nil
+	case down == "stopped":
+		fmt.Fprintf(a.Err, "! Podman's machine does not run, so the apps of %s stay as they are.\n", shown)
+		return "Podman's machine does not run", nil
+	case len(ks)+len(vs) == 0: // also without a machine
 		os.Remove(m.Secrets)
-		return true, nil
+		return "", nil
 	}
 	typed, asked, err := typedName(a, fmt.Sprintf("Delete the apps of %s and their data too? Their data is your workflows, your flows and %s. Type %s to delete them.", shown, db, shown), "Enter keeps them")
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if typed != shown {
 		if asked && typed != "" {
 			fmt.Fprintf(a.Out, "%q is not %s, so nothing was deleted.\n", typed, shown)
 		}
 		fmt.Fprintf(a.Out, "  The apps of %s keep their data in Podman, in the volumes %s-….\n", shown, apps.Course{Name: name}.Network())
-		return false, nil
+		return leftData, nil
 	}
 	if err := m.Remove(ctx, name); err != nil {
-		return false, err
+		return "", err
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod deleted the apps of %s and their data.\n", shown)
-	return true, nil
+	return "", nil
 }
 
 // uninstallApps stops the apps of every course and deletes LibreOffice's
@@ -1070,6 +1092,9 @@ func (a *App) stopCourses(ctx context.Context, m *apps.Manager, all bool) {
 		return
 	}
 	for _, name := range names {
+		if shown := a.appsShown(name); shown != name {
+			fmt.Fprintf(a.Out, "  kingo-pod forgets the project %s now. If you keep the data of its apps, a new kingo-pod cannot open it again.\n", shown)
+		}
 		if _, err := a.removeApps(ctx, name); err != nil {
 			fmt.Fprintf(a.Err, "! %v\n", err)
 		}

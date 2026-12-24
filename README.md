@@ -615,7 +615,7 @@ does not leave them without apps; in the folder of a project without apps,
 `kp up` and `kp apps` ask in a terminal whether the student means the
 others or wants apps here, and without one they say where the others are.
 `kp logs` and `kp mailbox` take the project whose apps run, else the one
-`kp apps` takes. In a terminal, `kp up` (with two projects or more that
+used last (`kp mailbox` only one whose course has Mail). In a terminal, `kp up` (with two projects or more that
 have apps), `kp undo` and
 `kp projects pack` (with two projects or more) ask which one first, with
 the cursor on the one they would take (Frank, 18 Dec 2026).

@@ -568,33 +568,42 @@ func (a *App) projectLabel(width int, p *project.Project) string {
 	return fmt.Sprintf("%-*s %s", width, p.Name, a.short(p.Dir))
 }
 
-// pickRunning is the project kp logs and kp mailbox take without a
-// folder: the one whose folder the student is in, else the one used last
-// whose apps run now (only those of one course or project run at a time),
-// else usedApps (Frank, 18 Dec 2026). Podman is asked only when two of them
-// or more have apps.
-func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *project.Project {
+// hasMail reports whether p's course has the mail service.
+func (a *App) hasMail(p *project.Project) bool {
+	spec, _, err := a.appsFrom(p)
+	return err == nil && spec.HasApp("mail")
+}
+
+// pickRunning is the project kp logs and kp mailbox take without a folder:
+// the one whose folder the student is in, else, of those that keep takes
+// (hasApps, hasMail), the one used last whose apps run now (only those of
+// one course or project run at a time), else the one used last (Frank, 18
+// Dec 2026). Podman is asked only when keep takes two or more.
+func (a *App) pickRunning(ctx context.Context, keep func(*project.Project) bool) func(*project.List, string) *project.Project {
 	return func(l *project.List, cwd string) *project.Project {
 		if p, _ := a.here(l, cwd); p != nil {
 			return p
 		}
 		var withApps []string
 		for i := range l.Projects {
-			if p := &l.Projects[i]; !slices.Contains(withApps, p.AppsName()) && a.hasApps(p) {
+			if p := &l.Projects[i]; !slices.Contains(withApps, p.AppsName()) && keep(p) {
 				withApps = append(withApps, p.AppsName())
 			}
 		}
+		last := cmp.Or(a.usedOrFirst(l, keep), a.usedCourse(l), a.usedApps(l)) // one without says what it lacks
 		if len(withApps) < 2 {
-			return a.usedApps(l)
+			return last
 		}
 		if m, err := a.manager(""); err == nil {
 			if runs, err := m.Runs(ctx); err == nil {
-				if p := a.usedOrFirst(l, func(p *project.Project) bool { return p.AppsName() != "" && slices.Contains(runs, p.AppsName()) }); p != nil {
+				if p := a.usedOrFirst(l, func(p *project.Project) bool {
+					return slices.Contains(withApps, p.AppsName()) && slices.Contains(runs, p.AppsName())
+				}); p != nil {
 					return p
 				}
 			}
 		}
-		return a.usedApps(l)
+		return last
 	}
 }
 
@@ -884,11 +893,13 @@ func (a *App) projectsRemove(want string, yes bool) error {
 	if p.Course == "" && p.Apps != nil {
 		// their data has no owner once the project is gone: it goes first,
 		// or the project stays
-		gone, err := a.removeApps(context.Background(), p.AppsName())
-		if err != nil {
+		left, err := a.removeApps(context.Background(), p.AppsName())
+		switch {
+		case err != nil:
 			return err
-		}
-		if !gone {
+		case left != "" && left != leftData:
+			return fmt.Errorf("the project %s stays, because kingo-pod cannot see whether its apps have data: %s. Start its apps once, then remove it again: kp up %s", p.Name, left, quoteArg(a.short(p.Dir)))
+		case left != "":
 			return fmt.Errorf("the project %s stays, because its apps have data. kingo-pod removes it once you typed its name in a terminal, which deletes that data: kp projects remove %s", p.Name, quoteArg(a.short(p.Dir)))
 		}
 	}

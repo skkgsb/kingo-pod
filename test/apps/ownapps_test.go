@@ -76,6 +76,7 @@ func TestOwnAppsInPodman(t *testing.T) {
 		t.Fatalf("workflow: %d %.300s", code, body)
 	}
 	there := func() bool {
+		sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c)) // n8n anew has new keys
 		code, _ := call(http.DefaultClient, "GET", n8n+"/api/v1/workflows/"+made.ID, "", "X-N8N-API-KEY", sec.N8n.KingoKey)
 		return code == 200
 	}
@@ -120,14 +121,28 @@ func TestOwnAppsInPodman(t *testing.T) {
 		t.Errorf("a course beside them: %d %s", code, errOut)
 	}
 
+	// the data goes, as when the student types the name
+	wipe := func() {
+		t.Helper()
+		w.down(t, dir)
+		for name := range w.ids(c) {
+			w.podmanOut(t, "rm", "-f", name)
+		}
+		for _, v := range strings.Fields(w.podmanOut(t, "volume", "ls", "-q", "--filter", "label=io.kp.course="+c)) {
+			w.podmanOut(t, "volume", "rm", v)
+		}
+	}
+	// a moment from before: the workflow comes back, the key to the
+	// credentials does not
+	wipe()
+	if code, _, errOut := w.kingo(dir, "up"); code != 0 {
+		t.Fatal(errOut)
+	}
+	if code, out, errOut := w.kingo(dir, "undo", "--to", filepath.Base(list[0].Dir), "--what", "n8n"); code != 0 || !there() || !strings.Contains(out, "! n8n cannot open the credentials that you made yourself before") {
+		t.Errorf("a moment from before: %d %s %s", code, out, errOut)
+	}
 	// without data, the project goes
-	w.down(t, dir)
-	for name := range w.ids(c) {
-		w.podmanOut(t, "rm", "-f", name)
-	}
-	for _, v := range strings.Fields(w.podmanOut(t, "volume", "ls", "-q", "--filter", "label=io.kp.course="+c)) {
-		w.podmanOut(t, "volume", "rm", v)
-	}
+	wipe()
 	if code, _, errOut := w.kingo(w.home, "projects", "remove", dir, "--yes"); code != 0 || own() != nil {
 		t.Errorf("the project without data: %d %s", code, errOut)
 	}

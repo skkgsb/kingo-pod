@@ -1127,4 +1127,8 @@ again. Old versions of the apps go too. If you delete kingo-pod's
 data too, the downloaded apps go as well, except those of a course whose
 data you keep. Hermes' folder in `~/hermes` stays.
 
+**Pack the workflows and flows of your own projects first,** with `kp
+projects pack`, if you delete kingo-pod's data too. A new kingo-pod cannot
+open the data in the apps of your own projects again, even if you keep it.
+
 **On a Mac,** it also removes its right-click entries.

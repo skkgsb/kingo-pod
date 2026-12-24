@@ -166,7 +166,7 @@ func (a *App) writeMoments(u *undoing, list []backup.About) {
 		fmt.Fprintln(a.Out, "  "+a.moment(u, b))
 	}
 	anew := ""
-	if u.hasApps() {
+	if u.startsAnew() {
 		anew = ", or to start the apps anew"
 	}
 	fmt.Fprintf(a.Out, "To bring one back%s, run kp undo in a terminal.\n", anew)
@@ -186,7 +186,7 @@ func (a *App) undoMenu(ctx context.Context, u *undoing, list []backup.About, exe
 		if len(shown) < len(list) {
 			menu = append(menu, choice{"Older moments …", "older"})
 		}
-		if u.hasApps() {
+		if u.startsAnew() {
 			anew := "start n8n, Langflow or the course data anew"
 			if u.p.Course == "" {
 				anew = "start one of its apps anew"
@@ -636,6 +636,16 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 	if slices.Contains(sel.parts, partN8n) {
 		fmt.Fprintln(a.Out, "  To see your login for n8n, run kp apps and pick n8n, then Show the login.")
 	}
+	for _, x := range [][2]string{{partN8n, "credentials"}, {partLangflow, "global variables"}} {
+		app, what := x[0], x[1]
+		if !slices.Contains(sel.parts, app) {
+			continue
+		}
+		// the data was deleted since, and with it the key to these
+		if made, err := u.m.VolumeMade(ctx, *u.c, app); err == nil && b.When.Before(made) {
+			fmt.Fprintf(a.Out, "! %s cannot open the %s that you made yourself before %s, because its data was deleted since then. Type them in again.\n", partWords[app], what, a.day(made))
+		}
+	}
 	return nil
 }
 
@@ -710,6 +720,13 @@ func everythingGoes(all []string) string {
 	return andList(labels) + "; your files stay"
 }
 
+// startsAnew reports whether kp undo can start something of the apps anew:
+// not with Jupyter or CloudBeaver alone. Whether a course has data that
+// loads again, beginAgain sees.
+func (u *undoing) startsAnew() bool {
+	return u.hasApps() && len(u.spec.AnewParts(u.p.Course != "")) > 0
+}
+
 // beginAgain starts parts of the apps anew, as at the course's start:
 // part, or the one the student picks (ask), after the student typed its
 // name.
@@ -726,6 +743,9 @@ func (a *App) beginAgain(ctx context.Context, u *undoing, part string, ask bool)
 	}
 	// kingo course build let only parts the course has into [reset]
 	parts, all := u.spec.ResetParts(len(files) > 0), u.spec.AnewParts(len(files) > 0)
+	if len(all) == 0 {
+		return fmt.Errorf("nothing in the apps of %s can start anew. Your files go back with: kp undo", u.name())
+	}
 	if ask {
 		var menu []choice
 		for _, p := range parts {

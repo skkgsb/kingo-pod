@@ -87,7 +87,7 @@ func (f *first) Write(p []byte) (int, error) {
 
 // Running are the course's apps that run now, by name.
 func (m *Manager) Running(ctx context.Context, c Course) (map[string]bool, error) {
-	if down, err := m.machineState(ctx); err != nil || down != "" {
+	if down, err := m.MachineState(ctx); err != nil || down != "" {
 		return nil, err
 	}
 	list, err := containers(ctx, m.Podman)

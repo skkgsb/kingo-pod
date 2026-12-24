@@ -33,12 +33,13 @@ type fakePodman struct {
 	ps    string
 	onRun func(args []string) // podman run made a container
 	// runFails: podman run fails, as when an image cannot be pulled
-	runFails error
-	version  string // podman --version says it; "" is 4.9.3
-	machines string // podman machine list's JSON; "" is one that runs, with 4 GB
-	noImages bool   // no image is here yet, but those pulled
-	pulled   map[string]bool
-	volumes  map[string]string // name -> course, for volume ls
+	runFails   error
+	version    string // podman --version says it; "" is 4.9.3
+	machines   string // podman machine list's JSON; "" is one that runs, with 4 GB
+	noImages   bool   // no image is here yet, but those pulled
+	pulled     map[string]bool
+	volumeMade string            // what volume inspect says
+	volumes    map[string]string // name -> course, for volume ls
 	// live: ps answers with the containers run made and rm did not take
 	live bool
 	made [][]string
@@ -106,8 +107,11 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 		f.pulled[args[len(args)-1]] = true
 	case "volume":
-		if args[1] == "ls" {
+		switch args[1] {
+		case "ls":
 			io.WriteString(out, volumeList(f.volumes, args))
+		case "inspect":
+			io.WriteString(out, cmp.Or(f.volumeMade, "[]"))
 		}
 	case "image":
 		if f.noImages && args[1] == "exists" && !f.pulled[args[len(args)-1]] {
@@ -1116,14 +1120,14 @@ func TestProjectMenuAndTheRunningCourse(t *testing.T) {
 	}
 
 	// kp logs and kp mailbox: the course whose apps run, else the one used last
-	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(ai) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, home); p == nil || p.ID != id(ai) {
 		t.Errorf("no apps run: pickRunning took %+v", p)
 	}
 	f.ps = `[{"Names":["kingo-pod-om-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027-preview"}}]`
-	if p := a.pickRunning(t.Context())(list, home); p == nil || p.ID != id(om) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, home); p == nil || p.ID != id(om) {
 		t.Errorf("om's apps run: pickRunning took %+v", p)
 	}
-	if p := a.pickRunning(t.Context())(list, practice); p == nil || p.ID != id(practice) {
+	if p := a.pickRunning(t.Context(), a.hasApps)(list, practice); p == nil || p.ID != id(practice) {
 		t.Errorf("in practice's folder: pickRunning took %+v", p)
 	}
 	l.cwd = home
