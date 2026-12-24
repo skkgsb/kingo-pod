@@ -31,8 +31,9 @@ import (
 // place in one step, which Ctrl-C does not cut, and the app starts again,
 // and kingo sets it up as at each start. The app's volume stays: n8n and
 // Langflow keep there the keys that lock their credentials and variables
-// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt").
-func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.Reader) error {
+// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt"). when is the moment of
+// the dump: see KeyGone.
+func (m *Manager) Restore(ctx context.Context, c Course, db string, when time.Time, parts ...io.Reader) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -60,6 +61,12 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 	logs := c.database(db).Logs
 	for _, part := range parts {
 		if _, err := m.psql(ctx, c, tmp, notValid(part, logs)); err != nil {
+			m.dropDatabase(ctx, c, tmp)
+			return fmt.Errorf("the database %s did not go back into PostgreSQL, so it stays as it was: %w", db, err)
+		}
+	}
+	if sql := appHooks[db].otherKey; sql != "" && len(parts) > 0 && m.KeyGone(ctx, c, db, when) {
+		if _, err := m.psql(ctx, c, tmp, nil, "-c", sql); err != nil {
 			m.dropDatabase(ctx, c, tmp)
 			return fmt.Errorf("the database %s did not go back into PostgreSQL, so it stays as it was: %w", db, err)
 		}
@@ -438,20 +445,16 @@ func putFlowAs(ctx context.Context, key api, id string, f map[string]any) error 
 	return err
 }
 
-// VolumeMade says when Podman made the volume of the app called name: a
-// backup from before that holds credentials that the app cannot open any
-// more, as n8n and Langflow keep the key to them in their volume.
-func (m *Manager) VolumeMade(ctx context.Context, c Course, name string) (time.Time, error) {
-	out, err := output(ctx, m.Podman, nil, "volume", "inspect", c.Container(name))
+// KeyGone reports whether the app called name has another volume than at
+// the moment when: its data was deleted since. n8n and Langflow keep there
+// the key to what is locked in their databases, so in a backup from then
+// they cannot open the credentials and variables any more. false when
+// Podman does not say.
+func (m *Manager) KeyGone(ctx context.Context, c Course, name string, when time.Time) bool {
+	out, err := output(ctx, m.Podman, nil, "volume", "inspect", c.Volume(name))
 	if err != nil {
-		return time.Time{}, err
+		return false
 	}
 	var list []struct{ CreatedAt time.Time }
-	if err := json.Unmarshal(out, &list); err != nil {
-		return time.Time{}, err
-	}
-	if len(list) == 0 {
-		return time.Time{}, fmt.Errorf("no volume %s", c.Container(name))
-	}
-	return list[0].CreatedAt, nil
+	return json.Unmarshal(out, &list) == nil && len(list) == 1 && when.Before(list[0].CreatedAt)
 }

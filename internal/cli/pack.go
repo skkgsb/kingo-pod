@@ -31,7 +31,7 @@ import (
 // packProject packs the project want (see pick) into one file in the
 // student's Downloads.
 func (a *App) packProject(ctx context.Context, want string) error {
-	p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
+	_, p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -294,7 +294,7 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	}
 	same := func(p *project.Project) bool { return p.Course == pk.About.Course }
 	none := fmt.Sprintf("%s comes from %s, and kingo-pod finds none on this laptop", a.short(a.full(file)), projectOf(pk.About.Course))
-	p, err := a.wantProject(want, none,
+	_, p, err := a.wantProject(want, none,
 		a.asking("Load "+filepath.Base(file)+" into which project?", a.pickFor(same), same))
 	if err != nil {
 		return err

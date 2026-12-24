@@ -52,7 +52,12 @@ func (a *App) lookAtApps(ctx context.Context, p *project.Project, wait time.Dura
 	if al.podman, al.err = m.Version(ctx); al.err == nil {
 		var imagesErr error
 		var wg sync.WaitGroup
-		wg.Go(func() { al.size, al.missing, imagesErr = m.Images(ctx, c) })
+		wg.Go(func() {
+			var have apps.Images
+			if have, imagesErr = m.Images(ctx); imagesErr == nil {
+				al.size, al.missing, imagesErr = have.Of(c)
+			}
+		})
 		if a.GOOS == "darwin" {
 			wg.Go(func() {
 				if list, err := m.Machines(ctx); err == nil {
@@ -189,7 +194,7 @@ func (a *App) appsRows(al *appsLook) []string {
 	return out
 }
 
-// appsFindings are what the apps of the courses on this laptop need (plan
+// appsFindings are what the apps of the projects on this laptop need (plan
 // of step 4, part 4d): Podman, new enough; under Linux the IDs that
 // rootless Podman gives its containers; on a Mac its machine; and room for
 // the images not downloaded yet.
@@ -228,8 +233,9 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 	case "darwin":
 		out = append(out, a.machineFindings(ctx, m, cs, lk.laptop.MemTotal)...)
 	}
+	have, _ := m.Images(ctx) // nil: nobody knows, and doctor says nothing
 	for _, c := range cs {
-		_, missing, err := m.Images(ctx, c)
+		_, missing, err := have.Of(c)
 		if err != nil || len(missing) == 0 {
 			continue
 		}
@@ -237,7 +243,7 @@ func (a *App) appsFindings(ctx context.Context, lk *looked) []finding {
 		if err := a.roomForApps(ctx, lk.laptop, "the apps of "+c.Title(), need); err != nil {
 			out = append(out, finding{bad, upper(err.Error())})
 		} else {
-			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start in the course's project. To get them now, run: kp up", c.Title(), size(need, 1e9))})
+			out = append(out, finding{warn, fmt.Sprintf("The apps of %s are not downloaded yet. They take about %s. kpc gets them at its next start in their project. To get them now, run: kp up", c.Title(), size(need, 1e9))})
 		}
 	}
 	return out

@@ -95,7 +95,7 @@ type laptop struct {
 	lookup    func()                                                                 // what happens while kp looks up a model
 	zdr       string                                                                 // OpenRouter's endpoints without data retention; "": the fake one
 	asked     []string                                                               // what kp asked a provider that a course or the student names (KINGO_PROVIDER_URL)
-	mu        sync.Mutex                                                             // of asked: kp asks a provider's APIs at the same time
+	mu        sync.Mutex                                                             // of asked and status: kp asks a provider's APIs at the same time
 	listed    string                                                                 // the list of models of a provider that a course or the student names; "" for the usual one
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
@@ -133,11 +133,12 @@ func newLaptop(t *testing.T) *laptop {
 		if host, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); strings.HasSuffix(host, ".example.com") {
 			lap.mu.Lock()
 			lap.asked = append(lap.asked, r.URL.Path)
+			status := lap.status[r.URL.Path]
 			lap.mu.Unlock()
 			if l := lap; l.lookup != nil {
 				l.lookup()
 			}
-			switch c := lap.status[r.URL.Path]; {
+			switch c := status; {
 			case c < 0:
 				panic(http.ErrAbortHandler) // the connection ends
 			case c > 0:

@@ -157,7 +157,7 @@ func (m *Manager) StopAll(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if down, err := m.MachineState(ctx); err != nil || down != "" {
+	if down, err := m.machineState(ctx); err != nil || down != "" {
 		return err // without the machine nothing runs
 	}
 	list, err := containers(ctx, m.Podman)
@@ -373,6 +373,11 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			return fmt.Errorf("%s did not start: %w", a.Label, err)
 		}
 		started = started || began[a.Name]
+		if a.DB && sec.Ran[a.Name] != img.Ref() {
+			if err := sec.ran(m.Secrets, map[string]string{a.Name: img.Ref()}); err != nil {
+				return err
+			}
+		}
 		switch {
 		case a.Name == "postgres":
 			if err := m.preparePostgres(ctx, c, sec); err != nil {
@@ -424,7 +429,7 @@ func (m *Manager) Drop(ctx context.Context, c Course) error {
 		return err
 	}
 	defer release()
-	switch down, err := m.MachineState(ctx); {
+	switch down, err := m.machineState(ctx); {
 	case err != nil:
 		return err
 	case down != "": // nothing runs, and Up drops them once it does
@@ -450,14 +455,16 @@ func (m *Manager) Drop(ctx context.Context, c Course) error {
 // out, and its container ran on.
 func (m *Manager) drop(ctx context.Context, c Course, keep []App, have []container) error {
 	var gone, labels []string
-	images := map[string]string{}
+	ran := map[string]string{} // an older kingo-pod did not note it
 	for _, k := range have {
 		if k.Course != c.Name || slices.ContainsFunc(keep, func(a App) bool { return c.Container(a.Name) == k.Name }) {
 			continue
 		}
 		gone = append(gone, k.Name)
 		if a, ok := appOf(k.Name); ok {
-			images[a.Name] = k.Image
+			if a.DB {
+				ran[a.Name] = k.Image
+			}
 			if a.With == "" {
 				labels = append(labels, a.Label)
 			}
@@ -466,16 +473,14 @@ func (m *Manager) drop(ctx context.Context, c Course, keep []App, have []contain
 	if len(gone) == 0 {
 		return nil
 	}
-	sec, err := LoadSecrets(m.Secrets)
-	if err != nil {
-		return err
-	}
-	if sec.Dropped == nil {
-		sec.Dropped = map[string]string{}
-	}
-	maps.Copy(sec.Dropped, images)
-	if err := SaveSecrets(m.Secrets, sec); err != nil {
-		return err
+	if len(ran) > 0 {
+		sec, err := LoadSecrets(m.Secrets)
+		if err != nil {
+			return err
+		}
+		if err := sec.ran(m.Secrets, ran); err != nil {
+			return err
+		}
 	}
 	if err := stopEach(ctx, m.Podman, []string{"rm", "-f"}, gone); err != nil {
 		return err
@@ -914,12 +919,13 @@ func (m *Manager) changing(c Course, have []container) bool {
 }
 
 // comesBackNewer reports whether an app of c with a database starts again
-// in another version than it had when drop took its container away.
-// changing, which looks at the containers, cannot see that. PostgreSQL
-// must run for the backup, and the app itself need not.
+// in another version than it ran last (Secrets.Ran), and its container is
+// gone: drop took it away, or the student did in Podman. changing, which
+// looks at the containers, cannot see that. PostgreSQL must run for the
+// backup, and the app itself need not.
 func comesBackNewer(c Course, have []container, sec Secrets) bool {
 	return slices.ContainsFunc(c.Apps(), func(a App) bool {
-		was := sec.Dropped[a.Name]
+		was := sec.Ran[a.Name]
 		img, err := c.Image(a.Name)
 		return a.DB && err == nil && was != "" && was != img.Ref() && find(have, c.Container(a.Name)) == nil
 	})
@@ -1185,7 +1191,7 @@ type AppState struct {
 // States are the course's apps and how they are; it asks the apps that
 // run at the same time. On a Mac whose machine does not run, none runs.
 func (m *Manager) States(ctx context.Context, c Course) ([]AppState, error) {
-	down, err := m.MachineState(ctx)
+	down, err := m.machineState(ctx)
 	if err != nil {
 		return nil, err
 	}

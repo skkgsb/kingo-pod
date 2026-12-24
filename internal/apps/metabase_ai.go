@@ -55,7 +55,8 @@ func metabaseAIKey(c Course) (k Key, typ, model string, ok bool) {
 }
 
 // MetabaseGetsKey reports whether kingo-pod gives Metabase's AI one of
-// c's keys: one the course names for Metabase, at a provider it takes.
+// c's keys: one the course names for Metabase, or the student said yes to
+// in a project with apps of its own, at a provider it takes.
 func MetabaseGetsKey(c Course) bool {
 	_, _, _, ok := metabaseAIKey(c)
 	return ok

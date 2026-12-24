@@ -511,14 +511,14 @@ const noProjectWithApps = "none of your projects has apps. A course brings its o
 
 // appsCourse are the apps of the project want, else of the one pick takes.
 func (a *App) appsCourse(want string, pick picker) (apps.Course, error) {
-	p, err := a.wantProject(want, noProjectWithApps, pick)
+	l, p, err := a.wantProject(want, noProjectWithApps, pick)
 	if err != nil {
 		return apps.Course{}, err
 	}
 	if p.Course == "" && !a.hasApps(p) {
 		// the student is in a project's folder without apps, or named
 		// one: name where the apps are (Frank, 17 Dec 2026)
-		return apps.Course{}, a.noCourse(p, want != "")
+		return apps.Course{}, a.noCourse(l, p, want != "")
 	}
 	return a.projectApps(p)
 }
@@ -527,19 +527,15 @@ func (a *App) appsCourse(want string, pick picker) (apps.Course, error) {
 // with apps are (withApps), or how p gets apps of its own. named: the
 // student named p's folder, so they name the other one instead of going
 // there.
-func (a *App) noCourse(p *project.Project, named bool) error {
+func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 	msg := noApps(p)
-	l, err := a.loadProjects()
-	if err != nil {
-		return errors.New(msg)
-	}
 	give := "kp projects apps add n8n"
 	if named {
 		give += " " + quoteArg(a.short(p.Dir))
 	}
 	var dirs []string
 	owner := []string{"Your course's apps", "Your courses' apps"}
-	for _, q := range a.withApps(l) {
+	for _, q := range a.withApps(l, a.hasApps) {
 		dirs = append(dirs, quoteArg(a.short(q.Dir)))
 		if q.Course == "" {
 			owner = []string{"The apps of " + q.Name, "Your apps"}
@@ -562,31 +558,26 @@ func (a *App) noCourse(p *project.Project, named bool) error {
 }
 
 // noApps says that the project p has no apps.
-func noApps(p *project.Project) string {
-	if p.Course != "" {
-		return fmt.Sprintf("the course %s has no apps", p.Course)
-	}
-	return fmt.Sprintf("the project %s has no apps", p.Name)
-}
+func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
-// wantProject is the project want names, else the one pick takes; none
-// says what to do when there is none.
-func (a *App) wantProject(want, none string, pick picker) (*project.Project, error) {
+// wantProject is the project want names, else the one pick takes, in its
+// list; none says what to do when there is none.
+func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if want != "" {
 		if p := a.findProject(l, want); p != nil {
-			return p, nil
+			return l, p, nil
 		}
-		return nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
+		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
 	p, err := pick(l, a.cwd())
 	if err != nil || p != nil {
-		return p, err
+		return l, p, err
 	}
-	return nil, errors.New(none)
+	return nil, nil, errors.New(none)
 }
 
 // projectApps are the apps of the project p (appsFrom), with the project's
@@ -601,9 +592,7 @@ func (a *App) projectApps(p *project.Project) (apps.Course, error) {
 		return apps.Course{}, err
 	}
 	c := specApps(p.AppsName(), spec)
-	if p.Course == "" {
-		c.Shown = p.Name
-	}
+	c.Shown = ownName(p)
 	c.Dir, c.Keys, c.Rights, c.MetabaseAI = p.Dir, ks, rightsIn(p, spec), metabaseAIIn(p.MetabaseAI, spec)
 	if dir == "" {
 		if p.Apps.Hermes != "" {
@@ -678,7 +667,7 @@ func (a *App) unreadModelsNote(c apps.Course) {
 	}
 }
 
-// appsUp starts the apps of the course of the project want.
+// appsUp starts the apps of the project want.
 func (a *App) appsUp(ctx context.Context, want string) error {
 	c, err := a.appsOrChoose(ctx, want, a.asking("Start the apps of which project?", a.pickApps, a.hasApps))
 	if errors.Is(err, errNoneChosen) {
@@ -941,10 +930,7 @@ func (a *App) appsLogs(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	var names []string
-	for _, app := range c.Apps() {
-		names = append(names, app.Name)
-	}
+	names := c.Names()
 	if len(args) == 1 {
 		if !slices.Contains(names, args[0]) {
 			return usageError{fmt.Sprintf("%s has no app %q. Its apps are: %s", c.Whose(), args[0], strings.Join(names, ", "))}
@@ -985,72 +971,63 @@ var typedName = func(a *App, title, keep string) (typed string, asked bool, err 
 	return v, true, err
 }
 
-// leftData: the student did not type the name, so the data stays.
-const leftData = "its apps have data"
+// errUnseen: Podman does not say what it holds of the apps (removeApps).
+var errUnseen = errors.New("kingo-pod cannot see whether its apps have data")
 
-// removeApps offers to delete the apps of the course name and their data
-// (workflows, flows, its database), once the course goes: only when the
-// student types the course's name (plan of step 4, part 4d). Enter, --yes
-// and a script keep them, and kingo says where they are. left says why
-// they are still there, leftData or why kingo-pod cannot see them; "" once
-// nothing of them is.
-func (a *App) removeApps(ctx context.Context, name string) (left string, err error) {
-	started := true // the first kp up makes the file with the passwords
-	if _, err := os.Stat(a.Places.AppsSecrets(name)); errors.Is(err, fs.ErrNotExist) {
-		started = false
-	}
-	m, err := a.manager(name)
-	switch {
-	case err != nil && !started:
-		return "", nil
-	case errors.Is(err, apps.ErrNoPodman):
-		return "Podman is not on this laptop", nil
-	case err != nil:
-		return err.Error(), nil
-	}
-	// a project's own apps go before the project does (projectsRemove)
-	m.Needed = func() ([]apps.Course, error) {
-		cs, err := a.neededCourses()
-		return slices.DeleteFunc(cs, func(c apps.Course) bool { return c.Name == name }), err
-	}
-	shown, db := a.appsShown(name), "the course's database"
-	if shown != name {
-		db = "your database"
-	}
+// removeApps offers to delete the apps called name (project.AppsName) and
+// their data (workflows, flows, their database), once their course or
+// project goes: only when the student types its name (plan of step 4, part
+// 4d). Enter, --yes and a script keep them, and kingo says where they are.
+// gone: nothing of them is left. errUnseen says why kingo-pod cannot tell,
+// but not for apps that never started: they have nothing.
+func (a *App) removeApps(ctx context.Context, name string) (gone bool, err error) {
+	secrets := a.Places.AppsSecrets(name) // the first kp up makes it
 	var ks, vs []string
-	down, err := m.MachineState(ctx)
-	if err == nil && down == "" {
+	m, err := a.manager(name)
+	if err == nil {
 		ks, vs, err = m.Leftovers(ctx, name)
 	}
-	switch {
-	case (err != nil || down == "stopped") && !started:
-		return "", nil
-	case err != nil:
-		fmt.Fprintf(a.Err, "! Podman did not answer: %v. The apps of %s stay as they are.\n", err, shown)
-		return "Podman did not answer", nil
-	case down == "stopped":
-		fmt.Fprintf(a.Err, "! Podman's machine does not run, so the apps of %s stay as they are.\n", shown)
-		return "Podman's machine does not run", nil
-	case len(ks)+len(vs) == 0: // also without a machine
-		os.Remove(m.Secrets)
-		return "", nil
+	if err != nil {
+		if _, no := os.Stat(secrets); !errors.Is(no, fs.ErrNotExist) {
+			return false, fmt.Errorf("%w: %w", errUnseen, err)
+		}
+	}
+	if len(ks)+len(vs) == 0 {
+		os.Remove(secrets)
+		return true, nil
+	}
+	shown, db := a.appsShown(name), "the course's database"
+	if project.IsOwnApps(name) {
+		db = "your database"
 	}
 	typed, asked, err := typedName(a, fmt.Sprintf("Delete the apps of %s and their data too? Their data is your workflows, your flows and %s. Type %s to delete them.", shown, db, shown), "Enter keeps them")
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	if typed != shown {
 		if asked && typed != "" {
 			fmt.Fprintf(a.Out, "%q is not %s, so nothing was deleted.\n", typed, shown)
 		}
 		fmt.Fprintf(a.Out, "  The apps of %s keep their data in Podman, in the volumes %s-….\n", shown, apps.Course{Name: name}.Network())
-		return leftData, nil
+		return false, nil
 	}
 	if err := m.Remove(ctx, name); err != nil {
-		return "", err
+		return false, err
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod deleted the apps of %s and their data.\n", shown)
-	return "", nil
+	return true, nil
+}
+
+// removeSeen is removeApps where the command goes on without it: apps that
+// kingo-pod cannot see stay, and it says so.
+func (a *App) removeSeen(ctx context.Context, name string) (gone bool, err error) {
+	shown := a.appsShown(name)
+	gone, err = a.removeApps(ctx, name)
+	if errors.Is(err, errUnseen) {
+		fmt.Fprintf(a.Err, "! %v. The apps of %s stay as they are.\n", err, shown)
+		return false, nil
+	}
+	return gone, err
 }
 
 // uninstallApps stops the apps of every course and deletes LibreOffice's
@@ -1092,10 +1069,10 @@ func (a *App) stopCourses(ctx context.Context, m *apps.Manager, all bool) {
 		return
 	}
 	for _, name := range names {
-		if shown := a.appsShown(name); shown != name {
-			fmt.Fprintf(a.Out, "  kingo-pod forgets the project %s now. If you keep the data of its apps, a new kingo-pod cannot open it again.\n", shown)
+		if project.IsOwnApps(name) {
+			fmt.Fprintf(a.Out, "  kingo-pod forgets the project %s now. If you keep the data of its apps, a new kingo-pod cannot open it again.\n", a.appsShown(name))
 		}
-		if _, err := a.removeApps(ctx, name); err != nil {
+		if _, err := a.removeSeen(ctx, name); err != nil {
 			fmt.Fprintf(a.Err, "! %v\n", err)
 		}
 	}

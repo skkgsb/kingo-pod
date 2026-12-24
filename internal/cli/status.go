@@ -140,7 +140,7 @@ type looked struct {
 	entries  []string // right-click bundles
 	login    bool     // a Claude login for kcl
 
-	apps *appsLook // the apps of p's course; nil for none
+	apps *appsLook // the apps of appsOf; nil for none
 
 	wait func() // until the answer from GitHub (and the size) is in
 }

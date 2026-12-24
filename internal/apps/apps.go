@@ -92,7 +92,13 @@ type App struct {
 	// port, its Workspace outside every project). ByLine: only a key that
 	// the course's line gives it, never a key of a kind the course does
 	// not name (Metabase's AI keeps it in its database).
-	Keys, ByLine bool
+	// ByItself: it works with a model without the student (Hermes). Both
+	// get the key of a project with apps of its own only after a yes
+	// (App.Asks).
+	Keys, ByLine, ByItself bool
+	// About says what the app is for, beside its name where the student
+	// chooses the apps of a project.
+	About string
 	// Anew says what starting the app anew means, as the student reads it
 	// in kp undo ("an empty n8n: …"); Holds what kp undo brings back of it
 	// ("workflows and credentials"). "": kp undo does not offer it.
@@ -130,7 +136,7 @@ type Secret struct {
 // after its app.
 var table = []App{
 	{Name: "postgres", Label: "PostgreSQL", Port: 5432, Data: "/var/lib/postgresql/data", Memory: 2048, Disk: 479},
-	{Name: "n8n", Label: "n8n", Port: 5678, Health: "/healthz/readiness", Data: "/home/node/.n8n", Item: "workflow",
+	{Name: "n8n", Label: "n8n", About: "workflows", Port: 5678, Health: "/healthz/readiness", Data: "/home/node/.n8n", Item: "workflow",
 		KeepID: "1000:1000", Folder: FilesForApps + ":/" + FilesForApps, DB: true, Keys: true, Memory: 512, Disk: 1300,
 		Anew: "an empty n8n: your workflows and credentials go", Holds: "workflows and credentials",
 		// insights_*: n8n's counts of its runs, with insights_metadata
@@ -145,7 +151,7 @@ var table = []App{
 		// some time after it (CI run 47405632701)
 		Noise: []string{"workflow_statistics", "workflow_statistics_delta", "processed_data", "invalid_auth_token", "user", "trusted_source",
 			"user_api_keys.updatedAt", "user_api_keys.lastUsedAt"}},
-	{Name: "langflow", Label: "Langflow", Port: 7860, Health: "/health", Data: "/app/data", Item: "flow",
+	{Name: "langflow", Label: "Langflow", About: "flows with AI models", Port: 7860, Health: "/health", Data: "/app/data", Item: "flow",
 		KeepID: "1000:1000", Folder: FilesForApps + ":/" + FilesForApps, DB: true, Keys: true, Memory: 1536, Disk: 2660,
 		Anew: "an empty Langflow: your flows go", Holds: "flows and variables",
 		// right after its start Langflow ends its startup work before it
@@ -168,19 +174,19 @@ var table = []App{
 		Secrets: []Secret{{Name: "auth-token", Named: "the token between n8n and its runners"}}},
 	// the course's database of vectors (part 6d; qdrant.go); /readyz
 	// answers without the key (Qdrant's source, src/actix/mod.rs)
-	{Name: "qdrant", Label: "Qdrant", Port: 6333, Health: "/readyz", Page: "/dashboard", Data: "/qdrant/storage", Memory: 512, Disk: 199,
+	{Name: "qdrant", Label: "Qdrant", About: "search by meaning, for your flows", Port: 6333, Health: "/readyz", Page: "/dashboard", Data: "/qdrant/storage", Memory: 512, Disk: 199,
 		Anew: "an empty Qdrant: your collections go", Holds: "collections",
 		Secrets: []Secret{{Name: "api-key", Named: "the key for Qdrant"}}},
 	// the course's SQL workbench in the browser (part 6e; cloudbeaver.go);
 	// its workspace holds settings and saved queries, the data stays in
 	// PostgreSQL, so no backup takes it
-	{Name: "cloudbeaver", Label: "CloudBeaver", Port: 8978, Health: "/", Data: "/opt/cloudbeaver/workspace", Memory: 768, Disk: 709,
+	{Name: "cloudbeaver", Label: "CloudBeaver", About: "SQL in the browser", Port: 8978, Health: "/", Data: "/opt/cloudbeaver/workspace", Memory: 768, Disk: 709,
 		Secrets: []Secret{{Name: "password", Named: "your password for CloudBeaver", Login: true}}},
 	// notebooks in Python and Julia for optimization, the agent's way in
 	// through jupyter-mcp (part 6f; jupyter.go); the notebooks live in the
 	// project, so git, backups and packed files hold them; /api answers
 	// without the token
-	{Name: "jupyter", Label: "Jupyter", Port: 8888, Health: "/api", Page: "/lab", Folder: "notebooks:/home/jovyan/work",
+	{Name: "jupyter", Label: "Jupyter", About: "notebooks", Port: 8888, Health: "/api", Page: "/lab", Folder: "notebooks:/home/jovyan/work",
 		// Disk: on Python's image with uv since part 6n (CI run 47501724352)
 		KeepID: "1000:100", Memory: 1536, Disk: 4580,
 		Secrets: []Secret{{Name: "token", Named: "the token for Jupyter"}},
@@ -210,7 +216,7 @@ var table = []App{
 	// Memory: -Xmx1g and what the JVM takes beside it, as its own memory
 	// (memory.stat anon), not the files it read: 1.25 to 1.28 GB once warm
 	// (CI run 47545168756). Disk: 1.09 GB (CI run 47538822268).
-	{Name: "metabase", Label: "Metabase", Port: 3000, Health: "/api/health", DB: true, Keys: true, ByLine: true, Memory: 1536, Disk: 1090,
+	{Name: "metabase", Label: "Metabase", About: "charts and dashboards", Port: 3000, Health: "/api/health", DB: true, Keys: true, ByLine: true, Memory: 1536, Disk: 1090,
 		Anew: "an empty Metabase: your questions and dashboards go", Holds: "questions, dashboards and collections",
 		// its log of each query (in monthly parts: query_execution_2027_01)
 		// and how long each took, of its own tasks (sync, scans; task_run:
@@ -241,9 +247,14 @@ var table = []App{
 	// keeps, the key and Telegram's token too; no backup takes it. Its
 	// user is UID 10000 (Hermes' Dockerfile). Memory: Hermes' docs ask for
 	// 2 GB, more with its browser. Disk: 3.36 GB (CI run 49552705674).
-	{Name: "hermes", Label: "Hermes", Data: "/opt/data", Workspace: "/opt/data/workspace", Apart: true,
-		KeepID: "10000:10000", Keys: true, Memory: 2048, Disk: 3360, Stop: 30},
+	{Name: "hermes", Label: "Hermes", About: "an agent for Telegram and daily jobs", Data: "/opt/data", Workspace: "/opt/data/workspace", Apart: true,
+		KeepID: "10000:10000", Keys: true, ByItself: true, Memory: 2048, Disk: 3360, Stop: 30},
 }
+
+// Asks reports whether a gets the key of a project with apps of its own
+// only after a yes: when no workflow or notebook of the student's uses it,
+// but the app by itself, or when the app keeps it.
+func (a App) Asks() bool { return a.ByItself || a.ByLine }
 
 // ItemApps are the apps that hold items (see App.Item).
 var ItemApps = itemApps()
@@ -507,6 +518,15 @@ func (c Course) Apps() []App {
 			a.Memory, a.Disk = v.Memory, v.Disk
 		}
 		out = append(out, a)
+	}
+	return out
+}
+
+// Names are the names of c's apps (Apps).
+func (c Course) Names() []string {
+	var out []string
+	for _, a := range c.Apps() {
+		out = append(out, a.Name)
 	}
 	return out
 }

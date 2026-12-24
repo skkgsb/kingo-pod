@@ -268,8 +268,8 @@ func (a *App) backupBeforeNewVersions(ctx context.Context, c apps.Course, m *app
 			t.version, t.dir, t.outOfGit = p.CourseVersion, p.Dir, pc.OutOfGit()
 		}
 	}
-	if c.Shown != "" && t.id == "" {
-		return cmp.Or(err, fmt.Errorf("kingo-pod does not find the project %s any more", c.Shown))
+	if project.IsOwnApps(c.Name) && t.id == "" {
+		return cmp.Or(err, fmt.Errorf("kingo-pod does not find the project %s any more", c.Title()))
 	}
 	m.Say("kingo-pod is saving the data of the apps before it starts their new versions …")
 	b, err := a.startBackup(ctx, t)
@@ -302,7 +302,7 @@ func (a *App) backupCmd() *cobra.Command {
 }
 
 func (a *App) backupNow(ctx context.Context, want string, executions bool) error {
-	p, err := a.wantProject(want, backupsBelong, quiet(a.pick))
+	_, p, err := a.wantProject(want, backupsBelong, quiet(a.pick))
 	if err != nil {
 		return err
 	}

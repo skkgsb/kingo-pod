@@ -175,10 +175,10 @@ func (m *Manager) memTotal() uint64 {
 	return m.MemTotal()
 }
 
-// MachineState says, on a Mac, whether the apps cannot run now because
+// machineState says, on a Mac, whether the apps cannot run now because
 // Podman's machine does not: "none" when there is no machine yet,
 // "stopped" when it does not run; "" when it runs, and under Linux.
-func (m *Manager) MachineState(ctx context.Context) (string, error) {
+func (m *Manager) machineState(ctx context.Context) (string, error) {
 	if m.GOOS != "darwin" {
 		return "", nil
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"slices"
 	"strings"
@@ -49,10 +48,19 @@ func (a *App) appsFrom(p *project.Project) (*course.Spec, string, error) {
 // ownSpec are p's own apps as a course's spec has its apps; nil for a
 // project with a course, and for one without apps.
 func ownSpec(p *project.Project) *course.Spec {
-	if p.Course != "" || p.AppsName() == "" || p.Apps == nil || len(p.Apps.On) == 0 {
+	if p.Course != "" || p.AppsName() == "" || len(ownOn(p)) == 0 {
 		return nil
 	}
 	return &course.Spec{PortOffset: p.Apps.Offset, Apps: course.Apps{On: p.Apps.On, From: p.Apps.From}}
+}
+
+// ownName is p's name where its apps are its own (apps.Course.Shown), ""
+// where they are its course's.
+func ownName(p *project.Project) string {
+	if p.Course != "" {
+		return ""
+	}
+	return p.Name
 }
 
 // hasApps reports whether p has apps that kingo-pod can start: its
@@ -175,12 +183,6 @@ func (a *App) ownProject(args []string) (*project.List, *project.Project, error)
 	return l, p, nil
 }
 
-// ownWhat says what each app is for, beside its name in the list.
-var ownWhat = map[string]string{
-	"n8n": "workflows", "langflow": "flows with AI models", "qdrant": "search by meaning, for your flows", "cloudbeaver": "SQL in the browser",
-	"jupyter": "notebooks", "metabase": "charts and dashboards", "hermes": "an agent for Telegram and daily jobs",
-}
-
 // ownChoosable are the apps a project of the student's own may have with
 // the versions from: a course's, but Mail, which reads the course's files
 // (App.CourseFolder).
@@ -238,7 +240,7 @@ func (a *App) writeOwnApps(p *project.Project) {
 }
 
 // appArgs are the apps that args name, by name or label, and the folder
-// after them; from are the versions the project has.
+// after them.
 func (a *App) appArgs(args []string) (names, folder []string, err error) {
 	can := ownChoosable(apps.Latest())
 	for i, arg := range args {
@@ -313,7 +315,7 @@ func (a *App) tickOwnApps(ctx context.Context, l *project.List, p *project.Proje
 	var list []choice
 	for _, name := range ownChoosable(from) {
 		app, _ := apps.Lookup(name)
-		list = append(list, choice{fmt.Sprintf("%-*s %-36s %s", labelWidth, app.Label, ownWhat[name], size(ownNeed(from, name), 1e9)), name})
+		list = append(list, choice{fmt.Sprintf("%-*s %-36s %s", labelWidth, app.Label, app.About, size(ownNeed(from, name), 1e9)), name})
 	}
 	on, err := a.chooseSome(fmt.Sprintf("Which apps should %s have? PostgreSQL always comes along.", p.Name), list, ownOn(p))
 	if err != nil {
@@ -326,13 +328,7 @@ func (a *App) tickOwnApps(ctx context.Context, l *project.List, p *project.Proje
 // that come along with it, without PostgreSQL's.
 func ownNeed(from, name string) uint64 {
 	c := apps.Course{On: []string{name}, From: from}
-	var names []string
-	for _, app := range c.Apps() {
-		if app.Name != "postgres" {
-			names = append(names, app.Name)
-		}
-	}
-	return c.DiskNeed(names)
+	return c.DiskNeed(slices.DeleteFunc(c.Names(), func(name string) bool { return name == "postgres" }))
 }
 
 // setOwnApps gives p the apps on, in kingo-pod's list at once, stops those
@@ -365,14 +361,17 @@ func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Projec
 	}
 	var keyed []string // the apps that get the keys now
 	for _, app := range want {
-		// Metabase's AI is off until kp projects metabase-ai on, which asks
-		given := slices.Contains(give, app)
-		if ownKeyWhat[app][0] == "" || slices.Contains(p.Apps.Keys, app) || !given && (app == "metabase" || slices.Contains(had, app)) {
+		def, _ := apps.Lookup(app)
+		if !def.Asks() || slices.Contains(p.Apps.Keys, app) {
 			continue
 		}
-		yes, err := a.askOwnKey(app, given)
-		if err != nil {
-			return false, err
+		yes := slices.Contains(give, app)
+		// a new one; Metabase's AI is off until kp projects metabase-ai on,
+		// which asks
+		if !yes && def.ByItself && !slices.Contains(had, app) {
+			if yes, err = a.askOwnKey(app); err != nil {
+				return false, err
+			}
 		}
 		if yes {
 			keyed = append(keyed, app)
@@ -414,7 +413,7 @@ func (a *App) dropOwnApps(ctx context.Context, p *project.Project) {
 		return // without Podman nothing runs
 	}
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) }
-	c := apps.Course{Name: name, Shown: p.Name, On: p.Apps.On, From: p.Apps.From, Offset: p.Apps.Offset}
+	c := apps.Course{Name: name, Shown: ownName(p), On: p.Apps.On, From: p.Apps.From, Offset: p.Apps.Offset}
 	if err := m.Drop(ctx, c); err != nil {
 		fmt.Fprintf(a.Err, "! Podman did not stop the apps that %s no longer has: %v. Stop them with: kp down\n", p.Name, err)
 		return
@@ -422,25 +421,25 @@ func (a *App) dropOwnApps(ctx context.Context, p *project.Project) {
 	if len(p.Apps.On) > 0 {
 		return
 	}
-	left, err := a.removeApps(ctx, name)
+	gone, err := a.removeSeen(ctx, name)
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not delete the data of the apps: %v\n", err)
 	}
-	if left != "" || err != nil {
-		return
-	}
-	// read again: the question may have waited for long
-	if l, err := a.loadProjects(); err == nil {
-		if q := l.ByID(p.ID); q != nil && q.Apps != nil && len(q.Apps.On) == 0 {
+	if gone {
+		a.changeProjects(func(q *project.Project) bool {
+			if q.ID != p.ID || q.Apps == nil || len(q.Apps.On) > 0 {
+				return false
+			}
 			q.Apps = nil
-			a.saveProjects(l)
-		}
+			return true
+		})
 	}
 }
 
-// ownKeyWhat asks whether an app that works with a model by itself may use
-// the project's keys. The other apps get them without a question, as a
-// course's do: there, a workflow of the student's uses the key.
+// ownKeyWhat asks whether an app may use the project's keys, for each app
+// that needs a yes (apps.App.Asks). The others get them without a
+// question, as a course's do: there, a workflow of the student's uses the
+// key.
 var ownKeyWhat = map[string][2]string{
 	"hermes": {"Should Hermes use this project's key for its AI model?",
 		"Hermes also works while you are away, such as for a daily job. The key pays for that."},
@@ -448,13 +447,10 @@ var ownKeyWhat = map[string][2]string{
 		"kingo-pod puts the key into Metabase, which keeps it in its database. The key pays for Metabot."},
 }
 
-// askOwnKey reports whether the app may use the project's keys: after a
-// yes, or with give; without a terminal it may not, and kingo-pod says how
-// to change that. A yes counts until the app goes.
-func (a *App) askOwnKey(app string, give bool) (bool, error) {
-	if give {
-		return true, nil
-	}
+// askOwnKey asks whether the app may use the project's keys; without a
+// terminal it may not, and kingo-pod says how to change that. A yes counts
+// until the app goes.
+func (a *App) askOwnKey(app string) (bool, error) {
 	if a.interactive() {
 		return a.confirmWith(ownKeyWhat[app][0], ownKeyWhat[app][1])
 	}
@@ -464,12 +460,12 @@ func (a *App) askOwnKey(app string, give bool) (bool, error) {
 
 // getsKeys reports whether the app of p may use p's keys when its course
 // does not say who uses them: every app, but Metabase (App.ByLine), and in
-// a project's own apps, each that ownKeyWhat asks about only after a yes.
+// a project's own apps, each that needs a yes (App.Asks) only after it.
 func getsKeys(p *project.Project, app string) bool {
-	if p.Course == "" && ownKeyWhat[app][0] != "" {
+	def, _ := apps.Lookup(app)
+	if p.Course == "" && def.Asks() {
 		return p.Apps != nil && slices.Contains(p.Apps.Keys, app)
 	}
-	def, _ := apps.Lookup(app)
 	return !def.ByLine
 }
 
@@ -478,11 +474,7 @@ func getsKeys(p *project.Project, app string) bool {
 func (a *App) offerStart(ctx context.Context, p *project.Project) error {
 	if a.interactive() {
 		c := apps.Course{On: p.Apps.On, From: p.Apps.From}
-		var names []string
-		for _, app := range c.Apps() {
-			names = append(names, app.Name)
-		}
-		yes, err := a.confirmAsked("Start them now?", fmt.Sprintf("kingo-pod downloads what is not on this laptop yet, all together about %s. The apps run in Podman.", size(c.DiskNeed(names), 1e9)))
+		yes, err := a.confirmAsked("Start them now?", fmt.Sprintf("kingo-pod downloads what is not on this laptop yet, all together about %s. The apps run in Podman.", size(c.DiskNeed(c.Names()), 1e9)))
 		if err != nil {
 			return err
 		}
@@ -504,23 +496,14 @@ func (a *App) appsOrChoose(ctx context.Context, want string, pick picker) (apps.
 	if !a.interactive() {
 		return a.appsCourse(want, pick)
 	}
-	p, err := a.wantProject(want, noProjectWithApps, pick)
+	l, p, err := a.wantProject(want, noProjectWithApps, pick)
 	if err != nil {
 		return apps.Course{}, err
 	}
 	if p.Course != "" || p.AppsName() == "" || a.hasApps(p) {
 		return a.projectApps(p)
 	}
-	l, err := a.loadProjects()
-	if err != nil {
-		return apps.Course{}, err
-	}
-	dir := p.Dir // where wantProject found it, maybe moved since the list knew
-	if p = l.ByID(p.ID); p == nil {
-		return apps.Course{}, errNoneChosen
-	}
-	p.Dir = dir
-	if others := a.withApps(l); want == "" && len(others) > 0 {
+	if others := a.withApps(l, a.hasApps); want == "" && len(others) > 0 {
 		var list []choice
 		for _, q := range others {
 			list = append(list, choice{fmt.Sprintf("The apps of %s, in %s", q.Name, a.short(q.Dir)), q.ID})
@@ -541,29 +524,6 @@ func (a *App) appsOrChoose(ctx context.Context, want string, pick picker) (apps.
 		return apps.Course{}, errNoneChosen
 	}
 	return a.projectApps(p)
-}
-
-// withApps are the projects in l with apps, whose folders are there: the
-// one used last first, one for each course.
-func (a *App) withApps(l *project.List) []*project.Project {
-	var out []*project.Project
-	var seen []string
-	add := func(q *project.Project) {
-		if q == nil || slices.Contains(seen, q.AppsName()) || !isDir(q.Dir) {
-			return
-		}
-		seen = append(seen, q.AppsName())
-		if a.hasApps(q) {
-			out = append(out, q)
-		}
-	}
-	for _, id := range a.used() {
-		add(l.ByID(id))
-	}
-	for i := range l.Projects {
-		add(&l.Projects[i])
-	}
-	return out
 }
 
 // updateOwnApps gives p's apps the newest versions this kingo-pod knows,
@@ -608,23 +568,11 @@ func (a *App) ownOffset(l *project.List) (int, error) {
 		}
 	}
 	for offset := ownOffsets + 1; offset < ownOffsets+1000; offset++ {
-		if !taken[offset] && portsFree(apps.Ports(offset)) {
+		if !taken[offset] && !slices.ContainsFunc(apps.Ports(offset), func(port int) bool { return !apps.PortFree(port) }) {
 			return offset, nil
 		}
 	}
 	return 0, errors.New("kingo-pod found no free ports for the apps on this laptop")
-}
-
-// portsFree reports whether no program has one of ports on this laptop.
-func portsFree(ports []int) bool {
-	for _, port := range ports {
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-		if err != nil {
-			return false
-		}
-		ln.Close()
-	}
-	return true
 }
 
 // hermesFolder is a name for p's folder in ~/hermes, where p's Hermes

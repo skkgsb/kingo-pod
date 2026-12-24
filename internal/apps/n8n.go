@@ -129,6 +129,11 @@ func init() {
 			return map[string]string{"N8N_BASE_URL": c.LocalURL(a), "N8N_API_KEY": key}
 		},
 		yours: func(sec Secrets) string { return sec.N8n.YoursKey },
+		// the keys n8n made for itself, each locked with the key in its
+		// volume: n8n 2.47 stops at its start when it cannot open them
+		// (signing.hmac; CI run 51626536977), and makes those that are
+		// missing. The name of the installation is not locked.
+		otherKey: `DO $$ BEGIN IF to_regclass('public.deployment_key') IS NOT NULL THEN DELETE FROM public.deployment_key WHERE type <> 'instance.id'; END IF; END $$`,
 		login: func(sec Secrets) [][2]string {
 			if sec.N8n.Password == "" {
 				return nil

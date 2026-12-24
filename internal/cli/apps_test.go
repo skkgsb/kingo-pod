@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -113,12 +112,11 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		case "inspect":
 			io.WriteString(out, cmp.Or(f.volumeMade, "[]"))
 		}
+	case "images":
+		io.WriteString(out, f.images())
 	case "image":
 		if f.noImages && args[1] == "exists" && !f.pulled[args[len(args)-1]] {
 			return exitError(1)
-		}
-		if args[1] == "inspect" {
-			io.WriteString(out, "1400000000\n")
 		}
 	case "run":
 		if f.runFails != nil {
@@ -132,6 +130,27 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 	}
 	return nil
+}
+
+// images are podman images' JSON: every app's, or with noImages those
+// pulled, each held by a container, so that none is an old one.
+func (f *fakePodman) images() string {
+	var rows []string
+	add := func(ref string) {
+		rows = append(rows, fmt.Sprintf(`{"Id":%q,"RepoDigests":[%q],"Containers":1,"Size":1400000000}`, ref, ref))
+	}
+	for ref := range f.pulled {
+		add(ref)
+	}
+	for _, variants := range []map[string]string{nil, {"jupyter": "ml"}} {
+		c := apps.Course{On: apps.All(), From: apps.Latest(), Variants: variants}
+		for _, name := range c.Names() {
+			if img, err := c.Image(name); err == nil && !f.noImages {
+				add(img.Ref())
+			}
+		}
+	}
+	return "[" + strings.Join(rows, ",") + "]"
 }
 
 // livePS is ps's JSON of the containers made, with the label that args
@@ -253,13 +272,8 @@ func freeOffset(t *testing.T) int {
 	offset := 0
 	for i := 0; offset == 0 && i < 200; i++ {
 		offset = 1000 + rand.IntN(apps.MaxOffset-1000)
-		for _, port := range apps.Ports(offset) {
-			ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-			if err != nil {
-				offset = 0
-				break
-			}
-			ln.Close()
+		if slices.ContainsFunc(apps.Ports(offset), func(port int) bool { return !apps.PortFree(port) }) {
+			offset = 0
 		}
 	}
 	if offset == 0 {

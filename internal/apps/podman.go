@@ -54,6 +54,10 @@ func (m *Manager) Alone() *Manager {
 // ErrNoPodman: Podman is not on this laptop.
 var ErrNoPodman = errors.New("Podman is not on this laptop")
 
+// ErrMachineStopped: on a Mac, Podman's machine stands still, so Podman
+// cannot say what it holds.
+var ErrMachineStopped = errors.New("Podman's machine does not run")
+
 // FindPodman finds the podman program: on the PATH, and where its
 // installers put it. A right-click starts kingo with a short PATH.
 func FindPodman(path string) (string, error) {

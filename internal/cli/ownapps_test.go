@@ -505,7 +505,7 @@ func TestUndoBeforeTheDataWent(t *testing.T) {
 	for made, want := range map[string]bool{"2020-01-01T00:00:00Z": false, "2090-01-01T00:00:00.5+09:00": true} {
 		f.volumeMade = `[{"Name":"x","CreatedAt":"` + made + `"}]`
 		r := l.run("", "undo", "--to", saved, "--what", "n8n")
-		if r.code != 0 || strings.Contains(r.out, "! n8n cannot open the credentials that you made yourself before") != want {
+		if r.code != 0 || strings.Contains(r.out, "! n8n cannot open the credentials from this moment that you made yourself, because its data was deleted since. Make them again.") != want {
 			t.Errorf("a volume of %s: %d %s %s", made, r.code, r.out, r.err)
 		}
 	}
@@ -531,5 +531,15 @@ func TestMailboxTakesTheCourse(t *testing.T) {
 	}
 	if r := l.run("", "logs", "langflow"); !strings.Contains(r.err, `the project thesis has no app "langflow"`) {
 		t.Errorf("logs: %d %s", r.code, r.err)
+	}
+}
+
+// Each app that needs a yes for the key has its question, and only those.
+func TestOwnKeyQuestions(t *testing.T) {
+	for _, name := range apps.All() {
+		app, _ := apps.Lookup(name)
+		if _, asks := ownKeyWhat[name]; asks != app.Asks() || app.Asks() && !app.Keys {
+			t.Errorf("%s: a question %v, asks %v, keys %v", name, asks, app.Asks(), app.Keys)
+		}
 	}
 }

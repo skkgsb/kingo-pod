@@ -209,7 +209,7 @@ func (m *Manager) OfficeStop(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if down, err := m.MachineState(ctx); err != nil || down != "" {
+	if down, err := m.machineState(ctx); err != nil || down != "" {
 		return err // without the machine nothing runs
 	}
 	k, err := m.office(ctx)
@@ -228,7 +228,7 @@ func (m *Manager) OfficeRemove(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	if down, err := m.MachineState(ctx); err != nil || down != "" {
+	if down, err := m.machineState(ctx); err != nil || down != "" {
 		return err // without the machine there is nothing to delete now
 	}
 	k, err := m.office(ctx)

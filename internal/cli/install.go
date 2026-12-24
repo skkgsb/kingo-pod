@@ -261,15 +261,14 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	// Installation zeigt kingo die Adresse, die Apps und was die Sandbox
 	// öffnet")
 	if spec.HasApps() {
-		var labels, names []string
+		var labels []string
 		c := specApps(name, &spec)
 		for _, app := range c.Apps() {
-			names = append(names, app.Name)
 			if app.With == "" { // n8n's runner is part of n8n for the student
 				labels = append(labels, app.Label)
 			}
 		}
-		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(names), 1e9))
+		fmt.Fprintf(a.Out, "The course uses the apps %s, which take about %s. kingo-pod downloads what is not on this laptop yet and runs them in Podman.\n", andList(labels), size(c.DiskNeed(c.Names()), 1e9))
 	}
 	if len(spec.Keys) > 0 {
 		var kinds []string
@@ -519,8 +518,9 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
-	_, missing, err := m.Images(ctx, c)
-	if err != nil {
+	have, err := m.Images(ctx)
+	_, missing, ofErr := have.Of(c)
+	if err = cmp.Or(err, ofErr); err != nil {
 		fmt.Fprintf(a.Err, "! Podman did not answer: %v. kpc gets the apps at its next start in the course's project.\n", err)
 		return
 	}
@@ -540,8 +540,9 @@ func (a *App) getApps(ctx context.Context, p *project.Project) {
 		fmt.Fprintf(a.Err, "! %v. kpc tries again at its next start in the course's project.\n", err)
 		return
 	}
-	have, _, _ := m.Images(ctx, c)
-	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Title(), size(have, 1e9))
+	have, _ = m.Images(ctx)
+	took, _, _ := have.Of(c)
+	fmt.Fprintf(a.Out, "✓ The apps of %s are on this laptop now. Together they take %s.\n  kpc starts them in these versions. Your data in the apps stays.\n", c.Title(), size(took, 1e9))
 }
 
 // offerData asks whether to load the course's new course data into

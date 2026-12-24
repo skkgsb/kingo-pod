@@ -123,6 +123,10 @@ type OwnApps struct {
 // has -- in its name (course.CheckName).
 const ownApps = "own--"
 
+// IsOwnApps reports whether name (AppsName) is that of a project's own
+// apps, not a course's; also when the project is gone.
+func IsOwnApps(name string) bool { return strings.HasPrefix(name, ownApps) }
+
 // AppsName is the name kingo-pod keeps p's apps by, in Podman and for
 // their passwords: the course's, else the project's own, by its ID, which
 // stays when the project's folder moves. "" for an ID kingo-pod does not
@@ -253,9 +257,14 @@ func parseList(data []byte) (*List, error) {
 	return l, nil
 }
 
+// ErrClash: another kp changed the list since Load, and the two changes do
+// not fit together (check). Nothing is written.
+var ErrClash = errors.New("another kingo-pod changed your projects at the same time, and the two changes do not fit together. Nothing changed. Run the command again")
+
 // Save writes the list in one step. What another kp wrote since Load, while
 // this one asked a question or got the apps, stays: its new projects, and
-// each field that l left as it was. l itself does not change.
+// each field that l left as it was. l itself does not change. The caller
+// holds the lock of the list (places.ProjectsLock).
 func (l *List) Save(path string) error {
 	ours, err := l.marshal()
 	if err != nil {
@@ -264,8 +273,15 @@ func (l *List) Save(path string) error {
 	write := ours
 	there, err := os.ReadFile(path)
 	if err == nil && l.read != nil && !bytes.Equal(there, l.read) {
-		if write, err = merged(l.read, ours, there); err != nil {
+		both, err := merged(l.read, ours, there)
+		if err != nil {
 			return fmt.Errorf("kingo-pod cannot read %s: %w", path, err)
+		}
+		if err := both.check(); err != nil {
+			return err
+		}
+		if write, err = both.marshal(); err != nil {
+			return err
 		}
 	}
 	if err := fsx.WriteFile(path, write, 0o600, 0o700); err != nil {
@@ -282,7 +298,7 @@ func (l *List) marshal() ([]byte, error) {
 
 // merged is the list ours, made from was, with what there, made from was
 // too, changed beside it. Both changed the same field: ours counts.
-func merged(was, ours, there []byte) ([]byte, error) {
+func merged(was, ours, there []byte) (*List, error) {
 	var lists [3]*List
 	for i, data := range [][]byte{was, ours, there} {
 		var err error
@@ -313,7 +329,27 @@ func merged(was, ours, there []byte) ([]byte, error) {
 			out.Projects = append(out.Projects, p)
 		}
 	}
-	return out.marshal()
+	return &out, nil
+}
+
+// check is ErrClash for a list that no kp makes alone: a project with a
+// course and apps of its own, whose data then had no owner, or two
+// projects whose apps share their ports or Hermes' folder.
+func (l *List) check() error {
+	ports, folders := map[int]bool{}, map[string]bool{}
+	for _, p := range l.Projects {
+		if p.Apps == nil {
+			continue
+		}
+		if p.Course != "" || ports[p.Apps.Offset] || folders[p.Apps.Hermes] {
+			return ErrClash
+		}
+		ports[p.Apps.Offset] = true
+		if p.Apps.Hermes != "" {
+			folders[p.Apps.Hermes] = true
+		}
+	}
+	return nil
 }
 
 // NewID is a fresh project ID: ten letters and digits, short enough for

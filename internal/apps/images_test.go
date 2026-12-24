@@ -314,3 +314,39 @@ func TestDrop(t *testing.T) {
 		}
 	}
 }
+
+// The images of every project come from one question to Podman.
+func TestImagesOf(t *testing.T) {
+	c := Course{Name: "om-2027", On: []string{"n8n", "qdrant"}, From: "2.0.0"}
+	ref := func(app string) string { img, _ := c.Image(app); return img.Ref() }
+	n8n := row("n", ref("n8n"))
+	n8n.RepoDigests = append(n8n.RepoDigests, "docker.io/n8nio/n8n@sha256:platform")
+	n8n.Size = 1300
+	pg := row("p", ref("postgres"))
+	pg.Size = 400
+	f := &fake{images: imagesJSON(t, n8n, pg, row("x", "docker.io/library/other@sha256:1"))}
+	have, err := newManager(t, f).Images(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, missing, err := have.Of(c)
+	if err != nil || size != 1700 || !slices.Equal(missing, []string{"n8n-runners", "qdrant"}) || len(f.calls) != 1 {
+		t.Errorf("%d %v %v after %v", size, missing, err, f.calls)
+	}
+	if size, missing, err := Images(nil).Of(c); size != 0 || missing != nil || err != nil {
+		t.Errorf("nobody knows: %d %v %v", size, missing, err)
+	}
+	c.From = "9.9.9"
+	if _, _, err := have.Of(c); err == nil {
+		t.Error("versions this kingo-pod does not know: no error")
+	}
+}
+
+// Each app a student can choose says what it is for.
+func TestAbout(t *testing.T) {
+	for _, name := range Choosable(Latest()) {
+		if a, _ := Lookup(name); a.About == "" && a.CourseFolder == "" {
+			t.Errorf("%s says nothing", name)
+		}
+	}
+}

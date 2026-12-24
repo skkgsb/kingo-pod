@@ -232,6 +232,7 @@ type fake struct {
 	// provider out again (hermesTries)
 	hermes     map[string]string
 	loseHermes int
+	volumeMade string // volume inspect: when the volume was made; "": it says nothing
 }
 
 var (
@@ -364,6 +365,8 @@ func (f *fake) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, arg
 		return exitErr(125)
 	}
 	switch {
+	case args[0] == "volume" && args[1] == "inspect" && f.volumeMade != "":
+		fmt.Fprintf(out, `[{"Name":%q,"CreatedAt":%q}]`, args[2], f.volumeMade)
 	case args[0] == "ps" && slices.Contains(args, "--external"):
 		for name, id := range f.ghosts {
 			if slices.Contains(args, "{{.ID}} {{.Names}}") {

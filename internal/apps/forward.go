@@ -27,8 +27,8 @@ const gvproxyAPI = "http://192.168.127.1/services/forwarder"
 // Anything else kingo does not hand to the machine's shell.
 var localAddr = regexp.MustCompile(`^[0-9a-fA-F.:\[\]]+$`)
 
-// portFree reports whether no program holds port on 127.0.0.1.
-func portFree(port int) bool {
+// PortFree reports whether no program holds port on 127.0.0.1.
+func PortFree(port int) bool {
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
 	if err != nil {
 		return false
@@ -41,10 +41,10 @@ func portFree(port int) bool {
 // Mac, a port that gvproxy kept for a container that is gone it frees
 // first.
 func (m *Manager) freePort(ctx context.Context, a App, port int) error {
-	if portFree(port) {
+	if PortFree(port) {
 		return nil
 	}
-	if m.GOOS == "darwin" && m.releaseForward(ctx, port) && poll(ctx, 2*time.Second, func() bool { return portFree(port) }) {
+	if m.GOOS == "darwin" && m.releaseForward(ctx, port) && poll(ctx, 2*time.Second, func() bool { return PortFree(port) }) {
 		m.say("kingo-pod freed port %d. Podman's machine still held it for a container that is gone.", port)
 		return nil
 	}

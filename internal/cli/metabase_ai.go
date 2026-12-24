@@ -12,9 +12,10 @@ import (
 
 // kp projects metabase-ai on|off [<folder>] (Frank, 20 Dec 2026), as the
 // agents' permissions in the apps: the project's choice over the course's
-// line. A key goes into Metabase only where the course's line names one
-// for it, which the course may only with its AI on: turned on against the
-// course, Metabot gets no key of the course's.
+// line. A course's key goes into Metabase only where the course's line
+// names one for it, which the course may only with its AI on: turned on
+// against the course, Metabot gets no key of the course's. In a project
+// with apps of its own, the key goes there after a yes (askMetabaseKey).
 
 // metabaseAIIn reports whether Metabase's AI is on with the student's
 // choice ("on", "off", "": none) and the course's spec (nil: none).
@@ -31,12 +32,11 @@ func metabaseAIIn(choice string, spec *course.Spec) bool {
 // metabaseSpec is the spec that p's apps come from (appsFrom), if they have
 // Metabase.
 func (a *App) metabaseSpec(p *project.Project) (*course.Spec, error) {
-	spec := a.appsSpec(p)
-	if spec == nil && p.Course != "" { // why it cannot be read
-		_, _, err := a.appsFrom(p)
+	spec, _, err := a.appsFrom(p)
+	if err != nil {
 		return nil, err
 	}
-	if spec == nil || !spec.HasApp("metabase") {
+	if !spec.HasApp("metabase") {
 		return nil, fmt.Errorf("%s has no Metabase", whose(p))
 	}
 	return spec, nil
@@ -81,18 +81,19 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 // takes. It notes a yes in p, which the caller saves. For a course's
 // project the course says it.
 func (a *App) askMetabaseKey(p *project.Project) error {
-	if p.Course != "" || p.Apps == nil || slices.Contains(p.Apps.Keys, "metabase") {
+	if p.Course != "" || slices.Contains(p.Apps.Keys, "metabase") {
 		return nil
 	}
-	was := p.Apps.Keys
-	p.Apps.Keys = append(slices.Clone(was), "metabase")
-	yes := false
-	c, err := a.projectApps(p)
-	if c.MetabaseAI = true; err == nil && apps.MetabaseGetsKey(c) {
-		yes, err = a.askOwnKey("metabase", false)
+	after, own := *p, *p.Apps // p as it is after a yes
+	own.Keys = append(slices.Clone(own.Keys), "metabase")
+	after.Apps = &own
+	c, err := a.projectApps(&after)
+	if err != nil || !apps.MetabaseGetsKey(c) {
+		return err
 	}
-	if !yes || err != nil {
-		p.Apps.Keys = was
+	yes, err := a.askOwnKey("metabase")
+	if yes {
+		p.Apps.Keys = own.Keys
 	}
 	return err
 }

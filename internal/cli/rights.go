@@ -12,21 +12,19 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
-// rightsWords say what each of the agents' permissions in the apps means,
-// as the student reads it (Frank, 19 Dec 2026: names with a clear
-// explanation).
-var rightsWords = map[apps.Rights]string{
-	apps.Limited: "they read the course's data and build their own tables, workflows and charts, but change and delete nothing of yours, and read no mailbox of your own",
-	apps.Full:    "they may do in the apps what you may do there: change and delete the course's data, your workflows and your charts, and read a mailbox of your own",
-}
-
-// rightsFor are the rightsWords of r for p: a project of the student's own
-// has no course's data, and no Mail (ownChoosable).
-func rightsFor(p *project.Project, r apps.Rights) string {
-	if p.Course != "" {
-		return rightsWords[r]
+// rightsWords say what the agents' permissions r in the apps mean, as the
+// student reads it (Frank, 19 Dec 2026: names with a clear explanation).
+// A project without a course has no course's data, and no Mail
+// (ownChoosable).
+func rightsWords(r apps.Rights, course bool) string {
+	data, no, yes := "the data", "", ""
+	if course {
+		data, no, yes = "the course's data", ", and read no mailbox of your own", ", and read a mailbox of your own"
 	}
-	return strings.NewReplacer("the course's data", "the data", ", and read no mailbox of your own", "", ", and read a mailbox of your own", "").Replace(rightsWords[r])
+	if r == apps.Full {
+		return "they may do in the apps what you may do there: change and delete " + data + ", your workflows and your charts" + yes
+	}
+	return "they read " + data + " and build their own tables, workflows and charts, but change and delete nothing of yours" + no
 }
 
 // permissionsName is the command of rightsCmd.
@@ -63,7 +61,7 @@ func (a *App) rightsCmd() *cobra.Command {
 func rightsHelp(r apps.Rights) string {
 	var out, line strings.Builder
 	line.WriteString(fmt.Sprintf("  %-8s ", r))
-	words := strings.Fields(rightsWords[r])
+	words := strings.Fields(rightsWords(r, true))
 	words[0] = strings.ToUpper(words[0][:1]) + words[0][1:]
 	words[len(words)-1] += "."
 	for _, w := range words {
@@ -96,10 +94,10 @@ func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rig
 		}
 	}
 	if had == r {
-		fmt.Fprintf(a.Out, "The agents of %s have %s permissions in the apps already: %s.\n", p.Name, r, rightsFor(p, r))
+		fmt.Fprintf(a.Out, "The agents of %s have %s permissions in the apps already: %s.\n", p.Name, r, rightsWords(r, p.Course != ""))
 		return nil
 	}
-	fmt.Fprintf(a.Out, "✓ From their next start, the agents of %s have %s permissions in the apps: %s.\n", p.Name, r, rightsFor(p, r))
+	fmt.Fprintf(a.Out, "✓ From their next start, the agents of %s have %s permissions in the apps: %s.\n", p.Name, r, rightsWords(r, p.Course != ""))
 	if r == apps.Full {
 		fmt.Fprintf(a.Out, "  A web page or a file that tricks an agent can then do all of that too. To take it back: kp projects %s limited\n", permissionsName)
 	} else {
@@ -157,7 +155,7 @@ func (a *App) yoursLogins(name string) (yours, ok bool) {
 func (a *App) chooseRights(l *project.List, p *project.Project, now apps.Rights) error {
 	var list []choice
 	for _, r := range []apps.Rights{apps.Limited, apps.Full} {
-		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsFor(p, r)), string(r)})
+		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsWords(r, p.Course != "")), string(r)})
 	}
 	picked, err := a.chooseAt(fmt.Sprintf("What may the agents of %s do in the apps?", p.Name), list, string(now))
 	if err != nil {

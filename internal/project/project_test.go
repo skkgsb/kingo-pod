@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -665,5 +666,43 @@ func TestListSaveBesideAnother(t *testing.T) {
 	}
 	if a := load().ByID(id("a")); !a.Browser {
 		t.Errorf("a pointer into the list no longer counts: %+v", a)
+	}
+}
+
+// Two changes that do not fit together: the second one is not saved.
+func TestListSaveClash(t *testing.T) {
+	a, b := strings.Repeat("a", 10), strings.Repeat("b", 10)
+	n8n := func(offset int, hermes string) *OwnApps {
+		return &OwnApps{On: []string{"n8n"}, From: "2.0.0", Offset: offset, Hermes: hermes}
+	}
+	for name, tc := range map[string]struct {
+		quick, slow func(l *List)
+		clash       bool
+	}{
+		"a course and apps of its own": {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(a).Course = "om-2027" }, true},
+		"the same ports":               {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4101, "") }, true},
+		"the same folder for Hermes":   {func(l *List) { l.ByID(a).Apps = n8n(4101, "x") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "x") }, true},
+		"two that fit":                 {func(l *List) { l.ByID(a).Apps = n8n(4101, "") }, func(l *List) { l.ByID(b).Apps = n8n(4102, "") }, false},
+	} {
+		path := filepath.Join(t.TempDir(), "projects.toml")
+		first := &List{}
+		first.Add(Project{Name: "a", Dir: "/h/a", ID: a, Added: now})
+		first.Add(Project{Name: "b", Dir: "/h/b", ID: b, Added: now})
+		if err := first.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		quick, _ := Load(path)
+		slow, _ := Load(path)
+		tc.quick(quick)
+		if err := quick.Save(path); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadFile(path)
+		tc.slow(slow)
+		err := slow.Save(path)
+		after, _ := os.ReadFile(path)
+		if tc.clash != errors.Is(err, ErrClash) || !tc.clash && err != nil || tc.clash != bytes.Equal(before, after) {
+			t.Errorf("%s: %v\n%s", name, err, after)
+		}
 	}
 }

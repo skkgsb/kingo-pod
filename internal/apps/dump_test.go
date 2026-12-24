@@ -213,3 +213,37 @@ func TestUpSavesAnAppThatComesBack(t *testing.T) {
 		}
 	}
 }
+
+// The same when the student took the container away in Podman: Up noted
+// what the app ran last.
+func TestUpSavesAnAppWhoseContainerIsGone(t *testing.T) {
+	c, f, _, _ := withApps(t)
+	m := newManager(t, f)
+	ctx := context.Background()
+	saved := 0
+	m.BeforeNewVersions = func(context.Context, Course) error { saved++; return errors.New("no room") }
+	if err := m.Up(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	remove := func() {
+		t.Helper()
+		if err := f.Run(ctx, nil, io.Discard, io.Discard, "rm", "-f", c.Container("n8n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove()
+	if err := m.Up(ctx, c); err != nil || saved != 0 {
+		t.Fatalf("the same version: saved %d, %v", saved, err)
+	}
+	newer := maps.Clone(sets["2.0.0"])
+	img := newer["n8n"]
+	img.Digest = "sha256:" + strings.Repeat("e", 64)
+	newer["n8n"] = img
+	sets["2.9.9"] = newer
+	defer delete(sets, "2.9.9")
+	c.From = "2.9.9"
+	remove()
+	if err := m.Up(ctx, c); err == nil || saved != 1 {
+		t.Errorf("a newer version: saved %d, %v", saved, err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -237,13 +238,20 @@ func (a *App) loadProjects() (*project.List, error) { return project.Load(a.Plac
 // brain etc; nie der kurs").
 const playground = "~/projects/kp-playground"
 
-func (a *App) saveProjects(l *project.List) error { return l.Save(a.Places.ProjectsFile()) }
+func (a *App) saveProjects(l *project.List) error {
+	unlock, err := fsx.Lock(a.Places.ProjectsLock())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return l.Save(a.Places.ProjectsFile())
+}
 
 // lastFile lists the IDs of the projects used last, the newest first:
 // when the student is in no project's folder, kp undo, kp backup and
 // kp projects pack take the first (Skizze, "Befehle"), kpc the first
-// without a course, the apps and the course's commands the first with a
-// course. kingo-pod 2.0.0-rc.21 and older wrote one ID.
+// without a course, the apps the first with apps, and the course's commands
+// the first with a course. kingo-pod 2.0.0-rc.21 and older wrote one ID.
 func (a *App) lastFile() string { return filepath.Join(a.Places.State, "last-project") }
 
 func (a *App) used() []string {
@@ -479,18 +487,50 @@ func (a *App) usedCourse(l *project.List) *project.Project {
 	return a.usedOrFirst(l, func(p *project.Project) bool { return p.Course != "" && a.courseOf(p.Course) != nil })
 }
 
-// usedOrFirst is the project used last whose folder is there and that keep
-// takes, else the first such in the list; nil if none.
-func (a *App) usedOrFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
-	if p := a.usedFirst(l, keep); p != nil {
-		return p
+// byUse are the projects in l whose folders are there: the one used last
+// first, then the others as in the list.
+func (a *App) byUse(l *project.List) iter.Seq[*project.Project] {
+	return func(yield func(*project.Project) bool) {
+		var seen []*project.Project
+		next := func(p *project.Project) bool {
+			if p == nil || slices.Contains(seen, p) || !isDir(p.Dir) {
+				return true
+			}
+			seen = append(seen, p)
+			return yield(p)
+		}
+		for _, id := range a.used() {
+			if !next(l.ByID(id)) {
+				return
+			}
+		}
+		for i := range l.Projects {
+			if !next(&l.Projects[i]) {
+				return
+			}
+		}
 	}
-	for i := range l.Projects {
-		if p := &l.Projects[i]; isDir(p.Dir) && keep(p) {
+}
+
+// usedOrFirst is the first project of byUse that keep takes; nil if none.
+func (a *App) usedOrFirst(l *project.List, keep func(*project.Project) bool) *project.Project {
+	for p := range a.byUse(l) {
+		if keep(p) {
 			return p
 		}
 	}
 	return nil
+}
+
+// withApps are the projects of byUse that keep takes (hasApps, hasMail).
+func (a *App) withApps(l *project.List, keep func(*project.Project) bool) []*project.Project {
+	var out []*project.Project
+	for p := range a.byUse(l) {
+		if keep(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // pickApps is the project kp up and kp apps take without a folder: the one
@@ -584,26 +624,23 @@ func (a *App) pickRunning(ctx context.Context, keep func(*project.Project) bool)
 		if p, _ := a.here(l, cwd); p != nil {
 			return p
 		}
-		var withApps []string
-		for i := range l.Projects {
-			if p := &l.Projects[i]; !slices.Contains(withApps, p.AppsName()) && keep(p) {
-				withApps = append(withApps, p.AppsName())
-			}
-		}
-		last := cmp.Or(a.usedOrFirst(l, keep), a.usedCourse(l), a.usedApps(l)) // one without says what it lacks
-		if len(withApps) < 2 {
-			return last
+		list := a.withApps(l, keep)
+		switch len(list) {
+		case 0: // one without says what it lacks
+			return cmp.Or(a.usedCourse(l), a.usedApps(l))
+		case 1:
+			return list[0]
 		}
 		if m, err := a.manager(""); err == nil {
 			if runs, err := m.Runs(ctx); err == nil {
-				if p := a.usedOrFirst(l, func(p *project.Project) bool {
-					return slices.Contains(withApps, p.AppsName()) && slices.Contains(runs, p.AppsName())
-				}); p != nil {
-					return p
+				for _, p := range list {
+					if slices.Contains(runs, p.AppsName()) {
+						return p
+					}
 				}
 			}
 		}
-		return last
+		return list[0]
 	}
 }
 
@@ -893,13 +930,13 @@ func (a *App) projectsRemove(want string, yes bool) error {
 	if p.Course == "" && p.Apps != nil {
 		// their data has no owner once the project is gone: it goes first,
 		// or the project stays
-		left, err := a.removeApps(context.Background(), p.AppsName())
+		gone, err := a.removeApps(context.Background(), p.AppsName())
 		switch {
+		case errors.Is(err, errUnseen):
+			return fmt.Errorf("the project %s stays, because %w. Start its apps once, then remove it again: kp up %s", p.Name, err, quoteArg(a.short(p.Dir)))
 		case err != nil:
 			return err
-		case left != "" && left != leftData:
-			return fmt.Errorf("the project %s stays, because kingo-pod cannot see whether its apps have data: %s. Start its apps once, then remove it again: kp up %s", p.Name, left, quoteArg(a.short(p.Dir)))
-		case left != "":
+		case !gone:
 			return fmt.Errorf("the project %s stays, because its apps have data. kingo-pod removes it once you typed its name in a terminal, which deletes that data: kp projects remove %s", p.Name, quoteArg(a.short(p.Dir)))
 		}
 	}
@@ -935,7 +972,7 @@ func (a *App) removeCourse(name string, l *project.List, yes bool) error {
 			if err := a.forgetCourse(name); err != nil {
 				return err
 			}
-			_, err := a.removeApps(context.Background(), name)
+			_, err := a.removeSeen(context.Background(), name)
 			return err
 		}
 		return nil
@@ -953,7 +990,7 @@ func (a *App) removeCourse(name string, l *project.List, yes bool) error {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod forgot the course %s too.\n", name)
-	_, err = a.removeApps(context.Background(), name)
+	_, err = a.removeSeen(context.Background(), name)
 	return err
 }
 

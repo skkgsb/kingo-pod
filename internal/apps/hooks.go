@@ -41,6 +41,10 @@ type hooks struct {
 	// snapshots keep the data of an app without a database of its own in
 	// a backup, and put it back (Qdrant's collections).
 	snapshots *snapshots
+	// otherKey is SQL for the app's database from a backup when the app's
+	// volume, which holds the key to what is locked in it, is another one
+	// than then (KeyGone): it takes out what the app does not start with.
+	otherKey string
 	// login is how the student logs in to the app in the browser, as
 	// pairs such as {"Email", …}; none: not yet, before kp up.
 	login func(sec Secrets) [][2]string

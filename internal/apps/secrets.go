@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"strings"
 
@@ -59,9 +60,10 @@ type Secrets struct {
 	// Sums of what kingo put into the apps last: "n8n OpenRouter (your key)" → the
 	// sum of the credential. kingo puts it again only when it changed.
 	Sums map[string]string `toml:"sums,omitempty"`
-	// Dropped are the images of the apps whose containers kingo-pod took
-	// away (Manager.drop), by app: what their data in PostgreSQL is of.
-	Dropped map[string]string `toml:"dropped,omitempty"`
+	// Ran are the images that the apps with a database ran last, by app:
+	// what their data in PostgreSQL is of, also once the container is gone
+	// (comesBackNewer).
+	Ran map[string]string `toml:"ran,omitempty"`
 }
 
 const secretsNote = "# The passwords and keys of these apps. kingo-pod made them on this\n" +
@@ -154,6 +156,16 @@ func (s *Secrets) forget(app string) {
 			delete(s.Sums, k)
 		}
 	}
+}
+
+// ran notes the images of apps that ran, by app, and saves s in the file
+// at path.
+func (s *Secrets) ran(path string, images map[string]string) error {
+	if s.Ran == nil {
+		s.Ran = map[string]string{}
+	}
+	maps.Copy(s.Ran, images)
+	return SaveSecrets(path, *s)
 }
 
 // put makes or changes one thing kingo keeps in an app, slot ("n8n

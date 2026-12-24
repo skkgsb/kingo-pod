@@ -234,7 +234,9 @@ func TestFindOutOddServers(t *testing.T) {
 	// that worked stays
 	for status, want := range map[int]string{404: "kingo-pod found none of the agents' APIs at https://none.example.com. Nothing changed.", -1: "https://none.example.com gave no clear answer about "} {
 		for _, path := range []string{"/v1/chat/completions", "/chat/completions", "/v1/responses", "/responses", "/v1/messages", "/anthropic/v1/messages"} {
+			l.mu.Lock() // a request of the round before may still read it
 			l.status["/none.example.com"+path] = status
+			l.mu.Unlock()
 		}
 		r := l.run(ownKey+"\n", append([]string{"keys", "add", "x", "--replace", "--address", "https://none.example.com"}, model...)...)
 		if r.code != 1 || !strings.Contains(r.err, want) || !strings.Contains(r.err, "--address anthropic=<address> for kpc") || address(l)["anthropic"] != at {

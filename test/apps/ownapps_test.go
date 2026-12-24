@@ -105,7 +105,7 @@ func TestOwnAppsInPodman(t *testing.T) {
 	if code, _, errOut := w.kingo(w.home, "projects", "remove", dir, "--yes"); code != 1 || !strings.Contains(errOut, "the project thesis stays, because its apps have data") || own() == nil {
 		t.Errorf("the project with data: %d %s", code, errOut)
 	}
-	if code, _, errOut := w.kingo(dir, "projects", "apps", "add", "n8n"); code != 0 {
+	if code, _, errOut := w.kingo(dir, "projects", "apps", "add", "n8n", "langflow"); code != 0 {
 		t.Fatal(errOut)
 	}
 	if q := own(); q.Apps.Offset != p.Apps.Offset {
@@ -113,6 +113,24 @@ func TestOwnAppsInPodman(t *testing.T) {
 	}
 	if code, _, errOut := w.kingo(dir, "up"); code != 0 || !there() {
 		t.Errorf("n8n again: %d %s", code, errOut)
+	}
+	langflow := fmt.Sprintf("http://127.0.0.1:%d/api/v1/flows/", 7860+p.Apps.Offset)
+	sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+	code, body = call(http.DefaultClient, "POST", langflow, `{"name":"Mine","data":{"nodes":[],"edges":[]}}`, "x-api-key", sec.Langflow.APIKey)
+	var flow struct{ ID string }
+	if json.Unmarshal([]byte(body), &flow); code/100 != 2 || flow.ID == "" {
+		t.Fatalf("flow: %d %.300s", code, body)
+	}
+	flowThere := func() bool {
+		sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
+		code, _ := call(http.DefaultClient, "GET", langflow+flow.ID, "", "x-api-key", sec.Langflow.APIKey)
+		return code == 200
+	}
+	if code, _, errOut := w.kingo(dir, "undo", "--to", "now"); code != 0 {
+		t.Fatal(errOut)
+	}
+	if list, _ = backup.List(w.places.ProjectBackups(p.ID)); len(list[0].Missing) > 0 {
+		t.Fatalf("the backup: %+v", list[0])
 	}
 
 	// a course's apps do not start beside them
@@ -132,14 +150,21 @@ func TestOwnAppsInPodman(t *testing.T) {
 			w.podmanOut(t, "volume", "rm", v)
 		}
 	}
-	// a moment from before: the workflow comes back, the key to the
-	// credentials does not
+	// a moment from before: the workflow and the flow come back, the keys
+	// to the credentials and variables do not
 	wipe()
 	if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 		t.Fatal(errOut)
 	}
-	if code, out, errOut := w.kingo(dir, "undo", "--to", filepath.Base(list[0].Dir), "--what", "n8n"); code != 0 || !there() || !strings.Contains(out, "! n8n cannot open the credentials that you made yourself before") {
-		t.Errorf("a moment from before: %d %s %s", code, out, errOut)
+	for app, back := range map[string]func() bool{"n8n": there, "langflow": flowThere} {
+		code, out, errOut := w.kingo(dir, "undo", "--to", filepath.Base(list[0].Dir), "--what", app)
+		if code != 0 || !back() || !strings.Contains(out, "that you made yourself, because its data was deleted since. Make them again.") {
+			t.Errorf("%s from before: %d %s %s\n%s", app, code, out, errOut, w.podmanOut(t, "logs", "--tail", "40", box(c, app)))
+		}
+	}
+	sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))
+	if creds := credentialsAt(t, n8n, sec); len(creds) == 0 {
+		t.Error("n8n has no credential for the project's key after the undo")
 	}
 	// without data, the project goes
 	wipe()
