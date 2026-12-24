@@ -24,7 +24,12 @@ var ErrOffline = errors.New("the provider did not answer")
 // get asks url, with the header lines given in pairs (name, value); no
 // answer is ErrOffline. The caller closes the body.
 func get(ctx context.Context, client *http.Client, url string, header ...string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	return send(ctx, client, http.MethodGet, url, nil, header...)
+}
+
+// send is get with any method, and a body (nil for none).
+func send(ctx context.Context, client *http.Client, method, url string, body io.Reader, header ...string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
 	}

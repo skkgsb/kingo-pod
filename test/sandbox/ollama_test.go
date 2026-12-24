@@ -105,6 +105,11 @@ func TestOllamaInTheSandbox(t *testing.T) {
 				continue // the list of models, the version
 			}
 			switch {
+			case n.gone || n.status == 0:
+				// the test stopped the agent in the middle of it: the
+				// proxy's 502 here made this job fail now and then until
+				// 24 Dec 2026
+				t.Logf("%s: the agent left before Ollama answered", f.agent)
 			case n.status != http.StatusOK:
 				t.Errorf("%s: Ollama refused the request at %s with %d: %.2000s\nThe request: %.4000s", f.agent, n.path, n.status, n.answer, n.asked)
 			case asked.Model != model:
@@ -139,12 +144,13 @@ func TestOllamaInTheSandbox(t *testing.T) {
 }
 
 // ollamaNote is one request an agent sent Ollama, with Ollama's answer;
-// done: the answer is complete.
+// done: the answer is complete; gone: the agent left before it came, so
+// the status is the proxy's and not Ollama's.
 type ollamaNote struct {
 	path          string
 	status        int
 	asked, answer []byte
-	done          bool
+	done, gone    bool
 }
 
 // ollamaRecorder passes every request on to Ollama and keeps it with the
@@ -165,6 +171,14 @@ func newOllamaRecorder(t *testing.T, ollama string) *ollamaRecorder {
 	rec := &ollamaRecorder{proxy: &httputil.ReverseProxy{
 		Rewrite:       func(r *httputil.ProxyRequest) { r.SetURL(target) },
 		FlushInterval: -1,
+		ErrorHandler: func(rw http.ResponseWriter, r *http.Request, err error) {
+			if w, ok := rw.(*noted); ok && r.Context().Err() != nil {
+				w.rec.mu.Lock()
+				w.n.gone = true
+				w.rec.mu.Unlock()
+			}
+			rw.WriteHeader(http.StatusBadGateway)
+		},
 	}}
 	srv := httptest.NewServer(rec)
 	t.Cleanup(srv.Close)

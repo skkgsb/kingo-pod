@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakemodel"
 )
@@ -46,7 +47,24 @@ func TestNamedProviderInTheSandbox(t *testing.T) {
 		{"kpx", "/responses", strictCX},
 		{"kpc", "/v1/messages", strict},
 	} {
-		w.asks(run.agent, run.path, run.args, ktModel, ktKey)
+		notes := w.asks(run.agent, run.path, run.args, ktModel, ktKey)
+		if run.agent != "kpc" {
+			continue
+		}
+		// Claude Code has the model think at kp's level, not at its own,
+		// high, which not every server takes (keys.ClaudeEffort)
+		turn := false
+		for _, n := range notes {
+			if n.Kind != "tool call" { // not a title
+				continue
+			}
+			if turn = true; n.Effort != keys.ClaudeEffort {
+				t.Errorf("kpc asked for the effort %q, not for %s", n.Effort, keys.ClaudeEffort)
+			}
+		}
+		if !turn {
+			t.Error("kpc: no request with a tool call to see its effort in")
+		}
 	}
 	if out, err := w.kingo(ownKey+"\n", time.Minute, "keys", "add", "my KT key", "--kind", "kt", "--address", "openai-chat=https://own.kt.example.com/v1", "--model", ownModel, "--context", "131072"); err != nil {
 		t.Fatalf("keys add --address: %v\n%s", err, out)
@@ -74,10 +92,10 @@ const (
 
 // asks runs the agent (kpo, kpx, kpc) in the practice project with args,
 // and checks that it asked the stand-in at the path of its API for the
-// model, with the key.
-func (w *world) asks(agent, path string, args []string, model, key string) {
+// model, with the key. It returns the requests, as asksAt does.
+func (w *world) asks(agent, path string, args []string, model, key string) []fakemodel.Note {
 	w.t.Helper()
-	w.asksAt(w.model, agent, path, args, model, func(auth string) bool { return auth == "Bearer "+key })
+	return w.asksAt(w.model, agent, path, args, model, func(auth string) bool { return auth == "Bearer "+key })
 }
 
 // asksAt is asks of the stand-in srv, with an Authorization header that

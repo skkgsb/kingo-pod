@@ -869,30 +869,43 @@ keep your course's key either way.
 
 ### A key of another provider
 
-**First look in the provider's docs** for the APIs it offers, and at which
-address. This works for a provider such as DeepSeek, or your company's
-server on the internet. Each agent speaks one API: Anthropic's Messages API
-(`kpc`), OpenAI's Chat Completions API (`kpo`) or OpenAI's Responses API
-(`kpx`). pi (`kpp`) speaks the Chat Completions API, or the Messages API
-where a provider offers no other.
+**First look in the provider's docs** for the address of its API, such as
+`https://api.example.com/v1`. This works for a provider such as DeepSeek,
+or for your school's or your company's own server that has a name on the
+internet, also when only its VPN leads there.
 
-1. **Add the key** with a short name. kingo-pod asks you to paste it:
+1. **Add the key** with a short name and that address, here with a made-up
+   one. kingo-pod asks you to paste the key:
 
    ```sh
-   kp keys add deepseek
+   kp keys add school --address https://api.example.com/v1
    ```
 
-2. **Answer kingo-pod's questions.** First, what the key is for: one word,
-   such as `deepseek`. Then whether `kpc`, `kpo` or `kpx` use it: press y
-   for yes. Then the address of each API, or Enter for an API the provider
-   does not offer. Last, the model's ID at the provider and how many tokens
-   it holds, from its list of models. kingo-pod then checks the key with
-   the provider and names the agents that take it.
-3. **Give the key to your project:** if you have another key,
+2. **Pick the model** if kingo-pod shows you a list: it asks the provider
+   which models it has, and takes the only one by itself. It asks you what
+   the list does not say, such as how many tokens the model holds.
+3. **Read which agents can use the key.** Each agent speaks one API:
+   Anthropic's Messages API (`kpc`), OpenAI's Chat Completions API (`kpo`)
+   or OpenAI's Responses API (`kpx`). pi (`kpp`) speaks the Chat Completions
+   API, or the Messages API where a provider offers no other. kingo-pod
+   looks at the provider's server which of them are there. Then it asks the
+   model to use a tool once, as the agents do all the time. This costs a few
+   hundred tokens.
+4. **Give the key to your project:** if you have another key,
    kingo-pod asks which of your projects should use the new one. Tick
    yours. If the project has another key for the agents too, kingo-pod
    asks which kind they should use. Later, `kp projects` changes it:
    pick the project and choose **Choose its keys**.
+
+**To choose another model** of the provider, run `kp keys model school`,
+with your key's name. kingo-pod shows the models that are there now. When
+the provider takes your model away, kingo-pod says so at the agent's next
+start.
+
+**To change how much the model thinks in Claude Code,** type `/effort`
+there. It counts for this session. With such a key, and with a model on your
+laptop, each session starts at `medium`: some models do not take Claude
+Code's usual level `high` and answer with the error 400.
 
 **To see the key's model and the provider's server,** run `kp keys`. If
 the provider offers OpenAI's Chat Completions API or Anthropic's Messages
@@ -900,14 +913,15 @@ API, n8n gets the key too, at that address. `kp keys add --help` shows how
 to give all of it in one line.
 
 **For a model on your laptop,** see
-[A model on your laptop](#a-model-on-your-laptop). A server in a local
-network, such as one of your company's, does not work with kingo-pod: a
-way there would open what runs there to the agents.
+[A model on your laptop](#a-model-on-your-laptop). A server that has only a
+number or a name of the local network, such as `192.168.0.10` or
+`gpu.local`, does not work with kingo-pod: a way there would open what runs
+there to the agents.
 
 **If the agents cannot work with a provider,** see
 [When something breaks](#when-something-breaks). kingo-pod's tests use a
-made-up provider. It has not been tried with a real provider other than
-OpenRouter and Anthropic yet.
+made-up provider. Of the real ones, it has been tried with OpenRouter,
+Anthropic and one school's own server so far.
 
 ### A model on your laptop
 
@@ -979,7 +993,7 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnviron
 
 **For another model server,** type the address it shows, such as
 `http://localhost:1234`, where kingo-pod asks for Ollama's. kingo-pod then
-asks which APIs it offers. Set the server to hold the tokens too:
+finds out which APIs it offers, or asks you. Set the server to hold the tokens too:
 kingo-pod cannot set it there.
 
 **The same in one line:**

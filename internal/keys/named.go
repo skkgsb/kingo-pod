@@ -29,18 +29,14 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // with Anthropic's version header, which Anthropic's API wants and others
 // do not read; without a key (value ""), with no Authorization, as a
 // model server on this laptop takes none. A list ({"data": [...]}, as
-// OpenAI's and Anthropic's APIs give it) means it accepts the key; with list, CheckModels reads the IDs
-// in it, else it reads no further than the list's start (an agent's start
-// waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
+// OpenAI's and Anthropic's APIs give it) means it accepts the key; with list, CheckModels reads the
+// models in it, else it reads no further than the list's start (a start with
+// a course's key waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
 // may come for a key that may use models but not list them (OpenAI's
-// restricted keys), and a 200 that is no list from a web page at a wrong
-// address.
-func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]string, error) {
-	header := []string{"anthropic-version", anthropicVersion}
-	if value != "" {
-		header = append(header, "Authorization", "Bearer "+value)
-	}
-	resp, err := get(ctx, client, url, header...)
+// restricted keys), a 200 that is no list from a web page at a wrong
+// address, and a redirect, which kp does not follow with the key.
+func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]ModelAt, error) {
+	resp, err := get(ctx, noRedirect(client), url, apiHeader(value)...)
 	if err != nil {
 		return nil, err
 	}
@@ -52,16 +48,27 @@ func CheckModels(ctx context.Context, client *http.Client, url, value string, li
 	default:
 		return nil, fmt.Errorf("%w (the error %d)", ErrNoList, resp.StatusCode)
 	}
-	ids, err := readList(json.NewDecoder(io.LimitReader(resp.Body, 16<<20)), list)
+	models, err := readList(json.NewDecoder(io.LimitReader(resp.Body, 16<<20)), list)
 	if err != nil {
 		return nil, fmt.Errorf("%w (its answer is no list)", ErrNoList)
 	}
-	return ids, nil
+	return models, nil
+}
+
+// apiHeader is the header, in pairs, that a provider named by its address
+// gets with the key value: as nono sends it for the agents, with Anthropic's
+// version, which others do not read; no Authorization without a key.
+func apiHeader(value string) []string {
+	header := []string{"anthropic-version", anthropicVersion}
+	if value != "" {
+		header = append(header, "Authorization", "Bearer "+value)
+	}
+	return header
 }
 
 // readList reads a list of models, {"data": [{"id": …}, …], …}, from dec:
-// with list the IDs in it, else only up to the start of "data".
-func readList(dec *json.Decoder, list bool) ([]string, error) {
+// with list the models in it, else only up to the start of "data".
+func readList(dec *json.Decoder, list bool) ([]ModelAt, error) {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil, errors.New("no object")
 	}
@@ -84,35 +91,44 @@ func readList(dec *json.Decoder, list bool) ([]string, error) {
 			}
 			return nil, nil
 		}
-		var models []struct {
-			ID string `json:"id"`
-		}
+		var models []ModelAt
 		if err := dec.Decode(&models); err != nil || models == nil {
 			return nil, errors.New("no list")
 		}
-		ids := []string{}
-		for _, m := range models {
-			if m.ID != "" {
-				ids = append(ids, m.ID)
-			}
-		}
-		return ids, nil
+		return slices.DeleteFunc(models, func(m ModelAt) bool { return m.ID == "" }), nil
 	}
 	return nil, errors.New("no data")
 }
 
-// Listed says whether the provider named lists the model id among ids,
-// the models it answered (CheckModels), also behind a folder of its own
+// Listed says whether the provider named lists the model id among models,
+// those it answered (CheckModels), also behind a folder of its own
 // (Gemini lists models/gemini-2.0-flash); a provider that listed none is
 // taken at its word.
-func Listed(id, named string, ids []string) error {
-	if len(ids) == 0 || slices.ContainsFunc(ids, func(listed string) bool { return listed == id || strings.HasSuffix(listed, "/"+id) }) {
+func Listed(id, named string, models []ModelAt) error {
+	if _, ok := InList(id, models); ok || len(models) == 0 {
 		return nil
+	}
+	ids := make([]string, len(models))
+	for i, m := range models {
+		ids[i] = m.ID
 	}
 	if like := didYouMean(id, ids); like != "" {
 		return fmt.Errorf("%s lists no model %s. %s", named, id, like)
 	}
 	return fmt.Errorf("%s lists no model %s. Copy its ID from %s's list of models", named, id, named)
+}
+
+// InList is the model id among models, as a provider lists it: by its ID,
+// else behind a folder of the provider's own (Listed).
+func InList(id string, models []ModelAt) (ModelAt, bool) {
+	i := slices.IndexFunc(models, func(m ModelAt) bool { return m.ID == id })
+	if i < 0 { // cheap/glm-5 may stand before glm-5, and is another
+		i = slices.IndexFunc(models, func(m ModelAt) bool { return strings.HasSuffix(m.ID, "/"+id) })
+	}
+	if i < 0 {
+		return ModelAt{}, false
+	}
+	return models[i], true
 }
 
 // OwnProvider is a provider that a student names for a key of their own

@@ -739,6 +739,19 @@ tokens), unless the course or the student set a smaller `context`. Each
 step of the agent sends the whole session, so a long session costs more
 with each step; `/compact` or a new session makes it cheap again.
 
+A key of another provider goes to the address the student gives:
+`kp keys add <name> --address <url>`. One address is enough. kp asks that
+server, and no other, for its list of models with the key, takes the
+tokens from the list where it names them, and finds out with an empty
+request at each API's address which of the three it offers. Once the key
+is kept, the model uses a tool in each of these APIs, which costs a few
+hundred tokens. `kp keys model <name>` shows the list again and changes
+the model; `kp keys check` and an agent's start say when the list has the
+model no more. `kp keys add <name> --address <API>=<url> … --model <ID>
+--context <tokens>` gives all of it, and kp then finds out nothing itself.
+`models.toml` keeps the addresses, the model and its tokens by the key's
+name.
+
 ## Your Claude login
 
 `kp claude --login` starts Claude Code with your own Claude subscription.

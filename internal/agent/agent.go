@@ -834,6 +834,12 @@ func claude(r Request, e Env, f folders, p *Plan, set, inside map[string]string)
 	if mem := filepath.Join(r.Dir, "ai-memory"); isDir(mem) {
 		settings["autoMemoryDirectory"] = mem
 	}
+	if r.keyProvider().Named() {
+		// In the settings, below --effort and /effort, which still choose
+		// for a session (code.claude.com/docs, model configuration, "Adjust
+		// effort level"). Not for OpenRouter and Anthropic, as in kingo 1.4.
+		settings["effortLevel"] = keys.ClaudeEffort
+	}
 	data, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return nil, err
