@@ -2,10 +2,8 @@ package cli
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -247,11 +245,11 @@ func commandNews(old course.Spec, oldDir string, new course.Spec, newDir string)
 	if oldDir == "" || !new.HasCommands() {
 		return out, nil
 	}
-	was, err := commandFiles(oldDir)
+	was, err := fsx.HashTree(oldDir, course.CommandsFolder)
 	if err != nil {
 		return nil, err
 	}
-	now, err := commandFiles(newDir)
+	now, err := fsx.HashTree(newDir, course.CommandsFolder)
 	if err != nil {
 		return nil, err
 	}
@@ -278,29 +276,6 @@ func commandNews(old course.Spec, oldDir string, new course.Spec, newDir string)
 		}
 	}
 	return out, nil
-}
-
-// commandFiles are the files in commands/ of the course in dir: path →
-// SHA-256.
-func commandFiles(dir string) (map[string]string, error) {
-	out := map[string]string{}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	err = fs.WalkDir(root.FS(), course.CommandsFolder, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case p == course.CommandsFolder && errors.Is(err, fs.ErrNotExist):
-			return fs.SkipAll // a course without commands
-		case err != nil || !d.Type().IsRegular():
-			return err
-		}
-		sum, _, err := fsx.HashIn(root, p)
-		out[p] = sum
-		return err
-	})
-	return out, err
 }
 
 // commandsChange is why a version with new or changed commands waits for

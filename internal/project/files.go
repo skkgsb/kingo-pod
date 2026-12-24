@@ -738,7 +738,7 @@ curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/search" -d '{"term_q
 curl -s -H "$H" -H "$J" -X POST "$METABASE_URL/api/agent/v1/execute-sql" -d '{"database_id": <id>, "sql": "SELECT 1"}'   # run SQL
 ` + "```" + `
 
-- With limited rights, take what search finds on the database ` + "`" + apps.MetabaseAgentsDB + "`" + `: on ` + "`classroom`" + ` your queries are refused.
+- With limited rights, take what search finds on the database ` + "`" + apps.MetabaseAgentsDB + "`" + `: on ` + "`classroom`" + ` your queries are refused. Take the ` + "`database_id`" + ` from there too, never a guess.
 - If ping does not answer, Metabase has not started with its AI yet: ask the student to run ` + "`kp up`" + `.
 
 ## PostgreSQL

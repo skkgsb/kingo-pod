@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
@@ -36,13 +38,8 @@ func (a *App) coursePreview(args []string, fresh bool) error {
 	}
 	p := l.ByCourse(name)
 	switch {
-	case p != nil && fresh:
+	case p != nil && (fresh || !isDir(p.Dir)): // anew, or its folder is gone
 		if err := a.dropPreview(l, p, place); err != nil {
-			return err
-		}
-		p = nil
-	case p != nil && !isDir(p.Dir): // its folder is gone: a new one
-		if err := a.forget(l, p.ID); err != nil {
 			return err
 		}
 		p = nil
@@ -53,12 +50,14 @@ func (a *App) coursePreview(args []string, fresh bool) error {
 		}
 	}
 
-	// whether the course data differs from the last preview's, which kingo
-	// leaves in classroom
-	newData := false
+	// what differs from the last preview: also the files that do not go
+	// into the project, such as the course's own (hand test of rc.36), and
+	// whether the course data does, which kingo leaves in classroom
+	var changed []string
 	if old, err := course.Installed(a.Places.Courses(), name); err == nil && old != nil {
-		newData, _ = dataChanged(old.Dir, c.Dir)
+		changed, _ = c.ChangedFrom(old.Dir)
 	}
+	newData := slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, course.DataFolder+"/") })
 	// the course where kingo keeps courses, as kingo install puts it there:
 	// only this version, so that a lower one after --fresh counts
 	err = fsx.ReplaceDir(a.Places.Course(name), func(tmp string) error {
@@ -74,7 +73,7 @@ func (a *App) coursePreview(args []string, fresh bool) error {
 	if p == nil {
 		p, err = a.makePreview(l, name, place)
 	} else {
-		err = a.previewAgain(l, p)
+		err = a.previewAgain(l, p, changed)
 	}
 	if err != nil {
 		return err
@@ -108,9 +107,10 @@ func (a *App) makePreview(l *project.List, name, place string) (*project.Project
 
 // previewAgain puts the course into the preview project p once more: for a new
 // version like an update, with the message the students see; for the same
-// version, what changed since the last preview. Either way the project gets the
+// version, what changed since the last preview: changed, the course's files,
+// else those the teacher changed in the project. Either way the project gets the
 // folder as it is.
-func (a *App) previewAgain(l *project.List, p *project.Project) error {
+func (a *App) previewAgain(l *project.List, p *project.Project, changed []string) error {
 	c, spec := a.projectCourse(p)
 	if spec == nil { // projectCourse said why
 		return errors.New("kingo-pod could not put the course into the preview project")
@@ -120,14 +120,20 @@ func (a *App) previewAgain(l *project.List, p *project.Project) error {
 	if err != nil {
 		return err
 	}
+	if len(changed) == 0 {
+		changed = placed.Changed
+	}
 	switch {
 	case p.CourseVersion != spec.Version:
 		a.sayCourse(p, spec, placed)
-	case len(placed.Changed) == 0:
+	case len(changed) == 0:
 		fmt.Fprintf(a.Err, "✓ Nothing changed in %s %s since your last preview.\n", p.Course, spec.Version)
 	default:
 		fmt.Fprintf(a.Err, "✓ kingo-pod put version %s of %s into the preview project again. These files changed since your last preview:\n", spec.Version, p.Course)
-		a.sayFiles(placed.Changed)
+		a.sayFiles(changed)
+		if slices.Contains(changed, course.SpecFile) && spec.HasApps() {
+			fmt.Fprintf(a.Err, "  What %s says about the apps counts from their next start (kp up, or an agent's start).\n", course.SpecFile)
+		}
 	}
 	p.CourseVersion = spec.Version
 	return a.saveProjects(l)
@@ -152,9 +158,14 @@ func (a *App) previewPlaceFree(place string) error {
 // teacher moved stays where it is; then the place must be free first, so
 // that kingo forgets the old project only when it can make the new one.
 func (a *App) dropPreview(l *project.List, p *project.Project, place string) error {
+	unlock, err := a.noAgentIn(p)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// p.Dir is a real path (folder.Check); place may lead through a link,
 	// as /tmp does on a Mac
-	if real, err := filepath.EvalSymlinks(place); err == nil && real == p.Dir {
+	if real, err := filepath.EvalSymlinks(place); err == nil && real == p.Dir && isDir(real) {
 		if err := os.RemoveAll(p.Dir); err != nil {
 			return fmt.Errorf("kingo-pod could not delete the preview project %s: %w", a.short(place), err)
 		}

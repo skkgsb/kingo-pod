@@ -187,6 +187,12 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 			return err
 		}
 		defer unlock()
+		// and p, which kp does not delete under the agent
+		leave, err := a.holdProject(p)
+		if err != nil {
+			return err
+		}
+		defer leave()
 		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
 		if login {
 			if err := a.moveOldLogin(ctx); err != nil {
@@ -415,6 +421,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	}
 	saving := a.sessionBackup(ctx, p, c.OutOfGit(), started)
 	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login, "nono", sandbox.Names(nonoFlags))
+	began := time.Now()
 	code, err := a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
 	if err == nil && code == agent.PortTaken && name == "opencode" {
 		// once more, with another port (Frank, 8 Dec: "Beheben")
@@ -424,8 +431,13 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 			err = plan.Prepare()
 		}
 		if err == nil {
+			began = time.Now()
 			code, err = a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
 		}
+	}
+	took := time.Since(began)
+	if err == nil {
+		a.Log.Info("end", "agent", name, "code", code, "seconds", int(took.Seconds()))
 	}
 	if s.Commits {
 		a.commit(p.Dir, project.MsgAfter, c.OutOfGit()...)
@@ -437,10 +449,43 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if code == agent.PortTaken && name == "opencode" {
 		return errors.New("OpenCode did not start: another program took the port of its server twice. Start OpenCode once more")
 	}
+	if len(args) == 0 { // not kpx exec and the like, whose end a script reads
+		if note := endNote(versions.Label(name), code, took); note != "" {
+			fmt.Fprintln(a.Err, note)
+		}
+	}
 	if code != 0 {
 		return exitCode(code)
 	}
 	return nil
+}
+
+// quickEnd is how soon a session's end looks like no session at all.
+const quickEnd = 10 * time.Second
+
+// endNote says how the session of the agent label ended, when the student
+// may not have seen why: with an error code, or right after its start. In
+// Frank's hand test of rc.36, the prompt came back twice and no agent had
+// shown; nono is silent (-s), and kp said nothing either. "" for any other
+// end, also by a signal, such as a closed window's.
+func endNote(label string, code int, took time.Duration) string {
+	if code >= 128 {
+		return ""
+	}
+	failed := code != 0
+	soon := ""
+	if took < quickEnd {
+		soon = fmt.Sprintf(" %s after its start", count(max(int(took.Seconds()), 1), "second"))
+	}
+	switch {
+	case failed && soon != "":
+		return fmt.Sprintf("! %s ended%s, with the error code %d.", label, soon, code)
+	case failed:
+		return fmt.Sprintf("! %s ended with the error code %d.", label, code)
+	case soon != "":
+		return fmt.Sprintf("  %s ended%s. If you did not close it yourself, start it again.", label, soon)
+	}
+	return ""
 }
 
 // switchesAgain are --yolo, --continue and --nono for the agent's start in

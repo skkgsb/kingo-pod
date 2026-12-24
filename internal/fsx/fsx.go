@@ -130,6 +130,28 @@ func HashIn(root *os.Root, name string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
 
+// HashTree is the SHA-256 (hex) of each file at or below top in dir, by its
+// path in dir; none when top is not there.
+func HashTree(dir, top string) (map[string]string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	out := map[string]string{}
+	err = fs.WalkDir(root.FS(), top, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case p == top && errors.Is(err, fs.ErrNotExist):
+			return fs.SkipAll
+		case err != nil || !d.Type().IsRegular():
+			return err
+		}
+		out[p], _, err = HashIn(root, p)
+		return err
+	})
+	return out, err
+}
+
 // write writes a temporary file next to name and puts it in place: renamed
 // over name if replace, else linked as name, which fails if name is there.
 // With sync it waits until the file is on the disk first.

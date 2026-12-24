@@ -68,7 +68,7 @@ func (a *App) setMetabaseAI(_ context.Context, l *project.List, p *project.Proje
 	if on {
 		fmt.Fprintln(a.Out, "  Metabot sends the provider your questions, the names of tables and columns, some of their values, and the rows of the queries it runs.")
 		if c, err := a.projectApps(p); err == nil && !apps.MetabaseGetsKey(c) { // also a key the course names but the project lacks
-			fmt.Fprintln(a.Out, "  kingo-pod gives Metabase no key here: type one in Metabase under Admin, AI.")
+			fmt.Fprintln(a.Out, "  kingo-pod gives Metabot no AI key here. To use Metabot, add an AI provider's key in Metabase under Admin, AI.")
 		}
 	}
 	fmt.Fprintf(a.Out, "  To turn it %s again: kp projects metabase-ai %s\n", onOff(!on), onOff(!on))

@@ -9,6 +9,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 // Touch ID for the keys (part 7d; internal/keys/seal.go): kp setup turns
@@ -56,6 +57,48 @@ func (a *App) holdAgents() (unlock func(), err error) {
 	}
 	fmt.Fprintln(a.Err, "kp setup changes how your keys are kept now. The agent starts when it is done …")
 	return fsx.LockShared(a.agentsLock())
+}
+
+// holdProject holds p for an agent's session in it, so that kp does not
+// delete the project under it (noAgentIn). It does not wait for a kp that
+// holds p to delete it, which may ask its question in another terminal, and
+// it reads the list of projects again: p was read before the hold, and a
+// deleted project must not come back with the agent's start (code review).
+func (a *App) holdProject(p *project.Project) (unlock func(), err error) {
+	if !project.ValidID(p.ID) { // projects.toml changed by hand: no file under such a name
+		return func() {}, nil
+	}
+	unlock, err = fsx.TryLockShared(a.Places.SessionLock(p.ID))
+	if errors.Is(err, fsx.ErrHeld) {
+		return nil, fmt.Errorf("another kp, perhaps in another terminal, is about to remove %s. The agent did not start. Answer that kp first, then try again", p.Name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	l, err := a.loadProjects()
+	if err == nil && l.ByID(p.ID) == nil {
+		err = fmt.Errorf("kingo-pod removed the project %s just now, in another terminal. The agent did not start", p.Name)
+	}
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
+// noAgentIn is an error while an agent runs in p, whose folder or settings
+// kp is about to delete (Frank's hand test of rc.36: kp course preview
+// --fresh took the folder from under Claude Code). Else no agent starts
+// there until unlock.
+func (a *App) noAgentIn(p *project.Project) (unlock func(), err error) {
+	if !project.ValidID(p.ID) {
+		return func() {}, nil
+	}
+	unlock, err = fsx.TryLock(a.Places.SessionLock(p.ID))
+	if errors.Is(err, fsx.ErrHeld) {
+		return nil, fmt.Errorf("an agent runs in %s now. Nothing changed. Close it first, then run this again", p.Name)
+	}
+	return unlock, err
 }
 
 // startOver is the way out of keys that cannot be opened.

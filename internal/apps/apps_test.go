@@ -649,11 +649,16 @@ func TestUpAgain(t *testing.T) {
 	}
 	f = &fake{ps: psOf(first, "om-2027", "running")}
 	m.Podman = f
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
 	if err := m.Up(context.Background(), c); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.called("rm", "-f")) != 1 || len(f.called("run")) != 1 || len(f.called("volume", "rm")) != 0 {
 		t.Errorf("a container made another way: %v", f.calls)
+	}
+	if want := "kingo-pod is restarting PostgreSQL, because its settings or its version changed …"; !slices.Contains(said, want) {
+		t.Errorf("said %q, not %q", said, want)
 	}
 }
 

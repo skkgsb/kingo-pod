@@ -241,6 +241,18 @@ func (c *Contents) Copy(dir string) error {
 	return nil
 }
 
+// ChangedFrom are the files of the course that are not as in dir, an
+// earlier copy of it (Copy): new, changed or gone, by their path, sorted.
+func (c *Contents) ChangedFrom(dir string) ([]string, error) {
+	was, err := fsx.HashTree(dir, ".")
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Concat(c.Since(&Built{Files: was}))
+	slices.Sort(out)
+	return out, nil
+}
+
 // Pack writes the course file to out: signed with key and, if password is
 // not "", encrypted with it. Then it opens the file as a student's kingo
 // would, and only if that works does out get the file. Each file must

@@ -504,8 +504,13 @@ func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, e
 		}
 	}
 	if now != nil { // made another way: anew, with the same volume
-		if before != nil && now.State == "running" {
-			before()
+		if now.State == "running" {
+			// kp projects metabase-ai promised it, and the pages the
+			// student has open break off (hand test of rc.36)
+			m.say("kingo-pod is restarting %s, because its settings or its version changed …", a.Label)
+			if before != nil {
+				before()
+			}
 		}
 		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", a.wait(), name); err != nil {
 			return true, err
