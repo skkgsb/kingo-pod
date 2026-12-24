@@ -494,20 +494,37 @@ func TestUndoNothingAnew(t *testing.T) {
 	}
 }
 
-// A moment from before the data was deleted: the key to n8n's credentials
-// is gone, and kp undo says so.
+// A moment from before the data was deleted: n8n does not start with the
+// database of then, so only its workflows come back, and kp undo says so.
 func TestUndoBeforeTheDataWent(t *testing.T) {
-	l, dir, _, f := ownN8n(t)
+	l, _, course, f := undoCourse(t)
 	if r := l.run("", "undo", "--to", "now"); r.code != 0 {
 		t.Fatalf("save: %d %s", r.code, r.err)
 	}
-	saved := filepath.Base(momentsOf(t, l, dir)[0].Dir)
-	for made, want := range map[string]bool{"2020-01-01T00:00:00Z": false, "2090-01-01T00:00:00.5+09:00": true} {
-		f.volumeMade = `[{"Name":"x","CreatedAt":"` + made + `"}]`
+	list, _ := backup.List(l.places.Backups(course))
+	saved := filepath.Base(list[0].Dir)
+	for made, gone := range map[string]bool{"2020-01-01T00:00:00Z": false, "2090-01-01T00:00:00.5+09:00": true} {
+		f.volumeMade, f.inputs = `[{"Name":"x","CreatedAt":"`+made+`"}]`, nil
 		r := l.run("", "undo", "--to", saved, "--what", "n8n")
-		if r.code != 0 || strings.Contains(r.out, "! n8n cannot open the credentials from this moment that you made yourself, because its data was deleted since. Make them again.") != want {
+		if r.code != 0 || strings.Contains(r.out, "! Only the workflows of n8n came back, because its data was deleted since this moment.") != gone {
 			t.Errorf("a volume of %s: %d %s %s", made, r.code, r.out, r.err)
 		}
+		in := strings.Join(f.inputs, "\n")
+		if strings.Contains(in, "import:workflow") != gone || strings.Contains(in, "n8n_kingo_back") == gone {
+			t.Errorf("a volume of %s: into Podman went %q", made, in)
+		}
+	}
+
+	// a moment without the workflows as files: n8n stays as it is
+	os.Remove(filepath.Join(list[0].Dir, "n8n", "wf1.json"))
+	about := filepath.Join(list[0].Dir, "about.toml")
+	data, _ := os.ReadFile(about)
+	without := slices.DeleteFunc(strings.Split(string(data), "\n"), func(line string) bool { return strings.Contains(line, "n8n/wf1.json") })
+	os.WriteFile(about, []byte(strings.Join(without, "\n")), 0o600)
+	f.inputs = nil
+	r := l.run("", "undo", "--to", saved, "--what", "n8n")
+	if r.code != 1 || !strings.Contains(r.err, "n8n did not come back: its data was deleted since this moment, and this moment holds no workflows as files.") || strings.Contains(strings.Join(f.inputs, "\n"), "n8n_kingo_back") {
+		t.Errorf("no workflows: %d %s %s", r.code, r.out, r.err)
 	}
 }
 

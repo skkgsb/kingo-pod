@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -637,18 +636,22 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 	if slices.Contains(sel.parts, partN8n) {
 		fmt.Fprintln(a.Out, "  To see your login for n8n, run kp apps and pick n8n, then Show the login.")
 	}
-	for _, x := range [][2]string{{partN8n, "credentials"}, {partLangflow, "global variables"}} {
-		app, what := x[0], x[1]
-		if slices.Contains(sel.parts, app) && u.m.KeyGone(ctx, *u.c, app, b.When) {
-			fmt.Fprintf(a.Out, "! %s cannot open the %s from this moment that you made yourself, because its data was deleted since. Make them again.\n", partWords[app], what)
-		}
+	if slices.Contains(sel.parts, partN8n) && u.m.KeyGone(ctx, *u.c, partN8n, b.When) {
+		fmt.Fprintln(a.Out, "! Only the workflows of n8n came back, because its data was deleted since this moment. Make your credentials again. The data tables and the past runs from this moment are gone.")
+	}
+	if slices.Contains(sel.parts, partLangflow) && u.m.KeyGone(ctx, *u.c, partLangflow, b.When) {
+		fmt.Fprintln(a.Out, "! Langflow cannot open the global variables from this moment that you made yourself, because its data was deleted since. Make them again.")
 	}
 	return nil
 }
 
 // restoreDatabase puts the database db of b back: n8n with its executions,
-// if b has them.
+// if b has them, or only its workflows, when it cannot open that database
+// any more (apps.Manager.KeyGone).
 func (a *App) restoreDatabase(ctx context.Context, u *undoing, b backup.About, db string) error {
+	if db == partN8n && u.m.KeyGone(ctx, *u.c, db, b.When) {
+		return a.restoreWorkflows(ctx, u, b)
+	}
 	names := []string{backup.Database(db)}
 	if db == partN8n && b.Parts[backup.Executions] != "" {
 		names = append(names, backup.Executions)
@@ -662,7 +665,45 @@ func (a *App) restoreDatabase(ctx context.Context, u *undoing, b backup.About, d
 		defer r.Close()
 		parts = append(parts, r)
 	}
-	return u.m.Restore(ctx, *u.c, db, b.When, parts...)
+	return u.m.Restore(ctx, *u.c, db, parts...)
+}
+
+// restoreWorkflows puts n8n's workflows back as b has them, beside those
+// n8n has now.
+func (a *App) restoreWorkflows(ctx context.Context, u *undoing, b backup.About) error {
+	var ids []string
+	var raws [][]byte
+	for _, part := range slices.Sorted(maps.Keys(b.Parts)) {
+		app, id, ok := backup.ItemOf(part)
+		if !ok || app != partN8n {
+			continue
+		}
+		r, err := b.Open(part)
+		if err != nil {
+			return err
+		}
+		raw, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			return err
+		}
+		ids, raws = append(ids, id), append(raws, raw)
+	}
+	if len(raws) == 0 {
+		return errors.New("its data was deleted since this moment, and this moment holds no workflows as files. Pick another moment for n8n")
+	}
+	err := u.m.PutItems(ctx, *u.c, partN8n, raws)
+	if err == nil {
+		return nil
+	}
+	// one that is there but not active, as its credential is missing, does
+	// not keep the other parts from coming back
+	now, listErr := u.m.Items(ctx, *u.c, partN8n)
+	if listErr != nil || slices.ContainsFunc(ids, func(id string) bool { return now[id] == nil }) {
+		return err
+	}
+	fmt.Fprintf(a.Err, "! %v\n", err)
+	return nil
 }
 
 // restoreSnapshots puts the data of the app app back as b has it: each of
@@ -793,7 +834,7 @@ func (a *App) startAnew(ctx context.Context, u *undoing, todo []string, why stri
 		if apps.HasSnapshots(p) {
 			err = u.m.RestoreSnapshots(ctx, *u.c, p, nil)
 		} else {
-			err = u.m.Restore(ctx, *u.c, anewWords[p].db, time.Time{})
+			err = u.m.Restore(ctx, *u.c, anewWords[p].db)
 		}
 		if err != nil {
 			return halfway(fmt.Errorf("%s did not start anew: %w", anewWords[p].label, err), "started anew", done, before)

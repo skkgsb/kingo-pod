@@ -31,9 +31,9 @@ import (
 // place in one step, which Ctrl-C does not cut, and the app starts again,
 // and kingo sets it up as at each start. The app's volume stays: n8n and
 // Langflow keep there the keys that lock their credentials and variables
-// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt"). when is the moment of
-// the dump: see KeyGone.
-func (m *Manager) Restore(ctx context.Context, c Course, db string, when time.Time, parts ...io.Reader) error {
+// (Skizze, Runde 9: "N8N_ENCRYPTION_KEY … bleibt"). When that volume is
+// another one than the dump's (KeyGone), n8n does not start with the dump.
+func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.Reader) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -61,12 +61,6 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, when time.Ti
 	logs := c.database(db).Logs
 	for _, part := range parts {
 		if _, err := m.psql(ctx, c, tmp, notValid(part, logs)); err != nil {
-			m.dropDatabase(ctx, c, tmp)
-			return fmt.Errorf("the database %s did not go back into PostgreSQL, so it stays as it was: %w", db, err)
-		}
-	}
-	if sql := appHooks[db].otherKey; sql != "" && len(parts) > 0 && m.KeyGone(ctx, c, db, when) {
-		if _, err := m.psql(ctx, c, tmp, nil, "-c", sql); err != nil {
 			m.dropDatabase(ctx, c, tmp)
 			return fmt.Errorf("the database %s did not go back into PostgreSQL, so it stays as it was: %w", db, err)
 		}
@@ -447,8 +441,10 @@ func putFlowAs(ctx context.Context, key api, id string, f map[string]any) error 
 
 // KeyGone reports whether the app called name has another volume than at
 // the moment when: its data was deleted since. n8n and Langflow keep there
-// the key to what is locked in their databases, so in a backup from then
-// they cannot open the credentials and variables any more. false when
+// the key to what is locked in their databases. With a database from then,
+// Langflow starts and cannot open its global variables; n8n 2.47 does not
+// start, as it cannot open what it locked for itself (its signing keys,
+// the sources it trusts; CI runs 51626536977 and 51629958932). false when
 // Podman does not say.
 func (m *Manager) KeyGone(ctx context.Context, c Course, name string, when time.Time) bool {
 	out, err := output(ctx, m.Podman, nil, "volume", "inspect", c.Volume(name))

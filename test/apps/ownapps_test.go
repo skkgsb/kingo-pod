@@ -150,16 +150,22 @@ func TestOwnAppsInPodman(t *testing.T) {
 			w.podmanOut(t, "volume", "rm", v)
 		}
 	}
-	// a moment from before: the workflow and the flow come back, the keys
-	// to the credentials and variables do not
+	// a moment from before: n8n gets its workflows, Langflow its database;
+	// the keys to the credentials and variables are gone
 	wipe()
 	if code, _, errOut := w.kingo(dir, "up"); code != 0 {
 		t.Fatal(errOut)
 	}
-	for app, back := range map[string]func() bool{"n8n": there, "langflow": flowThere} {
-		code, out, errOut := w.kingo(dir, "undo", "--to", filepath.Base(list[0].Dir), "--what", app)
-		if code != 0 || !back() || !strings.Contains(out, "that you made yourself, because its data was deleted since. Make them again.") {
-			t.Errorf("%s from before: %d %s %s\n%s", app, code, out, errOut, w.podmanOut(t, "logs", "--tail", "40", box(c, app)))
+	for _, x := range []struct {
+		app, note string
+		back      func() bool
+	}{
+		{"n8n", "! Only the workflows of n8n came back, because its data was deleted since this moment.", there},
+		{"langflow", "! Langflow cannot open the global variables from this moment that you made yourself, because its data was deleted since.", flowThere},
+	} {
+		code, out, errOut := w.kingo(dir, "undo", "--to", filepath.Base(list[0].Dir), "--what", x.app)
+		if code != 0 || !x.back() || !strings.Contains(out, x.note) {
+			t.Errorf("%s from before: %d %s %s\n%s", x.app, code, out, errOut, w.podmanOut(t, "logs", "--tail", "40", box(c, x.app)))
 		}
 	}
 	sec, _ = apps.LoadSecrets(w.places.AppsSecrets(c))

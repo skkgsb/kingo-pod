@@ -162,7 +162,7 @@ func TestRestore(t *testing.T) {
 	dir := filepath.Join(c.Dir, FilesForApps)
 	os.RemoveAll(dir)
 	os.Symlink(t.TempDir(), dir)
-	if err := m.Restore(ctx, c, "n8n", time.Now(), strings.NewReader("the dump"), strings.NewReader("the executions")); err != nil {
+	if err := m.Restore(ctx, c, "n8n", strings.NewReader("the dump"), strings.NewReader("the executions")); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
@@ -213,7 +213,7 @@ func TestRestore(t *testing.T) {
 func TestRestoreFails(t *testing.T) {
 	c, f, m, _, _ := upWithApps(t)
 	f.failSQL, f.calls = "broken", nil
-	err := m.Restore(context.Background(), c, "n8n", time.Now(), strings.NewReader("a broken dump"))
+	err := m.Restore(context.Background(), c, "n8n", strings.NewReader("a broken dump"))
 	if err == nil || !strings.Contains(err.Error(), "the database n8n did not go back into PostgreSQL, so it stays as it was") {
 		t.Fatalf("%v", err)
 	}
@@ -226,7 +226,7 @@ func TestRestoreFails(t *testing.T) {
 func TestRestoreSwapFails(t *testing.T) {
 	c, f, m, _, _ := upWithApps(t)
 	f.failSQL, f.calls = `RENAME TO "n8n_kingo_old"`, nil
-	err := m.Restore(context.Background(), c, "n8n", time.Now(), strings.NewReader("the dump"))
+	err := m.Restore(context.Background(), c, "n8n", strings.NewReader("the dump"))
 	if err == nil || !strings.Contains(err.Error(), "the database n8n did not go back into PostgreSQL, so it stays as it was") {
 		t.Fatalf("%v", err)
 	}
@@ -246,7 +246,7 @@ func TestRestoreCtrlC(t *testing.T) {
 		}
 	}
 	f.calls = nil
-	err := m.Restore(context.Background(), c, "n8n", time.Now(), strings.NewReader("the dump"))
+	err := m.Restore(context.Background(), c, "n8n", strings.NewReader("the dump"))
 	if err == nil || err.Error() != "Ctrl-C stopped kingo-pod after the database was back. To set up n8n again, run: kp up" {
 		t.Fatalf("%v", err)
 	}
@@ -310,7 +310,7 @@ func TestRestoreAnew(t *testing.T) {
 		}
 	}
 	f.sql = nil
-	if err := m.Restore(context.Background(), c, "n8n", time.Now()); err != nil {
+	if err := m.Restore(context.Background(), c, "n8n"); err != nil {
 		t.Fatal(err)
 	}
 	if slices.ContainsFunc(f.sql, func(l string) bool { return strings.HasPrefix(l, "n8n_kingo_back:") }) {
@@ -332,7 +332,7 @@ func TestRestoreLangflowAnew(t *testing.T) {
 			lf.ForgetKeys()
 		}
 	}
-	if err := m.Restore(context.Background(), c, "langflow", time.Now()); err != nil {
+	if err := m.Restore(context.Background(), c, "langflow"); err != nil {
 		t.Fatal(err)
 	}
 	sec, _ := LoadSecrets(m.Secrets)
@@ -350,7 +350,7 @@ func TestRestoreLangflowN8nFails(t *testing.T) {
 	n8n.NoKeys = true
 	var said []string
 	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
-	if err := m.Restore(context.Background(), c, "langflow", time.Now()); err != nil {
+	if err := m.Restore(context.Background(), c, "langflow"); err != nil {
 		t.Fatal(err)
 	}
 	if len(said) != 1 || !strings.HasPrefix(said[0], "! kingo-pod could not set up n8n: ") || !strings.HasSuffix(said[0], ". Langflow is back all the same; the next kp up tries again.") {
@@ -368,7 +368,7 @@ func TestRestoreClassroomAnew(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.sql, f.calls = nil, nil
-	if err := m.Restore(context.Background(), c, "classroom", time.Now()); err != nil {
+	if err := m.Restore(context.Background(), c, "classroom"); err != nil {
 		t.Fatal(err)
 	}
 	loaded := slices.DeleteFunc(slices.Clone(f.sql), func(l string) bool { return !strings.HasPrefix(l, "classroom_kingo_back: ") })
@@ -521,23 +521,15 @@ func TestOwnCredentials(t *testing.T) {
 	}
 }
 
-// n8n's database from before its data was deleted: the keys that only the
-// deleted volume's key opens are set aside before n8n starts with it.
-func TestRestoreWithAnotherKey(t *testing.T) {
+func TestKeyGone(t *testing.T) {
 	c, f, m, _, _ := upWithApps(t)
+	ctx := context.Background()
+	made := time.Date(2026, 12, 24, 8, 42, 59, 0, time.UTC)
+	if m.KeyGone(ctx, c, "n8n", made.Add(-time.Hour)) {
+		t.Error("gone, though Podman does not say")
+	}
 	f.volumeMade = "2026-12-24T17:42:59.396+09:00"
-	made, _ := time.Parse(time.RFC3339, f.volumeMade)
-	for when, want := range map[time.Time]bool{made.Add(-time.Hour): true, made.Add(time.Hour): false} {
-		f.sql = nil
-		if err := m.Restore(context.Background(), c, "n8n", when, strings.NewReader("the dump")); err != nil {
-			t.Fatal(err)
-		}
-		keys := slices.IndexFunc(f.sql, func(s string) bool {
-			return strings.HasPrefix(s, "n8n_kingo_back: ") && strings.Contains(s, "UPDATE public.deployment_key SET type")
-		})
-		swap := slices.IndexFunc(f.sql, func(s string) bool { return strings.Contains(s, `RENAME TO "n8n"`) })
-		if (keys >= 0) != want || keys > swap {
-			t.Errorf("a dump of %s: keys %d, swap %d\n%q", when, keys, swap, f.sql)
-		}
+	if !m.KeyGone(ctx, c, "n8n", made.Add(-time.Hour)) || m.KeyGone(ctx, c, "n8n", made.Add(time.Hour)) {
+		t.Error("a volume made after the moment has another key, one from before the same")
 	}
 }

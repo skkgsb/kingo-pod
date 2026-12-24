@@ -717,6 +717,11 @@ start of the course.
 undo something that matters, copy the files you need to keep somewhere
 else, and check what comes back.
 
+**If the data of n8n was deleted since that moment**, only your workflows
+come back. Make your credentials in n8n again. The data tables and the past
+runs from that moment are gone. Langflow's flows come back, but you make
+your own global variables again.
+
 ![kingo-pod saves your project before each session and before an update, and
 when you save a moment yourself. kp undo takes you back to one of them, with
 everything or a part, and saves how it is now first.](img/student-undo.svg)
