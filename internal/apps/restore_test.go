@@ -522,7 +522,7 @@ func TestOwnCredentials(t *testing.T) {
 }
 
 // n8n's database from before its data was deleted: the keys that only the
-// deleted volume's key opens go before n8n starts with it.
+// deleted volume's key opens are set aside before n8n starts with it.
 func TestRestoreWithAnotherKey(t *testing.T) {
 	c, f, m, _, _ := upWithApps(t)
 	f.volumeMade = "2026-12-24T17:42:59.396+09:00"
@@ -533,7 +533,7 @@ func TestRestoreWithAnotherKey(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := slices.IndexFunc(f.sql, func(s string) bool {
-			return strings.HasPrefix(s, "n8n_kingo_back: ") && strings.Contains(s, "DELETE FROM public.deployment_key")
+			return strings.HasPrefix(s, "n8n_kingo_back: ") && strings.Contains(s, "UPDATE public.deployment_key SET type")
 		})
 		swap := slices.IndexFunc(f.sql, func(s string) bool { return strings.Contains(s, `RENAME TO "n8n"`) })
 		if (keys >= 0) != want || keys > swap {

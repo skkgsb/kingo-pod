@@ -132,8 +132,11 @@ func init() {
 		// the keys n8n made for itself, each locked with the key in its
 		// volume: n8n 2.47 stops at its start when it cannot open them
 		// (signing.hmac; CI run 51626536977), and makes those that are
-		// missing. The name of the installation is not locked.
-		otherKey: `DO $$ BEGIN IF to_regclass('public.deployment_key') IS NOT NULL THEN DELETE FROM public.deployment_key WHERE type <> 'instance.id'; END IF; END $$`,
+		// missing. They stay, set aside under a type n8n does not know:
+		// it lets nobody delete them (PreventDeploymentKeyDeletion). The
+		// name of the installation is not locked.
+		otherKey: `DO $$ BEGIN IF to_regclass('public.deployment_key') IS NOT NULL THEN ` +
+			`UPDATE public.deployment_key SET type = 'kingo-pod.' || type, status = 'inactive' WHERE type <> 'instance.id' AND type NOT LIKE 'kingo-pod.%'; END IF; END $$`,
 		login: func(sec Secrets) [][2]string {
 			if sec.N8n.Password == "" {
 				return nil

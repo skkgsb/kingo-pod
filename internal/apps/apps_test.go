@@ -990,3 +990,15 @@ func TestStartBeforeMakingAnew(t *testing.T) {
 		}
 	}
 }
+
+func TestLastWords(t *testing.T) {
+	for said, want := range map[string]string{
+		"": "",
+		"Trying to pull…\nError: no such image\n": "no such image",
+		"ERROR:  Deployment keys must not be deleted\nCONTEXT:  PL/pgSQL function f() line 3 at RAISE\nPL/pgSQL function inline_code_block line 1 at SQL statement\n": "ERROR:  Deployment keys must not be deleted",
+	} {
+		if got := lastWords(said); got != want {
+			t.Errorf("%q: %q", said, got)
+		}
+	}
+}
