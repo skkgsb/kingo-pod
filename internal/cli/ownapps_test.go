@@ -255,3 +255,134 @@ func TestInstallKeepsOwnApps(t *testing.T) {
 		t.Errorf("the project: %+v", ps)
 	}
 }
+
+// kp projects apps add and remove without a terminal: the choice stands in
+// kingo-pod's list, at ports nothing else has; kingo-pod says how the apps
+// start, and stops what goes; a word it does not know changes nothing.
+func TestChooseOwnApps(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir, other := newProject(t, l, "thesis"), newProject(t, l, "other")
+	own := func(dir string) *project.OwnApps {
+		t.Helper()
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		return p.Apps
+	}
+	r := l.run("", "projects", "apps", dir)
+	if r.code != 0 || r.out != "The project thesis has no apps.\nIt can have: n8n, langflow, qdrant, cloudbeaver, jupyter, metabase, hermes.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n" {
+		t.Errorf("none yet: %d %q %s", r.code, r.out, r.err)
+	}
+	r = l.run("", "projects", "apps", "add", "Qdrant", "n8n", dir)
+	if r.code != 0 || r.out != "✓ The project thesis has these apps now: n8n, Qdrant, with PostgreSQL.\n  Start them with: kp up ~/projects/thesis\n  kpc starts them too when it opens thesis.\n" {
+		t.Fatalf("add: %d %q %s", r.code, r.out, r.err)
+	}
+	got := own(dir)
+	if got == nil || !slices.Equal(got.On, []string{"n8n", "qdrant"}) || got.From != apps.Latest() || got.Offset <= ownOffsets || got.Hermes != "" || got.Keys != nil {
+		t.Fatalf("the choice: %+v", got)
+	}
+	l.cwd = other
+	if r := l.run("", "projects", "apps", "add", "n8n", "hermes"); r.code != 0 || !strings.Contains(r.out, "Hermes does not get the project's key. To give it the key: kp projects apps add hermes --give-key\n") {
+		t.Errorf("Hermes: %d %s %s", r.code, r.out, r.err)
+	}
+	if o := own(other); o == nil || o.Offset == got.Offset || o.Hermes != "other" || o.Keys != nil {
+		t.Errorf("another project: %+v beside %+v", o, got)
+	}
+	if r := l.run("", "projects", "apps", "add", "hermes", "--give-key"); r.code != 0 || r.out != "✓ From its next start, Hermes uses the project's key.\n" || !slices.Equal(own(other).Keys, []string{"hermes"}) {
+		t.Errorf("the key: %d %q %+v", r.code, r.out, own(other))
+	}
+	if r := l.run("", "projects"); !strings.Contains(r.out, "· n8n, Hermes") {
+		t.Errorf("kp projects: %s", r.out)
+	}
+	for _, c := range []struct {
+		args []string
+		err  string
+	}{
+		{[]string{"add", "mail"}, "Mail comes only with a course"},
+		{[]string{"add", "postgres"}, "postgres comes along by itself"},
+		{[]string{"add", "n9n"}, `kingo-pod has no app "n9n". The apps to choose are: n8n, langflow`},
+		{[]string{"add", "n8n", "~/nowhere"}, "~/nowhere is not a kingo-pod project"},
+	} {
+		if r := l.run("", append([]string{"projects", "apps"}, c.args...)...); r.code == 0 || !strings.Contains(r.err, c.err) {
+			t.Errorf("%v: %d %s", c.args, r.code, r.err)
+		}
+	}
+
+	// away: the container goes, the data stays; with none left, the record
+	// stays while there is data
+	p, _ := projects(t, l).Find(dir, l.places.Home)
+	name := p.AppsName()
+	f := &fakePodman{ps: `[{"Names":["kingo-pod-` + name + `-qdrant"],"State":"running","Labels":{"io.kp.course":"` + name + `","io.kp.app":"qdrant"}}]`}
+	l.podman = f
+	r = l.run("", "projects", "apps", "remove", "qdrant", dir)
+	if r.code != 0 || !strings.HasPrefix(r.out, "✓ The project thesis has these apps now: n8n, with PostgreSQL.\n✓ kingo-pod stopped what thesis no longer has: Qdrant. The data stays.\n") || f.called("volume", "rm") != 0 {
+		t.Errorf("remove: %d %q %s", r.code, r.out, r.err)
+	}
+	f.ps, f.volumes = "", map[string]string{"kingo-pod-" + name + "-n8n": name}
+	r = l.run("", "projects", "apps", "remove", "n8n", dir)
+	if r.code != 0 || !strings.Contains(r.out, "✓ The project thesis has no apps any more.\n") || !strings.Contains(r.out, "The apps of thesis keep their data in Podman") {
+		t.Errorf("the last one: %d %q %s", r.code, r.out, r.err)
+	}
+	if o := own(dir); o == nil || len(o.On) != 0 || o.Offset != got.Offset {
+		t.Errorf("with data: %+v", o)
+	}
+	f.volumes = nil
+	if r := l.run("", "projects", "apps", "add", "n8n", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if r := l.run("", "projects", "apps", "remove", "n8n", dir); r.code != 0 || own(dir) != nil {
+		t.Errorf("without data: %d %s %+v", r.code, r.err, own(dir))
+	}
+}
+
+// A course's project gets its apps from the course only.
+func TestCourseChoosesItsApps(t *testing.T) {
+	l := newLaptop(t)
+	dir, _, _ := appsCoursePreview(t, l, "ai-mba-2027")
+	for _, args := range [][]string{{"add", "qdrant", dir}, {dir}, {"update", dir}} {
+		if r := l.run("", append([]string{"projects", "apps"}, args...)...); r.code != 1 || !strings.Contains(r.err, "is the project of the course ai-mba-2027-preview, and the course chooses its apps") {
+			t.Errorf("%v: %d %s", args, r.code, r.err)
+		}
+	}
+}
+
+// kp status in a project with its own apps shows them there, without a
+// word of a course.
+func TestStatusOfOwnApps(t *testing.T) {
+	l, _, _, _ := ownN8n(t)
+	r := l.run("", "status")
+	if !strings.Contains(r.out, "  Apps       not started yet: kpc starts them\n") || strings.Contains(r.out, "  Course ") {
+		t.Errorf("before the start:\n%s", r.out)
+	}
+	// outside, kp apps takes them too, and kpc does not open that project
+	l.cwd = newProject(t, l, "practice")
+	if r := l.run("", "status"); !strings.Contains(r.out, "  Apps       thesis: not started yet: kp up ~/projects/thesis starts them\n") {
+		t.Errorf("in another project:\n%s", r.out)
+	}
+}
+
+// Metabase's AI in a project of one's own: on without the key, and the way
+// to give it one.
+func TestOwnMetabaseAI(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	if r := l.run(goodKey+"\n", "keys", "add", "my own"); r.code != 0 {
+		t.Fatalf("keys add: %q", r.err)
+	}
+	dir := newProject(t, l, "thesis")
+	if r := l.run("", "projects", "apps", "add", "metabase", dir); r.code != 0 || strings.Contains(r.out, "key") {
+		t.Fatalf("add: %d %s %s", r.code, r.out, r.err)
+	}
+	r := l.run("", "projects", "metabase-ai", "on", dir)
+	if r.code != 0 || !strings.Contains(r.out, "Metabase does not get the project's key. To give it the key: kp projects apps add metabase --give-key") || !strings.Contains(r.out, "kingo-pod gives Metabot no AI key here") {
+		t.Errorf("on: %d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "projects", "apps", "add", "metabase", dir, "--give-key"); r.code != 0 || !strings.Contains(r.out, "From its next start, Metabase uses the project's key") {
+		t.Errorf("the key: %d %s %s", r.code, r.out, r.err)
+	}
+	a, _ := l.app()
+	list, _ := a.loadProjects()
+	p, _ := list.Find(dir, l.places.Home)
+	if c, err := a.projectApps(p); err != nil || !apps.MetabaseGetsKey(c) || !c.MetabaseAI {
+		t.Errorf("Metabase: %+v %v", c, err)
+	}
+}

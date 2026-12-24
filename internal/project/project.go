@@ -112,6 +112,9 @@ type OwnApps struct {
 	// Hermes is the name of Hermes' folder in ~/hermes, which no course and
 	// no other project had when the student chose Hermes; "" without it.
 	Hermes string `toml:"hermes,omitempty"`
+	// Keys are the apps that work with a model by themselves, such as
+	// Hermes, and that the student let use the project's keys.
+	Keys []string `toml:"keys,omitempty"`
 }
 
 // ownApps starts the name of a project's own apps (AppsName). No course

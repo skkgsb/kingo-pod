@@ -18,8 +18,8 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
-// appsLook is what status knows of the apps of a project's course (plan of
-// step 4, part 4d).
+// appsLook is what status knows of the apps of a project (plan of step 4,
+// part 4d).
 type appsLook struct {
 	c       apps.Course
 	podman  string // its version
@@ -31,8 +31,8 @@ type appsLook struct {
 	machine *apps.Machine // a Mac's, where the apps run; nil: none, or not known
 }
 
-// lookAtApps asks Podman how the apps of p's course are, for at most wait;
-// nil when the course has none.
+// lookAtApps asks Podman how the apps of p are, for at most wait; nil when
+// it has none.
 func (a *App) lookAtApps(ctx context.Context, p *project.Project, wait time.Duration) *appsLook {
 	if p == nil {
 		return nil
@@ -89,10 +89,14 @@ func (a *App) podmanHow() string {
 	return browser.InstallLine([]string{"podman"})
 }
 
-// appsText is the row Apps of status; away is the course's folder when the
-// student is in the folder of a project without a course.
-func (a *App) appsText(al *appsLook, away string) string {
-	cmd, start := "kp apps", "kpc starts them"
+// appsText is the row Apps of status; away is the folder of their project
+// when the student is in the folder of a project without apps, and kpc:
+// it opens that project.
+func (a *App) appsText(al *appsLook, away string, kpc bool) string {
+	cmd, start := "kp apps", "kp up starts them"
+	if kpc {
+		start = "kpc starts them"
+	}
 	if away != "" {
 		cmd, start = "cd "+away+" && kp apps", "kp up "+away+" starts them"
 	}
@@ -160,7 +164,7 @@ func (a *App) appsRows(al *appsLook) []string {
 		return nil
 	}
 	if al.err != nil || !al.done {
-		return []string{al.c.Title() + ": " + a.appsText(al, "")}
+		return []string{al.c.Title() + ": " + a.appsText(al, "", true)}
 	}
 	out := []string{fmt.Sprintf("%s · the versions of kingo-pod %s · Podman %s", al.c.Title(), al.c.From, al.podman)}
 	if mc := al.machine; mc != nil {

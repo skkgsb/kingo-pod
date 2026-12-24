@@ -32,11 +32,12 @@ import (
 func (a *App) appsCmds() []*cobra.Command {
 	up := &cobra.Command{
 		Use:   "up [<folder>]",
-		Short: "start the apps of your course, such as n8n and Langflow",
-		Long: "Starts the apps of the course of a project: the one in the folder you name, else\n" +
-			"the one whose folder you are in, else the course's project you pick (with one,\n" +
-			"that one; without a terminal, the one you used last). The first time,\n" +
-			"kingo-pod gets them; that takes a while.",
+		Short: "start the apps, such as n8n and Langflow",
+		Long: "Starts the apps of a project: the one in the folder you name, else the one whose\n" +
+			"folder you are in, else the project with apps you pick (with one, that one;\n" +
+			"without a terminal, the one you used last). A course brings its apps; for a\n" +
+			"project of your own, you choose them, and kp up shows the list when it has none.\n" +
+			"The first time, kingo-pod gets them; that takes a while.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsUp(c.Context(), firstArg(args))
@@ -44,13 +45,13 @@ func (a *App) appsCmds() []*cobra.Command {
 	}
 	down := &cobra.Command{
 		Use:   "down",
-		Short: "stop the apps of your course; their data stays",
+		Short: "stop the apps; their data stays",
 		Args:  cobra.NoArgs,
 		RunE:  func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context()) },
 	}
 	logs := &cobra.Command{
 		Use:   "logs [<app>]",
-		Short: "show what the apps of your course wrote last",
+		Short: "show what the apps wrote last",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.appsLogs(c.Context(), args)
@@ -58,7 +59,7 @@ func (a *App) appsCmds() []*cobra.Command {
 	}
 	menu := &cobra.Command{
 		Use:         "apps [<folder>]",
-		Short:       "the apps of your course: addresses, n8n login, restart",
+		Short:       "your apps: addresses, logins, restart",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: map[string]string{levelKey: Student},
 		RunE: func(c *cobra.Command, args []string) error {
@@ -70,7 +71,7 @@ func (a *App) appsCmds() []*cobra.Command {
 		Short: "chat with Hermes, set up its Telegram bot and cron jobs",
 		Long: "Runs Hermes' own command in its container, with the words after kp hermes:\n" +
 			"kp hermes chats with it, kp hermes gateway setup sets up its Telegram bot, and\n" +
-			"kp hermes cron list shows its jobs. Hermes runs with the apps of a course that\n" +
+			"kp hermes cron list shows its jobs. Hermes runs with the apps of a project that\n" +
 			"has it. Its own guide holds for the rest: hermes-agent.nousresearch.com",
 		DisableFlagParsing: true,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -96,7 +97,7 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 		return err
 	}
 	if name == "" {
-		return errors.New("Hermes is not running. It runs with the apps of a course that has it: go to the course's project and run kp up")
+		return errors.New("Hermes is not running. It runs with the apps of a project that has it: go to that project and run kp up")
 	}
 	path := "podman" // a stand-in's, which a.Spawn's stand-in takes
 	if p, ok := m.Podman.(apps.Podman); ok {
@@ -189,7 +190,10 @@ var labelWidth = func() int {
 
 // appsMenu shows the course's apps; in a terminal, what to do with one.
 func (a *App) appsMenu(ctx context.Context, want string) error {
-	c, err := a.appsCourse(want, quiet(a.pickCourse))
+	c, err := a.appsOrChoose(ctx, want, quiet(a.pickApps))
+	if errors.Is(err, errNoneChosen) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -501,9 +505,13 @@ func (a *App) forCourse(c apps.Course, err error) error {
 	return fmt.Errorf("the apps of %s need Podman, which is not on this laptop. Get it with %s. Then run: kp up", c.Title(), a.podmanHow())
 }
 
+// noProjectWithApps is what a command of the apps says when kingo-pod
+// finds no project for it.
+const noProjectWithApps = "none of your projects has apps. A course brings its own, and you give apps to a project of yours with: kp projects apps add n8n <folder>"
+
 // appsCourse are the apps of the project want, else of the one pick takes.
 func (a *App) appsCourse(want string, pick picker) (apps.Course, error) {
-	p, err := a.wantProject(want, "the apps belong to a course's project. Go to its folder, or name it: kp up <folder>", pick)
+	p, err := a.wantProject(want, noProjectWithApps, pick)
 	if err != nil {
 		return apps.Course{}, err
 	}
@@ -516,42 +524,41 @@ func (a *App) appsCourse(want string, pick picker) (apps.Course, error) {
 }
 
 // noCourse says that the project p has no apps, and where the projects
-// with apps are: the one used last first, only folders that are there.
-// named: the student named p's folder, so
-// they name the course's folder instead of going there.
+// with apps are (withApps), or how p gets apps of its own. named: the
+// student named p's folder, so they name the other one instead of going
+// there.
 func (a *App) noCourse(p *project.Project, named bool) error {
 	msg := noApps(p)
 	l, err := a.loadProjects()
 	if err != nil {
 		return errors.New(msg)
 	}
-	var dirs, seen []string
-	add := func(q *project.Project) {
-		if q == nil || slices.Contains(seen, q.AppsName()) || !isDir(q.Dir) {
-			return
+	give := "kp projects apps add n8n"
+	if named {
+		give += " " + quoteArg(a.short(p.Dir))
+	}
+	var dirs []string
+	owner := []string{"Your course's apps", "Your courses' apps"}
+	for _, q := range a.withApps(l) {
+		dirs = append(dirs, quoteArg(a.short(q.Dir)))
+		if q.Course == "" {
+			owner = []string{"The apps of " + q.Name, "Your apps"}
 		}
-		seen = append(seen, q.AppsName())
-		if a.hasApps(q) {
-			dirs = append(dirs, quoteArg(a.short(q.Dir)))
-		}
 	}
-	for _, id := range a.used() {
-		add(l.ByID(id))
-	}
-	for i := range l.Projects {
-		add(&l.Projects[i])
-	}
-	if len(dirs) == 0 {
+	switch {
+	case p.AppsName() == "":
 		return errors.New(msg)
+	case len(dirs) == 0:
+		return fmt.Errorf("%s. To give it some: %s", msg, give)
 	}
-	where, that := "Your course's apps belong to "+dirs[0], "that folder"
+	where, that := owner[0]+" belong to "+dirs[0], "that folder"
 	if len(dirs) > 1 {
-		where, that = "Your courses' apps belong to "+strings.Join(dirs, ", "), "one of them"
+		where, that = owner[1]+" belong to "+strings.Join(dirs, ", "), "one of them"
 	}
 	if named {
-		return fmt.Errorf("%s. %s. Name %s instead of %s", msg, where, that, quoteArg(a.short(p.Dir)))
+		return fmt.Errorf("%s. %s. Name %s instead of %s, or give %s apps of its own: %s", msg, where, that, quoteArg(a.short(p.Dir)), p.Name, give)
 	}
-	return fmt.Errorf("%s. %s. Go there, then run this again: cd %s", msg, where, dirs[0])
+	return fmt.Errorf("%s. %s. Go there, then run this again: cd %s\nOr give %s apps of its own: %s", msg, where, dirs[0], p.Name, give)
 }
 
 // noApps says that the project p has no apps.
@@ -559,7 +566,7 @@ func noApps(p *project.Project) string {
 	if p.Course != "" {
 		return fmt.Sprintf("the course %s has no apps", p.Course)
 	}
-	return fmt.Sprintf("the project %s has no course, so it has no apps", p.Name)
+	return fmt.Sprintf("the project %s has no apps", p.Name)
 }
 
 // wantProject is the project want names, else the one pick takes; none
@@ -623,9 +630,9 @@ func specApps(name string, spec *course.Spec) apps.Course {
 }
 
 // appKeys are the project's keys for the apps, by kind, each with where it
-// goes (appProvider). A key goes to every app, unless the course names its
-// kind and says who uses it: then only to the apps it names (for =
-// ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
+// goes (appProvider). A key goes to every app that getsKeys names, unless
+// the course names its kind and says who uses it: then only to the apps it
+// names (for = ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
 // and the apps' containers reach the laptop by another way (plan "Modelle
 // auf dem eigenen Laptop", not in it).
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
@@ -649,7 +656,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 		if use, ok := spec.Keys[kind]; ok {
 			to = slices.DeleteFunc(to, func(app string) bool { return !slices.Contains(use.For, app) })
 		} else {
-			to = slices.DeleteFunc(to, func(app string) bool { a, _ := apps.Lookup(app); return a.ByLine })
+			to = slices.DeleteFunc(to, func(app string) bool { return !getsKeys(p, app) })
 		}
 		if len(to) > 0 { // the key itself only inside the request that sends it (part 7d)
 			out = append(out, apps.Key{Kind: kind, Sum: k.Stamp(), Apps: to, Provider: ms.appProvider(k, p.Course),
@@ -673,7 +680,10 @@ func (a *App) unreadModelsNote(c apps.Course) {
 
 // appsUp starts the apps of the course of the project want.
 func (a *App) appsUp(ctx context.Context, want string) error {
-	c, err := a.appsCourse(want, a.asking("Start the apps of which project?", a.pickApps, a.hasApps))
+	c, err := a.appsOrChoose(ctx, want, a.asking("Start the apps of which project?", a.pickApps, a.hasApps))
+	if errors.Is(err, errNoneChosen) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

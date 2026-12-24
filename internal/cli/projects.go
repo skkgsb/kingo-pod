@@ -91,12 +91,12 @@ func (a *App) projectsCmd() *cobra.Command {
 		})
 	office := a.switchCmd("libreoffice", "give its agents LibreOffice for PDF, or take it away", a.setLibreOffice)
 	ai := a.switchCmd("metabase-ai", "turn Metabase's AI, Metabot, on or off", a.setMetabaseAI)
-	ai.Long = "Turns Metabase's AI on or off in the apps of a project's course, from their\n" +
+	ai.Long = "Turns Metabase's AI on or off in the apps of a project, from their\n" +
 		"next start: Metabot, with Metabase's MCP server and its Agent API. Metabot\n" +
 		"sends the provider your questions, the names of tables and columns, some of\n" +
 		"their values, and the rows of the queries it runs. A course may choose for\n" +
 		"its project; what you choose here counts over it."
-	cmd.AddCommand(add, pack, load, browser, office, a.rightsCmd(), ai, remove)
+	cmd.AddCommand(add, pack, load, a.ownAppsCmd(), browser, office, a.rightsCmd(), ai, remove)
 	return cmd
 }
 
@@ -461,11 +461,10 @@ func (a *App) usedFirst(l *project.List, keep func(*project.Project) bool) *proj
 	return nil
 }
 
-// pickCourse is the project kp apps, the course's commands and kp status
-// take for a course: the one whose folder the student is in,
-// with a course or without (a course that is gone too: its commands say
-// so), else usedCourse; never one without a course outside its folder. After kpc the playground is the project used last,
-// and kp apps took it (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit
+// pickCourse is the project the course's commands take: the one whose
+// folder the student is in, with a course or without (a course that is gone
+// too: its commands say so), else usedCourse; never one without a course
+// outside its folder (Frank's hand test, 17 Dec 2026: "Ja, Projekt mit
 // Kurs"). nil if none.
 func (a *App) pickCourse(l *project.List, cwd string) *project.Project {
 	if p, _ := a.here(l, cwd); p != nil {
@@ -494,11 +493,20 @@ func (a *App) usedOrFirst(l *project.List, keep func(*project.Project) bool) *pr
 	return nil
 }
 
-// pickApps is the project kp up takes without a folder: the one whose
-// folder the student is in, else the one used last whose course has apps,
-// else the first such; nil if none.
+// pickApps is the project kp up and kp apps take without a folder: the one
+// whose folder the student is in, else usedApps.
 func (a *App) pickApps(l *project.List, cwd string) *project.Project {
-	return a.pickFor(a.hasApps)(l, cwd)
+	if p, _ := a.here(l, cwd); p != nil {
+		return p
+	}
+	return a.usedApps(l)
+}
+
+// usedApps is the project used last that has apps, its course's or its
+// own, else the first such, else usedCourse, whose course then says that
+// it has none; nil if none.
+func (a *App) usedApps(l *project.List) *project.Project {
+	return cmp.Or(a.usedOrFirst(l, a.hasApps), a.usedCourse(l))
 }
 
 // picker is how a command takes its project when the student names none.
@@ -562,8 +570,8 @@ func (a *App) projectLabel(width int, p *project.Project) string {
 
 // pickRunning is the project kp logs and kp mailbox take without a
 // folder: the one whose folder the student is in, else the one used last
-// of the course whose apps run now (only one course's run at a time), else
-// usedCourse (Frank, 18 Dec 2026). Podman is asked only when two courses
+// whose apps run now (only those of one course or project run at a time),
+// else usedApps (Frank, 18 Dec 2026). Podman is asked only when two of them
 // or more have apps.
 func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *project.Project {
 	return func(l *project.List, cwd string) *project.Project {
@@ -577,7 +585,7 @@ func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *proj
 			}
 		}
 		if len(withApps) < 2 {
-			return a.usedCourse(l)
+			return a.usedApps(l)
 		}
 		if m, err := a.manager(""); err == nil {
 			if runs, err := m.Runs(ctx); err == nil {
@@ -586,7 +594,7 @@ func (a *App) pickRunning(ctx context.Context) func(*project.List, string) *proj
 				}
 			}
 		}
-		return a.usedCourse(l)
+		return a.usedApps(l)
 	}
 }
 
@@ -657,7 +665,7 @@ func (a *App) projectAt(l *project.List, want string, np projectToMake) (p *proj
 // it opens a project of the student's own outside a folder: until
 // kingo-pod 2.0.0-rc.21, it opened the course there after kp install.
 func (a *App) courseLine(l *project.List, latest bool) string {
-	p := a.usedCourse(l) // the one kp apps takes outside a folder
+	p := a.usedCourse(l)
 	if latest && p != a.usedFirst(l, nil) {
 		return ""
 	}
@@ -1015,6 +1023,9 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 		parts = append(parts, "libreoffice")
 	}
 	if spec := a.appsSpec(&p); spec != nil {
+		if p.Course == "" {
+			parts = append(parts, labelsOf(spec.Apps.On))
+		}
 		if rightsIn(&p, spec) == apps.Full {
 			parts = append(parts, "full permissions in the apps")
 		}
@@ -1075,7 +1086,13 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	var rights []choice
 	spec := a.appsSpec(p)
 	now := rightsIn(p, spec)
-	if p.Course != "" {
+	if p.Course == "" && p.AppsName() != "" {
+		rights = append(rights, choice{"Choose its apps", "apps"})
+		if spec != nil && spec.Apps.From != apps.Latest() && apps.HasSet(spec.Apps.From) {
+			rights = append(rights, choice{"Update its apps", "update"})
+		}
+	}
+	if p.Course != "" || spec != nil {
 		rights = append(rights, choice{fmt.Sprintf("Choose what its agents may do in the apps (now: %s)", now), "rights"})
 	}
 	aiOn := false
@@ -1129,6 +1146,10 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.setBrowser(l, p, !p.Browser)
 	case "libreoffice":
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
+	case "apps":
+		return a.ownAppsMenu(ctx, l, p)
+	case "update":
+		return a.updateOwnApps(l, p)
 	case "rights":
 		return a.chooseRights(l, p, now)
 	case "metabase-ai":

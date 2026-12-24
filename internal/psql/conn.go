@@ -93,7 +93,7 @@ func connError(err error) string {
 	case errors.As(err, &ce) && errors.As(err, &ne):
 		// one line, though pgconn tried twice (with TLS and without)
 		return fmt.Sprintf("psql: error: connection to server at %q, port %d failed: %v\n"+
-			"\tIs the server running? The student starts the course's apps with: kp up", ce.Config.Host, ce.Config.Port, ne.Err)
+			"\tIs the server running? The student starts the apps with: kp up", ce.Config.Host, ce.Config.Port, ne.Err)
 	case errors.As(err, &ce):
 		return fmt.Sprintf("psql: error: connection to server at %q, port %d failed: %v", ce.Config.Host, ce.Config.Port, errors.Unwrap(err))
 	}

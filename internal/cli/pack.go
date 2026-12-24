@@ -310,11 +310,18 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 			continue
 		}
 		if !u.hasApps() || !slices.Contains(u.spec.Apps.On, app) {
-			return fmt.Errorf("the packed file holds %ss of %s, but %s has no %s", apps.ItemWord(app), partWords[app], whose(p), partWords[app])
+			how := ""
+			if p.Course == "" && p.AppsName() != "" {
+				how = fmt.Sprintf(". To give it %s: kp projects apps add %s %s", partWords[app], app, quoteArg(a.short(p.Dir)))
+			}
+			return fmt.Errorf("the packed file holds %ss of %s, but %s has no %s%s", apps.ItemWord(app), partWords[app], whose(p), partWords[app], how)
 		}
 		sel.parts = append(sel.parts, app)
 	}
 	if u.hasApps() && newerSet(pk.About.Apps, u.spec.Apps.From) {
+		if p.Course == "" && apps.HasSet(pk.About.Apps) {
+			return fmt.Errorf("the packed file comes from newer versions of the apps, the ones of kingo-pod %s. n8n and Langflow cannot load it into older versions. Update the apps of %s first with: kp projects apps update %s", pk.About.Apps, p.Name, quoteArg(a.short(p.Dir)))
+		}
 		return fmt.Errorf("the packed file comes from newer versions of the apps, the ones of kingo-pod %s. n8n and Langflow cannot load it into older versions. Update kingo-pod first with: kp update", pk.About.Apps)
 	}
 

@@ -20,6 +20,15 @@ var rightsWords = map[apps.Rights]string{
 	apps.Full:    "they may do in the apps what you may do there: change and delete the course's data, your workflows and your charts, and read a mailbox of your own",
 }
 
+// rightsFor are the rightsWords of r for p: a project of the student's own
+// has no course's data, and no Mail (ownChoosable).
+func rightsFor(p *project.Project, r apps.Rights) string {
+	if p.Course != "" {
+		return rightsWords[r]
+	}
+	return strings.NewReplacer("the course's data", "the data", ", and read no mailbox of your own", "", ", and read a mailbox of your own", "").Replace(rightsWords[r])
+}
+
 // permissionsName is the command of rightsCmd.
 const permissionsName = "agent-permissions-in-apps"
 
@@ -30,7 +39,7 @@ func (a *App) rightsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   permissionsName + " limited|full [<folder>]",
 		Short: "what its agents may do in the apps: limited or full",
-		Long: "Says what the agents of a project may do in its course's apps.\n\n" +
+		Long: "Says what the agents of a project may do in its apps.\n\n" +
 			rightsHelp(apps.Limited) + rightsHelp(apps.Full) +
 			"\nIt counts from the agents' next start. A course may choose for its\n" +
 			"project; what you choose here counts over it.",
@@ -87,10 +96,10 @@ func (a *App) setRightsFrom(l *project.List, p *project.Project, had, r apps.Rig
 		}
 	}
 	if had == r {
-		fmt.Fprintf(a.Out, "The agents of %s have %s permissions in the apps already: %s.\n", p.Name, r, rightsWords[r])
+		fmt.Fprintf(a.Out, "The agents of %s have %s permissions in the apps already: %s.\n", p.Name, r, rightsFor(p, r))
 		return nil
 	}
-	fmt.Fprintf(a.Out, "✓ From their next start, the agents of %s have %s permissions in the apps: %s.\n", p.Name, r, rightsWords[r])
+	fmt.Fprintf(a.Out, "✓ From their next start, the agents of %s have %s permissions in the apps: %s.\n", p.Name, r, rightsFor(p, r))
 	if r == apps.Full {
 		fmt.Fprintf(a.Out, "  A web page or a file that tricks an agent can then do all of that too. To take it back: kp projects %s limited\n", permissionsName)
 	} else {
@@ -148,7 +157,7 @@ func (a *App) yoursLogins(name string) (yours, ok bool) {
 func (a *App) chooseRights(l *project.List, p *project.Project, now apps.Rights) error {
 	var list []choice
 	for _, r := range []apps.Rights{apps.Limited, apps.Full} {
-		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsWords[r]), string(r)})
+		list = append(list, choice{fmt.Sprintf("%-8s %s", r, rightsFor(p, r)), string(r)})
 	}
 	picked, err := a.chooseAt(fmt.Sprintf("What may the agents of %s do in the apps?", p.Name), list, string(now))
 	if err != nil {

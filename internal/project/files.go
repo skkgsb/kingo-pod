@@ -379,7 +379,7 @@ func atLine(path string) string {
 // each session, and the guide is long.
 const helpSkill = `---
 name: kingo-pod-help
-description: The guide for students of kingo-pod, the program that started you. Use it when the student asks about kingo-pod itself: installing it, its commands (kp, kpc and the others), keys and models, starting the course's apps (kp apps), projects, new versions, or an error of kingo-pod.
+description: The guide for students of kingo-pod, the program that started you. Use it when the student asks about kingo-pod itself: installing it, its commands (kp, kpc and the others), keys and models, choosing and starting the apps (kp apps), projects, new versions, or an error of kingo-pod.
 ---
 
 # Help with kingo-pod

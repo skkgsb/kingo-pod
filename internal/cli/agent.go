@@ -832,7 +832,7 @@ func (a *App) devPort(appPorts, modelPorts []int) int {
 			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is not a port from 1024 to 65535, so the dev server's port is 5173.\n", v)
 		case slices.Contains(appPorts, n):
 			// the sandbox would open it to every program in it (kingo 1.4)
-			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the course's apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
+			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is a port of the apps (n8n, Langflow and others). The sandbox never opens that port for a dev server, so the dev server's port is 5173.\n", v)
 		case slices.Contains(modelPorts, n):
 			// a page could ask the model server then
 			fmt.Fprintf(a.Err, "! KINGO_DEV_PORT=%s is the port of your model on this laptop. The browser never opens that port for a dev server, so the dev server's port is 5173.\n", v)

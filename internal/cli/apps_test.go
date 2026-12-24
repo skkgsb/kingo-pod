@@ -367,7 +367,7 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	l := newLaptop(t)
 	l.podman = &fakePodman{}
 	l.cwd = newProject(t, l, "practice")
-	if r := l.run("", "up"); r.code != 1 || !strings.Contains(r.err, "the project practice has no course, so it has no apps") {
+	if r := l.run("", "up"); r.code != 1 || !strings.Contains(r.err, "the project practice has no apps. To give it some: kp projects apps add n8n\n") {
 		t.Errorf("no course: %d %s", r.code, r.err)
 	}
 	src := filepath.Join(l.places.Home, "courses", "om-2027")
@@ -383,8 +383,8 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 	practice := l.cwd
 	appsCoursePreview(t, l, "ai-mba-2027")
 	l.cwd = practice
-	there := "the project practice has no course, so it has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
-	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\n"
+	there := "the project practice has no apps. Your course's apps belong to ~/kingo-pod-preview/ai-mba-2027. "
+	goThere := there + "Go there, then run this again: cd ~/kingo-pod-preview/ai-mba-2027\nOr give practice apps of its own: kp projects apps add n8n\n"
 	for _, c := range []struct {
 		cmd  []string
 		tail string
@@ -392,7 +392,7 @@ func TestAppsNeedACourseWithApps(t *testing.T) {
 		{[]string{"apps"}, goThere},
 		{[]string{"logs"}, goThere},
 		// the folder was named: a cd would not help
-		{[]string{"up", practice}, there + "Name that folder instead of " + strings.Replace(practice, l.places.Home, "~", 1) + "\n"},
+		{[]string{"up", practice}, there + "Name that folder instead of ~/projects/practice, or give practice apps of its own: kp projects apps add n8n ~/projects/practice\n"},
 	} {
 		if r := l.run("", c.cmd...); r.code != 1 || !strings.HasSuffix(r.err, c.tail) {
 			t.Errorf("%v: %d %q", c.cmd, r.code, r.err)
@@ -419,7 +419,7 @@ func TestAppKeys(t *testing.T) {
 		t.Fatalf("keys add: %q", r.err)
 	}
 	a, _ := l.app()
-	p := &project.Project{Keys: map[string]string{"openrouter": "course-key", "anthropic": "gone"}}
+	p := &project.Project{Course: "om-2027", Keys: map[string]string{"openrouter": "course-key", "anthropic": "gone"}}
 	for for_, want := range map[string][]string{
 		`["agents"]`:             nil,
 		`["agents", "langflow"]`: {"langflow"},
@@ -447,6 +447,16 @@ func TestAppKeys(t *testing.T) {
 	}
 	if v, err := ks[0].Open(context.Background()); err != nil || v != goodKey {
 		t.Errorf("the key itself: %q %v", v, err)
+	}
+	// a project's own apps: Hermes and Metabase only after a yes
+	p.Course = ""
+	for _, yes := range [][]string{nil, {"hermes"}, {"metabase"}} {
+		p.Apps = &project.OwnApps{On: []string{"n8n"}, From: "2.0.0", Keys: yes}
+		got, _ := a.appKeys(p, ownSpec(&project.Project{ID: "abcdefghij", Apps: p.Apps}))
+		want := slices.DeleteFunc(apps.KeyApps("2.0.0"), func(app string) bool { return app != "n8n" && app != "langflow" && !slices.Contains(yes, app) })
+		if len(got) != 1 || !slices.Equal(got[0].Apps, want) {
+			t.Errorf("own apps, yes to %v: %+v, want %v", yes, got, want)
+		}
 	}
 }
 
