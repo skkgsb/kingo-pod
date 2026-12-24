@@ -144,7 +144,12 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 	switch api {
 	case provider.Messages:
 		body["max_tokens"], body["messages"] = 4096, says
-		body["output_config"] = map[string]any{"effort": ClaudeEffort} // Claude Code's: a server that refuses it shows here
+		if !strings.Contains(model, "claude") {
+			// as Claude Code asks: a server that refuses it shows here.
+			// Not for Anthropic's models behind a gateway: Claude Code
+			// knows which of them take an effort (Haiku 4.5 does not)
+			body["output_config"] = map[string]any{"effort": ClaudeEffort}
+		}
 		body["tools"] = []any{map[string]any{"name": name, "description": what, "input_schema": takes}}
 	case provider.Chat:
 		body["messages"] = says

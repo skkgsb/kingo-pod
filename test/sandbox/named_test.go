@@ -11,7 +11,6 @@ package sandbox
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,14 +53,17 @@ func TestNamedProviderInTheSandbox(t *testing.T) {
 		}
 		// Claude Code has the model think at kp's level, not at its own,
 		// high, which not every server takes (keys.ClaudeEffort)
-		var efforts []string
+		turn := false
 		for _, n := range notes {
-			if n.Effort != "" {
-				efforts = append(efforts, n.Effort)
+			if n.Kind != "tool call" { // not a title
+				continue
+			}
+			if turn = true; n.Effort != keys.ClaudeEffort {
+				t.Errorf("kpc asked for the effort %q, not for %s", n.Effort, keys.ClaudeEffort)
 			}
 		}
-		if len(efforts) == 0 || slices.ContainsFunc(efforts, func(e string) bool { return e != keys.ClaudeEffort }) {
-			t.Errorf("kpc asked for the efforts %q, not for %s", efforts, keys.ClaudeEffort)
+		if !turn {
+			t.Error("kpc: no request with a tool call to see its effort in")
 		}
 	}
 	if out, err := w.kingo(ownKey+"\n", time.Minute, "keys", "add", "my KT key", "--kind", "kt", "--address", "openai-chat=https://own.kt.example.com/v1", "--model", ownModel, "--context", "131072"); err != nil {

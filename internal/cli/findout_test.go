@@ -89,7 +89,7 @@ func TestKeyFindsOut(t *testing.T) {
 	l.offers["/haneul.uni.example.com/v1/chat/completions"] = `{"error":{"message":"\"auto\" tool choice requires --enable-auto-tool-choice"}}`
 	r = l.run("", "keys", "model", "spark", "glm-6")
 	if r.code != 0 || !strings.Contains(r.out, "✓ With your key \"spark\", the agents take the model glm-6 at haneul.uni.example.com now, in every project.\n") ||
-		!strings.Contains(r.out, "! It did not work in OpenAI's Chat Completions API: the provider answered with the error 400: \"auto\" tool choice requires --enable-auto-tool-choice. The agents need tools, so kpo and kpp may not work with this key.\n") ||
+		!strings.Contains(r.out, "! It did not work in OpenAI's Chat Completions API: the provider answered with the error 400: \"auto\" tool choice requires --enable-auto-tool-choice. The agents ask like this all the time, so kpo and kpp may not work with this key.\n") ||
 		strings.Contains(r.out, "Messages API") {
 		t.Errorf("another model: %d %s %s", r.code, r.out, r.err)
 	}

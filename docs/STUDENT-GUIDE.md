@@ -903,8 +903,9 @@ the provider takes your model away, kingo-pod says so at the agent's next
 start.
 
 **To change how much the model thinks in Claude Code,** type `/effort`
-there. With such a key, Claude Code starts at `medium`, as some models do
-not take its usual level `high` and answer with the error 400.
+there. It counts for this session. With such a key, and with a model on your
+laptop, each session starts at `medium`: some models do not take Claude
+Code's usual level `high` and answer with the error 400.
 
 **To see the key's model and the provider's server,** run `kp keys`. If
 the provider offers OpenAI's Chat Completions API or Anthropic's Messages
@@ -919,8 +920,8 @@ there to the agents.
 
 **If the agents cannot work with a provider,** see
 [When something breaks](#when-something-breaks). kingo-pod's tests use a
-made-up provider. It has not been tried with a real provider other than
-OpenRouter and Anthropic yet.
+made-up provider. Of the real ones, it has been tried with OpenRouter,
+Anthropic and one school's own server so far.
 
 ### A model on your laptop
 

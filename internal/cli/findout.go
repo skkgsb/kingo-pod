@@ -337,7 +337,7 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 		if errors.Is(err, keys.ErrOffline) {
 			err = errors.New("no answer came within a minute")
 		}
-		fmt.Fprintf(a.Out, "! It did not work in %s: %v. The agents need tools, so %s may not work with this key.\n", api.Title(), err, agentShortcut(api))
+		fmt.Fprintf(a.Out, "! It did not work in %s: %v. The agents ask like this all the time, so %s may not work with this key.\n", api.Title(), err, agentShortcut(api))
 	}
 	if !failed {
 		fmt.Fprintln(a.Out, "✓ It did.")

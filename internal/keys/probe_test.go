@@ -114,6 +114,9 @@ func TestTryTool(t *testing.T) {
 			t.Errorf("%s, the effort: %v", api, asked)
 		}
 	}
+	if TryTool(context.Background(), srv.Client(), provider.Messages, srv.URL, "good", "claude-haiku-4-5"); asked["output_config"] != nil {
+		t.Errorf("an effort for a model of Anthropic's: %v", asked)
+	}
 	for _, words := range []string{`{"content":[{"type":"text","text":"Sunny."}]}`, `{"choices":[{"message":{"content":"Sunny."}}]}`, `{"output":[{"type":"message"}]}`} {
 		if answer = words; !errors.Is(try(provider.Chat), ErrNoTool) {
 			t.Errorf("%s: %v", words, try(provider.Chat))
