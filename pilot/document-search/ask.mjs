@@ -38,7 +38,10 @@ const wordsOf = (q) => {
 const plain = (q) => q.replace(/["\-]/g, " ").replace(/\s+/g, " ").trim();
 
 const base = "http://127.0.0.1:8181";
-const server = spawn("qmd", ["mcp", "--http", "--port", "8181"], { stdio: ["ignore", "ignore", "pipe"] });
+const server = spawn("qmd", ["mcp", "--http", "--port", "8181"], {
+  stdio: ["ignore", "ignore", "pipe"],
+  env: { ...process.env, QMD_HOST: "127.0.0.1" }, // "localhost" can mean ::1
+});
 let log = "";
 server.stderr.on("data", (d) => { log = (log + d).slice(-4000); });
 const stop = (why) => { console.error(`${why}\n${log}`); server.kill(); process.exit(1); };

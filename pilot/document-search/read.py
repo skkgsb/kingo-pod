@@ -16,6 +16,7 @@ import unicodedata
 from pathlib import Path
 
 DOCS, WORK = Path("/docs"), Path("/work")
+MODELS = Path.home() / ".cache"
 WITH_DOCLING = {
     ".pdf", ".docx", ".pptx", ".xlsx", ".html", ".htm", ".csv",
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp",
@@ -32,7 +33,12 @@ def converter(ocr):
 
     options = PdfPipelineOptions()
     options.do_ocr = True  # only for pages and pictures without text of their own
-    options.ocr_options = EasyOcrOptions(lang=["ko", "en"]) if ocr == "easyocr" else RapidOcrOptions(lang=["korean"])
+    # Both would keep their models outside the volume, where the next
+    # container, without the network, does not find them.
+    if ocr == "easyocr":
+        options.ocr_options = EasyOcrOptions(lang=["ko", "en"], model_storage_directory=str(MODELS / "easyocr"))
+    else:
+        options.ocr_options = RapidOcrOptions(lang=["korean"], rapidocr_params={"Global.model_root_dir": str(MODELS / "rapidocr")})
     options.accelerator_options = AcceleratorOptions(num_threads=os.cpu_count() or 4)
     options.document_timeout = 1800
     return DocumentConverter(format_options={
@@ -80,6 +86,8 @@ def prepare(ocr):
     draw = ImageDraw.Draw(page)
     for i in range(12):
         draw.text((120, 150 + 90 * i), f"This is line {i} of a page to try the models.", fill="black", font_size=40)
+    for name in ("easyocr", "rapidocr"):
+        (MODELS / name).mkdir(parents=True, exist_ok=True)
     path = Path("/tmp/try.pdf")
     page.save(path)
     text, _, _ = read_one(path, ".pdf", converter(ocr))
