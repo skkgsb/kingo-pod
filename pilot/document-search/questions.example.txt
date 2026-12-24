@@ -1,0 +1,7 @@
+# About ten real questions, one per line, as you would ask a colleague.
+# After => write a part of the name of the file that holds the answer. The
+# report then counts how often the search finds it. Without =>, the report
+# only shows what the search found.
+#
+# How much is paid for a night in Busan? => travel rules
+# 출장비는 언제까지 신청해야 하나요? => 출장

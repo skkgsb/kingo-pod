@@ -1,0 +1,78 @@
+name: pilot document search
+
+# The pilot of the document search (pilot/document-search) with made-up
+# documents, on the processor alone: GitHub's computers have no graphics card.
+on:
+  push:
+    branches: ["pilot/document-search"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    strategy:
+      fail-fast: false
+      matrix:
+        ocr: [rapidocr, easyocr]
+    name: pilot (${{ matrix.ocr }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      OCR: ${{ matrix.ocr }}
+    defaults:
+      run:
+        working-directory: pilot/document-search
+    steps:
+      - uses: actions/checkout@v7
+      - run: ../../test/apps/podman-setup.sh
+      - name: made-up documents
+        run: |
+          sudo apt-get install -y -q fonts-nanum
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx openpyxl pillow
+          /tmp/venv/bin/python test/samples.py "/tmp/my documents"
+          df -h / | tail -1
+      - name: without questions it asks for them
+        run: |
+          if ./run.sh "/tmp/my documents"; then exit 1; fi
+          test -f questions.txt
+          if ./run.sh "/tmp/my documents"; then exit 1; fi
+      - name: the pilot
+        run: |
+          cp test/questions.txt questions.txt
+          ./run.sh "/tmp/my documents"
+      - name: what it read
+        if: always()
+        run: |
+          df -h / | tail -1
+          head -60 work/text/*.md
+          cat work/files.json
+      - name: what it should have found
+        run: |
+          grep -q "^Read: 9 files" work/summary.txt
+          grep -q "^Not supported yet: .hwp 1$" work/summary.txt
+          grep -q "^Not read, with an error: .pdf 1$" work/summary.txt
+          grep -q "^Files with scanned pages ($OCR): 3 pages" work/summary.txt
+          grep -rqE "7 ?일" work/text
+          grep -q "17:00" work/text/*.md
+          # both, in the first 3: at least 8 of the 9
+          awk '/^both /{ if ($3 < 8) exit 1; found = 1 } END { if (!found) exit 1 }' work/summary.txt
+          if grep -qi "travel\|출장\|library" work/summary.txt; then echo "names in the summary"; exit 1; fi
+      - name: a second time reads only what changed
+        run: |
+          rm "/tmp/my documents/Lab safety.pdf"
+          echo "The barrier is broken since Monday." >> "/tmp/my documents/Parking.md"
+          ./run.sh "/tmp/my documents" | tee /tmp/again.txt
+          test "$(grep -c "as before" /tmp/again.txt)" = 7
+          grep -q "^Read: 8 files" work/summary.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report-${{ matrix.ocr }}
+          path: |
+            pilot/document-search/work/report.html
+            pilot/document-search/work/summary.txt

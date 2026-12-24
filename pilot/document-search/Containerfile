@@ -1,0 +1,13 @@
+# qmd, with what its model runner needs to reach a graphics card (Vulkan)
+FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends ca-certificates libgomp1 libvulkan1 libegl1 && \
+	rm -rf /var/lib/apt/lists/*
+RUN npm install -g --no-audit --no-fund @tobilu/qmd@2.9.0 && npm cache clean --force
+ENV XDG_CACHE_HOME=/index XDG_CONFIG_HOME=/index/config HOME=/index \
+	QMD_EMBED_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf \
+	QMD_GENERATE_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf
+# The first model knows Korean (qmd's own default is made for English). The
+# second would rewrite the questions; here, as with an agent, nobody asks
+# for it, and with the same name qmd pull does not get another GB.
+COPY index.mjs ask.mjs /pilot/

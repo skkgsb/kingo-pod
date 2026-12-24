@@ -1,0 +1,142 @@
+"""Reads the documents in /docs with Docling and writes the text of each to
+/work/text, with a mark before each page, and what it did to /work/files.json.
+A file that did not change since the last run is not read again.
+
+--prepare reads a page of its own instead, so that every model is there
+before the container loses the network.
+"""
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import time
+import unicodedata
+from pathlib import Path
+
+DOCS, WORK = Path("/docs"), Path("/work")
+WITH_DOCLING = {
+    ".pdf", ".docx", ".pptx", ".xlsx", ".html", ".htm", ".csv",
+    ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp",
+}
+PLAIN = {".md", ".txt"}
+READER = "1"  # another number reads every file again
+
+
+def converter(ocr):
+    from docling.datamodel.accelerator_options import AcceleratorOptions
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import EasyOcrOptions, PdfPipelineOptions, RapidOcrOptions
+    from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
+
+    options = PdfPipelineOptions()
+    options.do_ocr = True  # only for pages and pictures without text of their own
+    options.ocr_options = EasyOcrOptions(lang=["ko", "en"]) if ocr == "easyocr" else RapidOcrOptions(lang=["korean"])
+    options.accelerator_options = AcceleratorOptions(num_threads=os.cpu_count() or 4)
+    options.document_timeout = 1800
+    return DocumentConverter(format_options={
+        InputFormat.PDF: PdfFormatOption(pipeline_options=options),
+        InputFormat.IMAGE: ImageFormatOption(pipeline_options=options),
+    })
+
+
+def scanned_pages(path):
+    """The pages of a PDF with (almost) no text of their own."""
+    import pypdfium2
+
+    pdf = pypdfium2.PdfDocument(path)
+    try:
+        return sum(len(page.get_textpage().get_text_bounded().strip()) < 20 for page in pdf)
+    finally:
+        pdf.close()
+
+
+def text_of(doc):
+    how = {"traverse_pictures": True, "escape_html": False, "escape_underscores": False, "image_placeholder": ""}
+    if not doc.pages:  # Word, Excel, a web page
+        return doc.export_to_markdown(**how)
+    parts = []
+    for n in sorted(doc.pages):
+        text = doc.export_to_markdown(page_no=n, **how).strip()
+        if text:
+            parts.append(f"<!-- page {n} -->\n\n{text}")
+    return "\n\n".join(parts)
+
+
+def read_one(path, kind, conv):
+    if kind in PLAIN:
+        return path.read_text(encoding="utf-8", errors="replace"), 0, 0
+    scans = scanned_pages(path) if kind == ".pdf" else 0
+    result = conv.convert(path)
+    doc = result.document
+    return text_of(doc), len(doc.pages), scans
+
+
+def prepare(ocr):
+    from PIL import Image, ImageDraw
+
+    page = Image.new("RGB", (1240, 1754), "white")
+    draw = ImageDraw.Draw(page)
+    for i in range(12):
+        draw.text((120, 150 + 90 * i), f"This is line {i} of a page to try the models.", fill="black", font_size=40)
+    path = Path("/tmp/try.pdf")
+    page.save(path)
+    text, _, _ = read_one(path, ".pdf", converter(ocr))
+    if "line 7" not in text:
+        raise SystemExit(f"Docling did not read the page to try:\n{text}")
+    print("Docling is ready.")
+
+
+def main():
+    logging.basicConfig(level=logging.ERROR)
+    args = argparse.ArgumentParser()
+    args.add_argument("--ocr", default="rapidocr")
+    args.add_argument("--prepare", action="store_true")
+    args = args.parse_args()
+    if args.prepare:
+        return prepare(args.ocr)
+
+    import torch
+
+    state = WORK / "files.json"
+    before = json.loads(state.read_text(encoding="utf-8"))["files"] if state.exists() else {}
+    now, conv = {}, None
+    paths = sorted(p for p in DOCS.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(DOCS).parts))
+    for i, path in enumerate(paths, 1):
+        name = unicodedata.normalize("NFC", str(path.relative_to(DOCS)))
+        kind = path.suffix.lower()
+        key = hashlib.sha256(name.encode()).hexdigest()[:12]
+        stat = path.stat()
+        mark = f"{READER} {args.ocr} {stat.st_size} {stat.st_mtime_ns}"
+        entry = {"name": name, "kind": kind, "mark": mark}
+        now[key] = entry
+        if kind not in WITH_DOCLING | PLAIN:
+            entry["skipped"] = True
+            print(f"  {i}/{len(paths)} not supported yet: {name}")
+            continue
+        if before.get(key, {}).get("mark") == mark and not before[key].get("error"):
+            now[key] = before[key]
+            print(f"  {i}/{len(paths)} as before: {name}")
+            continue
+        if conv is None and kind in WITH_DOCLING:
+            conv = converter(args.ocr)
+        start = time.time()
+        try:
+            text, entry["pages"], entry["scans"] = read_one(path, kind, conv)
+            if not text.strip():
+                raise ValueError("no text found")
+            entry["characters"] = len(text)
+            # the name first, so that the search knows it too
+            (WORK / "text" / f"{key}.md").write_text(f"# {name}\n\n{text}\n", encoding="utf-8")
+        except Exception as e:  # one bad file does not stop the others
+            entry["error"] = f"{type(e).__name__}: {e}"[:300]
+        entry["seconds"] = round(time.time() - start, 1)
+        print(f"  {i}/{len(paths)} {'NOT READ' if 'error' in entry else 'read'} in {entry['seconds']} s: {name}", flush=True)
+    for old in (WORK / "text").glob("*.md"):
+        if old.stem not in now or "error" in now[old.stem] or "skipped" in now[old.stem]:
+            old.unlink()
+    state.write_text(json.dumps({"ocr": args.ocr, "gpu": torch.cuda.is_available(), "files": now}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+main()

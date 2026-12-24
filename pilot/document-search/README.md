@@ -1,0 +1,57 @@
+# Pilot: document search
+
+Does hybrid search find the right pages in real documents, also in Korean
+and in scans? This pilot answers that before kingo-pod gets an app for it.
+[Docling](https://github.com/docling-project/docling) reads the documents,
+[qmd](https://github.com/tobi/qmd) searches them, both in Podman on one
+Linux computer.
+
+**Get it:**
+
+```sh
+git clone -b pilot/document-search https://github.com/skkgsb/kingo-pod ~/document-search-pilot
+```
+
+**Put 20 to 50 documents into a folder of their own,** also scans. It reads
+PDF, Word, PowerPoint, Excel, pictures, web pages, Markdown and text. HWP
+files and the old Word format are not supported yet; the report names them.
+
+**Run it once, and it makes the file for your questions:**
+
+```sh
+cd ~/document-search-pilot/pilot/document-search && ./run.sh ~/pilot-documents
+```
+
+**Write about ten real questions** into `questions.txt`, one per line, with
+a part of the name of the file that has the answer. Then run the same line
+again. The first time, it downloads about 10 to 20 GB.
+
+**Read the report,** `work/report.html`: for each question the best hits by
+words, by meaning and by both. It holds passages from your documents.
+`work/summary.txt` has only numbers.
+
+## What stays on the computer
+
+The documents, their text, the index and the report. The containers have the
+internet only to fetch their models, before they see a document. The folder
+is mounted read-only.
+
+## The graphics card
+
+Podman reaches an NVIDIA card through NVIDIA's container toolkit. On Ubuntu:
+
+```sh
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg && curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list && sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit && sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+```
+
+After an update of NVIDIA's driver, run the last command of that line again.
+Without a graphics card: `CPU=1 ./run.sh ~/pilot-documents`.
+
+## Take it away again
+
+```sh
+podman volume rm document-search-pilot-docling document-search-pilot-models; podman rmi localhost/document-search-pilot:qmd-2.9.0; podman images | grep docling-serve
+```
+
+Then delete the folder `~/document-search-pilot`, and with `podman rmi` the
+Docling image that the last command names.
