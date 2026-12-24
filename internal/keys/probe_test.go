@@ -66,6 +66,21 @@ func TestAskAPI(t *testing.T) {
 	}
 }
 
+// The list of models is not asked at another server that the first one
+// names: Go would send the key along to another port, or to a subdomain.
+func TestCheckModelsStays(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("%s got %q", r.URL.Path, r.Header.Get("Authorization"))
+		fmt.Fprint(w, `{"data":[{"id":"m"}]}`)
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/models", http.StatusMovedPermanently))
+	defer srv.Close()
+	if list, err := CheckModels(context.Background(), srv.Client(), srv.URL+"/models", "good", true); !errors.Is(err, ErrNoList) || list != nil {
+		t.Errorf("%v %v", list, err)
+	}
+}
+
 // A model uses the tool, in the words of each API, or it does not, and
 // then the provider's own words say why, on one line.
 func TestTryTool(t *testing.T) {

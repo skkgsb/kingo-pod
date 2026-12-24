@@ -338,15 +338,21 @@ func (p Provider) Ports() []int {
 // own clients ask it there; else GET /v1/models at the base of
 // Anthropic's, as Anthropic's API lists them. "" for none.
 func (p Provider) ModelsURL() string {
-	for _, a := range []API{Chat, Responses} {
+	for _, a := range []API{Chat, Responses, Messages} {
 		if p.Speaks(a) {
-			return p.Base(a) + "/models"
+			return a.List(p.Base(a))
 		}
 	}
-	if p.Speaks(Messages) {
-		return p.Base(Messages) + "/v1/models"
-	}
 	return ""
+}
+
+// List is where a server with the API at base lists its models, for an
+// agent that speaks a.
+func (a API) List(base string) string {
+	if a == Messages {
+		return base + "/v1/models"
+	}
+	return base + "/models"
 }
 
 // secondLevel are the parts of a server's name before a country's ending
@@ -430,12 +436,11 @@ func Guesses(address string) map[API][]string {
 func GuessLists(address string) []string {
 	var out []string
 	at := Guesses(address)
-	for _, base := range at[Chat] {
-		out = append(out, base+"/models")
-	}
-	for _, base := range at[Messages] {
-		if u := base + "/v1/models"; !slices.Contains(out, u) {
-			out = append(out, u)
+	for _, a := range []API{Chat, Messages} {
+		for _, base := range at[a] {
+			if u := a.List(base); !slices.Contains(out, u) {
+				out = append(out, u)
+			}
 		}
 	}
 	return out

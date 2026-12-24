@@ -134,9 +134,10 @@ func TestOwnProvider(t *testing.T) {
 	}
 
 	// one address for all three APIs, and the kind from its server
+	l.offers = map[string]string{"/api.all.example.com/v1/messages": usedMessages, "/api.all.example.com/v1/chat/completions": usedChat, "/api.all.example.com/v1/responses": usedResponses}
 	r = add(ownKey+"\n", "all of it", "--address", "https://api.all.example.com/v1", "--model", "glm-5", "--context", "200000")
 	if r.code != 0 || !strings.Contains(r.out, "saved your example key") || !strings.Contains(r.out, "  With it, kpc, kpo, kpx and kpp take the model glm-5 at api.all.example.com.\n") ||
-		!strings.Contains(r.out, "  kingo-pod takes https://api.all.example.com/v1 for all three APIs.") {
+		strings.Contains(r.out, "for all three APIs") || strings.Contains(r.out, "did not find") {
 		t.Errorf("one address: %d %s %s", r.code, r.out, r.err)
 	}
 

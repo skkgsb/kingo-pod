@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
@@ -155,7 +156,7 @@ func TestFindAPIs(t *testing.T) {
 	a, _ := l.app()
 	for _, address := range []string{"https://api.ds.example.com", "https://api.ds.example.com/v1", "https://api.ds.example.com/anthropic"} {
 		l.asked = nil
-		got := a.findAPIs(context.Background(), ownKey, provider.Guesses(address)).at
+		got := a.findAPIs(context.Background(), ownKey, provider.Guesses(address), "").at
 		if len(got) != 2 || got["anthropic"] != "https://api.ds.example.com/anthropic" || got["openai-chat"] != "https://api.ds.example.com" {
 			t.Errorf("%s: %v", address, got)
 		}
@@ -165,7 +166,7 @@ func TestFindAPIs(t *testing.T) {
 			}
 		}
 	}
-	if got := a.findAPIs(context.Background(), "wrong", provider.Guesses("https://api.ds.example.com")); len(got.at) != 0 || !got.refused {
+	if got := a.findAPIs(context.Background(), "wrong", provider.Guesses("https://api.ds.example.com"), ""); len(got.at) != 0 || !got.refused {
 		t.Errorf("with a wrong key: %+v", got)
 	}
 }
@@ -215,8 +216,56 @@ func TestFindOutOddServers(t *testing.T) {
 	l.status = map[string]int{host + "/models": -1, host + "/v1/messages": -1}
 	r := add(l, ownKey, model...)
 	if r.code != 0 || !strings.Contains(r.out, "  example accepts it.\n") ||
-		!strings.Contains(r.out, "! api.odd.example.com gave no answer about Anthropic's Messages API, and does not offer OpenAI's Responses API, so kpc and kpx do not work with it. To have kingo-pod look again, add the key again with --replace.\n") {
+		!strings.Contains(r.out, "! api.odd.example.com gave no clear answer about Anthropic's Messages API, and does not offer OpenAI's Responses API, so kpc and kpx do not work with it. To have kingo-pod look again, add the key again with --replace.\n") {
 		t.Errorf("no answer: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// every API is busy: the ones beside the list
+	l = newLaptop(t)
+	l.status = map[string]int{host + "/models": 404}
+	for _, path := range []string{"/v1/chat/completions", "/chat/completions", "/v1/responses", "/responses", "/v1/messages", "/anthropic/v1/messages"} {
+		l.status[host+path] = 429
+	}
+	if r := add(l, ownKey, model...); r.code != 0 || address(l)["openai-chat"] != at+"/v1" || address(l)["openai-responses"] != at+"/v1" || address(l)["anthropic"] != at {
+		t.Errorf("busy: %d %s %s %v", r.code, r.out, r.err, address(l))
+	}
+
+	// none of the APIs, or no clear answer: nothing changes, and a key
+	// that worked stays
+	for status, want := range map[int]string{404: "kingo-pod found none of the agents' APIs at https://none.example.com. Nothing changed.", -1: "https://none.example.com gave no clear answer about "} {
+		for _, path := range []string{"/v1/chat/completions", "/chat/completions", "/v1/responses", "/responses", "/v1/messages", "/anthropic/v1/messages"} {
+			l.status["/none.example.com"+path] = status
+		}
+		r := l.run(ownKey+"\n", append([]string{"keys", "add", "x", "--replace", "--address", "https://none.example.com"}, model...)...)
+		if r.code != 1 || !strings.Contains(r.err, want) || !strings.Contains(r.err, "--address anthropic=<address> for kpc") || address(l)["anthropic"] != at {
+			t.Errorf("%d: %d %s %s %v", status, r.code, r.out, r.err, address(l))
+		}
+	}
+}
+
+// A key that another terminal adds while kp asks the provider stays.
+func TestKeyAddedMeanwhile(t *testing.T) {
+	l := newLaptop(t)
+	l.offers = map[string]string{"/api.x.example.com/v1/chat/completions": usedChat}
+	var once sync.Once
+	l.lookup = func() {
+		once.Do(func() {
+			f, err := keys.Load(l.places.KeysFile())
+			if err == nil {
+				err = f.Put(keys.Key{Name: "other", Kind: "other", Value: "other-0123456789abcdef"})
+			}
+			if err == nil {
+				err = f.Save(l.places.KeysFile())
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	r := l.run(ownKey+"\n", "keys", "add", "x", "--address", "https://api.x.example.com/v1", "--model", "glm-5", "--context", "131072")
+	f, _ := keys.Load(l.places.KeysFile())
+	if _, ok := f.Find("other"); r.code != 0 || !ok || len(f.Keys) != 2 {
+		t.Errorf("%d %s %s: %+v", r.code, r.out, r.err, f.Keys)
 	}
 }
 

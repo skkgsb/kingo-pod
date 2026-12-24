@@ -325,6 +325,17 @@ func TestLocalServers(t *testing.T) {
 		t.Errorf("a smaller model: %d %s %s", r.code, r.out, r.err)
 	}
 
+	// a server whose only ID kp does not take
+	path := newFakeServer(t, "", "/home/me/glm 5")
+	a, _ := l.app()
+	p, err := provider.Local("local", "local", serverAPIs(path.address()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err := a.localModel(context.Background(), p, "", 65536, "it"); err == nil || !strings.Contains(err.Error(), "lists no model whose ID kingo-pod takes: /home/me/glm 5. Nothing changed") {
+		t.Errorf("an ID kp does not take: %+v %v", m, err)
+	}
+
 	empty := newFakeServer(t, "0.21.0")
 	if r := l.run("", "keys", "add", "empty", "--address", empty.address(), "--model", "m", "--context", "65536"); r.code != 1 || !strings.Contains(r.err, "Ollama has no model yet. Load one with ollama pull <model>, then try again. Nothing changed") {
 		t.Errorf("no model: %d %q", r.code, r.err)

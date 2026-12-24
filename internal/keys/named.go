@@ -33,10 +33,10 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // models in it, else it reads no further than the list's start (a start with
 // a course's key waits for it). 401 is ErrRejected. Any other answer is ErrNoList: a 403
 // may come for a key that may use models but not list them (OpenAI's
-// restricted keys), and a 200 that is no list from a web page at a wrong
-// address.
+// restricted keys), a 200 that is no list from a web page at a wrong
+// address, and a redirect, which kp does not follow with the key.
 func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]ModelAt, error) {
-	resp, err := get(ctx, client, url, apiHeader(value)...)
+	resp, err := get(ctx, noRedirect(client), url, apiHeader(value)...)
 	if err != nil {
 		return nil, err
 	}

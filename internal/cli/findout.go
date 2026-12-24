@@ -32,10 +32,9 @@ type ownFound struct {
 	missing, silent []provider.API
 	// asked: the provider answered kp, so kp tries its model with a tool
 	asked bool
-	// models is the provider's list, nil when kp read none; offline why
-	// the provider did not answer: saveKey need not ask again
-	models  []keys.ModelAt
-	offline error
+	// list is the provider's list of models, which saveKey need not ask for
+	// again
+	list modelList
 }
 
 // ownProvider is where the agents send the new key k: to the addresses at,
@@ -53,51 +52,58 @@ func (a *App) ownProvider(ctx context.Context, k keys.Key, at map[string]string,
 	if err != nil { // ownAddresses or addressAnswer took them
 		return nil, usageError{err.Error()}
 	}
-	where, lists := andList(p.Hosts()), []string{p.ModelsURL()}
+	lists := []string{p.ModelsURL()}
 	if all != "" {
 		lists = provider.GuessLists(all)
 	}
-	fmt.Fprintf(a.Out, "kingo-pod asks %s what it offers …\n", where)
-	var refused []string // the lists that did not take the key
-	found.models, refused, err = a.findModels(ctx, k.Value, lists)
-	switch {
-	case all == "" && len(refused) > 0:
-		return nil, notAccepted(k.Kind)
-	case errors.Is(err, keys.ErrOffline):
-		if !a.interactive() && (id == "" || tokens == 0) {
-			return nil, fmt.Errorf("kingo-pod could not reach %s, so it does not know its models. Nothing changed. If the address is right, try again, or say the model: --model <ID> --context <tokens>", where)
-		}
-		found.offline = err
-	case err == nil:
-		found.asked = true
-	}
-	if all != "" && found.offline == nil {
-		there := a.findAPIs(ctx, k.Value, provider.Guesses(all))
+	fmt.Fprintf(a.Out, "kingo-pod asks %s what it offers …\n", andList(p.Hosts()))
+	found.list = a.findModels(ctx, k.Value, lists)
+	if all != "" && found.list.offline == nil {
+		there := a.findAPIs(ctx, k.Value, provider.Guesses(all), found.list.url)
 		switch {
 		case len(there.at) > 0:
 			found.all, found.Address, found.asked = "", there.at, true
 			found.missing, found.silent = there.missing, there.silent
 		case there.refused:
 			return nil, fmt.Errorf("%s does not accept this key at %s. Nothing changed. Copy all of the key, check the address, and try again", k.Kind, all)
-		case a.interactive():
-			fmt.Fprintf(a.Out, "  kingo-pod found none of the agents' APIs at %s.\n", all)
+		default:
+			none := "kingo-pod found none of the agents' APIs at " + all
+			if len(there.silent) > 0 {
+				none = fmt.Sprintf("%s gave no clear answer about %s", all, apiTitles(there.silent))
+			}
+			if !a.interactive() {
+				return nil, fmt.Errorf("%s. Nothing changed. Check the address, or give the one of each API: --address %s", none, eachAddress())
+			}
+			fmt.Fprintf(a.Out, "  %s.\n", none)
 			at, err := a.askAddresses(k.Kind)
 			if err != nil || len(at) == 0 {
 				return nil, err
 			}
 			found.all, found.Address = "", at
+			if p, err = found.Provider(k.Kind); err != nil {
+				return nil, usageError{err.Error()}
+			}
+			found.list = a.findModels(ctx, k.Value, []string{p.ModelsURL()}) // maybe another server's
 		}
 	}
 	if p, err = found.Provider(k.Kind); err != nil {
 		return nil, usageError{err.Error()}
 	}
-	if slices.Contains(refused, p.ModelsURL()) { // the list beside the APIs; a 401 elsewhere is no word on the key
+	if slices.Contains(found.list.refused, p.ModelsURL()) { // the list beside the APIs; a 401 elsewhere is no word on the key
 		return nil, notAccepted(k.Kind)
 	}
-	if found.models == nil && found.offline == nil {
+	switch where := andList(p.Hosts()); {
+	case found.list.models != nil:
+		found.asked = true
+	case found.list.offline == nil:
 		fmt.Fprintln(a.Out, "  It gives kingo-pod no list of its models.")
+	case id != "" && tokens != 0: // saveKey says that it did not answer
+	case !a.interactive():
+		return nil, fmt.Errorf("kingo-pod could not reach %s, so it does not know its models. Nothing changed. If the address is right, try again, or say the model: --model <ID> --context <tokens>", where)
+	default:
+		fmt.Fprintf(a.Out, "! kingo-pod could not reach %s. Is the address right, and is this laptop online?\n", where)
 	}
-	m, err := a.modelThere(p, found.models, id, tokens)
+	m, err := a.modelThere(p, found.list.models, id, tokens)
 	if err != nil {
 		return nil, err
 	}
@@ -110,12 +116,21 @@ func notAccepted(who string) error {
 	return fmt.Errorf("%s does not accept this key. Nothing changed. Copy all of the key and try again", who)
 }
 
+// modelList is a provider's list of models (findModels): the models and
+// the address that gave them, nil and "" when none did; the addresses that
+// did not take the key; and why, when no address answered at all.
+type modelList struct {
+	models  []keys.ModelAt
+	url     string
+	refused []string
+	offline error
+}
+
 // findModels asks a provider with the key value for its list of models, at
-// each of urls at once, and returns the first list in their order. Without
-// one, the error is ErrOffline when none of them answered, else ErrNoList;
-// refused are those that did not take the key. That is no word on the key
-// itself: a server may answer so at an address it does not have.
-func (a *App) findModels(ctx context.Context, value string, urls []string) (_ []keys.ModelAt, refused []string, _ error) {
+// each of urls at once, and takes the first list in their order. That an
+// address did not take the key (refused) is no word on the key itself: a
+// server may answer so at an address it does not have.
+func (a *App) findModels(ctx context.Context, value string, urls []string) modelList {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	lists, errs := make([][]keys.ModelAt, len(urls)), make([]error, len(urls))
@@ -124,24 +139,27 @@ func (a *App) findModels(ctx context.Context, value string, urls []string) (_ []
 		wg.Go(func() { lists[i], errs[i] = keys.CheckModels(ctx, a.HTTP, a.providerURL(u), value, true) })
 	}
 	wg.Wait()
-	err := keys.ErrOffline
+	var l modelList
+	silent := 0
 	for i, e := range errs {
 		switch {
 		case e == nil:
-			return lists[i], nil, nil
+			return modelList{models: lists[i], url: urls[i]}
 		case errors.Is(e, keys.ErrRejected):
-			refused = append(refused, urls[i])
-			err = keys.ErrNoList
-		case !errors.Is(e, keys.ErrOffline):
-			err = keys.ErrNoList
+			l.refused = append(l.refused, urls[i])
+		case errors.Is(e, keys.ErrOffline):
+			silent++
 		}
 	}
-	return nil, refused, err
+	if silent == len(urls) {
+		l.offline = errs[0]
+	}
+	return l
 }
 
 // apisThere is what a server offers (findAPIs): the address of each API,
 // by its name; of the others, those that are missing and those whose
-// address gave no answer in time; refused: one did not take the key.
+// address gave no clear answer; refused: one did not take the key.
 type apisThere struct {
 	at              map[string]string
 	missing, silent []provider.API
@@ -149,10 +167,11 @@ type apisThere struct {
 }
 
 // findAPIs asks a server for each API at all its guesses at once, with the
-// key value ("" for none). The first guess that is an API counts, else the
-// first that may be one but is busy: a gateway answers so too where it has
-// nothing.
-func (a *App) findAPIs(ctx context.Context, value string, guesses map[provider.API][]string) apisThere {
+// key value ("" for none). The first guess that is an API counts, else one
+// that may be an API but is busy: the only guess, or the one beside list,
+// where the server has its models ("" for unknown). A gateway is busy too
+// where it has nothing.
+func (a *App) findAPIs(ctx context.Context, value string, guesses map[provider.API][]string, list string) apisThere {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	says := map[provider.API][]keys.Offer{}
@@ -173,13 +192,16 @@ func (a *App) findAPIs(ctx context.Context, value string, guesses map[provider.A
 	there := apisThere{at: map[string]string{}}
 	for _, api := range provider.APIs {
 		i := slices.Index(says[api], keys.Offered)
-		if i < 0 {
-			i = slices.Index(says[api], keys.Busy)
+		for j, base := range guesses[api] {
+			beside := len(guesses[api]) == 1 || list == api.List(base)
+			if i < 0 && beside && says[api][j] == keys.Busy {
+				i = j
+			}
 		}
 		switch {
 		case i >= 0:
 			there.at[string(api)] = guesses[api][i]
-		case slices.Contains(says[api], keys.NoAnswer):
+		case slices.Contains(says[api], keys.NoAnswer), slices.Contains(says[api], keys.Busy):
 			there.silent = append(there.silent, api)
 		default:
 			there.missing = append(there.missing, api)
@@ -202,7 +224,7 @@ func (a *App) pickModel(p provider.Provider, models []keys.ModelAt, now string) 
 	if p.Local {
 		least = keys.MinLocalContext
 	}
-	var fits, small []choice
+	var fits, small, odd []choice
 	for _, l := range models {
 		c := choice{l.ID, l.ID}
 		if l.Context > 0 {
@@ -210,6 +232,7 @@ func (a *App) pickModel(p provider.Provider, models []keys.ModelAt, now string) 
 		}
 		switch {
 		case keys.CheckModelAt(l.ID, who) != nil: // an ID models.toml does not take
+			odd = append(odd, c)
 		case l.Context > 0 && l.Context < least:
 			small = append(small, c)
 		default:
@@ -219,6 +242,8 @@ func (a *App) pickModel(p provider.Provider, models []keys.ModelAt, now string) 
 	switch {
 	case len(fits) == 0 && len(small) > 0:
 		return "", fmt.Errorf("no model of %s holds the %d tokens that the agents need: %s. Nothing changed", who, least, labels(small))
+	case len(fits) == 0 && len(odd) > 0:
+		return "", fmt.Errorf("%s lists no model whose ID kingo-pod takes: %s. Nothing changed", who, labels(odd))
 	case len(fits) == 1:
 		fmt.Fprintf(a.Out, "  Its model: %s.\n", fits[0].label)
 		return fits[0].value, nil
@@ -262,7 +287,7 @@ func (a *App) modelThere(p provider.Provider, models []keys.ModelAt, id string, 
 			m.Context, err = contextAnswer(m.ID, s, func(id string, n int) error { return keys.Model{ID: id, Context: n}.CheckFor(p) })
 			return err
 		}
-		if _, err := a.askText(fmt.Sprintf("%s does not say how many tokens %s holds. Type them, from its docs, such as 131072. The agents compact a session there", who, m.ID), "", check); err != nil {
+		if _, err := a.askText(fmt.Sprintf("How many tokens does %s hold at %s? Type them, from its docs, such as 131072. The agents compact a session there", m.ID, who), "", check); err != nil {
 			return m, err
 		}
 	}
@@ -342,7 +367,7 @@ func (a *App) ownKeyModel(ctx context.Context, ms *models, f *keys.File, k keys.
 		}
 	}
 	var value string
-	var list []keys.ModelAt
+	var list []keys.ModelAt // nil: the provider gives none, and the student names the model
 	var err error
 	if p.Local {
 		if list, err = a.localModels(ctx, p); err != nil {
@@ -352,15 +377,14 @@ func (a *App) ownKeyModel(ctx context.Context, ms *models, f *keys.File, k keys.
 		if value, err = a.keyValue(ctx, f, k); err != nil {
 			return err
 		}
-		var refused []string
-		list, refused, err = a.findModels(ctx, value, []string{p.ModelsURL()})
+		l := a.findModels(ctx, value, []string{p.ModelsURL()})
 		switch {
-		case len(refused) > 0:
+		case len(l.refused) > 0:
 			return errors.New(rejected(k, p.Name))
-		case errors.Is(err, keys.ErrOffline):
+		case l.offline != nil:
 			return fmt.Errorf("kingo-pod could not reach %s at %s. Nothing changed", p.Name, andList(p.Hosts()))
 		}
-		// ErrNoList: the student names the model and its tokens
+		list = l.models
 	}
 	if id == "" {
 		if id, err = a.pickModel(p, list, km.ID); err != nil {
@@ -431,24 +455,17 @@ func modelGone(k keys.Key, km keyModel, list []keys.ModelAt) string {
 }
 
 // missingNote says which APIs kp did not find at a provider (where), which
-// of them gave no answer (silent), and which agents so do not take the key.
+// of them gave no clear answer (silent), and which agents so do not take the key.
 func (a *App) missingNote(p provider.Provider, where string, missing, silent []provider.API) {
-	titles := func(apis []provider.API) string {
-		var out []string
-		for _, api := range apis {
-			out = append(out, api.Title())
-		}
-		return orList(out)
-	}
 	var line string
 	switch {
 	case len(silent) > 0:
-		line = fmt.Sprintf("! %s gave no answer about %s", where, titles(silent))
+		line = fmt.Sprintf("! %s gave no clear answer about %s", where, apiTitles(silent))
 		if len(missing) > 0 {
-			line += ", and does not offer " + titles(missing)
+			line += ", and does not offer " + apiTitles(missing)
 		}
 	case len(missing) > 0:
-		line = fmt.Sprintf("  kingo-pod did not find %s at %s", titles(missing), where)
+		line = fmt.Sprintf("  kingo-pod did not find %s at %s", apiTitles(missing), where)
 	default:
 		return
 	}
@@ -463,4 +480,13 @@ func (a *App) missingNote(p provider.Provider, where string, missing, silent []p
 		line += ". To have kingo-pod look again, add the key again with --replace"
 	}
 	fmt.Fprintln(a.Out, line+".")
+}
+
+// apiTitles names apis: "OpenAI's Responses API or Anthropic's …".
+func apiTitles(apis []provider.API) string {
+	var out []string
+	for _, api := range apis {
+		out = append(out, api.Title())
+	}
+	return orList(out)
 }

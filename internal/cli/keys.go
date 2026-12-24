@@ -371,6 +371,9 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 	if err != nil {
 		return err
 	}
+	if f, checks, err = a.keysAgain(name, existed); err != nil {
+		return err
+	}
 	if err := a.saveKey(ctx, ms, f, checks, k, existed, own); err != nil {
 		return err
 	}
@@ -397,6 +400,21 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		added(f, k)
 	}
 	return nil
+}
+
+// keysAgain are the keys as they are now, to save the key name among them:
+// another terminal may have added one while kp asked the student or a
+// server, which the keys read before would lose. An error when the key name
+// itself came or went meanwhile (existed: there was one).
+func (a *App) keysAgain(name string, existed bool) (*keys.File, keys.Checks, error) {
+	f, checks, err := a.loadKeys()
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, still := f.Find(name); still != existed {
+		return nil, nil, fmt.Errorf("your keys changed while kingo-pod asked. Nothing changed. Run it again, for the key %q", name)
+	}
+	return f, checks, nil
 }
 
 // confirmReplace asks whether the key old may be replaced; without a
@@ -477,10 +495,10 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 	var cerr error
 	var listed []keys.ModelAt
 	switch {
-	case own != nil && own.models != nil: // ownProvider read the list with this key
-		listed, checks[k.ID()] = own.models, keys.Check{Checked: a.Now()}
-	case own != nil && own.offline != nil: // nor would it answer now
-		cerr = own.offline
+	case own != nil && own.list.models != nil: // ownProvider read the list with this key
+		listed, checks[k.ID()] = own.list.models, keys.Check{Checked: a.Now()}
+	case own != nil && own.list.offline != nil: // nor would it answer now
+		cerr = own.list.offline
 	default:
 		credit, cerr = a.checkKey(ctx, f, k, to, checks, 10*time.Second, &listed)
 	}

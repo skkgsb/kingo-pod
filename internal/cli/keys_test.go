@@ -134,6 +134,9 @@ func newLaptop(t *testing.T) *laptop {
 			lap.mu.Lock()
 			lap.asked = append(lap.asked, r.URL.Path)
 			lap.mu.Unlock()
+			if l := lap; l.lookup != nil {
+				l.lookup()
+			}
 			switch c := lap.status[r.URL.Path]; {
 			case c < 0:
 				panic(http.ErrAbortHandler) // the connection ends
