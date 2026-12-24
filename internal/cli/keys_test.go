@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -94,6 +95,9 @@ type laptop struct {
 	lookup    func()                                                                 // what happens while kp looks up a model
 	zdr       string                                                                 // OpenRouter's endpoints without data retention; "": the fake one
 	asked     []string                                                               // what kp asked a provider that a course or the student names (KINGO_PROVIDER_URL)
+	mu        sync.Mutex                                                             // of asked: kp asks a provider's APIs at the same time
+	listed    string                                                                 // the list of models of a provider that a course or the student names; "" for the usual one
+	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -126,12 +130,30 @@ func newLaptop(t *testing.T) *laptop {
 		// server (KINGO_PROVIDER_URL): its list of models takes the keys
 		// that begin with sk-kt-
 		if host, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); strings.HasSuffix(host, ".example.com") {
+			lap.mu.Lock()
 			lap.asked = append(lap.asked, r.URL.Path)
+			lap.mu.Unlock()
 			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer sk-kt-") {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			fmt.Fprint(w, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`)
+			if r.Method == http.MethodPost { // an API of it, which wants a model (l.offers)
+				body, _ := io.ReadAll(r.Body)
+				answer, ok := lap.offers[r.URL.Path]
+				switch {
+				case !ok:
+					w.WriteHeader(http.StatusNotFound)
+				case string(body) == "{}":
+					w.WriteHeader(http.StatusBadRequest)
+				case strings.HasPrefix(answer, "{\"error\""):
+					w.WriteHeader(http.StatusBadRequest)
+					fmt.Fprint(w, answer)
+				default:
+					fmt.Fprint(w, answer)
+				}
+				return
+			}
+			fmt.Fprint(w, cmp.Or(lap.listed, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`))
 			return
 		}
 		if r.URL.Path == "/v1/models" { // Anthropic's

@@ -36,7 +36,6 @@ func TestOwnProvider(t *testing.T) {
 		args []string
 		want string
 	}{
-		{ds, "needs the model the agents take at deepseek, and how many tokens that model holds"},
 		{[]string{"x", "--address", "https://openrouter.ai/api/v1", "--model", "m-1", "--context", "131072"}, "kingo-pod knows the address of OpenRouter itself"},
 		{[]string{"x", "--address", "http://api.x.example.com/v1", "--model", "m-1", "--context", "131072"}, "is not an address kingo-pod takes"},
 		{[]string{"x", "--address", "gemini=https://api.x.example.com/v1", "--model", "m-1", "--context", "131072"}, "kingo-pod knows no API gemini"},
@@ -79,7 +78,7 @@ func TestOwnProvider(t *testing.T) {
 	if r := l.run("", "keys", "model", "my deepseek key"); r.code != 0 || !strings.Contains(r.out, "Its agents take the model deepseek-chat at api.deepseek.example.com.") {
 		t.Errorf("keys model, to show it: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := l.run("", "keys", "model", "my deepseek key", "deepseek-reasoner"); r.code != 1 || !strings.Contains(r.err, `your key "my deepseek key" goes to the provider you gave with it, with the model deepseek-chat at api.deepseek.example.com. To change the model, add the key again with it: kp keys add "my deepseek key" --replace --address anthropic=https://api.deepseek.example.com/anthropic --address openai-chat=`) {
+	if r := l.run("", "keys", "model", "my deepseek key", "deepseek-reasoner"); r.code != 1 || !strings.Contains(r.err, "deepseek lists no model deepseek-reasoner. Copy its ID from deepseek's list of models. Nothing changed") {
 		t.Errorf("keys model: %d %q", r.code, r.err)
 	}
 
@@ -143,7 +142,7 @@ func TestOwnProvider(t *testing.T) {
 
 	// a model the provider does not list: kept, with a line
 	r = add(ownKey+"\n", "typo", "--kind", "typo", "--address", "openai-chat=https://api.typo.example.com/v1", "--model", "glm-55", "--context", "200000")
-	if r.code != 0 || !strings.Contains(r.out, "! typo lists no model glm-55. Did you mean glm-5? kingo-pod keeps the model as you gave it. To change it, add the key again: kp keys add \"typo\" --replace --address openai-chat=https://api.typo.example.com/v1 --model glm-55 --context 200000\n") {
+	if r.code != 0 || !strings.Contains(r.out, "! typo lists no model glm-55. Did you mean glm-5? kingo-pod keeps the model as you gave it. To change it: kp keys model \"typo\"\n") {
 		t.Errorf("a model it does not list: %d %s %s", r.code, r.out, r.err)
 	}
 	// a provider kp cannot reach: its server shows, so a typo shows

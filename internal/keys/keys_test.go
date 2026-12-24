@@ -599,7 +599,7 @@ func TestCheckModels(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good", true); err != nil || strings.Join(ids, " ") != "deepseek-chat deepseek-reasoner" {
+	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "good", true); err != nil || !slices.Equal(ids, []ModelAt{{ID: "deepseek-chat"}, {ID: "deepseek-reasoner"}}) {
 		t.Errorf("good: %v %v", ids, err)
 	}
 	if ids, err := CheckModels(ctx, srv.Client(), srv.URL+"/v1/models", "empty", true); err != nil || len(ids) != 0 {
@@ -624,8 +624,7 @@ func TestCheckModels(t *testing.T) {
 	if _, err := CheckModels(ctx, srv.Client(), "http://127.0.0.1:1/v1/models", "good", false); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
-	ids := []string{"deepseek-chat", "deepseek-reasoner"}
-	ids = append(ids, "models/gemini-2.0-flash")
+	ids := []ModelAt{{ID: "deepseek-chat"}, {ID: "deepseek-reasoner"}, {ID: "models/gemini-2.0-flash"}}
 	for id, want := range map[string]string{"deepseek-chat": "", "gemini-2.0-flash": "", "deepseek-chatt": "Did you mean deepseek-chat?", "glm-5": "deepseek lists no model glm-5. Copy its ID"} {
 		err := Listed(id, "deepseek", ids)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
@@ -691,7 +690,7 @@ func TestKeyless(t *testing.T) {
 	}))
 	defer srv.Close()
 	ids, err := CheckModels(context.Background(), srv.Client(), srv.URL+"/v1/models", "", true)
-	if err != nil || len(ids) != 1 || ids[0] != "qwen3-coder:30b" {
+	if err != nil || len(ids) != 1 || ids[0].ID != "qwen3-coder:30b" {
 		t.Errorf("the list: %v %v", ids, err)
 	}
 	if _, ok := header["Authorization"]; ok {

@@ -206,14 +206,16 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	var key keys.Key
 	var kf *keys.File
 	var checks keys.Checks
-	var to provider.Provider // where the key goes, for its check
+	var to keyModel // where the key goes, and the model there, for its check
 	if !login {
 		var ms *models
-		if key, kf, checks, ms, err = a.findKey(l, p, name, opts.key, &chose); err != nil {
+		if key, kf, checks, ms, err = a.findKey(ctx, l, p, name, opts.key, &chose); err != nil {
 			return err
 		}
-		if to = ms.providerOf(key, p); to.Local && !a.DryRun() {
-			if err := a.localAtStart(ctx, ms, key.Name, ms.of(key, p), name); err != nil {
+		to = ms.of(key, p)
+		to.Provider = ms.providerOf(key, p) // also OpenRouter and Anthropic
+		if to.Provider.Local && !a.DryRun() {
+			if err := a.localAtStart(ctx, ms, key.Name, to, name); err != nil {
 				return err
 			}
 		}
@@ -544,13 +546,13 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 	return s
 }
 
-// findKey is the project's key for the agent: the project's, the only
-// one (in the playground, a course's after a question), or the one the
-// student picks. It opens nothing.
-// findKey is the key the agent takes in p, with what kp knows of the
-// models and of where the key goes as the courses on this laptop are now
-// (the start then takes a new version).
-func (a *App) findKey(l *project.List, p *project.Project, agentName, named string, chose *string) (keys.Key, *keys.File, keys.Checks, *models, error) {
+// findKey is the key the agent takes in p: the project's, the only one
+// (in the playground, a course's after a question), the one the student
+// picks, or, when no key fits, one the student pastes now (keyAtStart);
+// with what kp knows of the models and of where the key goes as the
+// courses on this laptop are now (the start then takes a new version). It
+// opens no key.
+func (a *App) findKey(ctx context.Context, l *project.List, p *project.Project, agentName, named string, chose *string) (keys.Key, *keys.File, keys.Checks, *models, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
 		return keys.Key{}, nil, nil, nil, err
@@ -563,11 +565,21 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 	case picked != nil: // the agent's alone: no giveKey
 		return *picked, f, checks, ms, nil
 	}
-	picked, err = a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return chooseKeysIn(p) })
+	pick := func() (*keys.Key, error) {
+		return a.pickKey(ms, f, l, "", p, agentName, p.Name, func(string) string { return chooseKeysIn(p) })
+	}
+	if picked, err = pick(); err == nil && picked == nil {
+		if err = a.keyAtStart(ctx, ms, f, p, agentName); err == nil {
+			if f, checks, err = a.loadKeys(); err == nil {
+				ms, _ = a.loadModels(l, nil)
+				picked, err = pick()
+			}
+		}
+	}
 	switch {
 	case err != nil:
 		return keys.Key{}, nil, nil, nil, err
-	case picked == nil:
+	case picked == nil: // the new key is of another kind than the agent's
 		return keys.Key{}, nil, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
 	ms.giveKey(f, p, *picked)
@@ -582,6 +594,15 @@ func (a *App) findKey(l *project.List, p *project.Project, agentName, named stri
 // Adresse"); Anthropic's keys are for Claude Code and pi only. Else there
 // is no key yet.
 func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent string) error {
+	if err := a.keyInTheWay(ms, f, p, agent); err != nil {
+		return err
+	}
+	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
+}
+
+// keyInTheWay is noAgentKey for one of the student's keys that tells why;
+// nil when there is no key yet that the agent might take.
+func (a *App) keyInTheWay(ms *models, f *keys.File, p *project.Project, agent string) error {
 	for _, k := range f.Keys {
 		if err := ms.whyNot(p, agent, k); err != nil {
 			return err
@@ -590,7 +611,27 @@ func (a *App) noAgentKey(ms *models, f *keys.File, p *project.Project, agent str
 	if slices.ContainsFunc(f.Keys, func(k keys.Key) bool { return k.Kind == provider.Anthropic.Kind }) && provider.Anthropic.APIFor(agent) == "" {
 		return errOnlyAnthropic(agent, addKey(a.keyNameFor(f)))
 	}
-	return errors.New("you " + a.noKeyYet(f) + orLogin(agent))
+	return nil
+}
+
+// keyAtStart has the student paste the key that the agent lacks in p, in a
+// terminal, under the name kp proposes everywhere (keyNameFor), and keeps
+// it, so that the start goes on: until Frank's hand test of rc.36, kpc
+// stopped with a line to type. Without a terminal, and when another key is
+// in the way, it is noAgentKey's error. The projects stay as they are
+// (newKey): the start holds their list and saves it itself.
+func (a *App) keyAtStart(ctx context.Context, ms *models, f *keys.File, p *project.Project, agent string) error {
+	if !a.interactive() || a.DryRun() || a.keyInTheWay(ms, f, p, agent) != nil {
+		return a.noAgentKey(ms, f, p, agent)
+	}
+	name := a.keyNameFor(f)
+	fmt.Fprintf(a.Out, "%s needs a key for the model, and you have none that it can take. kingo-pod will keep the one you paste as %q.\n", versions.Label(agent), name)
+	fmt.Fprintln(a.Out, "  For a key of another provider than OpenRouter, press Esc, then run: kp keys add <name>")
+	if shortcut.TakesLogin(agent) {
+		fmt.Fprintf(a.Out, "  To use your Claude subscription in place of a key, press Esc, then run: kp %s --login\n", agent)
+	}
+	_, _, err := a.newKey(ctx, name, "", "", 0, nil, false)
+	return err
 }
 
 // whyNot says why the agent cannot take k in p, when one of these is why:
@@ -643,18 +684,24 @@ func notOffered(agent string, k keys.Key, km keyModel) string {
 
 // checkAtStart asks the provider about k in a few seconds; without an
 // answer the agent starts anyway (Runde 34: offline is fine). Not in a
-// dry run.
-func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to provider.Provider, checks keys.Checks) error {
+// dry run. to is the model the agent takes, and its provider: at an
+// address the student gave, kp also looks whether the model is still
+// there.
+func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to keyModel, checks keys.Checks) error {
 	if a.DryRun() {
 		return nil
 	}
-	credit, err := a.checkKey(ctx, f, k, to, checks, 3*time.Second, nil)
+	var listed *[]keys.ModelAt
+	if to.From == fromAddress {
+		listed = &[]keys.ModelAt{}
+	}
+	credit, err := a.checkKey(ctx, f, k, to.Provider, checks, 3*time.Second, listed)
 	checks.Save(a.checksFile())
 	switch {
 	case errors.Is(err, keys.ErrCancelled), errors.Is(err, keys.ErrLocked), errors.Is(err, keys.ErrOtherMac):
 		return fmt.Errorf("%w. The agent did not start", keysHint(err))
 	case errors.Is(err, keys.ErrRejected):
-		return errors.New(rejected(k, to.Name)) // a provider kp checks has a name
+		return errors.New(rejected(k, to.Provider.Name)) // a provider kp checks has a name
 	case errors.Is(err, errUnchecked):
 		// a provider whose answer does not tell
 	case errors.Is(err, keys.ErrOffline):
@@ -663,6 +710,10 @@ func (a *App) checkAtStart(ctx context.Context, f *keys.File, k keys.Key, to pro
 		fmt.Fprintf(a.Err, "! kingo-pod could not check your key: %v. The agent starts anyway.\n", err)
 	case credit.Low():
 		fmt.Fprintf(a.Err, "! Your key %q has only %s.\n", k.Name, credit)
+	case listed != nil:
+		if gone := modelGone(k, to, *listed); gone != "" {
+			fmt.Fprintf(a.Err, "! %s. The agent starts anyway.\n", gone)
+		}
 	}
 	return nil
 }

@@ -313,3 +313,34 @@ func TestOnLaptopAndPath(t *testing.T) {
 		}
 	}
 }
+
+// Where kp looks for each API by one address of a provider's docs: always
+// on the same server, and first where the docs' address says.
+func TestGuesses(t *testing.T) {
+	for address, want := range map[string]map[API]string{
+		"https://haneul.example.com/v1":                   {Messages: "https://haneul.example.com https://haneul.example.com/anthropic", Chat: "https://haneul.example.com/v1 https://haneul.example.com"},
+		"https://haneul.example.com/v1/chat/completions/": {Messages: "https://haneul.example.com https://haneul.example.com/anthropic", Responses: "https://haneul.example.com/v1 https://haneul.example.com"},
+		"https://api.deepseek.com":                        {Messages: "https://api.deepseek.com https://api.deepseek.com/anthropic", Chat: "https://api.deepseek.com https://api.deepseek.com/v1"},
+		"https://api.deepseek.com/anthropic":              {Messages: "https://api.deepseek.com/anthropic", Chat: "https://api.deepseek.com/v1 https://api.deepseek.com"},
+		"https://api.deepseek.com/anthropic/v1/messages":  {Messages: "https://api.deepseek.com/anthropic", Chat: "https://api.deepseek.com/v1 https://api.deepseek.com"},
+		"https://openrouter.example.com/api/v1/models":    {Messages: "https://openrouter.example.com/api https://openrouter.example.com/api/anthropic", Chat: "https://openrouter.example.com/api/v1 https://openrouter.example.com/api"},
+		"https://api.z.example.com/api/paas/v4":           {Chat: "https://api.z.example.com/api/paas/v4 https://api.z.example.com/api/paas/v4/v1"},
+	} {
+		got := Guesses(address)
+		for api, bases := range want {
+			if s := strings.Join(got[api], " "); s != bases {
+				t.Errorf("%s, %s: %s, want %s", address, api, s, bases)
+			}
+		}
+		for api, bases := range got {
+			for _, base := range bases {
+				if CheckBase(base) != nil || CleanBase(api, base) != base {
+					t.Errorf("%s, %s: %s is no base", address, api, base)
+				}
+			}
+		}
+	}
+	if got := strings.Join(GuessLists("https://api.deepseek.com"), " "); got != "https://api.deepseek.com/models https://api.deepseek.com/v1/models https://api.deepseek.com/anthropic/v1/models" {
+		t.Errorf("the lists: %s", got)
+	}
+}

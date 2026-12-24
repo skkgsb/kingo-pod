@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,8 +16,9 @@ import (
 
 // A key of one's own at a provider the student names by the address of
 // each API it offers (plan "Anbieter mit Adresse", part D): kp keys add
-// <name> --address <API>=<address> --model <ID> --context <tokens>, or the
-// questions in a terminal. models.toml keeps the provider beside the key
+// <name> --address <address>, or the questions in a terminal; kp finds out
+// the model and which APIs the provider offers (findout.go), or takes them
+// from the line: --address <API>=<address> --model <ID> --context <tokens>. models.toml keeps the provider beside the key
 // (keys.OwnProvider), where the sandbox cannot change where a key goes;
 // the agents take it as they take the provider a course names (part C).
 
@@ -87,36 +89,6 @@ func (a *App) ownKind(ms *models, f *keys.File, name, kind string, old keys.Key,
 	return kind, nil
 }
 
-// ownModel is the provider of a key of one's own of the kind at the
-// addresses at, with the model id there and its context (tokens), which
-// kp cannot look up there: asked in a terminal when the line lacks them.
-func (a *App) ownModel(kind, id string, tokens int, at map[string]string) (*keys.OwnProvider, error) {
-	if (id == "" || tokens == 0) && !a.interactive() {
-		return nil, usageError{fmt.Sprintf("a key at an address you give needs the model the agents take at %s, and how many tokens that model holds, as the provider's list of models says: kp keys add <name> --address <address> --model <ID> --context <tokens>", kind)}
-	}
-	var err error
-	if id == "" {
-		check := func(s string) error { return keys.CheckModelAt(s, kind) }
-		if id, err = a.askText(fmt.Sprintf("The ID of the model the agents take at %s, from its list of models, such as deepseek-chat", kind), "", check); err != nil {
-			return nil, err
-		}
-	}
-	if err := keys.CheckModelAt(id, kind); err != nil { // before the question about its tokens
-		return nil, usageError{err.Error()}
-	}
-	if tokens == 0 {
-		check := func(s string) (err error) { tokens, err = contextAnswer(id, s, keys.CheckContext); return err }
-		if _, err := a.askText(fmt.Sprintf("How many tokens %s holds, from its provider's list of models, such as 131072. The agents compact a session there", id), "", check); err != nil {
-			return nil, err
-		}
-	}
-	o := &keys.OwnProvider{Model: id, Context: tokens, Address: at}
-	if err := o.Check(kind); err != nil { // as models.toml takes it
-		return nil, usageError{err.Error()}
-	}
-	return o, nil
-}
-
 // contextAnswer reads an answer to a question about the tokens the model
 // id holds, which check takes (keys.CheckContext).
 func contextAnswer(id, s string, check func(id string, tokens int) error) (int, error) {
@@ -138,20 +110,39 @@ func addressAnswer(s string) error {
 
 // askProvider asks, in a terminal, where the agents send the new key k,
 // when kp knows no provider for it: not one kp knows, and no course here
-// names one of its kind (models.named). No, or no address: the key is for
-// Langflow only, and nil; n8n gets no credential for it (appProvider).
-func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
+// names one of its kind (models.named). One address is enough; kp finds out
+// the rest (ownProvider). No, or no address: the key is for Langflow only,
+// and nil; n8n gets no credential for it (appProvider).
+func (a *App) askProvider(ctx context.Context, ms *models, k keys.Key) (*ownFound, error) {
 	if _, known := provider.Builtin(k.Kind); known || ms.named(k, nil).From != noModel {
 		return nil, nil
 	}
 	yes, err := a.confirmWith(fmt.Sprintf("Do %s use this key for %s?", orList(shortcut.Names()), k.Kind),
-		"kingo-pod then asks for the address of each API of the provider, from its docs, and the model; n8n then takes the key at that address too. Say no for a key that only Langflow uses.")
+		"kingo-pod then asks for the address of the provider's API, from its docs, and finds out its models; n8n then takes the key at that address too. Say no for a key that only Langflow uses.")
 	if err != nil || !yes {
 		return nil, err
 	}
+	all, err := a.askText(fmt.Sprintf("The address of the API of %s, from its docs. One is enough", k.Kind), "https://api.example.com/v1", addressAnswer)
+	if err != nil {
+		return nil, err
+	}
+	if all == "" {
+		a.noAddress()
+		return nil, nil
+	}
+	at, _, _, err := ownAddresses([]string{all})
+	if err != nil {
+		return nil, err
+	}
+	return a.ownProvider(ctx, k, at, all, "", 0)
+}
+
+// askAddresses asks, in a terminal, for the address of each API at the
+// provider of keys of the kind, where kp did not find them itself.
+func (a *App) askAddresses(kind string) (map[string]string, error) {
 	at := map[string]string{}
 	for _, api := range provider.APIs {
-		v, err := a.askText(fmt.Sprintf("The address of %s for %s at %s, from its docs. Press Enter if it offers none", api.Title(), agentShortcut(api), k.Kind), "https://api.example.com/v1", addressAnswer)
+		v, err := a.askText(fmt.Sprintf("The address of %s for %s at %s, from its docs. Press Enter if it offers none", api.Title(), agentShortcut(api), kind), "https://api.example.com/v1", addressAnswer)
 		if err != nil {
 			return nil, err
 		}
@@ -160,10 +151,13 @@ func (a *App) askProvider(ms *models, k keys.Key) (*keys.OwnProvider, error) {
 		}
 	}
 	if len(at) == 0 {
-		fmt.Fprintln(a.Out, "  You gave no address, so the agents do not use the key.")
-		return nil, nil
+		a.noAddress()
 	}
-	return a.ownModel(k.Kind, "", 0, at)
+	return at, nil
+}
+
+func (a *App) noAddress() {
+	fmt.Fprintln(a.Out, "  You gave no address, so the agents do not use the key.")
 }
 
 // setProvider keeps o in models.toml as where the key k goes.
@@ -185,16 +179,17 @@ func ownArgs(o keys.OwnProvider) string {
 
 // ownNote says which agents take a key of one's own of the kind, whose
 // model km is (fromAddress): "With it, kpc and kpo take the model
-// deepseek-chat at api.deepseek.com." When one address counts for all
-// three APIs (all), it says so too.
-func (a *App) ownNote(km keyModel, kind, all string) {
+// deepseek-chat at api.deepseek.com." It also says which APIs kp did not
+// find there, or that one address counts for all three.
+func (a *App) ownNote(km keyModel, kind string, found ownFound) {
 	with := agentsOf(km.Provider)
 	verb := "take"
 	if len(with) == 1 {
 		verb = "takes"
 	}
 	fmt.Fprintf(a.Out, "  With it, %s %s the model %s.\n", andList(with), verb, km.which())
-	if all != "" {
+	a.missingNote(km.Provider, andList(km.Provider.Hosts()), found.missing)
+	if all := found.all; all != "" {
 		fmt.Fprintf(a.Out, "  kingo-pod takes %s for all three APIs. If %s offers one at another address, or not at all, give each: --address %s.\n", all, kind, eachAddress())
 	}
 }

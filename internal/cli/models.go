@@ -260,12 +260,10 @@ func portList(ports []int) string {
 	return "ports " + andList(s)
 }
 
-// fixed reports whether the model comes with the key's provider: the
-// course's, or the one the student gave with its address, or one on this
-// laptop that kp lost. kp keys shows it and offers no other.
-func (m keyModel) fixed() bool {
-	return m.From == fromCourse || m.From == fromAddress || m.From == fromLost
-}
+// fixed reports whether the student cannot choose the model of the key:
+// the course's, or one on this laptop that kp lost. kp keys shows it and
+// offers no other.
+func (m keyModel) fixed() bool { return m.From == fromCourse || m.From == fromLost }
 
 // models tells the model of each key, from what it reads once per command
 // and only when it needs it (code review of 7q): the student's choices,
@@ -755,8 +753,8 @@ func modelAnswer(s string) error {
 	return keys.CheckModel(strings.TrimSpace(s))
 }
 
-// keysModel shows or chooses the model of the OpenRouter key name: id
-// is the model's ID, "default" for no choice, or "" to ask (in a
+// keysModel shows or chooses the model of the key name, an OpenRouter key
+// or one at an address (ownKeyModel): id is the model's ID, "default" for no choice, or "" to ask (in a
 // terminal) or show it. What needs no network is refused before the
 // lookup; the choice is saved right after it (code review of 7q).
 func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error {
@@ -773,15 +771,7 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	case fromLost:
 		return errors.New(lostLocal(k))
 	case fromAddress:
-		goes := "goes to the provider you gave with it"
-		if km.Provider.Local {
-			goes = "is a model on this laptop"
-		}
-		if id == "" {
-			fmt.Fprintf(a.Out, "Your key %q %s. Its agents take the model %s.\n", k.Name, goes, km.which())
-			return nil
-		}
-		return fmt.Errorf("your key %q %s, with the model %s. To change the model, add the key again with it: kp keys add %q --replace %s", k.Name, goes, km.which(), k.Name, ownArgs(ms.own[k.ID()]))
+		return a.ownKeyModel(ctx, ms, f, k, km, id, tokens)
 	}
 	if id != "" && id != "default" {
 		if err := keys.CheckModel(id); err != nil {

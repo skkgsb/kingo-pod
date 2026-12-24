@@ -1,0 +1,122 @@
+package keys
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+)
+
+// The tokens a model holds, by the name each provider gives them; what is
+// no number counts as none, and the rest of the list still counts.
+func TestModelAt(t *testing.T) {
+	var got []ModelAt
+	err := json.Unmarshal([]byte(`[{"id":"vllm","max_model_len":262144},{"id":"openrouter","context_length":131072},
+{"id":"deepseek","context_window":1048576},{"id":"mistral","max_context_length":32768},{"id":"anthropic","max_input_tokens":200000},
+{"id":"two","context_length":262144,"max_model_len":65536},{"id":"openai","owned_by":"openai"},{"id":"null","max_model_len":null},
+{"id":"odd","max_model_len":"lots","context_length":{"max":1}},{"id":"negative","max_model_len":-1}]`), &got)
+	want := []ModelAt{{"vllm", 262144}, {"openrouter", 131072}, {"deepseek", 1048576}, {"mistral", 32768}, {"anthropic", 200000},
+		{"two", 65536}, {"openai", 0}, {"null", 0}, {"odd", 0}, {"negative", 0}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("%v %v", got, err)
+	}
+}
+
+// Whether an API is at an address, by its answer to an empty request; a
+// redirect is not followed, so the key stays with the server.
+func TestOffers(t *testing.T) {
+	var followed bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || string(body) != "{}" || r.Header.Get("Authorization") != "Bearer good" {
+			t.Errorf("%s %s with %q", r.Method, r.URL.Path, body)
+		}
+		var status int
+		fmt.Sscanf(r.URL.Path, "/%d", &status)
+		switch status {
+		case 307:
+			http.Redirect(w, r, "/followed", status)
+		case 0:
+			followed = true
+		default:
+			w.WriteHeader(status)
+			fmt.Fprint(w, `{"error":"Unexpected endpoint"}`)
+		}
+	}))
+	defer srv.Close()
+	for status, want := range map[int]bool{400: true, 422: true, 415: true, 429: true, 500: true, 503: true,
+		200: false, 307: false, 401: false, 403: false, 404: false, 405: false, 501: false} {
+		if ok, err := Offers(context.Background(), srv.Client(), fmt.Sprintf("%s/%d", srv.URL, status), "good"); ok != want || err != nil {
+			t.Errorf("%d: %v %v", status, ok, err)
+		}
+	}
+	if followed {
+		t.Error("kp followed a redirect with the key")
+	}
+	if ok, err := Offers(context.Background(), srv.Client(), "http://127.0.0.1:1/400", "good"); ok || !errors.Is(err, ErrOffline) {
+		t.Errorf("offline: %v %v", ok, err)
+	}
+}
+
+// A model uses the tool, in the words of each API, or it does not, and
+// then the provider's own words say why, on one line.
+func TestTryTool(t *testing.T) {
+	answer, status := "", http.StatusOK
+	var asked map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = nil
+		if json.NewDecoder(r.Body).Decode(&asked) != nil || r.Header.Get("Authorization") != "Bearer good" || r.Header.Get("anthropic-version") == "" {
+			t.Errorf("the request: %v", r.Header)
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, answer)
+	}))
+	defer srv.Close()
+	try := func(api provider.API) error {
+		return TryTool(context.Background(), srv.Client(), api, srv.URL, "good", "qwen")
+	}
+	for api, good := range map[provider.API]string{
+		provider.Messages:  `{"type":"message","content":[{"type":"thinking","thinking":"x"},{"type":"tool_use","name":"weather","input":{"city":"Seoul"}}],"stop_reason":"tool_use"}`,
+		provider.Chat:      `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"1","type":"function"}]},"finish_reason":"tool_calls"}]}`,
+		provider.Responses: `{"output":[{"type":"reasoning"},{"type":"function_call","name":"weather"}]}`,
+	} {
+		if answer = good; try(api) != nil {
+			t.Errorf("%s: %v", api, try(api))
+		}
+		if tools, _ := asked["tools"].([]any); asked["model"] != "qwen" || len(tools) != 1 {
+			t.Errorf("%s asked %v", api, asked)
+		}
+	}
+	for _, words := range []string{`{"content":[{"type":"text","text":"Sunny."}]}`, `{"choices":[{"message":{"content":"Sunny."}}]}`, `{"output":[{"type":"message"}]}`} {
+		if answer = words; !errors.Is(try(provider.Chat), ErrNoTool) {
+			t.Errorf("%s: %v", words, try(provider.Chat))
+		}
+	}
+	if answer = "<html>"; try(provider.Chat) == nil {
+		t.Error("a web page")
+	}
+	status = http.StatusBadRequest
+	for body, want := range map[string]string{
+		`{"error":{"message":"\"auto\" tool choice requires --enable-auto-tool-choice.\n\u001b[31mand more","type":"BadRequestError"}}`: `the error 400: "auto" tool choice requires --enable-auto-tool-choice. [31mand more`,
+		`{"object":"error","message":"no tools here."}`: "the error 400: no tools here",
+		`{"error":"no tools"}`:                          "the error 400: no tools",
+		`{"detail":"Not allowed"}`:                      "the error 400: Not allowed",
+		`{"detail":[{"loc":["body"],"msg":"x"}]}`:       "the error 400",
+		`<html>`: "the error 400",
+	} {
+		if answer = body; try(provider.Chat) == nil || !strings.HasSuffix(try(provider.Chat).Error(), want) {
+			t.Errorf("%s: %v, want %q", body, try(provider.Chat), want)
+		}
+	}
+	if answer = `{"error":"` + strings.Repeat("ä", 500) + `"}`; len([]rune(try(provider.Chat).Error())) > 260 {
+		t.Error("a long error")
+	}
+}

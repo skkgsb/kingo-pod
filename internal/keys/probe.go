@@ -1,0 +1,223 @@
+package keys
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"unicode"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+)
+
+// What kp finds out about a provider that a student names by one address
+// (Frank, 23 Dec 2026: "spark API hinzufügen ist nicht sehr angenehm, da es
+// model eigentlich lesen können sollte"): which of the three APIs it
+// offers there (Offers, without a token), and whether its model uses a
+// tool, as the agents need it (TryTool, one short request).
+
+// ModelAt is a model as a provider lists it, with the tokens it holds; 0
+// when the list does not say, as OpenAI's does not.
+type ModelAt struct {
+	ID      string
+	Context int
+}
+
+// UnmarshalJSON reads one model of a list. Its tokens have another name at
+// each provider: max_model_len in vLLM and SGLang (their ModelCard),
+// context_length at OpenRouter and Moonshot, context_window at DeepSeek
+// and Groq, max_context_length at Mistral, max_input_tokens at Anthropic
+// (their docs, 24 Dec 2026). The smallest counts if there are several.
+// What is no number counts as none: a list kp can read in part is worth
+// more than no list.
+func (m *ModelAt) UnmarshalJSON(data []byte) error {
+	var v struct {
+		ID     string `json:"id"`
+		VLLM   tokens `json:"max_model_len"`
+		Length tokens `json:"context_length"`
+		Window tokens `json:"context_window"`
+		Max    tokens `json:"max_context_length"`
+		Input  tokens `json:"max_input_tokens"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*m = ModelAt{ID: v.ID}
+	for _, n := range []tokens{v.VLLM, v.Length, v.Window, v.Max, v.Input} {
+		if n > 0 && (m.Context == 0 || int(n) < m.Context) {
+			m.Context = int(n)
+		}
+	}
+	return nil
+}
+
+// tokens is a number of tokens, 0 for anything else.
+type tokens int
+
+func (t *tokens) UnmarshalJSON(data []byte) error {
+	var n float64
+	if json.Unmarshal(data, &n) == nil && n >= 1 && n <= 1e12 {
+		*t = tokens(n)
+	}
+	return nil
+}
+
+// post sends body to url with the key value ("" for none), as an agent's
+// request goes there. It follows no redirect: the key and the student's
+// words go to the address they gave and to no other, and an agent's POST
+// would not arrive either.
+func post(ctx context.Context, client *http.Client, url, value string, body any) (*http.Response, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("anthropic-version", anthropicVersion)
+	if value != "" {
+		req.Header.Set("Authorization", "Bearer "+value)
+	}
+	c := *client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrOffline, errors.Unwrap(err))
+	}
+	return resp, nil
+}
+
+// Offers says whether a provider offers an API at url, the address of its
+// requests, such as https://api.example.com/v1/messages: it asks there
+// with an empty request, which names no model and so costs no tokens. An
+// API answers that something is missing (400, 422). No API: 404, 405, a
+// redirect, and also a 200, which no API gives an empty request (LM Studio
+// answers 200 where it has none, and so does a web page); 401 and 403 too,
+// as the agents' requests with this key would get them. A server that is
+// busy or broken (429, 5xx) offers it: only that it does not work now.
+func Offers(ctx context.Context, client *http.Client, url, value string) (bool, error) {
+	resp, err := post(ctx, client, url, value, struct{}{})
+	if err != nil {
+		return false, err
+	}
+	resp.Body.Close()
+	switch c := resp.StatusCode; c {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusUnsupportedMediaType, http.StatusTooManyRequests:
+		return true, nil
+	default:
+		return c >= 500 && c != http.StatusNotImplemented, nil
+	}
+}
+
+// ErrNoTool: the model answered, but it did not use the tool.
+var ErrNoTool = errors.New("the model answered without the tool")
+
+// TryTool asks the model at a provider's API, whose requests go to url, to
+// use a tool, as the agents do in every session; nil when it does. A model
+// server may offer an API and still not take tools: vLLM wants
+// --enable-auto-tool-choice for them. It costs a few hundred tokens.
+func TryTool(ctx context.Context, client *http.Client, api provider.API, url, value, model string) error {
+	const ask = "What is the weather in Seoul? Use the tool."
+	const name, what = "weather", "Says the weather in a city."
+	takes := map[string]any{"type": "object", "required": []string{"city"}, "properties": map[string]any{"city": map[string]any{"type": "string"}}}
+	says := []any{map[string]any{"role": "user", "content": ask}}
+	body := map[string]any{"model": model}
+	switch api {
+	case provider.Messages:
+		body["max_tokens"], body["messages"] = 4096, says
+		body["tools"] = []any{map[string]any{"name": name, "description": what, "input_schema": takes}}
+	case provider.Chat:
+		body["messages"] = says
+		body["tools"] = []any{map[string]any{"type": "function", "function": map[string]any{"name": name, "description": what, "parameters": takes}}}
+	case provider.Responses:
+		body["input"], body["store"] = says, false
+		body["tools"] = []any{map[string]any{"type": "function", "name": name, "description": what, "parameters": takes}}
+	default:
+		return fmt.Errorf("kingo-pod knows no API %s", api)
+	}
+	resp, err := post(ctx, client, url, value, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrOffline, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the provider answered with the error %d%s", resp.StatusCode, errorText(data))
+	}
+	var v struct {
+		Content []struct{ Type string } // Messages
+		Choices []struct {              // Chat
+			Message struct {
+				Calls []json.RawMessage `json:"tool_calls"`
+			}
+		}
+		Output []struct{ Type string } // Responses
+	}
+	if json.Unmarshal(data, &v) != nil {
+		return errors.New("the provider's answer is not one of this API")
+	}
+	for _, c := range v.Content {
+		if c.Type == "tool_use" {
+			return nil
+		}
+	}
+	for _, c := range v.Choices {
+		if len(c.Message.Calls) > 0 {
+			return nil
+		}
+	}
+	for _, o := range v.Output {
+		if o.Type == "function_call" {
+			return nil
+		}
+	}
+	return ErrNoTool
+}
+
+// errorText is what a provider says in the body of an error, as the end of
+// a sentence: ": the model needs …"; "" when kp finds nothing there. The
+// text is a stranger's: one line of printable characters, at most 200.
+func errorText(body []byte) string {
+	var v struct {
+		Error   json.RawMessage
+		Message string
+		Detail  json.RawMessage
+	}
+	if json.Unmarshal(body, &v) != nil {
+		return ""
+	}
+	text := v.Message
+	for _, raw := range []json.RawMessage{v.Error, v.Detail} {
+		var in struct{ Message string }
+		var s string
+		switch {
+		case text != "":
+		case json.Unmarshal(raw, &s) == nil:
+			text = s
+		case json.Unmarshal(raw, &in) == nil:
+			text = in.Message
+		}
+	}
+	text = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, text)), " ")
+	if r := []rune(text); len(r) > 200 {
+		text = string(r[:200]) + "…"
+	}
+	if text = strings.TrimRight(text, "."); text == "" {
+		return ""
+	}
+	return ": " + text
+}

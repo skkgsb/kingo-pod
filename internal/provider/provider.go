@@ -397,6 +397,50 @@ func CleanBase(a API, address string) string {
 	return address
 }
 
+// Guesses are the bases where a provider may offer each API whose docs the
+// student gave one address of, the likeliest first; kp asks at each
+// whether it is there (keys.Offers). All are on the student's server, so
+// their key goes nowhere else. OpenAI's APIs and Anthropic's lie side by
+// side at vLLM, SGLang, LiteLLM and OpenRouter (/v1/chat/completions,
+// /v1/messages); DeepSeek and Moonshot have Anthropic's under /anthropic.
+func Guesses(address string) map[API][]string {
+	root := strings.TrimRight(address, "/")
+	for _, end := range []string{"/models", "/v1/messages", "/chat/completions", "/responses"} {
+		if cut, ok := strings.CutSuffix(root, end); ok {
+			root = strings.TrimRight(cut, "/")
+			break
+		}
+	}
+	bare, v1 := strings.CutSuffix(root, "/v1")
+	above, anthropic := strings.CutSuffix(bare, "/anthropic")
+	openai := []string{bare, bare + "/v1"}
+	if v1 { // as the student gave it
+		slices.Reverse(openai)
+	}
+	messages := []string{bare, bare + "/anthropic"}
+	if anthropic {
+		messages, openai = []string{bare}, []string{above + "/v1", above}
+	}
+	return map[API][]string{Messages: messages, Chat: openai, Responses: openai}
+}
+
+// GuessLists are where a provider may list its models, by one address of
+// its docs: beside each guess of OpenAI's APIs, then of Anthropic's, as
+// ModelsURL has them.
+func GuessLists(address string) []string {
+	var out []string
+	at := Guesses(address)
+	for _, base := range at[Chat] {
+		out = append(out, base+"/models")
+	}
+	for _, base := range at[Messages] {
+		if u := base + "/v1/models"; !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // CheckBase says whether address can be the address of an API of a
 // provider that a course or a student names: https; a server by its name,
 // with a dot and a last part of letters, so no number such as 127.0.0.1
