@@ -76,6 +76,8 @@ jobs:
           grep -q "^Files with scanned pages ($OCR): 3 pages" work/summary.txt
           grep -rqE "7 ?일" work/text
           grep -q "17:00" work/text/*.md
+          # a line of the Korean scan that EasyOCR is less than 0.5 sure of
+          test "$OCR" = rapidocr || grep -q "숙박비.*120,000" work/text/*.md
           # the page of a passage: by meaning and by both
           test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 2
           grep -q 'Exam regulations.pdf</b>, page 1<blockquote>A student who is ill' work/report.html

@@ -7,6 +7,7 @@ before the container loses the network.
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import logging
@@ -23,7 +24,7 @@ WITH_DOCLING = {
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp",
 }
 PLAIN = {".md", ".txt"}
-READER = "1"  # another number reads every file again
+READER = "2"  # another number reads every file again
 
 
 def converter(ocr):
@@ -37,7 +38,14 @@ def converter(ocr):
     # Both would keep their models outside the volume, where the next
     # container, without the network, does not find them.
     if ocr == "easyocr":
-        options.ocr_options = EasyOcrOptions(lang=["ko", "en"], model_storage_directory=str(MODELS / "easyocr"))
+        import easyocr
+
+        # Without a graphics card it would shrink its model (quantize), and on
+        # ARM (a Mac) the shrunk one reads nonsense. It is no faster either.
+        easyocr.Reader = functools.partial(easyocr.Reader, quantize=False)
+        # Docling drops lines that EasyOCR is less than 0.5 sure of, without a
+        # word; in the test that took right lines with it.
+        options.ocr_options = EasyOcrOptions(lang=["ko", "en"], confidence_threshold=0.2, model_storage_directory=str(MODELS / "easyocr"))
     else:
         options.ocr_options = RapidOcrOptions(lang=["korean"], rapidocr_params={"Global.model_root_dir": str(MODELS / "rapidocr")})
     options.accelerator_options = AcceleratorOptions(num_threads=os.cpu_count() or 4)
