@@ -13,7 +13,10 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-FONT = "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"
+FONT = next(f for f in (
+    "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
+    "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
+) if Path(f).exists())
 out = Path(sys.argv[1])
 (out / "rules").mkdir(parents=True, exist_ok=True)
 pdfmetrics.registerFont(TTFont("Nanum", FONT))

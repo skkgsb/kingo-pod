@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import resource
 import time
 import unicodedata
 from pathlib import Path
@@ -108,7 +109,8 @@ def main():
     import torch
 
     state = WORK / "files.json"
-    before = json.loads(state.read_text(encoding="utf-8"))["files"] if state.exists() else {}
+    last = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+    before = last.get("files", {})
     now, conv = {}, None
     paths = sorted(p for p in DOCS.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(DOCS).parts))
     for i, path in enumerate(paths, 1):
@@ -144,7 +146,10 @@ def main():
     for old in (WORK / "text").glob("*.md"):
         if old.stem not in now or "error" in now[old.stem] or "skipped" in now[old.stem]:
             old.unlink()
-    state.write_text(json.dumps({"ocr": args.ocr, "gpu": torch.cuda.is_available(), "files": now}, ensure_ascii=False, indent=1), encoding="utf-8")
+    memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    state.write_text(json.dumps({
+        "ocr": args.ocr, "gpu": torch.cuda.is_available(), "memory": max(memory, last.get("memory", 0)), "files": now,
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 main()

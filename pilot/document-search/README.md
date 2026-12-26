@@ -4,7 +4,7 @@ Does hybrid search find the right pages in real documents, also in Korean
 and in scans? This pilot answers that before kingo-pod gets an app for it.
 [Docling](https://github.com/docling-project/docling) reads the documents,
 [qmd](https://github.com/tobi/qmd) searches them, both in Podman on one
-Linux computer.
+computer: Linux, or a Mac.
 
 **Get it:**
 
@@ -15,6 +15,8 @@ git clone -b pilot/document-search https://github.com/skkgsb/kingo-pod ~/documen
 **Put 20 to 50 documents into a folder of their own,** also scans. It reads
 PDF, Word, PowerPoint, Excel, pictures, web pages, Markdown and text. HWP
 files and the old Word format are not supported yet; the report names them.
+Copy the files; do not name a OneDrive or iCloud folder itself, because some
+of its files may be online only.
 
 **Run it once, and it makes the file for your questions:**
 
@@ -42,6 +44,13 @@ The documents, their text, the index and the report. The containers have the
 internet only to fetch their models, before they see a document. The folder
 is mounted read-only.
 
+## On a Mac
+
+**Stop the apps of kingo-pod first,** with `kp down`: the pilot shares their
+memory, and it wants 6 GB. `run.sh` says so when Podman's machine has less.
+The containers cannot use the graphics part of a Mac's processor, so a Mac
+reads and searches with the processor alone.
+
 ## The graphics card
 
 Podman reaches an NVIDIA card through NVIDIA's container toolkit. On Ubuntu:
@@ -56,8 +65,9 @@ Without a graphics card: `CPU=1 ./run.sh ~/pilot-documents`.
 ## Take it away again
 
 ```sh
-podman volume rm document-search-pilot-docling document-search-pilot-models; podman rmi localhost/document-search-pilot:qmd-2.9.0; podman images | grep docling-serve
+podman volume rm document-search-pilot-docling document-search-pilot-qmd; podman rmi localhost/document-search-pilot:qmd-2.9.0; podman images | grep docling-serve
 ```
 
+The volume `document-search-pilot-qmd` holds the text of your documents.
 Then delete the folder `~/document-search-pilot`, and with `podman rmi` the
 Docling image that the last command names.

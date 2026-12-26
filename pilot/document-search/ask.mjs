@@ -4,12 +4,12 @@
 // names or text of the documents.
 import { spawn, execFileSync } from "node:child_process";
 import { cpus } from "node:os";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 const nfc = (s) => s.normalize("NFC");
-const { files, gpu: readGpu, ocr } = JSON.parse(readFileSync("/work/files.json", "utf8"));
+const { files, gpu: readGpu, ocr, memory: readMemory } = JSON.parse(readFileSync("/work/files.json", "utf8"));
 const index = JSON.parse(readFileSync("/work/index.json", "utf8"));
 const questions = nfc(readFileSync("/questions.txt", "utf8")).split("\n")
   .map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
@@ -99,6 +99,10 @@ for (const [i, { q, want }] of questions.entries()) {
   rows.push(row);
   console.log(`  ${i + 1}/${questions.length} ${q}`);
 }
+// the most memory that qmd's processes had, in bytes
+const memory = readdirSync("/proc").filter((p) => /^\d+$/.test(p) && Number(p) !== process.pid).reduce((sum, p) => {
+  try { return sum + 1024 * Number(readFileSync(`/proc/${p}/status`, "utf8").match(/VmHWM:\s+(\d+)/)?.[1] ?? 0); } catch { return sum; }
+}, 0);
 server.kill();
 
 let device = "no";
@@ -127,6 +131,7 @@ const lines = [
   `Not read, with an error: ${count(all.filter((f) => f.error))}`,
   `Files with scanned pages (${ocr}): ${rate(scanned)}`,
   `Files without: ${rate(others)}`,
+  `Memory at most: ${(readMemory / 1e9).toFixed(1)} GB for reading, ${(memory / 1e9).toFixed(1)} GB for searching`,
   `Index: ${index.seconds.toFixed(0)} s for ${sum(read, "characters")} characters`,
   `Questions: ${rows.length}, ${asked.length} of them with the file that has the answer`,
   "",
