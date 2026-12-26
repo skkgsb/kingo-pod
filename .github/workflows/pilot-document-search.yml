@@ -6,10 +6,6 @@ on:
   push:
     branches: ["pilot/document-search"]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -23,11 +19,16 @@ jobs:
           - { os: ubuntu-24.04, ocr: rapidocr }
           - { os: ubuntu-24.04-arm, ocr: easyocr }
           # a Mac with Podman's machine; GitHub's Macs with Apple's
-          # processor cannot run one, so that part is the job above
-          - { os: macos-15-intel, ocr: easyocr }
+          # processor cannot run one, so that part is the job above. It is
+          # slow (40 minutes for the images alone), so it gets hours, and a
+          # push does not cancel it
+          - { os: macos-15-intel, ocr: easyocr, minutes: 300 }
     name: pilot (${{ matrix.os }}, ${{ matrix.ocr }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    timeout-minutes: ${{ matrix.minutes || 40 }}
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.os }}-${{ matrix.ocr }}
+      cancel-in-progress: ${{ !matrix.minutes }}
     env:
       OCR: ${{ matrix.ocr }}
     defaults:

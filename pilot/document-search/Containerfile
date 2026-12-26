@@ -1,9 +1,16 @@
-# qmd, with what its model runner needs to reach a graphics card (Vulkan)
+# qmd, with what its model runner needs to reach a graphics card (Vulkan).
+# On ARM (a Mac), one of its parts has no ready binary, so it is compiled in
+# a stage of its own, and the compiler stays out of the image.
+FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 make g++
+RUN npm install -g --no-audit --no-fund @tobilu/qmd@2.9.0
+
 FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 RUN apt-get update && \
 	apt-get install -y --no-install-recommends ca-certificates libgomp1 libvulkan1 libegl1 && \
 	rm -rf /var/lib/apt/lists/*
-RUN npm install -g --no-audit --no-fund @tobilu/qmd@2.9.0 && npm cache clean --force
+COPY --from=build /usr/local/lib/node_modules/@tobilu /usr/local/lib/node_modules/@tobilu
+RUN ln -s ../lib/node_modules/@tobilu/qmd/bin/qmd /usr/local/bin/qmd && qmd --version
 ENV XDG_CACHE_HOME=/index XDG_CONFIG_HOME=/index/config HOME=/index \
 	QMD_EMBED_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf \
 	QMD_GENERATE_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf
