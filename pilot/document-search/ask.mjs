@@ -1,6 +1,6 @@
-// Asks each question of /questions.txt three times: by its words, by its
-// meaning (vectors), and by both, with the best hits put in order by a
-// second model. Writes /work/report.html, and /work/summary.txt without
+// Asks each question of /questions.txt four times: by its words, by its
+// meaning (vectors), by both mixed, and by both with the best hits put in
+// order by a second model, which takes time and memory. Writes /work/report.html, and /work/summary.txt without
 // names or text of the documents.
 import { spawn, execFileSync } from "node:child_process";
 import { cpus } from "node:os";
@@ -80,11 +80,13 @@ function hit(r) {
 }
 
 const lex = (query) => ({ type: "lex", query });
+// the whole question first: it is what the second model compares with
+const mixed = (q) => [lex(plain(q)), { type: "vec", query: plain(q) }, ...wordsOf(q).map(lex)];
 const modes = [
   ["words", (q) => [wordsOf(q).map(lex), false]],
   ["meaning", (q) => [[{ type: "vec", query: plain(q) }], false]],
-  // the whole question first: it is what the second model compares with
-  ["both", (q) => [[lex(plain(q)), { type: "vec", query: plain(q) }, ...wordsOf(q).map(lex)], true]],
+  ["mixed", (q) => [mixed(q), false]],
+  ["both", (q) => [mixed(q), true]],
 ];
 const [warm] = [await search([lex("warm up"), { type: "vec", query: "warm up" }], true)];
 const rows = [];
@@ -145,7 +147,7 @@ const lines = [
 writeFileSync("/work/summary.txt", lines.join("\n") + "\n");
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const title = { words: "By its words", meaning: "By its meaning", both: "By both, put in order" };
+const title = { words: "By its words", meaning: "By its meaning", mixed: "By both, mixed", both: "By both, put in order" };
 const cell = (row, mode) => {
   const { hits, rank } = row.by[mode];
   const place = row.want ? `<p class="${rank ? "yes" : "no"}">${rank ? `the right file is number ${rank}` : "the right file is not in the first 10"}</p>` : "";

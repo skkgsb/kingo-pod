@@ -18,17 +18,12 @@ jobs:
           - { os: ubuntu-24.04, ocr: easyocr }
           - { os: ubuntu-24.04, ocr: rapidocr }
           - { os: ubuntu-24.04-arm, ocr: easyocr }
-          # a Mac with Podman's machine; GitHub's Macs with Apple's
-          # processor cannot run one, so that part is the job above. It is
-          # slow (40 minutes for the images alone), so it gets hours, and a
-          # push does not cancel it
-          - { os: macos-15-intel, ocr: easyocr, minutes: 300 }
     name: pilot (${{ matrix.os }}, ${{ matrix.ocr }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.minutes || 40 }}
+    timeout-minutes: 40
     concurrency:
       group: ${{ github.workflow }}-${{ matrix.os }}-${{ matrix.ocr }}
-      cancel-in-progress: ${{ !matrix.minutes }}
+      cancel-in-progress: true
     env:
       OCR: ${{ matrix.ocr }}
     defaults:
@@ -36,18 +31,10 @@ jobs:
         working-directory: pilot/document-search
     steps:
       - uses: actions/checkout@v7
-      - name: Podman (Linux)
-        if: runner.os == 'Linux'
+      - name: Podman
         run: |
           ../../test/apps/podman-setup.sh
           sudo apt-get install -y -q fonts-nanum
-      - name: Podman (Mac)
-        if: runner.os == 'macOS'
-        run: |
-          df -h / | tail -1; sysctl hw.memsize hw.ncpu
-          curl -fsSL -o /tmp/podman.pkg https://github.com/containers/podman/releases/download/v5.4.1/podman-installer-macos-amd64.pkg
-          sudo installer -pkg /tmp/podman.pkg -target /
-          /opt/podman/bin/podman machine init --memory 7168 --cpus 4 --disk-size 40 --now
       - name: made-up documents
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx openpyxl pillow
@@ -79,10 +66,10 @@ jobs:
           # a line of the Korean scan that EasyOCR is less than 0.5 sure of
           test "$OCR" = rapidocr || grep -q "숙박비.*120,000" work/text/*.md
           # the page of a passage: by meaning and by both
-          test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 2
+          test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 3
           grep -q 'Exam regulations.pdf</b>, page 1<blockquote>A student who is ill' work/report.html
-          # both, in the first 3: at least 8 of the 9
-          awk '/^both /{ if ($3 < 8) exit 1; found = 1 } END { if (!found) exit 1 }' work/summary.txt
+          # both ways of both, in the first 3: at least 8 of the 9
+          awk '/^(mixed|both) /{ if ($3 < 8) exit 1; found++ } END { if (found != 2) exit 1 }' work/summary.txt
           if grep -qi "travel\|출장\|library" work/summary.txt; then echo "names in the summary"; exit 1; fi
       - name: a second time reads only what changed
         run: |

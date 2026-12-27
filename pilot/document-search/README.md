@@ -30,7 +30,9 @@ again. The first time, it downloads about 5 GB, and with a graphics card
 about 8 GB.
 
 **Read the report,** `work/report.html`: for each question the best hits by
-words, by meaning and by both. It holds passages from your documents.
+words, by meaning, by both mixed, and by both put in order by a second
+model. That model needs over 2 GB of memory more, so the question is whether
+it finds more. The report holds passages from your documents.
 `work/summary.txt` has only numbers.
 
 **Scanned pages read badly?** EasyOCR reads them. Try the other program,
