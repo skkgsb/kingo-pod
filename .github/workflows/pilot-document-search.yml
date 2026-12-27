@@ -67,7 +67,7 @@ jobs:
           grep -qE "숙박비.*120, ?000" work/text/*.md
           # the page of a passage: by meaning and by both
           test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 2
-          grep -q 'Exam regulations.pdf</b>, page 1<blockquote>A student who is ill' work/report.html
+          grep -A1 'Exam regulations.pdf</b>, page 1<blockquote>## Exam regulations' work/report.html | grep -q '^A student who is ill'
           # by both, in the first 3: at least 8 of the 9
           awk '/^both /{ if ($3 < 8) exit 1; found++ } END { if (found != 1) exit 1 }' work/summary.txt
           if grep -qi "travel\|출장\|library" work/summary.txt; then echo "names in the summary"; exit 1; fi
