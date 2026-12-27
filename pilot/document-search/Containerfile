@@ -13,8 +13,10 @@ COPY --from=build /usr/local/lib/node_modules/@tobilu /usr/local/lib/node_module
 RUN ln -s ../lib/node_modules/@tobilu/qmd/bin/qmd /usr/local/bin/qmd && qmd --version
 ENV XDG_CACHE_HOME=/index XDG_CONFIG_HOME=/index/config HOME=/index \
 	QMD_EMBED_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf \
-	QMD_GENERATE_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf
+	QMD_GENERATE_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf \
+	QMD_RERANK_MODEL=hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf \
+	INDEX_PATH=/index/qmd/pages.sqlite
 # The first model knows Korean (qmd's own default is made for English). The
-# second would rewrite the questions; here, as with an agent, nobody asks
-# for it, and with the same name qmd pull does not get another GB.
+# others would rewrite the questions and put the hits in order; here nobody
+# asks for them, and with the same name qmd pull does not get another 2 GB.
 COPY index.mjs ask.mjs /pilot/

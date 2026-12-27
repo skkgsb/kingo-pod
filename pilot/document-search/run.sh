@@ -10,7 +10,7 @@
 # documents have no network, and the folder is mounted read-only.
 #
 #   CPU=1 ./run.sh …      without the graphics card
-#   OCR=rapidocr ./run.sh …  the other program for scanned pages (easyocr)
+#   OCR=easyocr ./run.sh …  the other program for scanned pages (rapidocr)
 #   ALL=1 ./run.sh …      also a folder with more than 200 files
 # It runs on Linux and on a Mac (with its bash 3.2, in Podman's machine).
 set -euo pipefail
@@ -21,7 +21,7 @@ work=$here/work
 questions=$here/questions.txt
 mac=
 [ "$(uname)" != Darwin ] || mac=1
-ocr=${OCR:-easyocr}
+ocr=${OCR:-rapidocr}
 docling_cpu=quay.io/docling-project/docling-serve-cpu:v1.43.0@sha256:1e16b2a58b0c54aece1b2fbed1f6fa6c9934d6b35222fd4678dd4f92aaecb731
 docling_gpu=quay.io/docling-project/docling-serve-cu13:v1.43.0@sha256:60e967bb55bd046744fdeae6a6115215751f24ee69ac2f169c5cba121cd9a3c2
 search=localhost/document-search-pilot:qmd-2.9.0

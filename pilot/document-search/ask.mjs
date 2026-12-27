@@ -1,10 +1,9 @@
-// Asks each question of /questions.txt four times: by its words, by its
-// meaning (vectors), by both mixed, and by both with the best hits put in
-// order by a second model, which takes time and memory. Writes /work/report.html, and /work/summary.txt without
-// names or text of the documents.
-import { spawn, execFileSync } from "node:child_process";
+// Asks each question of /questions.txt three times: by its words, by its
+// meaning (vectors), and by both in turns. Writes /work/report.html, and
+// /work/summary.txt without names or text of the documents.
+import { execFileSync } from "node:child_process";
 import { cpus } from "node:os";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -37,79 +36,84 @@ const wordsOf = (q) => {
 };
 const plain = (q) => q.replace(/["\-]/g, " ").replace(/\s+/g, " ").trim();
 
-const base = "http://127.0.0.1:8181";
-const server = spawn("qmd", ["mcp", "--http", "--port", "8181"], {
-  stdio: ["ignore", "ignore", "pipe"],
-  env: { ...process.env, QMD_HOST: "127.0.0.1" }, // "localhost" can mean ::1
-});
-let log = "";
-server.stderr.on("data", (d) => { log = (log + d).slice(-4000); });
-const stop = (why) => { console.error(`${why}\n${log}`); server.kill(); process.exit(1); };
-for (let i = 0; ; i++) {
-  try { if ((await fetch(`${base}/health`)).ok) break; } catch {}
-  if (i > 120) stop("qmd's server did not start.");
-  await new Promise((r) => setTimeout(r, 500));
-}
+// qmd's own mixing counts each word of a question like the whole question, and
+// its passage is the one with the same words, not the one that fits. So the
+// pilot takes the two plain lists of its library and mixes them itself.
+const root = execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
+const { createStore } = await import(pathToFileURL(`${root}/@tobilu/qmd/dist/index.js`));
+const store = await createStore({ dbPath: process.env.INDEX_PATH });
 
-async function search(searches, rerank) {
-  const start = Date.now();
-  const r = await fetch(`${base}/query`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ searches, rerank, limit: 10, candidateLimit: 20 }),
-    signal: AbortSignal.timeout(280_000),
-  });
-  if (!r.ok) stop(`qmd's server: ${r.status} ${await r.text()}`);
-  return { seconds: (Date.now() - start) / 1000, hits: (await r.json()).results.map(hit) };
-}
-
-// a hit of qmd as a file of the student's: the passage from the line that
-// qmd names on, up to the end of its page, and that page
+// a hit of qmd as a page of the student's file, with the passage
+const found = (r, at) => {
+  const [, id, page] = r.filepath.match(/([0-9a-f]{12})-(\d+)\.md$/);
+  return { key: `${id}-${page}`, name: files[id]?.name ?? id, page: Number(page), at };
+};
 const texts = new Map();
-const mark = /^<!-- page (\d+) -->$/;
-function hit(r) {
-  const id = r.file.match(/([0-9a-f]{12})\.md$/)?.[1];
-  if (!texts.has(id)) texts.set(id, readFileSync(`/work/text/${id}.md`, "utf8").split("\n"));
-  const lines = texts.get(id);
-  const says = (l, i) => i > 0 && l.trim() && !mark.test(l); // line 0 is the file's name
-  let from = lines.findIndex((l, i) => i >= r.line - 1 && says(l, i));
-  if (from < 0) from = lines.findIndex(says);
-  const page = lines.slice(0, from).findLast((l) => mark.test(l))?.match(mark)[1];
-  const next = lines.findIndex((l, i) => i > from && mark.test(l));
-  const text = lines.slice(from, next < 0 ? undefined : next).filter((l) => l.trim()).join("\n");
-  return { name: files[id]?.name ?? id, page: Number(page ?? 0), text };
+const pageText = (key) => {
+  if (!texts.has(key)) texts.set(key, readFileSync(`/work/text/${key}.md`, "utf8"));
+  return texts.get(key);
+};
+const withText = (h) => {
+  const text = pageText(h.key);
+  const body = text.indexOf("\n") + 1; // the first line is the file's name
+  const from = Math.max(body, text.lastIndexOf("\n", h.at) + 1);
+  return { ...h, text: text.slice(from).split("\n").filter((l) => l.trim()).join("\n") };
+};
+
+async function byMeaning(q) {
+  return (await store.searchVector(plain(q), { limit: 20 })).map((r) => found(r, r.chunkPos ?? 0));
+}
+// each word on its own; a page counts more the more of the words it has, and
+// the higher they put it
+async function byWords(q) {
+  const score = new Map();
+  for (const word of wordsOf(q)) {
+    const hits = await store.searchLex(word, { limit: 20 });
+    for (const [i, r] of hits.entries()) {
+      const h = found(r, 0);
+      if (!score.has(h.key)) score.set(h.key, { ...h, points: 0, at: Math.max(0, pageText(h.key).toLowerCase().indexOf(word.toLowerCase())) });
+      score.get(h.key).points += 1 / (61 + i);
+    }
+  }
+  return [...score.values()].sort((a, b) => b.points - a.points);
+}
+// in turns: one by meaning, one by words. Meaning finds what a question asks
+// in other words, words find a number or a name; no weight suits both.
+const inTurns = (a, b) => {
+  const out = new Map();
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    for (const h of [a[i], b[i]]) if (h && !out.has(h.key)) out.set(h.key, h);
+  }
+  return [...out.values()];
+};
+const modes = [
+  ["words", byWords],
+  ["meaning", byMeaning],
+  ["both", async (q) => inTurns(await byMeaning(q), await byWords(q))],
+];
+async function search(how, q) {
+  const start = Date.now();
+  const hits = (await how(q)).slice(0, 10);
+  return { seconds: (Date.now() - start) / 1000, hits: hits.map(withText) };
 }
 
-const lex = (query) => ({ type: "lex", query });
-// the whole question first: it is what the second model compares with
-const mixed = (q) => [lex(plain(q)), { type: "vec", query: plain(q) }, ...wordsOf(q).map(lex)];
-const modes = [
-  ["words", (q) => [wordsOf(q).map(lex), false]],
-  ["meaning", (q) => [[{ type: "vec", query: plain(q) }], false]],
-  ["mixed", (q) => [mixed(q), false]],
-  ["both", (q) => [mixed(q), true]],
-];
-const [warm] = [await search([lex("warm up"), { type: "vec", query: "warm up" }], true)];
+const warm = await search(byMeaning, "warm up");
 const rows = [];
 for (const [i, { q, want }] of questions.entries()) {
   const row = { q, want, by: {} };
   for (const [mode, how] of modes) {
-    const [searches, rerank] = how(q);
-    const r = searches.length ? await search(searches, rerank) : { seconds: 0, hits: [] };
+    const r = await search(how, q);
     r.rank = want ? r.hits.findIndex((h) => h.name.toLowerCase().includes(want)) + 1 : 0;
     row.by[mode] = r;
   }
   rows.push(row);
   console.log(`  ${i + 1}/${questions.length} ${q}`);
 }
-// the most memory that qmd's processes had, in bytes
-const memory = readdirSync("/proc").filter((p) => /^\d+$/.test(p) && Number(p) !== process.pid).reduce((sum, p) => {
-  try { return sum + 1024 * Number(readFileSync(`/proc/${p}/status`, "utf8").match(/VmHWM:\s+(\d+)/)?.[1] ?? 0); } catch { return sum; }
-}, 0);
-server.kill();
+const memory = 1024 * Number(readFileSync("/proc/self/status", "utf8").match(/VmHWM:\s+(\d+)/)[1]);
+await store.close();
 
 let device = "no";
 try {
-  const root = execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
   const from = createRequire(pathToFileURL(`${root}/@tobilu/qmd/package.json`));
   const { getLlama } = await import(pathToFileURL(from.resolve("node-llama-cpp")));
   const llama = await getLlama({ build: "never", logLevel: "error" });
@@ -147,7 +151,7 @@ const lines = [
 writeFileSync("/work/summary.txt", lines.join("\n") + "\n");
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const title = { words: "By its words", meaning: "By its meaning", mixed: "By both, mixed", both: "By both, put in order" };
+const title = { words: "By its words", meaning: "By its meaning", both: "By both, in turns" };
 const cell = (row, mode) => {
   const { hits, rank } = row.by[mode];
   const place = row.want ? `<p class="${rank ? "yes" : "no"}">${rank ? `the right file is number ${rank}` : "the right file is not in the first 10"}</p>` : "";

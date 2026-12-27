@@ -29,16 +29,33 @@ a part of the name of the file that has the answer. Then run the same line
 again. The first time, it downloads about 5 GB, and with a graphics card
 about 8 GB.
 
-**Read the report,** `work/report.html`: for each question the best hits by
-words, by meaning, by both mixed, and by both put in order by a second
-model. That model needs over 2 GB of memory more, so the question is whether
-it finds more. The report holds passages from your documents.
-`work/summary.txt` has only numbers.
+**Read the report,** `work/report.html`: for each question the best pages by
+words, by meaning, and by both in turns, which is how the app would search.
+The report holds passages from your documents. `work/summary.txt` has only
+numbers.
 
-**Scanned pages read badly?** EasyOCR reads them. Try the other program,
-RapidOCR: `OCR=rapidocr ./run.sh ~/pilot-documents`. In the made-up Korean
-scan of the test, EasyOCR made two small mistakes, one of them in a number;
-RapidOCR lost most of one page. Check a number from a scan in the original.
+**Scanned pages read badly?** RapidOCR reads them, and they must stand
+upright: a page that was scanned upside down is not read. The other program,
+EasyOCR, is about five times slower: `OCR=easyocr ./run.sh ~/pilot-documents`.
+Check a number from a scan in the original.
+
+## What the test with public documents showed
+
+155 short documents of Korean authorities (634 pages, 194 questions) from
+[SDS KoPub VDR](https://huggingface.co/datasets/SamsungSDS-Research/SDS-KoPub-VDR-Benchmark),
+on a Mac's processor without its graphics part, 27 December 2026:
+
+| | hit 1 | hits 1 to 3 | hits 1 to 10 |
+|---|---|---|---|
+| a question: the right document | 91% | 99% | 100% |
+| a question: the right page | 63% | 89% | 98% |
+| only a rare number or name (115): the right document | 21% | 83% | 92% |
+
+- A dense scanned page took 2.5 seconds, and 96% of its text came out right
+  (31 of the documents, 125 pages).
+- The index took 1.3 seconds a page.
+- The questions of the dataset were written by a model and checked by people.
+  Real questions, and Word, Excel and PowerPoint, are what this pilot is for.
 
 ## What stays on the computer
 

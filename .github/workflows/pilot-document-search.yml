@@ -15,9 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, ocr: easyocr }
           - { os: ubuntu-24.04, ocr: rapidocr }
-          - { os: ubuntu-24.04-arm, ocr: easyocr }
+          - { os: ubuntu-24.04, ocr: easyocr }
+          - { os: ubuntu-24.04-arm, ocr: rapidocr }
     name: pilot (${{ matrix.os }}, ${{ matrix.ocr }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -63,13 +63,13 @@ jobs:
           grep -q "^Files with scanned pages ($OCR): 3 pages" work/summary.txt
           grep -rqE "7 ?일" work/text
           grep -q "17:00" work/text/*.md
-          # a line of the Korean scan that EasyOCR is less than 0.5 sure of
-          test "$OCR" = rapidocr || grep -q "숙박비.*120,000" work/text/*.md
+          # a line of the Korean scan, with or without its spaces
+          grep -qE "숙박비.*120, ?000" work/text/*.md
           # the page of a passage: by meaning and by both
-          test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 3
+          test "$(grep -o 'Travel rules 2026.pdf</b>, page 2<blockquote>In Seoul' work/report.html | wc -l)" -ge 2
           grep -q 'Exam regulations.pdf</b>, page 1<blockquote>A student who is ill' work/report.html
-          # both ways of both, in the first 3: at least 8 of the 9
-          awk '/^(mixed|both) /{ if ($3 < 8) exit 1; found++ } END { if (found != 2) exit 1 }' work/summary.txt
+          # by both, in the first 3: at least 8 of the 9
+          awk '/^both /{ if ($3 < 8) exit 1; found++ } END { if (found != 1) exit 1 }' work/summary.txt
           if grep -qi "travel\|출장\|library" work/summary.txt; then echo "names in the summary"; exit 1; fi
       - name: a second time reads only what changed
         run: |
