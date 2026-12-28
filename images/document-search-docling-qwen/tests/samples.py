@@ -75,6 +75,11 @@ pdf("Exam regulations.pdf", [
     ["Exam regulations", "A student who is ill hands in a certificate within three days.", "The make-up exam takes place in the last week of the term."],
     ["Grades", "At most 35 percent of a class can get an A.", "Appeals are possible within one week."],
 ])
+# a sentence that goes on after the end of its page
+pdf("Archive.pdf", [
+    ["The archive of the school", "The archive is on the first floor behind the copy machine, and", "it is open on Tuesdays from nine to eleven. The keys are kept by the"],
+    ["secretary of the dean, in the red cabinet next to the window, and", "a second pair is with the guard at the main gate."],
+])
 pdf("Lab safety.pdf", [["Lab safety", "Wear glasses at all times.", "Food is not allowed in the lab.", "The next extinguisher hangs beside the door."]])
 pdf("장학금 규정.pdf", [["장학금 규정", "성적 장학금은 평점 3.8 이상인 학생에게 지급됩니다.", "신청 기간은 매년 2월과 8월입니다."]])
 
@@ -125,7 +130,7 @@ for n in range(1, 101):
                 c.drawString(65 + 90 * x, 144 + 16 * y, random.choice(nouns) if x == 0 else str(random.randint(1, 9999)))
     c.showPage()
 c.save()
-out, chair = course, out
+out = course
 scan("Long scan.pdf", [[f"Letter {n}", *[line()[:70] for _ in range(24)], *(["The violin of the dean is kept in room 5021."] if n == 17 else [])] for n in range(1, 25)])
 w = Workbook()
 w.active.title = "Simulation"

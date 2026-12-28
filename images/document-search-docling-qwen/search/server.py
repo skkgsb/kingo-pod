@@ -18,9 +18,9 @@ from starlette.responses import JSONResponse
 from .access import Access
 from .embedder import Embedder
 from .find import search
-from .folder import nfc
 from .status import summary
 from .store import broken
+from .text import nfc
 from .worker import Worker
 
 PORT = 8080
@@ -45,16 +45,21 @@ def token(headers):
 def places(ctx, folder):
     """The folders to search, [(name, Store)], and what to say when there are
     none. A folder of somebody else is one that does not exist."""
-    mine = {id: name for id, name in (access.of(token(ctx.headers)) or {}).items() if id in worker.stores}
-    chosen = [(name, worker.stores[id]) for id, name in mine.items() if folder in ("", name)]
+    mine = [(name, worker.stores[id]) for name, id in (access.of(token(ctx.headers)) or {}).items() if id in worker.stores]
+    chosen = [(name, store) for name, store in mine if folder in ("", name)]
     if chosen:
         return chosen, ""
-    names = ", ".join(mine.values())
+    names = ", ".join(name for name, _ in mine)
     return [], f"There is no folder {folder!r}. The folders are: {names}" if names else "This project has no folder with documents to search. The user chooses them with: kp projects"
 
 
 def where(folder, file, unit, number, of=0):
-    return f"{folder} / {file}" + (f", {unit} {number}" if number else "") + (f" of {of}" if of else "")
+    return f"{folder} / {file}, {unit} {number}" + (f" of {of}" if of else "")
+
+
+def some(items, separator=", "):
+    """The first five."""
+    return separator.join(items[:5]) + (f"{separator}…" if len(items) > 5 else "")
 
 
 def missing(chosen):
@@ -64,13 +69,19 @@ def missing(chosen):
     for name, store in chosen:
         with store.reader() as db:
             s = summary(db)
-        say = [s["away"]] if s["away"] else []
+        say = []
+        if "" in s["closed"]:
+            say.append(f"it cannot be opened now ({s['closed']['']}), so what is new in it is missing")
+        elif s["closed"]:
+            say.append(f"these cannot be opened now, so what is new in them is missing: {some(list(s['closed']))}")
+        elif not s["looked"]:
+            say.append("it was not looked at yet since the start, so what is new in it is missing")
         if s["waiting"]:
             say.append(f"{s['waiting']} documents are not read yet, ask again later")
         if s["unsupported"]:
             say.append("kinds it cannot read: " + ", ".join(f"{kind or 'without an ending'} {n}" for kind, n in s["unsupported"].items()))
         if s["errors"]:
-            say.append(f"{len(s['errors'])} with a problem: " + "; ".join(f"{f} ({note})" for f, note in s["errors"][:5]) + ("; …" if len(s["errors"]) > 5 else ""))
+            say.append(f"{len(s['errors'])} with a problem: " + some([f"{file} ({note})" for file, note in s["errors"]], "; "))
         if say:
             out.append(f"- {name}: {'. '.join(say)}")
     return "\n\nNot in the index:\n" + "\n".join(out) if out else ""
@@ -82,7 +93,7 @@ def find(chosen, query, results):
         return "Nothing was found." + missing(chosen)
     out = ["The passages that come closest. They need not hold the answer."]
     for n, h in enumerate(hits, 1):
-        also = f"\n(the same page is in: {', '.join(h.also[:5])}{' …' if len(h.also) > 5 else ''})" if h.also else ""
+        also = f"\n(the same page is in: {some(h.also)})" if h.also else ""
         out.append(f"[{n}] {where(h.folder, h.file, h.unit, h.number)}{also}\n{h.text}")
     return "\n\n".join(out) + missing(chosen)
 
@@ -116,26 +127,22 @@ def show(chosen, file, pages):
         first, last = pages_of(pages)
     except ValueError:
         return f"pages is a number or a range such as 3-7, not {pages!r}"
-    found = []
+    found = {}
     for folder, store in chosen:
-        for name in {file, file.removeprefix(folder + " / ")}:
-            with store.reader() as db:
-                if db.execute("SELECT 1 FROM files WHERE name = ? AND live = 1", (name,)).fetchone():
-                    found.append((folder, store, name))
-    if len(found) > 1:
-        return "Several folders have it. Give the name with its folder: " + ", ".join(f"{folder} / {name}" for folder, _, name in found)
-    for folder, store, name in found:
         with store.reader() as db:
             db.execute("BEGIN")  # the row and its pages belong together
-            if row := db.execute("SELECT id, unit, count, upto, state, note FROM files WHERE name = ? AND live = 1", (name,)).fetchone():
-                return text_of(db, folder, name, row, first, last)
-    return f"There is no document {file!r}. Give its name as search does."
+            for name in {file, file.removeprefix(folder + " / ")}:
+                if row := db.execute("SELECT id, unit, count, upto, state, note FROM files WHERE name = ? AND live = 1", (name,)).fetchone():
+                    found[f"{folder} / {name}"] = text_of(db, folder, name, row, first, last)
+    if len(found) > 1:
+        return f"Several folders have it. Give the name with its folder: {', '.join(found)}"
+    return next(iter(found.values()), f"There is no document {file!r}. Give its name as search does.")
 
 
 def text_of(db, folder, name, row, first, last):
     id, unit, count, upto, state, note = row
-    if state in ("read", "partly", "reading"):
-        if state == "reading":
+    if state == "read" or upto and state != "error":
+        if state == "waiting":
             note = f"only {unit}s 1 to {upto} are read so far. {note}"
         out, size = [], 0
         for number, body in db.execute("SELECT number, body FROM pages WHERE file = ? AND number BETWEEN ? AND ? ORDER BY number", (id, first, last)):
@@ -186,7 +193,6 @@ async def health(_):
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    embedder.start()
     access.load()
     worker.start()
     app = Token(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0"))

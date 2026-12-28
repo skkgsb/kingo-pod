@@ -6,62 +6,72 @@ import errno
 import hashlib
 import os
 import stat
-import unicodedata
 from typing import NamedTuple
+
+from .reader import KINDS, kind_of
+from .text import nfc
+
+FOLDER = os.O_RDONLY | os.O_DIRECTORY
+GONE = {errno.ENOTDIR, errno.ELOOP, errno.ENOENT}  # since the look, or a link now
+DEEP = 40  # folders in each other
 
 
 class File(NamedTuple):
     path: str  # below the folder, as the file system writes it
-    size: int
-    changed: int  # when, in nanoseconds
-
-
-def nfc(text):
-    """A Mac may write ü and 한 as several characters; here they are one."""
-    return unicodedata.normalize("NFC", text)
+    size: int = 0
+    changed: int = 0  # when, in nanoseconds
 
 
 def look(root):
-    """({name: File}, what in it could not be opened: "" for the folder itself,
-    "rules/" for one in it). Raises OSError when it is not there."""
-    found, closed = {}, set()
+    """({name: File}, {what could not be opened: why}), with "" for the folder
+    itself and "rules/" for one in it."""
+    found, closed = {}, {}
 
-    def fail(e):
-        raise e
+    def walk(fd, below):
+        for entry in sorted(os.scandir(fd), key=lambda e: e.name):
+            if entry.name.startswith((".", "~$")):  # ~$: Office has a document open
+                continue
+            path = below + entry.name
+            name = nfc(path)
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    name += "/"
+                    if below.count("/") == DEEP:
+                        raise OSError("too many folders in each other")
+                    inner = os.open(entry.name, FOLDER | os.O_NOFOLLOW, dir_fd=fd)
+                    try:
+                        walk(inner, path + "/")
+                    finally:
+                        os.close(inner)
+                elif entry.is_file(follow_symlinks=False):
+                    if kind_of(name) in KINDS:
+                        s = entry.stat(follow_symlinks=False)
+                        found.setdefault(name, File(path, s.st_size, s.st_mtime_ns))
+                    else:  # only counted: no need to ask a slow shared folder
+                        found.setdefault(name, File(path))
+            except OSError as e:
+                if e.errno not in GONE:
+                    closed[name] = e.strerror or str(e)
 
-    os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))  # one that is gone is no empty one
-    for at, folders, files, fd in os.fwalk(root, onerror=fail, follow_symlinks=False):
-        below = os.path.relpath(at, root) + "/" if at != str(root) else ""
-        folders[:] = sorted(f for f in folders if not f.startswith("."))
-        for name in list(folders):
-            try:
-                os.close(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd))
-            except OSError as e:
-                folders.remove(name)
-                if e.errno not in (errno.ENOTDIR, errno.ELOOP, errno.ENOENT):  # a link, or gone since
-                    closed.add(nfc(f"{below}{name}/"))
-        for name in files:
-            if name.startswith((".", "~$")):  # ~$: Office has a document open
-                continue
-            try:
-                s = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            except OSError as e:
-                if e.errno != errno.ENOENT:
-                    closed.add(nfc(below))
-                continue
-            if stat.S_ISREG(s.st_mode):
-                found.setdefault(nfc(below + name), File(below + name, s.st_size, s.st_mtime_ns))
-    return found, tuple(sorted(closed))
+    try:
+        top = os.open(root, FOLDER)
+        try:
+            walk(top, "")
+        finally:
+            os.close(top)
+    except OSError as e:
+        return {}, {"": e.strerror or str(e)}
+    return found, closed
 
 
 def copy(root, path, to):
     """Copies a file of the folder and returns its sha256. Each step on the way
     is opened without following a link, however the folder changes meanwhile."""
     *folders, name = path.split("/")
-    at = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    at = os.open(root, FOLDER)
     try:
         for folder in folders:
-            inner = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+            inner = os.open(folder, FOLDER | os.O_NOFOLLOW, dir_fd=at)
             os.close(at)
             at = inner
         file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=at)

@@ -11,10 +11,11 @@ import unicodedata
 import unittest
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
-from search import find, server, text, worker
+from search import find, reader, server, text, worker
 from search.access import Access
 from search.embedder import Refused
 from search.status import summary
@@ -49,6 +50,8 @@ class Pages:
         self.asked = []
 
     def read(self, seconds, path, kind, first, count):
+        if not count:
+            return reader.read(path, kind, first, count)
         self.asked.append((first, count))
         pages = json.loads(Path(path).read_text())
         if pages == "broken":
@@ -56,7 +59,7 @@ class Pages:
         piece = {str(n): pages[n - 1] for n in range(first, min(first + count, len(pages) + 1))}
         return {"error": "bad page"} if "BAD" in piece.values() else {"pages": piece, "of": len(pages)}
 
-    def stop(self):
+    def rest(self):
         pass
 
 
@@ -68,7 +71,7 @@ class Search(unittest.TestCase):
         self.root = Path(self.tmp.name)
         for d in ("folders/a", "folders/b", "data"):
             (self.root / d).mkdir(parents=True)
-        self.allow({"a": "Chair", "b": "Course"}, {"one": ["a"], "both": ["a", "b"], "none": []})
+        self.allow({"one": {"Chair": "a"}, "both": {"Chair": "a", "Course": "b"}, "none": {}})
         self.access = Access(self.root / "access.json")
         self.reader = Pages()
         self.worker = self.new()
@@ -80,9 +83,9 @@ class Search(unittest.TestCase):
         server.access, server.embedder, server.worker = self.access, w.embedder, w
         return w
 
-    def allow(self, folders, tokens):
-        tokens = {hashlib.sha256(t.encode()).hexdigest(): ids for t, ids in tokens.items()}
-        (self.root / "access.new").write_text(json.dumps({"folders": folders, "tokens": tokens}))
+    def allow(self, tokens):
+        tokens = {hashlib.sha256(t.encode()).hexdigest(): folders for t, folders in tokens.items()}
+        (self.root / "access.new").write_text(json.dumps({"tokens": tokens}))
         os.replace(self.root / "access.new", self.root / "access.json")
 
     def put(self, name, content, folder="a"):
@@ -91,25 +94,27 @@ class Search(unittest.TestCase):
         p.write_text(content if isinstance(content, str) else json.dumps(content))
         return p
 
-    def settle(self, looks=2):
-        for _ in range(looks):
+    def look(self, times=2):
+        for _ in range(times):
             self.worker.look()
-        while task := self.worker.next():
-            self.worker.on(task[1], self.worker.step, *task)
-        self.worker.rest()
+
+    def steps(self, times):
+        for _ in range(times):
+            self.worker.step(*self.worker.next())
+
+    def settle(self, looks=2):
+        self.look(looks)
+        self.worker.work()
+
+    def places(self, token, folder=""):
+        return server.places(SimpleNamespace(headers={"authorization": f"Bearer {token}"}), folder)
 
     def ask(self, question, token="one", folder=""):
-        class Ctx:
-            headers = {"authorization": f"Bearer {token}"}
-
-        chosen, problem = server.places(Ctx, folder)
+        chosen, problem = self.places(token, folder)
         return problem or server.careful(server.find, chosen, question, 8)
 
     def read(self, file, pages="", token="both"):
-        class Ctx:
-            headers = {"authorization": f"Bearer {token}"}
-
-        return server.careful(server.show, server.places(Ctx, "")[0], file, pages)
+        return server.careful(server.show, self.places(token)[0], file, pages)
 
     def state(self, folder="a"):
         with self.worker.stores[folder].reader() as db:
@@ -155,9 +160,9 @@ class Search(unittest.TestCase):
         self.assertIsNone(self.access.of("nobody"))
         self.assertIsNone(self.access.of(""))
         # taken away: at once, and the index goes when nobody uses it
-        self.allow({"a": "Chair"}, {"one": ["a"], "both": ["a"]})
+        self.allow({"one": {"Chair": "a"}, "both": {"Chair": "a"}})
         self.assertNotIn("secret.md", self.ask("guests secret price", "both"))
-        self.worker.look()
+        self.look(1)
         self.assertEqual([p.name for p in (self.root / "data").glob("b.*")], [])
         # a list that cannot be read changes nothing
         (self.root / "access.json").write_text("{")
@@ -172,14 +177,17 @@ class Search(unittest.TestCase):
         # the old text is found until the new one is read
         old.write_text(json.dumps(["The caterer costs 700 won", "Second page"]))
         (self.root / "folders/a/Gone.md").unlink()
-        self.worker.look()
-        self.worker.look()
+        self.look()
         self.assertIn("500 won", self.ask("caterer costs"))
         self.assertIn("1 documents are not read yet", self.ask("caterer costs"))
+        asked = self.worker.embedder.asked
         self.settle(0)
+        self.assertEqual(self.worker.embedder.asked, asked + 1)  # the second page is the same
         self.assertIn("700 won", self.ask("caterer costs"))
         self.assertNotIn("500 won", self.ask("caterer costs"))
         self.assertNotIn("Gone.md", self.ask("old barrier code"))
+        db = self.worker.stores["a"].db
+        self.assertEqual(*(db.execute(f"SELECT count(*) FROM {t}").fetchone() for t in ("passages", "words_docsize")))
         # nothing changed: nothing is read again, also after a new start
         self.reader.asked.clear()
         self.settle()
@@ -217,6 +225,7 @@ class Search(unittest.TestCase):
         self.put("Hopeless.pdf", ["Start", *["BAD"] * 40])
         self.put("Letter.hwp", "x")
         self.put("Empty.pdf", ["", ""])
+        self.put("One.pdf", ["BAD"])
         self.settle()
         s = self.state()
         self.assertEqual(s["unsupported"], {".hwp": 1})
@@ -225,6 +234,7 @@ class Search(unittest.TestCase):
             "Empty.pdf": "no text was found in it",
             "Hopeless.pdf": "not read: page 2, 3, 4, 5, 6 and all after it",
             "Locked.pdf": "it needs a password",
+            "One.pdf": "not read: page 1",
         })
         self.assertIn("Not all of the document is here: not read: page 13", self.read("Book.pdf", "12-14"))
         self.assertIn("no text there. It has 30 pages.\n\nNot all", self.read("Book.pdf", "13"))
@@ -236,8 +246,7 @@ class Search(unittest.TestCase):
         """It holds up nothing: tried three times, then named."""
         self.put("Odd.pdf", ["Start", "UNSPEAKABLE", "End of it"])
         self.put("Other.md", "The guests park in lot C")
-        for _ in range(2):
-            self.worker.look()
+        self.look()
         tries = 0
         while task := self.worker.next():
             try:
@@ -253,7 +262,7 @@ class Search(unittest.TestCase):
         self.put("Rules.pdf", ["A night in Busan", "Trains to Seoul"])
         self.worker.embedder.away = True
         for _ in range(8):
-            self.worker.look()
+            self.look(1)
             while task := self.worker.next():
                 try:
                     self.worker.step(*task)
@@ -267,14 +276,20 @@ class Search(unittest.TestCase):
     def test_changed_while_it_is_read(self):
         """The old pages do not go into the index as the new ones."""
         self.put("Report.pdf", [f"old {i}" for i in range(1, 11)])
-        for _ in range(2):
-            self.worker.look()
-        for _ in range(4):
-            self.worker.step(*self.worker.next())
+        self.look()
+        self.steps(4)
         self.put("Report.pdf", [f"corrected {i}" for i in range(1, 11)])
         self.settle()
         self.assertEqual(self.state()["pages"], 10)
         self.assertNotIn("old", self.read("Report.pdf"))
+        # and each look finds the same new version: it does not begin anew
+        self.put("Report.pdf", [f"new {i}" for i in range(1, 31)])
+        self.reader.asked.clear()
+        self.look()
+        while task := self.worker.next():
+            self.worker.step(*task)
+            self.look(1)
+        self.assertEqual(self.reader.asked, [(1, 10), (11, 10), (21, 10)])
 
     def test_a_long_table(self):
         """Its words are all found, and the model does not work for hours."""
@@ -292,6 +307,13 @@ class Search(unittest.TestCase):
         (hit,) = find.search([("Chair", self.worker.stores["a"])], self.worker.embedder, "policies cafe", 8)
         self.assertIn("policy of the café", hit.text)
 
+    def test_meaning_or_words_first(self):
+        self.put("Room.md", "9B112-west has a projector")
+        self.put("Desk.md", "desk")
+        self.settle()
+        self.assertIn("[1] Chair / Room.md", self.ask("9B112 desk"))
+        self.assertIn("[1] Chair / Desk.md", self.ask("Where is the desk of 9B112?"))
+
     def test_a_damaged_index(self):
         """It is made anew, and the other folders do not wait for it."""
         self.put("open.md", "The guests park in lot C")
@@ -302,7 +324,6 @@ class Search(unittest.TestCase):
             with closing(sqlite3.connect(path)) as db:
                 at = db.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (damaged,)).fetchone()[0]
                 size = db.execute("PRAGMA page_size").fetchone()[0]
-            self.worker = self.new() if found == "question" else self.worker
             with open(path, "r+b") as f:
                 f.seek((at - 1) * size)
                 f.write(b"\xee" * size)
@@ -328,11 +349,10 @@ class Search(unittest.TestCase):
 
     def test_goes_on_after_a_stop(self):
         self.put("Book.pdf", [f"Chapter {i}" for i in range(1, 31)])
-        for _ in range(2):
-            self.worker.look()
-        for _ in range(16):  # the copy, the first ten pages, five of the next
-            self.worker.step(*self.worker.next())
+        self.look()
+        self.steps(16)  # the copy, the first ten pages, five of the next
         self.assertIn("page 3", self.ask("chapter 3"))  # what is read is found already
+        self.assertIn("Not all of the document is here: only pages 1 to 13 are read so far", self.read("Book.pdf"))
         self.reader.asked.clear()
         self.worker = self.new()
         self.settle()
@@ -342,15 +362,11 @@ class Search(unittest.TestCase):
     def test_the_newest_first(self):
         self.put("Book.pdf", [f"Chapter {i}" for i in range(1, 31)])
         os.utime(self.root / "folders/a/Book.pdf", (1, 1))
-        for _ in range(2):
-            self.worker.look()
-        for _ in range(4):
-            self.worker.step(*self.worker.next())
+        self.look()
+        self.steps(4)
         self.put("Today.md", "The meeting is in room 9B112")
-        for _ in range(2):
-            self.worker.look()
-        for _ in range(4):
-            self.worker.step(*self.worker.next())
+        self.look()
+        self.steps(4)
         self.assertIn("Today.md", self.ask("room 9B112"))
         self.settle(0)
         self.assertEqual(self.state()["pages"], 31)
@@ -367,8 +383,7 @@ class Search(unittest.TestCase):
         self.assertNotIn("price", self.ask("secret price"))
         # the folder becomes a link after the look and before the copy
         self.put("real/secret.md", "something new here")
-        for _ in range(2):
-            self.worker.look()
+        self.look()
         (a / "real").rename(a / ".away")
         (a / "real").symlink_to("../b")
         self.worker.step(*self.worker.next())
@@ -394,6 +409,25 @@ class Search(unittest.TestCase):
         self.worker.again = 0
         self.settle()
         self.assertIn("[1] Chair / open.md", self.ask("guests"))
+        self.assertNotIn("Not in the index", self.ask("guests"))
+        # a new version: the old one answers, and the agent hears of it
+        self.put("open.md", "The guests park in the new lot D")
+        worker.F.copy = no
+        self.settle()
+        self.assertIn("lot C", self.ask("guests"))
+        self.assertIn("1 with a problem: open.md (it could not be opened: Permission denied)", self.ask("guests"))
+        # half of it is read, and after a stop it cannot be opened for a while
+        worker.F.copy = copy
+        self.put("Book.pdf", [f"Chapter {i}" for i in range(1, 31)])
+        self.look()
+        self.steps(5)
+        self.worker = self.new()
+        worker.F.copy = no
+        self.settle()
+        worker.F.copy = copy
+        self.worker.again = 0
+        self.settle()
+        self.assertEqual((self.state()["pages"], self.state()["errors"]), (31, []))
 
     def test_a_folder_that_is_away(self):
         self.put("open.md", "The guests park in lot C")
@@ -416,8 +450,7 @@ class Search(unittest.TestCase):
         self.put("in/other.md", "Something else")
         self.settle()
         self.put("in/deep/new.md", "waits")
-        for _ in range(2):
-            self.worker.look()
+        self.look()
         real = os.open  # the build is root, and chmod does not stop root
 
         def no(path, *args, **more):
@@ -433,7 +466,7 @@ class Search(unittest.TestCase):
         finally:
             os.open = real
         self.assertIn("open.md", self.ask("guests"))
-        self.assertIn("cannot be opened, so what is new in them is missing: in/deep", self.ask("guests"))
+        self.assertIn("cannot be opened now, so what is new in them is missing: in/deep/", self.ask("guests"))
         self.assertIn("late.md", self.ask("hold this up"))
         self.settle()
         self.assertIn("new.md", self.ask("waits"))

@@ -4,6 +4,8 @@ question becomes the words to look for."""
 import bisect
 import codecs
 import re
+import unicodedata
+from itertools import accumulate
 
 # A passage holds at most SIZE of the model's tokens (about 300 English words
 # or half a page of Korean), and OVERLAP of them are in the next one too, so
@@ -14,6 +16,11 @@ SIZE, OVERLAP = 450, 70
 
 # Chinese characters, kana and Hangul
 CJK = "\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
+
+
+def nfc(text):
+    """A Mac may write ü and 한 as several characters; here they are one."""
+    return unicodedata.normalize("NFC", text)
 
 
 def decoded(data):
@@ -40,16 +47,9 @@ def cut(text, lengths, size=SIZE, overlap=OVERLAP):
     empty line, then at the end of a line."""
     if len(lengths) <= size:
         return [(0, len(text))] if text.strip() else []
-    ends = []  # where each token ends, in bytes
-    for n in lengths:
-        ends.append((ends[-1] if ends else 0) + n)
-    char = {}  # the byte where a character begins -> the character
-    at = 0
-    for i, c in enumerate(text):
-        char[at] = i
-        at += len(c.encode())
-    char[at] = len(text)
-    starts = {i: b for b, i in char.items()}
+    ends = list(accumulate(lengths))  # where each token ends, in bytes
+    starts = list(accumulate((len(c.encode()) for c in text), initial=0))  # and where each character begins
+    char = {b: i for i, b in enumerate(starts)}
     lines = []  # (tokens before the line, how good a cut before it is, character)
     for m in re.finditer(r"\n+(?=(#{1,6} )?)", text):
         good = 3 if m[1] else 2 if len(m[0]) > 1 else 1
@@ -120,19 +120,16 @@ def match(word):
 def without_long_numbers(text):
     """Of a table's rows without any letter, the first 30 stay: nobody asks for
     one of 10,000 simulated days, and they would take hours to index."""
-    out, numbers, left = [], 0, 0
+    out, numbers = [], 0
     for line in [*text.split("\n"), ""]:
-        table = line.startswith("|")
-        if not table:
+        if not line.startswith("|"):
+            if numbers > 30:
+                out.append(f"({numbers - 30} more rows of numbers are not in the index.)")
             numbers = 0
         elif not re.search(r"[^\W\d_]", re.sub(r"(?<=\d)[eE](?=[-+]?\d)", "", line)):  # 1.5E-05 is a number
             numbers += 1
             if numbers > 30:
-                left += 1
                 continue
-        if left and not table:
-            out.append(f"({left} more rows of numbers are not in the index.)")
-            left = 0
         out.append(line)
     return "\n".join(out).strip()
 

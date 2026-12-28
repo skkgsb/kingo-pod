@@ -68,16 +68,14 @@ def wait(what, until, seconds):
     start = time.time()
     while time.time() < start + seconds:
         if until():
-            print(f"        {what}: {time.time() - start:.0f} s", flush=True)
-            return True
+            return print(f"        {what}: {time.time() - start:.0f} s", flush=True)
         time.sleep(1)
     ok(f"{what} within {seconds} s", False, json.dumps(status(), ensure_ascii=False) + podman("logs", "--tail", 30, NAME, check=False).stderr)
-    return False
 
 
 def idle():
     s = status()
-    return s and all(f["read"] and not f["waiting"] for f in s.values())
+    return s and all(f["looked"] and f["read"] and not f["waiting"] for f in s.values())
 
 
 tmp = Path(tempfile.mkdtemp(prefix="document-search-", dir=os.environ.get("TMP_IN")))
@@ -88,9 +86,9 @@ course.mkdir()
 shutil.copy(COURSE / "Course.pptx", course)
 
 
-def allow(folders, tokens):
-    tokens = {hashlib.sha256(t.encode()).hexdigest(): ids for t, ids in tokens.items()}
-    (access / "new").write_text(json.dumps({"folders": folders, "tokens": tokens}))
+def allow(**tokens):
+    tokens = {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}
+    (access / "new").write_text(json.dumps({"tokens": tokens}))
     os.replace(access / "new", access / "access.json")
 
 
@@ -131,7 +129,7 @@ def watch():
 
 clean()
 podman("network", "create", "--internal", NAME)
-allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "course-token": ["c2"], "both-token": ["c1", "c2"]})
+allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
 start()
 try:
     # ---- the protocol and the tokens
@@ -156,6 +154,7 @@ try:
         "9B112": "Minutes May.docx, part 1",
         "빔프로젝터는 어디에 있나요?": "비품.csv, part 1",
         "When does the lease end?": "Lease.tif, page 2",
+        "Who keeps the red cabinet by the window?": "Archive.pdf, page 2",
     }.items():
         answer = call("chair-token", "search", query=question)
         ok(f"{question} -> {file}", f"[1] Chair / {file}\n" in answer, answer[:1500])
@@ -163,6 +162,7 @@ try:
     ok("a slide of the course", "[1] Course / Course.pptx, slide 3" in answer and "Incheon" in answer, answer[:1500])
     answer = call("chair-token", "read", file="rules/Travel rules 2026.pdf", pages="3")
     ok("read gives a page", "KTX" in answer and "Busan" not in answer, answer)
+    ok("a page keeps the end of a sentence that began before it", "secretary of the dean" in call("chair-token", "read", file="Archive.pdf", pages="2"))
     ok("read takes a name as search writes it", "KTX" in call("both-token", "read", file="Chair / rules/Travel rules 2026.pdf"))
     answer = call("chair-token", "search", query="anything")
     ok("it says what is not in the index", all(x in answer for x in (".hwp 1", "broken.pdf (it is not a PDF", "Locked.pdf (it needs a password")), answer[-600:])
@@ -215,9 +215,9 @@ asyncio.run(main())"""
     wait("  and it is open again", lambda: "is missing" not in call("chair-token", "search", query="anything"), 40)
 
     # ---- a folder taken away from a project (a Mac hands the list on after a second)
-    allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "both-token": ["c1"]})
+    allow(chair={"Chair": "c1"}, both={"Chair": "c1"})
     wait("a folder taken away is gone", lambda: "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401, 5)
-    allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "both-token": ["c1", "c2"], "course-token": ["c2"]})
+    allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
     wait("  and there again", lambda: "Course.pptx" in call("course-token", "search", query="excursion"), 5)
 
     # ---- the memory: a long book, a long scan, a long table
@@ -231,9 +231,9 @@ asyncio.run(main())"""
     slow = []
     for question in ("train tickets", "exam", "숙박비"):
         began = time.time()
-        call("chair-token", "search", query=question)
-        slow.append(time.time() - began)
-    ok(f"a search meanwhile takes at most {max(slow):.1f} s", max(slow) < 6)
+        found = "\n[1] " in call("chair-token", "search", query=question)
+        slow.append(time.time() - began if found else 99)
+    ok(f"a search meanwhile takes at most {max(slow):.2f} s", max(slow) < 6)
     # stopped in the middle, hard: it goes on where it was
     podman("kill", NAME)
     podman("start", NAME)

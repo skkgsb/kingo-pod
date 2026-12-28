@@ -12,6 +12,8 @@ import time
 
 import numpy as np
 
+from .reader import THREADS
+
 SERVER, MODEL = "/opt/llama/llama-server", "/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
 SOCKET = "/tmp/embedder.sock"
 TOKENS = 1024  # of one text at most; a passage has 450 and its file's name
@@ -49,7 +51,7 @@ class Embedder:
             self.process = subprocess.Popen([
                 SERVER, "--model", MODEL, "--host", SOCKET, "--embeddings", "--pooling", "last",
                 "--parallel", "2", "--ctx-size", str(2 * TOKENS), "--batch-size", str(TOKENS), "--ubatch-size", str(TOKENS),
-                "--threads", str(os.cpu_count() or 4), "--sleep-idle-seconds", "600",
+                "--threads", str(THREADS), "--sleep-idle-seconds", "600",
                 "--cache-ram", "0", "--no-ui", "--no-slots", "--offline", "--log-verbosity", "1",
             ], stdin=subprocess.DEVNULL)
             end = time.monotonic() + 120

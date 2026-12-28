@@ -4,13 +4,13 @@ name: kingo 2.0 document search
 # built as kingo2-images.yml builds it, and the whole container with made-up
 # documents (tests/whole.py): the right page, new and changed documents, who
 # may search what, no way out, and at most 4 GB of memory. On a side branch
-# whose push changes the image, and before a release that has a new one by
-# hand: gh workflow run kingo2-search.yml --ref <branch>. It publishes
-# nothing: main's kingo2-images.yml does.
+# whose push changes the image, so before it comes to main; by hand:
+# gh workflow run kingo2-search.yml --ref <branch>. It publishes nothing:
+# main's kingo2-images.yml does.
 on:
   push:
-    branches: [main, "feature/kingo-2.0-*"]
-    paths: ["images/document-search-docling-qwen/**", ".github/workflows/kingo2-search.yml"]
+    branches: ["feature/kingo-2.0-*"]
+    paths: ["images/document-search-docling-qwen/**", "!**/README.md", ".github/workflows/kingo2-search.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -31,13 +31,14 @@ jobs:
     timeout-minutes: 60
     env:
       IMAGE: images/document-search-docling-qwen
+      BUILDKIT: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c # as in kingo2-images.yml
     steps:
       - uses: actions/checkout@v7
       # as in the job "apps": Podman without root, as on a student's Ubuntu
       - run: test/apps/podman-setup.sh && sudo apt-get install -y -q fonts-nanum
       - name: build the image, with its quick checks
         run: |
-          docker buildx create --use --name kingo
+          docker buildx create --use --name kingo --driver-opt "image=$BUILDKIT"
           docker buildx build "$IMAGE" --provenance=false --output type=oci,dest=/tmp/image.tar
           docker buildx rm kingo
           podman load -q -i /tmp/image.tar | sed 's/.*: //' > /tmp/loaded
