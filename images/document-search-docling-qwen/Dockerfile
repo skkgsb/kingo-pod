@@ -72,7 +72,7 @@ ADD --checksum=sha256:e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89
 
 COPY --link --from=llama /opt/llama /opt/llama
 COPY --link --from=venv /opt/venv /opt/venv
-ENV PATH=/opt/venv/bin:$PATH VIRTUAL_ENV=/opt/venv PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 HOME=/tmp
+ENV PATH=/opt/venv/bin:$PATH VIRTUAL_ENV=/opt/venv PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 TQDM_DISABLE=1 HOME=/tmp
 
 COPY search /opt/kingo/search
 WORKDIR /opt/kingo

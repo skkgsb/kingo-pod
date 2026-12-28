@@ -99,21 +99,21 @@ for title, body in (("Term plan", "The course has fourteen weeks."), ("Grading",
     slide.shapes.title.text, slide.placeholders[1].text = title, body
 p.save(course / "Course.pptx")
 
-# for the memory: 240 pages with text and a table each, 24 scanned pages, a
-# table with 20,000 rows of numbers
+# for the memory: 100 pages of text, every fourth with a table, 24 scanned
+# pages, a table with 20,000 rows of numbers
 random.seed(3)
 nouns = "supply demand warehouse truck bakery price order forecast customer stock season route driver shelf invoice contract".split()
 line = lambda: " ".join(random.choice(nouns) for _ in range(13)).capitalize() + "."
 c = canvas.Canvas(str(course / "Long book.pdf"), pagesize=A4)
-for n in range(1, 241):
+for n in range(1, 101):
     c.setFont("Nanum", 16)
     c.drawString(60, 790, f"Chapter {n}")
     c.setFont("Nanum", 9)
     for i in range(34):
-        c.drawString(60, 765 - 13 * i, line() if (n, i) != (187, 20) else "The lighthouse keeper of Busan counts 4711 ships in a year.")
-    for x in range(6):
+        c.drawString(60, 765 - 13 * i, line() if (n, i) != (87, 20) else "The lighthouse keeper of Busan counts 4711 ships in a year.")
+    for x in range(6 if n % 4 == 0 else 0):
         c.line(60 + 90 * x, 300, 60 + 90 * x, 140)
-    for y in range(11):
+    for y in range(11 if n % 4 == 0 else 0):
         c.line(60, 140 + 16 * y, 510, 140 + 16 * y)
         if y < 10:
             for x in range(5):

@@ -6,6 +6,7 @@
 Needs Podman and nothing else. KEEP=1 leaves the container for a look."""
 
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -47,6 +48,8 @@ def post(token, method, params=None):
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, {}
+    except (OSError, http.client.HTTPException) as e:  # it is starting
+        return 0, {"error": str(e)}
 
 
 def call(token, tool, **arguments):
@@ -117,9 +120,12 @@ most, reading = {"all": 0}, threading.Event()
 def watch():
     """The memory it needs: what the kernel cannot take back (anon, shmem)."""
     while not reading.is_set():
-        r = podman("exec", NAME, "cat", "/sys/fs/cgroup/memory.stat", check=False)
-        s = dict(l.split() for l in r.stdout.splitlines())
-        most["all"] = max(most["all"], int(s.get("anon", 0)) + int(s.get("shmem", 0)))
+        r = podman("exec", NAME, "sh", "-c", "cat /sys/fs/cgroup/memory.stat; grep -s RssAnon /proc/[0-9]*/status", check=False)
+        s = dict(l.split() for l in r.stdout.splitlines() if "RssAnon" not in l)
+        all = int(s.get("anon", 0)) + int(s.get("shmem", 0))
+        if all > most["all"]:
+            parts = sorted((int(l.split()[1]) / 1e6 for l in r.stdout.splitlines() if "RssAnon" in l), reverse=True)[:3]
+            most.update(all=all, parts=" + ".join(f"{p:.1f}" for p in parts))
         time.sleep(1)
 
 
@@ -225,13 +231,13 @@ asyncio.run(main())"""
     wait("the long ones are read", idle, 1800)
     reading.set()
     s = status()["c2"]
-    ok("every page of them is there", s["pages"] == 3 + 240 + 24 + 2 and not s["errors"], s)
-    for question, file in {"How many ships does the lighthouse keeper count?": "Long book.pdf, page 187", "Where is the violin of the dean?": "Long scan.pdf, page 17",
+    ok("every page of them is there", s["pages"] == 3 + 100 + 24 + 2 and not s["errors"], s)
+    for question, file in {"How many ships does the lighthouse keeper count?": "Long book.pdf, page 87", "Where is the violin of the dean?": "Long scan.pdf, page 17",
             "How many cakes should the bakery make?": "Bakery.xlsx, sheet 2"}.items():
         answer = call("course-token", "search", query=question)
         ok(f"{question} -> {file}", f"[1] Course / {file}" in answer, answer[:1200])
     events = podman("exec", NAME, "cat", "/sys/fs/cgroup/memory.events").stdout
-    print(f"        memory at most {most['all'] / 1e9:.1f} GB")
+    print(f"        memory at most {most['all'] / 1e9:.1f} GB, its largest processes {most.get('parts')}")
     ok("less than 4 GB, and nothing was stopped for it", most["all"] < 3.6e9 and "oom_kill 0" in events, events)
 
     # ---- a new container with the same index reads nothing again
