@@ -71,6 +71,9 @@ After an update of its driver, this computer needs a restart. To go on without t
 fi
 if [ ${#device[@]} -gt 0 ]; then say "With the graphics card: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"; else say "Without a graphics card"; fi
 
+# a sleeping Mac stops the run in the middle
+[ -z "$mac" ] || caffeinate -i -w $$ &
+
 mkdir -p "$work/text"
 # root in these containers is you, outside (rootless Podman)
 box=(podman run --rm --user 0:0 --security-opt no-new-privileges)
