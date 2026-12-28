@@ -11,6 +11,8 @@ import json
 import re
 from pathlib import Path
 
+from .folder import nfc
+
 FILE = Path("/access/access.json")
 
 
@@ -29,7 +31,7 @@ class Access:
             if mark == self.mark:
                 return
             new = json.loads(self.file.read_text(encoding="utf-8"))
-            folders = {id: name for id, name in new["folders"].items() if re.fullmatch(r"[a-z0-9]{1,40}", id) and isinstance(name, str)}
+            folders = {id: nfc(name) for id, name in new["folders"].items() if re.fullmatch(r"[a-z0-9]{1,40}", id) and isinstance(name, str)}
             tokens = {t: [id for id in ids if id in folders] for t, ids in new["tokens"].items()}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return

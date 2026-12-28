@@ -36,7 +36,8 @@ kp: `podman exec … python -m search.status`.
   a document once it stayed the same between two looks, the newest first, ten
   pages at a time, and goes on there after a stop. A changed document is
   found with its old text until the new one is read. A document that was only
-  moved or copied is not read again.
+  moved or copied is not read again. One that could not be opened, such as a
+  cloud file that is not there yet, gets another try every 5 minutes.
 - **`folder.py` follows no link.** Every folder is in the same container, so a
   link in one project's folder could lead to another project's. It opens each
   step of a path without following one, and copies the document before it is
@@ -49,16 +50,19 @@ kp: `podman exec … python -m search.status`.
   the right page in only 55 of 100 questions.
 - **`find.py` takes the hits by meaning and by words in turns.** Meaning finds
   what a question asks in other words, words find a number or a name. No fixed
-  weight suited both. Chinese, Japanese and Korean characters are words of
+  weight suited both. Meaning begins, unless somebody looks up one to three
+  words, such as a room's number. Chinese, Japanese and Korean characters are words of
   their own in the index, so that 월세 is found in 월세는.
-- **`server.py` says what is missing:** documents that wait, kinds it cannot
-  read and those with an error, so that an agent does not claim that something
-  is in none of them.
+- **`server.py` says what is missing:** documents that wait, folders that cannot
+  be opened, kinds it cannot read and documents with an error, so that an agent
+  does not claim that something is in none of them.
 
 It reads PDF, Word, PowerPoint, Excel, pictures, web pages, CSV, Markdown and
 text, and scans in Korean and English. Not yet: HWP, the old formats of Office
-(`.doc`, `.xls`, `.ppt`), pictures inside Word, PowerPoint and Excel, and pages
-that are upside down.
+(`.doc`, `.xls`, `.ppt`), pictures inside Word, PowerPoint and Excel, pages
+that are upside down, and files above 300 MB (a plain text: 20 MB). Of a long
+table's rows without any letter, only the first 30 are in the index; its text
+says so.
 
 ## Trying it
 

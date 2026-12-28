@@ -2,6 +2,7 @@
 through a link. A link in one project's folder could lead to the folder of
 another project, which is in this container too."""
 
+import errno
 import hashlib
 import os
 import stat
@@ -15,24 +16,42 @@ class File(NamedTuple):
     changed: int  # when, in nanoseconds
 
 
+def nfc(text):
+    """A Mac may write ü and 한 as several characters; here they are one."""
+    return unicodedata.normalize("NFC", text)
+
+
 def look(root):
-    """({name: File}, the folders in it that could not be opened)"""
-    found, closed = {}, []
+    """({name: File}, what in it could not be opened: "" for the folder itself,
+    "rules/" for one in it). Raises OSError when it is not there."""
+    found, closed = {}, set()
+
+    def fail(e):
+        raise e
+
     os.close(os.open(root, os.O_RDONLY | os.O_DIRECTORY))  # one that is gone is no empty one
-    for at, folders, files, fd in os.fwalk(root, onerror=lambda e: closed.append(os.path.relpath(e.filename, root)), follow_symlinks=False):
+    for at, folders, files, fd in os.fwalk(root, onerror=fail, follow_symlinks=False):
+        below = os.path.relpath(at, root) + "/" if at != str(root) else ""
         folders[:] = sorted(f for f in folders if not f.startswith("."))
+        for name in list(folders):
+            try:
+                os.close(os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd))
+            except OSError as e:
+                folders.remove(name)
+                if e.errno not in (errno.ENOTDIR, errno.ELOOP, errno.ENOENT):  # a link, or gone since
+                    closed.add(nfc(f"{below}{name}/"))
         for name in files:
             if name.startswith((".", "~$")):  # ~$: Office has a document open
                 continue
             try:
                 s = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            except OSError:
+            except OSError as e:
+                if e.errno != errno.ENOENT:
+                    closed.add(nfc(below))
                 continue
             if stat.S_ISREG(s.st_mode):
-                path = os.path.normpath(os.path.join(os.path.relpath(at, root), name))
-                # a Mac may write ü and 한 as several characters
-                found.setdefault(unicodedata.normalize("NFC", path), File(path, s.st_size, s.st_mtime_ns))
-    return found, closed
+                found.setdefault(nfc(below + name), File(below + name, s.st_size, s.st_mtime_ns))
+    return found, tuple(sorted(closed))
 
 
 def copy(root, path, to):

@@ -154,6 +154,8 @@ try:
         "How much money is there for guest lectures?": "Budget 2026.xlsx, sheet 1",
         "방문객은 어디에 주차하나요?": "주차.txt, part 1",
         "9B112": "Minutes May.docx, part 1",
+        "빔프로젝터는 어디에 있나요?": "비품.csv, part 1",
+        "When does the lease end?": "Lease.tif, page 2",
     }.items():
         answer = call("chair-token", "search", query=question)
         ok(f"{question} -> {file}", f"[1] Chair / {file}\n" in answer, answer[:1500])
@@ -204,6 +206,14 @@ asyncio.run(main())"""
     wait("the look after the links", lambda: "After.md" in call("chair-token", "search", query="written after the links"), 40)
     ok("a link leads to no other folder", "Incheon" not in call("chair-token", "search", query="excursion Incheon harbour"))
 
+    # ---- a folder in it that cannot be opened for a while
+    (chair / "rules").chmod(0)
+    wait("it says which folder is closed", lambda: "is missing: rules" in call("chair-token", "search", query="anything"), 40)
+    time.sleep(12)  # two more looks
+    (chair / "rules").chmod(0o755)
+    ok("its documents stay in the index", "rules/Travel rules 2026.pdf, page 2" in call("chair-token", "search", query="a night in Busan"))
+    wait("  and it is open again", lambda: "is missing" not in call("chair-token", "search", query="anything"), 40)
+
     # ---- a folder taken away from a project (a Mac hands the list on after a second)
     allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "both-token": ["c1"]})
     wait("a folder taken away is gone", lambda: "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401, 5)
@@ -228,10 +238,19 @@ asyncio.run(main())"""
     podman("kill", NAME)
     podman("start", NAME)
     wait("it answers again", lambda: status() != {} and "Umbrella" in call("chair-token", "search", query="green umbrella"), 60)
+    # and stopped as kp down does it: no document counts as broken for it
+    time.sleep(15)
+    podman("stop", NAME)
+    podman("start", NAME)
+    wait("and again", lambda: status() != {}, 60)
     wait("the long ones are read", idle, 1800)
     reading.set()
     s = status()["c2"]
-    ok("every page of them is there", s["pages"] == 3 + 100 + 24 + 2 and not s["errors"], s)
+    code = """import sqlite3
+for name, state, count, there in sqlite3.connect("file:/data/c2.sqlite?mode=ro", uri=True).execute(
+        "SELECT name, state, count, (SELECT group_concat(number) FROM pages WHERE file = f.id) FROM files f"):
+    print(name, state, count, "without text:", sorted(set(range(1, count + 1)) - {int(n) for n in (there or "0").split(",")}))"""
+    ok("every page of them is there", s["pages"] == 3 + 100 + 24 + 2 and not s["errors"], f"{s}\n" + podman("exec", NAME, "python", "-c", code).stdout)
     for question, file in {"How many ships does the lighthouse keeper count?": "Long book.pdf, page 87", "Where is the violin of the dean?": "Long scan.pdf, page 17",
             "How many cakes should the bakery make?": "Bakery.xlsx, sheet 2"}.items():
         answer = call("course-token", "search", query=question)

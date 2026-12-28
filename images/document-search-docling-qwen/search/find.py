@@ -1,10 +1,14 @@
 """Searches the indexes of several folders at once: by meaning and by words,
 in turns."""
 
+import sqlite3
+from collections import Counter
+from contextlib import closing
 from itertools import zip_longest
 from typing import NamedTuple
 
-from .text import words
+from .store import TOKENIZE
+from .text import match, spaced, words
 
 
 class Hit(NamedTuple):
@@ -19,7 +23,8 @@ class Hit(NamedTuple):
 def search(places, embedder, question, limit):
     """places: [(the folder's name, its Store)]. Meaning finds what a question
     asks in other words, words find a number or a name; no weight suits both
-    (measured), so the hits come from the two lists in turns."""
+    (measured), so the hits come from the two lists in turns. Meaning begins,
+    unless somebody looks up one to three words, such as 9B112."""
     vector = embedder.question(question)
     asked = words(question)
     dbs = [store.open() for _, store in places]
@@ -33,15 +38,17 @@ def search(places, embedder, question, limit):
             ranked = sorted((r, i, page) for i, (_, store) in enumerate(places) for r, page in store.by_word(dbs[i], word))[:50]
             for n, (_, i, page) in enumerate(ranked):
                 points[i, page] = points.get((i, page), 0) + 1 / (61 + n)
-        return pick(places, dbs, meaning, sorted(points, key=points.get, reverse=True), asked, limit)
+        lists = [list(meaning), sorted(points, key=points.get, reverse=True)]
+        if len(question.split()) == len(asked) <= 3:
+            lists.reverse()
+        return pick(places, dbs, lists, meaning, set(points), asked, limit)
     finally:
         for db in dbs:
             db.close()
 
 
-def pick(places, dbs, meaning, named, asked, limit):
-    turns = (page for pair in zip_longest(meaning, named) for page in pair if page)
-    named, hits = set(named), {}
+def pick(places, dbs, lists, meaning, named, asked, limit):
+    turns, hits = (page for pair in zip_longest(*lists) for page in pair if page), {}
     for i, page in dict.fromkeys(turns):
         row = dbs[i].execute("SELECT f.name, f.unit, p.number, p.body, p.same FROM pages p JOIN files f ON f.id = p.file WHERE p.id = ?", (page,)).fetchone()
         if row is None:  # gone since
@@ -62,10 +69,16 @@ def pick(places, dbs, meaning, named, asked, limit):
 
 
 def passage(db, page, body, asked):
-    """The passage of a page with the most of the words."""
-    low, wanted = body.lower(), [w.lower() for w in asked]
+    """The passage of a page with the most of the words, found as the index
+    finds the page: policies in policy, and cafe in café."""
     cuts = db.execute("SELECT start, stop FROM passages WHERE page = ? ORDER BY start", (page,)).fetchall() or [(0, len(body))]
-    return max(cuts, key=lambda c: sum(w in low[c[0] : c[1]] for w in wanted))
+    if len(cuts) == 1:
+        return cuts[0]
+    with closing(sqlite3.connect(":memory:")) as own:
+        own.execute(f"CREATE VIRTUAL TABLE words USING fts5(body, {TOKENIZE})")
+        own.executemany("INSERT INTO words(rowid, body) VALUES (?, ?)", ((n, spaced(body[a:b])) for n, (a, b) in enumerate(cuts)))
+        has = Counter(n for w in asked if (query := match(w)) for n, in own.execute("SELECT rowid FROM words WHERE words MATCH ?", (query,)))
+    return cuts[max(range(len(cuts)), key=lambda n: has[n])]
 
 
 def shown(body, spans):

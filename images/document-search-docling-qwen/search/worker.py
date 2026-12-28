@@ -2,10 +2,10 @@
 reads what is new, the newest first, and drops what is gone. One thread does
 all of it, in small steps, so that a new document never waits for a book."""
 
-import codecs
 import json
 import os
 import select
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -14,16 +14,19 @@ from collections import deque
 from pathlib import Path
 
 from . import folder as F
-from .reader import UNIT, WITH_DOCLING
-from .store import Store, delete
-from .text import parts, without_long_numbers
+from .embedder import Refused
+from .reader import PAGED, UNIT, WITH_DOCLING
+from .store import Store, broken, delete
+from .text import decoded, parts, without_long_numbers
 
 FOLDERS, DATA = Path("/folders"), Path("/data")
 READER = "1"  # another number reads every document again
 PLAIN = {".md", ".txt"}
 LOOK = 5  # seconds between two looks
-PAGES = 10  # of a PDF at a time
+AGAIN = 300  # seconds until a document that could not be opened gets another try
+PAGES = 10  # of a PDF or a picture at a time
 BIG = 300 << 20  # bytes; a larger file is not read
+BIG_TEXT = 20 << 20  # nor is a larger text, which is read in this process
 MEMORY = 2 << 30  # above it, the reader starts anew
 BAD = 5  # pages in a row that cannot be read end a document
 
@@ -37,7 +40,10 @@ class Reader:
 
     def read(self, seconds, **piece):
         if self.child is None:
-            self.child = subprocess.Popen([sys.executable, "-m", "search.reader"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+            # a session of its own: when the container stops, everybody else in
+            # it gets the signal, and a document whose reader ends counts as broken
+            self.child = subprocess.Popen([sys.executable, "-m", "search.reader"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                text=True, encoding="utf-8", start_new_session=True)
         try:
             self.child.stdin.write(json.dumps(piece) + "\n")
             self.child.stdin.flush()
@@ -83,6 +89,7 @@ class Worker(threading.Thread):
         self.access, self.embedder, self.folders, self.data = access, embedder, folders, data
         self.reader = reader or Reader()
         self.stores, self.seen, self.now, self.said = {}, {}, None, ""
+        self.again = 0  # when what could not be opened gets another try
         self.done = threading.Event()
 
     def run(self):
@@ -90,8 +97,9 @@ class Worker(threading.Thread):
             looked = time.monotonic()
             try:
                 self.look()
+                looked = time.monotonic()  # many files take long: there is always time to read, too
                 while not self.done.is_set() and (task := self.next()):
-                    self.step(*task)
+                    self.on(task[1], self.step, *task)
                     if time.monotonic() > looked + LOOK:
                         break
                 else:
@@ -107,9 +115,22 @@ class Worker(threading.Thread):
         goes for good."""
         self.reader.stop()
         self.drop()
-        for store in self.stores.values():
-            if store.db.execute("SELECT 1 FROM files WHERE live = -1").fetchone():
-                store.write(("DELETE FROM files WHERE live = -1", ()))
+        for id, store in self.stores.items():
+            self.on(id, self.sweep, store)
+
+    def sweep(self, store):
+        if store.db.execute("SELECT 1 FROM files WHERE live = -1").fetchone():
+            store.write(("DELETE FROM files WHERE live = -1", ()))
+
+    def on(self, id, do, *args):
+        """Does something with one index. A damaged one holds up no other: the
+        next look makes it anew."""
+        try:
+            return do(*args)
+        except sqlite3.DatabaseError as e:
+            if not broken(e):
+                raise
+            self.stores[id].broken = True
 
     def drop(self):
         if self.now:
@@ -122,25 +143,37 @@ class Worker(threading.Thread):
         self.access.load()
         if not self.access.known:
             return
+        for id in [id for id, store in self.stores.items() if store.broken]:
+            print(f"the index of {self.access.folders.get(id, id)} is damaged and is made anew", flush=True)
+            self.forget(id)
         for id in self.access.folders:
             if id not in self.stores:
                 self.stores[id] = Store(self.data / f"{id}.sqlite")
         # a folder that no project searches any more
         for id in [p.stem for p in self.data.glob("*.sqlite") if p.stem not in self.access.folders]:
-            if self.now and self.now.store is self.stores.get(id):
-                self.drop()
-            if store := self.stores.pop(id, None):
-                store.close()
-            self.seen.pop(id, None)
-            delete(str(self.data / f"{id}.sqlite"))
+            self.forget(id)
+        again = time.monotonic() > self.again
+        if again:
+            self.again = time.monotonic() + AGAIN
         for id, store in self.stores.items():
-            try:
-                self.compare(id, store)
-            except OSError:  # not there now; its index stays
-                self.seen.pop(id, None)
+            self.on(id, self.compare, id, store, again)
 
-    def compare(self, id, store):
-        found, closed = F.look(self.folders / id)
+    def forget(self, id):
+        if self.now and self.now.store is self.stores.get(id):
+            self.drop()
+        if store := self.stores.pop(id, None):
+            store.close()
+        self.seen.pop(id, None)
+        delete(str(self.data / f"{id}.sqlite"))
+
+    def compare(self, id, store, again):
+        try:
+            found, closed = F.look(self.folders / id)
+        except OSError as e:  # not there now; its index stays
+            self.seen.pop(id, None)
+            return store.say(f"it cannot be opened now ({e.strerror or e}), so what is new in it is missing")
+        if again:
+            store.db.execute("UPDATE files SET state = 'waiting' WHERE state = 'closed'")
         before, self.seen[id] = self.seen.get(id), found
         if before is None:
             return
@@ -159,24 +192,26 @@ class Worker(threading.Thread):
             if 0 in rows and rows[0][1] == mark:
                 continue
             # an old version is searched until the new one is read
-            keep = live and live[2] not in ("waiting", "reading")
+            keep = live and live[2] not in ("waiting", "reading", "closed")
             for at, row in rows.items():
                 if not (at and keep):
                     steps.append(("DELETE FROM files WHERE id = ?", (row[0],)))
             kind = kind_of(name)
             state, note = ("waiting", "") if kind in WITH_DOCLING | PLAIN else ("unsupported", kind)
-            if state == "waiting" and file.size > BIG:
-                state, note = "error", f"it is larger than {BIG >> 20} MB"
+            most = BIG_TEXT if kind in PLAIN else BIG
+            if state == "waiting" and file.size > most:
+                state, note = "error", f"it is larger than {most >> 20} MB"
             if state != "waiting" and keep:
                 steps, keep = [("DELETE FROM files WHERE name = ? AND live >= 0", (name,))], False
             steps.append(("INSERT INTO files(name, live, mark, changed, state, note, unit) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (name, 0 if keep else 1, mark, file.changed, state, note, UNIT.get(kind, "part"))))
             store.write(*steps)
-        inside = tuple(c + "/" for c in closed)
-        gone = [n for n in known if n not in found and n not in before and not n.startswith(inside)]
+        gone = [n for n in known if n not in found and n not in before and not n.startswith(closed)]
         if gone:
             store.write(*(step for n in gone for step in (
                 ("DELETE FROM files WHERE name = ? AND live != 1", (n,)), ("UPDATE files SET live = -1 WHERE name = ?", (n,)))))
+        names = ", ".join(c.rstrip("/") or "the folder itself" for c in closed[:5]) + (", …" if len(closed) > 5 else "")
+        store.say(f"these folders in it cannot be opened, so what is new in them is missing: {names}" if closed else "")
 
     # ---- reading
 
@@ -184,10 +219,14 @@ class Worker(threading.Thread):
         """The newest document that waits, (store, folder, its row)."""
         best = None
         for id, store in self.stores.items():
-            row = store.db.execute("SELECT changed, id, name, state, sha, upto FROM files WHERE live >= 0 AND state IN ('waiting', 'reading') ORDER BY changed DESC, name LIMIT 1").fetchone()
-            if row and row[2] in self.seen.get(id, {}) and (best is None or row[0] > best[2][0]):
+            row = None if store.broken else self.on(id, self.newest, id, store)
+            if row and (best is None or row[0] > best[2][0]):
                 best = (store, id, row)
         return best
+
+    def newest(self, id, store):
+        rows = store.db.execute("SELECT changed, id, name, state, sha, upto FROM files WHERE live >= 0 AND state IN ('waiting', 'reading') ORDER BY changed DESC, name")
+        return next((row for row in rows if row[2] in self.seen.get(id, {})), None)
 
     def step(self, store, folder, row):
         _, file, name, _, _, upto = row
@@ -200,9 +239,9 @@ class Worker(threading.Thread):
             number, body = now.pages[0]
             try:
                 store.add_page(file, name, number, body, self.embedder)
-            except Exception:
+            except Refused:  # another error, such as a full disk, is not the page's: it waits
                 now.tried += 1
-                if now.tried < 3:  # the model may be starting anew
+                if now.tried < 3:
                     raise
                 self.failed(now, number)
             now.pages.popleft()
@@ -221,7 +260,7 @@ class Worker(threading.Thread):
             new = F.copy(self.folders / folder, self.seen[folder][name].path, to)
         except OSError as e:
             to.unlink(missing_ok=True)
-            return store.finish(file, "error", f"it could not be opened: {e.strerror or e}")
+            return store.write(("UPDATE files SET state = 'closed', note = ? WHERE id = ?", (f"it could not be opened: {e.strerror or e}", file)))
         if state == "reading" and sha != new:  # another one than before the stop
             store.write(("DELETE FROM pages WHERE file = ?", (file,)), ("UPDATE files SET upto = 0, note = '' WHERE id = ?", (file,)))
         store.write(("UPDATE files SET state = 'reading', sha = ? WHERE id = ?", (new, file)))
@@ -236,7 +275,7 @@ class Worker(threading.Thread):
         self.now = Now(store, file, name, kind, to)
 
     def read(self, now, upto):
-        store, pdf = now.store, now.kind == ".pdf"
+        store, paged = now.store, now.kind in PAGED
         if now.kind in PLAIN:
             answer = plain(now.copy)
         else:
@@ -246,7 +285,9 @@ class Worker(threading.Thread):
             now.of, now.bad = answer["of"], 0
             now.pages.extend(sorted((int(n), body) for n, body in answer["pages"].items() if int(n) > upto))
             store.write(("UPDATE files SET count = ? WHERE id = ?", (now.of, now.row)))
-        elif "broken" in answer or not pdf:
+            if answer.get("note"):
+                store.write(("UPDATE files SET note = ? WHERE id = ?", (answer["note"], now.row)))
+        elif "broken" in answer or not paged:
             now.store.finish(now.row, "error", answer.get("broken") or answer["error"])
             self.drop()
         elif count > 1:
@@ -279,16 +320,6 @@ def kind_of(name):
 
 
 def plain(path):
-    """A text file: UTF-8, or what Windows wrote (UTF-16, in Korea CP949)."""
-    data = path.read_bytes()
-    codes = ["utf-16"] if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else ["utf-8-sig", "cp949", "cp1252"]
-    for code in codes:
-        try:
-            text = data.decode(code)
-            break
-        except UnicodeDecodeError:
-            pass
-    else:
-        text = data.decode("utf-8", "replace")
-    pages = dict(enumerate(parts(without_long_numbers(text.replace("\r\n", "\n"))), 1))
+    """A text file, in the form of the reader's answer."""
+    pages = dict(enumerate(parts(without_long_numbers(decoded(path.read_bytes()))), 1))
     return {"pages": pages, "of": len(pages)}

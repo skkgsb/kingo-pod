@@ -2,6 +2,7 @@
 question becomes the words to look for."""
 
 import bisect
+import codecs
 import re
 
 # A passage holds at most SIZE of the model's tokens (about 300 English words
@@ -13,6 +14,24 @@ SIZE, OVERLAP = 450, 70
 
 # Chinese characters, kana and Hangul
 CJK = "\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
+
+
+def decoded(data):
+    """The text of a file that does not say how it is written: UTF-8, or what
+    Windows wrote (UTF-16, in Korea CP949, elsewhere CP1252)."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        text = data.decode("utf-16", "replace")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text, high = data.decode("utf-8-sig", "replace"), len(re.findall(rb"[\x80-\xff]", data))
+            if text.count("\ufffd") * 10 > high:  # more than some damage
+                # CP949 takes Western text too: dean’s would become dean뭩. The
+                # usual Hangul is two bytes that Western text hardly has.
+                korean = 4 * len(re.findall(rb"[\xb0-\xc8][\xa1-\xfe]", data)) > high
+                text = data.decode("cp949" if korean else "cp1252", "replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def cut(text, lengths, size=SIZE, overlap=OVERLAP):
@@ -72,8 +91,8 @@ DULL = set(
     "ist kann können man mein mit muss nach nicht oder sie sind über um und uns von vor wann war warum was welche welchem welchen "
     "welcher welches wenn wer werden wie wir wird wo wofür zu zum zur".split()
 )
-# the particle at the end of a Korean word
-PARTICLE = re.compile(r"^([\uac00-\ud7a3]{2,}?)(으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|로|과|와|도|만)$")
+# the particle at the end of a Korean word, also after KTX, 2026 or DEC-0054
+PARTICLE = re.compile(r"^(.*?[^\W_]{2})(으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|로|과|와|도|만)$")
 
 
 def words(question):
@@ -99,14 +118,14 @@ def match(word):
 
 
 def without_long_numbers(text):
-    """Of a table's rows that hold only numbers, the first 30 stay: nobody asks
-    for one of 10,000 simulated days, and they would take hours to index."""
+    """Of a table's rows without any letter, the first 30 stay: nobody asks for
+    one of 10,000 simulated days, and they would take hours to index."""
     out, numbers, left = [], 0, 0
     for line in [*text.split("\n"), ""]:
         table = line.startswith("|")
         if not table:
             numbers = 0
-        elif not re.search(r"[^\W\d_]{2}", line):
+        elif not re.search(r"[^\W\d_]", re.sub(r"(?<=\d)[eE](?=[-+]?\d)", "", line)):  # 1.5E-05 is a number
             numbers += 1
             if numbers > 30:
                 left += 1

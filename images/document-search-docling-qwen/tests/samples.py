@@ -64,6 +64,10 @@ scan("출장 안내.pdf", [
     ["국내 출장 안내", "이 안내는 교직원의 국내 출장에 적용됩니다.", "출장 전에 부서장의 승인을 받아야 합니다."],
     ["신청과 정산", "출장 신청은 출발 7일 전까지 제출해야 합니다.", "영수증은 출장 후 14일 이내에 제출합니다.", "숙박비는 1박에 최대 120,000원입니다."],
 ])
+scan("Lease.tif", [
+    ["Lease of the copy machine", "The machine stands on the second floor."],
+    ["Costs", "The lease costs 90,000 won each month and ends in March 2028."],
+])
 scan("Library letter.pdf", [
     ["Opening hours of the library", "During the winter break the library closes at 17:00.", "On Saturdays it stays closed.", "Books can be returned at the gate at any time."],
 ])
@@ -90,6 +94,7 @@ w.save(out / "Budget 2026.xlsx")
 (out / "Parking.md").write_text("# Parking\n\nGuests park in lot C. The barrier opens with the code from the front desk.\n", encoding="utf-8")
 (out / "기안문.hwp").write_bytes(b"\xd0\xcf\x11\xe0 not a real one")
 (out / "broken.pdf").write_bytes(b"%PDF-1.7 this ends too early")
+(out / "비품.csv").write_bytes("비품,보관 장소\r\n빔프로젝터,3층 창고\r\n노트북,행정실\r\n".encode("cp949"))  # as Excel writes it in Korea
 (out / "주차.txt").write_bytes("방문객 주차는 C구역입니다. 정기권은 총무팀에서 받습니다.\n".encode("cp949"))
 pdf("Locked.pdf", [["Nobody reads this"]], password="secret")
 

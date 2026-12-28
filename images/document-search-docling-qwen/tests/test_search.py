@@ -5,29 +5,35 @@ import hashlib
 import json
 import os
 import random
+import sqlite3
 import tempfile
+import unicodedata
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 
 from search import find, server, text, worker
 from search.access import Access
+from search.embedder import Refused
 from search.status import summary
 
 
 class Words:
     """Texts with the same words get close vectors."""
 
-    asked = 0
+    asked, away = 0, False
 
     def lengths(self, body):
+        if self.away:
+            raise RuntimeError("the model for the search did not start")
         return [len(c.encode()) for c in body]
 
     def vector(self, body):
         self.asked += 1
         if "UNSPEAKABLE" in body:
-            raise RuntimeError("the model for the search answered 500")
+            raise Refused("the model for the search answered 500")
         v = np.full(64, 1e-3, np.float32)
         for w in body.lower().split():
             v[hashlib.sha256(w.strip(".,?:").encode()).digest()[0] % 64] += 1
@@ -89,7 +95,7 @@ class Search(unittest.TestCase):
         for _ in range(looks):
             self.worker.look()
         while task := self.worker.next():
-            self.worker.step(*task)
+            self.worker.on(task[1], self.worker.step, *task)
         self.worker.rest()
 
     def ask(self, question, token="one", folder=""):
@@ -97,7 +103,13 @@ class Search(unittest.TestCase):
             headers = {"authorization": f"Bearer {token}"}
 
         chosen, problem = server.places(Ctx, folder)
-        return problem or server.find(chosen, question, 8)
+        return problem or server.careful(server.find, chosen, question, 8)
+
+    def read(self, file, pages="", token="both"):
+        class Ctx:
+            headers = {"authorization": f"Bearer {token}"}
+
+        return server.careful(server.show, server.places(Ctx, "")[0], file, pages)
 
     def state(self, folder="a"):
         with self.worker.stores[folder].reader() as db:
@@ -111,7 +123,24 @@ class Search(unittest.TestCase):
         self.assertIn("[1] Chair / rules/Travel.pdf, page 2\nA night in Busan", self.ask("night busan won"))
         self.assertIn("[1] Chair / Notes.md, part 1", self.ask("DEC-0054"))
         self.assertIn("한글.txt, part 1", self.ask("월세").split("[3]")[0])
-        self.assertIn("Trains", server.show([("Chair", self.worker.stores["a"])], "rules/Travel.pdf", "3"))
+        self.assertIn("Trains", self.read("rules/Travel.pdf", "3"))
+        # two folders have it: nobody gets the wrong one without a word
+        self.put("Notes.md", "The notes of the course", "b")
+        self.settle()
+        self.assertEqual(self.read("Notes.md"), "Several folders have it. Give the name with its folder: Chair / Notes.md, Course / Notes.md")
+        self.assertIn("notes of the course", self.read("Course / Notes.md"))
+        self.assertIn("lot C", self.read("Notes.md", token="one"))
+        self.assertIn("no document", self.read("Course / Notes.md", token="one"))
+
+    def test_written_another_way(self):
+        """As a Mac takes characters apart, and as Windows writes a text."""
+        self.put(unicodedata.normalize("NFD", "출장 안내.md"), unicodedata.normalize("NFD", "숙박비는 부산에서 만원이다."))
+        self.settle()
+        self.assertIn("[1] Chair / 출장 안내.md, part 1\n숙박비는 부산에서", self.ask("숙박비"))
+        self.assertIn("숙박비는", self.read("출장 안내.md"))
+        for said, code in {"방문객 주차는 C구역입니다.\n정기권은": "cp949", "it’s the dean’s office – café": "cp1252", "Größe über": "cp1252", "한글 dean’s": "utf-8", "주차 C": "utf-16"}.items():
+            self.assertEqual(text.decoded(said.replace("\n", "\r\n").encode(code)), said)
+        self.assertEqual(text.decoded("한글로 쓴 문장".encode() * 20 + b"\xff"), "한글로 쓴 문장" * 20 + "\ufffd")
 
     def test_rights(self):
         self.put("open.md", "The guests park in lot C")
@@ -197,6 +226,9 @@ class Search(unittest.TestCase):
             "Hopeless.pdf": "not read: page 2, 3, 4, 5, 6 and all after it",
             "Locked.pdf": "it needs a password",
         })
+        self.assertIn("Not all of the document is here: not read: page 13", self.read("Book.pdf", "12-14"))
+        self.assertIn("no text there. It has 30 pages.\n\nNot all", self.read("Book.pdf", "13"))
+        self.assertEqual(self.read("Letter.hwp"), "Letter.hwp is not in the index: it cannot read .hwp")
         self.assertIn("page 30", self.ask("chapter 30"))
         self.assertIn(".hwp 1", self.ask("chapter 30"))
 
@@ -210,11 +242,39 @@ class Search(unittest.TestCase):
         while task := self.worker.next():
             try:
                 self.worker.step(*task)
-            except RuntimeError:
+            except Refused:
                 tries += 1
         self.assertEqual((tries, self.state()["errors"]), (2, [["Odd.pdf", "not read: page 2"]]))
         self.assertIn("Odd.pdf, page 3", self.ask("end of it"))
         self.assertIn("Other.md", self.ask("guests"))
+
+    def test_the_model_is_away(self):
+        """No page is given up for it."""
+        self.put("Rules.pdf", ["A night in Busan", "Trains to Seoul"])
+        self.worker.embedder.away = True
+        for _ in range(8):
+            self.worker.look()
+            while task := self.worker.next():
+                try:
+                    self.worker.step(*task)
+                except RuntimeError:
+                    break
+        self.assertEqual((self.state()["waiting"], self.state()["errors"]), (1, []))
+        self.worker.embedder.away = False
+        self.settle()
+        self.assertEqual((self.state()["pages"], self.state()["errors"]), (2, []))
+
+    def test_changed_while_it_is_read(self):
+        """The old pages do not go into the index as the new ones."""
+        self.put("Report.pdf", [f"old {i}" for i in range(1, 11)])
+        for _ in range(2):
+            self.worker.look()
+        for _ in range(4):
+            self.worker.step(*self.worker.next())
+        self.put("Report.pdf", [f"corrected {i}" for i in range(1, 11)])
+        self.settle()
+        self.assertEqual(self.state()["pages"], 10)
+        self.assertNotIn("old", self.read("Report.pdf"))
 
     def test_a_long_table(self):
         """Its words are all found, and the model does not work for hours."""
@@ -223,6 +283,37 @@ class Search(unittest.TestCase):
         self.settle()
         self.assertLess(self.worker.embedder.asked, 90)
         self.assertIn("code2987x", self.ask("code2987x"))
+
+    def test_the_passage_with_the_words(self):
+        """It is shown also when the page has another form of the word."""
+        filler = "\n".join(f"Row {i} of a page about nothing at all" for i in range(60))
+        self.put("Long.pdf", [f"{filler}\nThe policy of the café is in here\n{filler}"])
+        self.settle()
+        (hit,) = find.search([("Chair", self.worker.stores["a"])], self.worker.embedder, "policies cafe", 8)
+        self.assertIn("policy of the café", hit.text)
+
+    def test_a_damaged_index(self):
+        """It is made anew, and the other folders do not wait for it."""
+        self.put("open.md", "The guests park in lot C")
+        self.settle()
+        for damaged, found in (("files", "worker"), ("pages", "question")):
+            path = str(self.root / "data/a.sqlite")
+            self.worker.stores["a"].db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            with closing(sqlite3.connect(path)) as db:
+                at = db.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (damaged,)).fetchone()[0]
+                size = db.execute("PRAGMA page_size").fetchone()[0]
+            self.worker = self.new() if found == "question" else self.worker
+            with open(path, "r+b") as f:
+                f.seek((at - 1) * size)
+                f.write(b"\xee" * size)
+            self.worker = self.new()
+            self.put("Course.md", f"The course after {damaged}", "b")
+            if found == "question":
+                self.worker.look()
+                self.assertIn("damaged", self.ask("guests"))
+            self.settle(3)
+            self.assertIn("Course.md", self.ask(f"after {damaged}", "both"))
+            self.assertIn("open.md", self.ask("guests"))
 
     def test_a_broken_index(self):
         self.put("open.md", "The guests park in lot C")
@@ -281,8 +372,28 @@ class Search(unittest.TestCase):
         (a / "real").rename(a / ".away")
         (a / "real").symlink_to("../b")
         self.worker.step(*self.worker.next())
-        self.assertIn("could not be opened", self.state()["errors"][0][1])
+        self.assertIsNone(self.worker.next())
         self.assertNotIn("price", self.ask("secret price"))
+        self.assertIn("nothing here", self.read("real/secret.md", token="one"))
+
+    def test_it_could_not_be_opened(self):
+        """Later it is tried again, though the document is the same."""
+        self.put("open.md", "The guests park in lot C")
+        copy = worker.F.copy
+        self.addCleanup(setattr, worker.F, "copy", copy)
+
+        def no(*_):
+            raise PermissionError(13, "Permission denied")
+
+        worker.F.copy = no
+        self.settle()
+        self.assertEqual(self.state()["errors"], [["open.md", "it could not be opened: Permission denied"]])
+        worker.F.copy = copy
+        self.settle()
+        self.assertNotIn("[1]", self.ask("guests"))  # not at every look
+        self.worker.again = 0
+        self.settle()
+        self.assertIn("[1] Chair / open.md", self.ask("guests"))
 
     def test_a_folder_that_is_away(self):
         self.put("open.md", "The guests park in lot C")
@@ -291,17 +402,42 @@ class Search(unittest.TestCase):
         (self.root / "folders/a").rename(self.root / "folders/away")
         self.settle(3)
         self.assertIn("open.md", self.ask("guests"))
+        self.assertIn("it cannot be opened now (No such file or directory)", self.ask("guests"))
+        # after a new start, nobody says that nothing new is there before the look
+        (self.root / "folders/away").rename(self.root / "folders/a")
+        self.worker = self.new()
+        self.worker.look()
+        self.assertIn("not looked at yet", self.ask("guests"))
+        self.settle()
+        self.assertNotIn("Not in the index", self.ask("guests"))
 
     def test_a_folder_that_is_closed(self):
-        self.put("in/open.md", "The guests park in lot C")
+        self.put("in/deep/open.md", "The guests park in lot C")
+        self.put("in/other.md", "Something else")
         self.settle()
-        look = worker.F.look
-        worker.F.look = lambda root: ({}, ["in"])
+        self.put("in/deep/new.md", "waits")
+        for _ in range(2):
+            self.worker.look()
+        real = os.open  # the build is root, and chmod does not stop root
+
+        def no(path, *args, **more):
+            if path == "deep":
+                raise PermissionError(13, "Permission denied", path)
+            return real(path, *args, **more)
+
+        os.open = no
         try:
             self.settle(3)
+            self.put("late.md", "What waits in there does not hold this up")
+            self.settle()
         finally:
-            worker.F.look = look
+            os.open = real
         self.assertIn("open.md", self.ask("guests"))
+        self.assertIn("cannot be opened, so what is new in them is missing: in/deep", self.ask("guests"))
+        self.assertIn("late.md", self.ask("hold this up"))
+        self.settle()
+        self.assertIn("new.md", self.ask("waits"))
+        self.assertNotIn("Not in the index", self.ask("guests"))
 
     def test_cut(self):
         random.seed(1)
@@ -321,8 +457,12 @@ class Search(unittest.TestCase):
     def test_words(self):
         self.assertEqual(text.words("Was kostet das Hotel in Busan? 안국 매장의 월세는"), ["kostet", "Hotel", "Busan", "안국", "매장", "월세"])
         self.assertEqual(text.words("Who gets 120,000 won, and why?"), ["120,000", "gets", "won"])
+        self.assertEqual(text.words("KTX는 9B112에서 DEC-0054의 2026년에 120,000원은"), ["DEC-0054", "120,000원", "9B112", "2026년", "KTX"])
         self.assertEqual([text.match(w) for w in ("Busan", "월세", "DEC-0054", "--")], ['"Busan"*', '"월 세"', '"DEC 0054"', None])
         rows = "\n".join(["| Day | Cakes |", "|---|---|", *[f"| {i} | {2 * i} |" for i in range(500)], "", "End"])
+        grades = "\n".join(f"| 2023{i:04} | 남 | A+ |" for i in range(80))
+        self.assertEqual(text.without_long_numbers(grades), grades)
+        self.assertIn("(70 more", text.without_long_numbers("\n".join(f"| {i} | 1.5E-0{i % 10} |" for i in range(100))))
         self.assertIn("(471 more rows of numbers are not in the index.)\n\nEnd", text.without_long_numbers(rows))
 
     def test_pages_of(self):

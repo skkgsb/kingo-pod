@@ -21,6 +21,10 @@ class TooLong(Exception):
     pass
 
 
+class Refused(Exception):
+    """The model runs, and does not take this text."""
+
+
 class Unix(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX)
@@ -74,14 +78,14 @@ class Embedder:
             try:
                 status, answer = self.send("POST", path, body)
                 break
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as e:
                 if not again:
-                    raise
+                    raise Refused(f"the model for the search ended: {e}")
         if status == 200:
             return json.loads(answer)
         if status == 400 and b"exceed_context_size" in answer or b"too large to process" in answer:
             raise TooLong
-        raise RuntimeError(f"the model for the search answered {status}: {answer[:200]!r}")
+        raise Refused(f"the model for the search answered {status}: {answer[:200]!r}")
 
     def lengths(self, text):
         """How many bytes each token of the text has."""

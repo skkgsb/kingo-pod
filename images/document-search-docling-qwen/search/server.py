@@ -4,6 +4,7 @@ only in the folders that the token opens."""
 
 import re
 import signal
+import sqlite3
 import sys
 
 import anyio.to_thread
@@ -17,7 +18,9 @@ from starlette.responses import JSONResponse
 from .access import Access
 from .embedder import Embedder
 from .find import search
+from .folder import nfc
 from .status import summary
+from .store import broken
 from .worker import Worker
 
 PORT = 8080
@@ -60,7 +63,8 @@ def missing(chosen):
     out = []
     for name, store in chosen:
         with store.reader() as db:
-            s, say = summary(db), []
+            s = summary(db)
+        say = [s["away"]] if s["away"] else []
         if s["waiting"]:
             say.append(f"{s['waiting']} documents are not read yet, ask again later")
         if s["unsupported"]:
@@ -93,49 +97,73 @@ def pages_of(text):
     return first, last
 
 
+def careful(do, chosen, *args):
+    """A damaged index is made anew by the worker."""
+    try:
+        return do(chosen, *args)
+    except sqlite3.DatabaseError as e:
+        if not broken(e):
+            raise
+        for _, store in chosen:
+            store.check()
+        return "An index is damaged. It is made anew now: ask again in some minutes."
+
+
 def show(chosen, file, pages):
+    """The text of a document. file: its name as in a result, with its folder
+    or, when only one folder has it, without."""
     try:
         first, last = pages_of(pages)
     except ValueError:
         return f"pages is a number or a range such as 3-7, not {pages!r}"
+    found = []
     for folder, store in chosen:
+        for name in {file, file.removeprefix(folder + " / ")}:
+            with store.reader() as db:
+                if db.execute("SELECT 1 FROM files WHERE name = ? AND live = 1", (name,)).fetchone():
+                    found.append((folder, store, name))
+    if len(found) > 1:
+        return "Several folders have it. Give the name with its folder: " + ", ".join(f"{folder} / {name}" for folder, _, name in found)
+    for folder, store, name in found:
         with store.reader() as db:
-            row = db.execute("SELECT id, unit, count, state FROM files WHERE name = ? AND live = 1", (file,)).fetchone()
-            if row is None:
-                continue
-            id, unit, count, state = row
-            out, size = [], 0
-            for number, body in db.execute("SELECT number, body FROM pages WHERE file = ? AND number BETWEEN ? AND ? ORDER BY number", (id, first, last)):
-                if out and size + len(body) > LONG:
-                    out.append(f"The next one is {unit} {number}: read on with pages {number}-{last if last < 10**9 else ''}")
-                    break
-                out.append(f"--- {where(folder, file, unit, number, count)}\n{body[:LONG]}" + ("\n(cut here, it is too long: search finds what comes after)" if len(body) > LONG else ""))
-                size += len(body)
-            if out:
-                return "\n\n".join(out)
-            return f"{file} has no text there. It has {count} {unit}s." if state in ("read", "partly") else f"{file} is not in the index: {state}"
-    return f"There is no document {file!r}. Give its name as search does, with the folders before it."
+            db.execute("BEGIN")  # the row and its pages belong together
+            if row := db.execute("SELECT id, unit, count, upto, state, note FROM files WHERE name = ? AND live = 1", (name,)).fetchone():
+                return text_of(db, folder, name, row, first, last)
+    return f"There is no document {file!r}. Give its name as search does."
+
+
+def text_of(db, folder, name, row, first, last):
+    id, unit, count, upto, state, note = row
+    if state in ("read", "partly", "reading"):
+        if state == "reading":
+            note = f"only {unit}s 1 to {upto} are read so far. {note}"
+        out, size = [], 0
+        for number, body in db.execute("SELECT number, body FROM pages WHERE file = ? AND number BETWEEN ? AND ? ORDER BY number", (id, first, last)):
+            if out and size + len(body) > LONG:
+                out.append(f"The next one is {unit} {number}: read on with pages {number}-{last if last < 10**9 else ''}")
+                break
+            out.append(f"--- {where(folder, name, unit, number, count)}\n{body[:LONG]}" + ("\n(cut here, it is too long: search finds what comes after)" if len(body) > LONG else ""))
+            size += len(body)
+        if not out:
+            out.append(f"{name} has no text there. It has {count} {unit}s.")
+        return "\n\n".join(out) + (f"\n\nNot all of the document is here: {note}" if note else "")
+    return f"{name} is not in the index: " + (f"it cannot read {note}" if state == "unsupported" else note or "it is not read yet")
 
 
 @mcp.tool(name="search", title="Search the documents", annotations=ONLY_READS, structured_output=False,
     description="Finds the pages of the user's documents that fit a question, by meaning and by words, and gives the passage, the file and the page. "
     "query: a question, or the name, number or word that must be there. folder: only this folder (its name as in a result). results: how many, 8 if not given.")
 async def search_tool(query: str, ctx: Context, folder: str = "", results: int = 8) -> str:
-    chosen, problem = places(ctx, folder)
-    return problem or await anyio.to_thread.run_sync(find, chosen, query[:4000], results)
+    chosen, problem = places(ctx, nfc(folder))
+    return problem or await anyio.to_thread.run_sync(careful, find, chosen, nfc(query[:4000]), results)
 
 
 @mcp.tool(name="read", title="Read a document", annotations=ONLY_READS, structured_output=False,
-    description="Gives the text of a document that search found. file: its name as in the result, without the folder's name before the slash with spaces. "
+    description="Gives the text of a document that search found. file: its name as in the result, with the folder: Name of the folder / Report.pdf. "
     "pages: a page, or a range such as 3-7; the first pages if not given.")
-async def read_tool(file: str, ctx: Context, pages: str = "", folder: str = "") -> str:
-    chosen, problem = places(ctx, folder)
-    if not problem and " / " in file and not folder:  # as search writes it
-        for name, store in chosen:
-            if file.startswith(name + " / "):
-                chosen, file = [(name, store)], file[len(name) + 3 :]
-                break
-    return problem or await anyio.to_thread.run_sync(show, chosen, file, pages)
+async def read_tool(file: str, ctx: Context, pages: str = "") -> str:
+    chosen, problem = places(ctx, "")
+    return problem or await anyio.to_thread.run_sync(careful, show, chosen, nfc(file), pages)
 
 
 class Token:
@@ -165,8 +193,7 @@ def main():
     try:
         uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False)
     finally:
-        worker.done.set()
-        worker.reader.stop()
+        worker.done.set()  # its reader ends with the container
         embedder.stop()
 
 
