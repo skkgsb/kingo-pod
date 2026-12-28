@@ -1,0 +1,52 @@
+name: kingo 2.0 document search
+
+# The image of the document search (images/document-search-docling-qwen),
+# built as kingo2-images.yml builds it, and the whole container with made-up
+# documents (tests/whole.py): the right page, new and changed documents, who
+# may search what, no way out, and at most 4 GB of memory. On a side branch
+# whose push changes the image, and before a release that has a new one by
+# hand: gh workflow run kingo2-search.yml --ref <branch>. It publishes
+# nothing: main's kingo2-images.yml does.
+on:
+  push:
+    branches: [main, "feature/kingo-2.0-*"]
+    paths: ["images/document-search-docling-qwen/**", ".github/workflows/kingo2-search.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: kingo2-search-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  search:
+    name: search (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      IMAGE: images/document-search-docling-qwen
+    steps:
+      - uses: actions/checkout@v7
+      # as in the job "apps": Podman without root, as on a student's Ubuntu
+      - run: test/apps/podman-setup.sh && sudo apt-get install -y -q fonts-nanum
+      - name: build the image, with its quick checks
+        run: |
+          docker buildx create --use --name kingo
+          docker buildx build "$IMAGE" --provenance=false --output type=oci,dest=/tmp/image.tar
+          docker buildx rm kingo
+          podman load -q -i /tmp/image.tar | sed 's/.*: //' > /tmp/loaded
+          podman tag "$(tail -1 /tmp/loaded)" localhost/document-search:ci
+          rm /tmp/image.tar
+          podman image ls && df -h / | tail -1
+      - name: made-up documents
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx python-pptx openpyxl pillow
+          /tmp/venv/bin/python "$IMAGE/tests/samples.py" /tmp/chair /tmp/course
+      - name: the whole container
+        run: python3 "$IMAGE/tests/whole.py" localhost/document-search:ci /tmp/chair /tmp/course

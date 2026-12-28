@@ -1,0 +1,129 @@
+"""Text without files or models: how a page is cut into passages, and how a
+question becomes the words to look for."""
+
+import bisect
+import re
+
+# A passage holds at most SIZE of the model's tokens (about 600 English words
+# or a page of Korean), and OVERLAP of them are in the next one too, so that a
+# sentence at a cut is whole in one of them.
+SIZE, OVERLAP = 900, 135
+
+# Chinese characters, kana and Hangul
+CJK = "\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
+
+
+def cut(text, lengths, size=SIZE, overlap=OVERLAP):
+    """The passages of a text as (start, stop) in characters. lengths: how many
+    bytes each of its tokens has. A cut is best before a heading, then after an
+    empty line, then at the end of a line."""
+    if len(lengths) <= size:
+        return [(0, len(text))] if text.strip() else []
+    ends = []  # where each token ends, in bytes
+    for n in lengths:
+        ends.append((ends[-1] if ends else 0) + n)
+    char = {}  # the byte where a character begins -> the character
+    at = 0
+    for i, c in enumerate(text):
+        char[at] = i
+        at += len(c.encode())
+    char[at] = len(text)
+    starts = {i: b for b, i in char.items()}
+    lines = []  # (tokens before the line, how good a cut before it is, character)
+    for m in re.finditer(r"\n+(?=(#{1,6} )?)", text):
+        good = 3 if m[1] else 2 if len(m[0]) > 1 else 1
+        lines.append((bisect.bisect_left(ends, starts[m.end()]) + 1, good, m.end()))
+    tokens = [n for n, _, _ in lines]
+
+    def token(n):
+        """The first character that begins at token n or after it."""
+        b = ends[n - 1]
+        while b not in char:
+            b += 1
+        return char[b]
+
+    out, first, start = [], 0, 0  # the passage's first token and character
+    while len(ends) - first > size:
+        a, b = bisect.bisect_left(tokens, first + size * 7 // 10), bisect.bisect_right(tokens, first + size)
+        if a < b:
+            after, _, stop = max(lines[a:b], key=lambda c: (c[1], c[0]))
+        else:  # one long line
+            after, stop = first + size, token(first + size)
+        out.append((start, stop))
+        back = bisect.bisect_left(tokens, max(after - overlap, first + 1))
+        first, start = (tokens[back], lines[back][2]) if back < len(lines) and tokens[back] < after else (after, stop)
+    out.append((start, len(text)))
+    return [(a, b) for a, b in out if text[a:b].strip()]
+
+
+def spaced(text):
+    """The text for the index of words: each Chinese, Japanese or Korean
+    character is a word of its own, so that 월세 is found in 월세는."""
+    return re.sub(f"([{CJK}])", r" \1 ", text)
+
+
+# Words that say nothing about what is asked
+DULL = set(
+    "a an and are as at be by can do does for from has have how i in is it many much must my of on or our the there this to was we "
+    "what when where which who whom whose why will with you your "
+    "am an auf aus bei bis das dass dem den der des die diese dürfen ein eine einem einen einer eines es für gibt haben hat ich im in "
+    "ist kann können man mein mit muss nach nicht oder sie sind über um und uns von vor wann war warum was welche welchem welchen "
+    "welcher welches wenn wer werden wie wir wird wo wofür zu zum zur".split()
+)
+# the particle at the end of a Korean word
+PARTICLE = re.compile(r"^([\uac00-\ud7a3]{2,}?)(으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|로|과|와|도|만)$")
+
+
+def words(question):
+    """The words of a question that say something, the longest first."""
+    out = {}
+    for word in re.sub(r"[^\w.,\-]+|_|(?<!\d),|,(?!\d)", " ", question).split():  # 120,000 stays one
+        word = word.strip(".-")
+        if len(word) < 2 or word.lower() in DULL:
+            continue
+        particle = PARTICLE.match(word)
+        out[particle[1] if particle else word] = None
+    return sorted(out, key=len, reverse=True)[:40]
+
+
+def match(word):
+    """The word as SQLite's full text search wants it: a word also finds the
+    longer ones that begin with it; what is cut in the index too (DEC-0054,
+    월세) is found as a phrase."""
+    parts = re.findall(r"\w+", spaced(word))
+    if len(parts) == 1:
+        return f'"{parts[0]}"*'
+    return '"' + " ".join(parts) + '"' if parts else None
+
+
+def without_long_numbers(text):
+    """Of a table's rows that hold only numbers, the first 30 stay: nobody asks
+    for one of 10,000 simulated days, and they would take hours to index."""
+    out, numbers, left = [], 0, 0
+    for line in [*text.split("\n"), ""]:
+        table = line.startswith("|")
+        if not table:
+            numbers = 0
+        elif not re.search(r"[^\W\d_]{2}", line):
+            numbers += 1
+            if numbers > 30:
+                left += 1
+                continue
+        if left and not table:
+            out.append(f"({left} more rows of numbers are not in the index.)")
+            left = 0
+        out.append(line)
+    return "\n".join(out).strip()
+
+
+def parts(text, size=6000):
+    """A text without pages (Word, Markdown, a web page) in parts of about a
+    page or two, cut before a heading or a paragraph."""
+    out, start = [], 0
+    while len(text) - start > size * 3 // 2:
+        window = text[start + size // 2 : start + size]
+        at = max((m.start() + 1 for m in re.finditer(r"\n#{1,6} ", window)), default=0) or window.rfind("\n\n") + 1 or window.rfind("\n") + 1 or len(window)
+        out.append(text[start : start + size // 2 + at])
+        start += size // 2 + at
+    out.append(text[start:])
+    return [p.strip() for p in out if p.strip()]
