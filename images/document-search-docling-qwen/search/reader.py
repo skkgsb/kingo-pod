@@ -21,9 +21,8 @@ from .text import decoded, parts, without_long_numbers
 READER = "1"  # another number reads every document again
 MEMORY = 2 << 30  # above it, the process starts anew
 IDLE = 60  # seconds without work until it ends: its models take some to load
-# Half of the processors, also for the model of the search: with all of them a
-# scan took 0.9 s a page, and 3.6 as soon as another program worked too; with
-# half of them 1.2 and 1.6.
+# Half of the processors: with all of them a scan took 0.9 s a page, and 3.6 as
+# soon as another program worked too; with half of them 1.2 and 1.6.
 THREADS = max(2, (os.cpu_count() or 4) // 2)
 
 
@@ -55,6 +54,8 @@ class Reader:
         self.child, self.used = None, 0
 
     def read(self, seconds, **piece):
+        if self.child and self.child.poll() is not None:  # it ended while it waited, when memory was short
+            self.stop()
         if self.child is None:
             # a session of its own: when the container stops, everybody else in
             # it gets the signal, and a document whose reader ends counts as broken
@@ -121,9 +122,11 @@ def converter():
 
 
 def as_pdf(path, first, count):
-    """Pages of a picture as a PDF with pages of about A4, and how many the
-    picture has. Docling takes each pixel for a point, so that a scan would
-    be recognized at three times its size: slower, and with letters missing."""
+    """Pages of a picture as a PDF with pages of about A4 (None when it has
+    none of them), and how many the picture has. Docling takes each pixel for
+    a point, so that a scan would be recognized at three times its size:
+    slower, and with letters missing."""
+    import numpy as np
     from PIL import Image, ImageOps
 
     pages = []
@@ -131,7 +134,11 @@ def as_pdf(path, first, count):
         of = getattr(picture, "n_frames", 1)
         for n in range(first - 1, min(of, first - 1 + count)):
             picture.seek(n)
-            page = ImageOps.exif_transpose(picture).convert("RGBA")  # a phone writes how it was held
+            page = ImageOps.exif_transpose(picture)  # a phone writes how it was held
+            if page.mode[0] in "IF":  # more than 256 greys: convert makes nearly all of them white
+                points = np.asarray(page).astype(float)
+                page = Image.fromarray((points.clip(0) * 255 / max(1, points.max())).astype("uint8"))
+            page = page.convert("RGBA")
             pages.append(Image.new("RGB", page.size, "white"))
             pages[-1].paste(page, mask=page)
     if not pages:
@@ -165,11 +172,14 @@ def read(path, kind, first, count):
 
     begin = first  # of the pages in the PDF that Docling gets
     if kind in PICTURES:
+        from PIL import UnidentifiedImageError
+
         try:
             pdf, of = as_pdf(path, first, count)
-        except Exception:
+        except UnidentifiedImageError:
             return {"broken": "it is not a picture that can be opened"}
-        path, begin = DocumentStream(name="picture.pdf", stream=pdf), 1
+        if pdf:
+            path, begin = DocumentStream(name="picture.pdf", stream=pdf), 1
     else:
         import pypdfium2
 

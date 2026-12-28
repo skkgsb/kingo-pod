@@ -12,11 +12,12 @@ import time
 
 import numpy as np
 
-from .reader import THREADS
-
 SERVER, MODEL = "/opt/llama/llama-server", "/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
 SOCKET = "/tmp/embedder.sock"
 TOKENS = 1024  # of one text at most; a passage has 450 and its file's name
+# Not all processors: with all of them a passage took 0.22 s, and 0.56 as soon
+# as another program worked too; with three quarters of them 0.27 and 0.50.
+THREADS = max(2, (os.cpu_count() or 4) * 3 // 4)
 
 
 class TooLong(Exception):

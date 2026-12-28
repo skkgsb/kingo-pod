@@ -14,8 +14,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pypdfium2
+from PIL import Image
 
-from search import find, reader, server, text, worker
+from search import find, reader, server, store, text, worker
 from search.access import Access
 from search.embedder import Refused
 from search.status import summary
@@ -147,6 +149,18 @@ class Search(unittest.TestCase):
             self.assertEqual(text.decoded(said.replace("\n", "\r\n").encode(code)), said)
         self.assertEqual(text.decoded("한글로 쓴 문장".encode() * 20 + b"\xff"), "한글로 쓴 문장" * 20 + "\ufffd")
 
+    def test_names_and_texts_that_are_not_utf8(self):
+        """As in an old ZIP and in a broken PDF. They hold up nothing."""
+        old = os.path.join(os.fsencode(self.root / "folders/a"), "주차.md".encode("cp949"))
+        Path(os.fsdecode(old)).write_text("The guests park in lot C")
+        os.utime(old, ns=(0, 2**63 + 10**9))  # the year 2262
+        self.put("Half.pdf", ["A night in Busan \ud800 costs 500"])
+        self.put("Course.md", "The course", "b")
+        self.settle()
+        self.assertIn("[1] Chair / 주차.md", self.ask("guests"))
+        self.assertIn("night in Busan ? costs", self.ask("Busan"))
+        self.assertIn("Course.md", self.ask("course", "both"))
+
     def test_rights(self):
         self.put("open.md", "The guests park in lot C")
         self.put("secret.md", "The guests pay a secret price", "b")
@@ -219,6 +233,55 @@ class Search(unittest.TestCase):
         self.assertIn("the same page is in", answer)
         self.assertNotIn("/ Rules.pdf", answer)
 
+    def test_a_copy_that_was_stopped(self):
+        """It keeps the word of what is missing."""
+        self.put("Book.pdf", [*[f"Chapter {i}" for i in range(1, 13)], "BAD", *[f"Chapter {i}" for i in range(14, 31)]])
+        self.settle()
+        self.put("Copy.pdf", (self.root / "folders/a/Book.pdf").read_text())
+        a, left = self.worker.stores["a"], [None] * 20
+        put = a.put
+        a.put = lambda *page: (left.pop(), put(*page))
+        self.look()
+        with self.assertRaises(IndexError):
+            self.worker.work()
+        self.worker = self.new()
+        self.put("Book.pdf", ["Another one"])
+        os.utime(self.root / "folders/a/Book.pdf", (2e9, 2e9))
+        self.settle()
+        self.assertEqual((self.state()["pages"], self.state()["errors"]), (30, [["Copy.pdf", "not read: page 13"]]))
+
+    def test_the_reader(self):
+        """The process itself: it may end while it waits."""
+        r, p = reader.Reader(), self.put("Notes.txt", "Guests park in lot C")
+        self.addCleanup(r.stop)
+        read = lambda: r.read(60, path=str(p), kind=".txt", first=1, count=0)
+        self.assertEqual(read(), {"pages": {"1": "Guests park in lot C"}, "of": 1})
+        r.child.kill()
+        r.child.wait()
+        self.assertEqual(read()["of"], 1)
+
+    def test_pictures(self):
+        grey = np.full((900, 600), 30000, np.uint16)  # 16 bits for each point
+        grey[100:200] = 3000
+        page = Image.fromarray(grey)
+        file = self.root / "scan.tif"
+        page.save(file, save_all=True, append_images=[page, page], compression="tiff_adobe_deflate")
+        pdf, of = reader.as_pdf(file, 1, 2)
+        with closing(pypdfium2.PdfDocument(pdf)) as pdf:
+            shown = pdf[1].render().to_numpy()
+            self.assertEqual((len(pdf), of, shown.max() > 250, shown.min() < 40), (2, 3, True, True))
+        self.assertEqual(reader.as_pdf(file, 4, 2), (None, 3))
+        # a damaged page is not the end of the others
+        with Image.open(file) as picture:
+            picture.seek(1)
+            at = picture.tag_v2[273][0]
+        with open(file, "r+b") as f:
+            f.seek(at)
+            f.write(b"\xee" * 40)
+        with self.assertRaises(OSError):
+            reader.as_pdf(file, 2, 1)
+        self.assertEqual(reader.as_pdf(file, 3, 1)[1], 3)
+
     def test_bad_pages(self):
         self.put("Book.pdf", [*[f"Chapter {i}" for i in range(1, 13)], "BAD", *[f"Chapter {i}" for i in range(14, 31)]])
         self.put("Locked.pdf", '"broken"')
@@ -286,10 +349,12 @@ class Search(unittest.TestCase):
         self.put("Report.pdf", [f"new {i}" for i in range(1, 31)])
         self.reader.asked.clear()
         self.look()
-        while task := self.worker.next():
-            self.worker.step(*task)
+        for _ in range(35):
+            if task := self.worker.next():
+                self.worker.step(*task)
             self.look(1)
         self.assertEqual(self.reader.asked, [(1, 10), (11, 10), (21, 10)])
+        self.assertEqual(self.state()["waiting"], 0)
 
     def test_a_long_table(self):
         """Its words are all found, and the model does not work for hours."""
@@ -486,6 +551,16 @@ class Search(unittest.TestCase):
                 self.assertLessEqual(len(t[a:b].encode()), 5 * 103)
             self.assertEqual("".join(c for i, c in enumerate(t) if i not in covered).strip(), "")
             self.assertEqual("".join("".join(text.parts(t, 300)).split()), "".join(t.split()))
+
+    def test_no_word_is_cut(self):
+        """In a long line, a number at a cut is whole in the next passage."""
+        model = Words()
+        for n, long in ((300, 1), (3000, 1), (60000, 1), (60000, 9)):  # also more passages than get a vector, and long tokens
+            model.lengths = lambda t: [min(long, len(t) - i) for i in range(0, len(t), long)]
+            for sep in (" ", " | ", "\n"):
+                body = sep.join(f"DEC-{i:05}" for i in range(n))
+                there = {w for a, b, _ in store.passages(model, "", body) for w in body[a:b].split()}
+                self.assertEqual([w for w in body.split() if w not in there], [])
 
     def test_words(self):
         self.assertEqual(text.words("Was kostet das Hotel in Busan? 안국 매장의 월세는"), ["kostet", "Hotel", "Busan", "안국", "매장", "월세"])

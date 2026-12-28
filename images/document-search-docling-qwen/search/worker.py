@@ -37,7 +37,7 @@ class Worker(threading.Thread):
         super().__init__(daemon=True)
         self.access, self.embedder, self.folders, self.data = access, embedder, folders, data
         self.reader = reader or Reader()
-        self.stores, self.now, self.said = {}, None, ""
+        self.stores, self.now, self.said = {}, None, set()
         self.again = 0  # when what could not be opened gets another try
         self.done = threading.Event()
 
@@ -51,10 +51,14 @@ class Worker(threading.Thread):
                 pause = max(LOOK, 10 * (looked - began))
                 self.work(looked + pause)
             except Exception as e:  # tried again at the next look
-                if (say := f"! {type(e).__name__}: {e}") != self.said:
-                    print(say, flush=True)
-                    self.said = say
+                self.say(e)
             self.done.wait(max(0, looked + pause - time.monotonic()))
+
+    def say(self, e):
+        """Each error once."""
+        if (say := f"! {type(e).__name__}: {e}") not in self.said:
+            print(say, flush=True)
+            self.said.add(say)
 
     def work(self, until=float("inf")):
         """Reads what waits, until it is time for the next look."""
@@ -105,7 +109,10 @@ class Worker(threading.Thread):
         if again:
             self.again = time.monotonic() + AGAIN
         for store in self.stores.values():
-            self.on(self.compare, store, again)
+            try:
+                self.on(self.compare, store, again)
+            except Exception as e:  # the other folders do not wait for it
+                self.say(e)
 
     def forget(self, id):
         if self.now and self.now.store.id == id:
@@ -177,7 +184,7 @@ class Worker(threading.Thread):
             number, body = now.pages[0]
             try:
                 store.add_page(file, name, number, body, self.embedder)
-            except Refused:  # another error, such as a full disk, is not the page's: it waits
+            except (Refused, ValueError):  # another error, such as a full disk, is not the page's: it waits
                 now.tried += 1
                 if now.tried < 3:
                     raise
@@ -206,8 +213,8 @@ class Worker(threading.Thread):
         if same := store.db.execute("SELECT id, note, count FROM files WHERE sha = ? AND id != ? AND live != 0 AND state = 'read'", (sha, file)).fetchone():
             to.unlink()
             source, note, count = same
+            store.write("UPDATE files SET note = ?, count = ? WHERE id = ?", (note, count, file))
             store.copy_pages(source, file, name)
-            store.write("UPDATE files SET count = ? WHERE id = ?", (count, file))
             return store.finish(file, "read", note)
         print(f"reading {name}", flush=True)
         self.now = Now(store, file, kind, to)

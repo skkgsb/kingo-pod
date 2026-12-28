@@ -175,11 +175,15 @@ class Store:
 def passages(embedder, title, body):
     """The passages of a page, (start, stop, vector) each."""
     head = body[:HEAD]
-    cuts = T.cut(head, embedder.lengths(head))[:VECTORS] if head.strip() else []
-    out = [p for a, b in cuts for p in vectors(embedder, title, body, a, b)]
-    at = cuts[-1][1] if cuts else 0
+    more = len(body) > HEAD
+    cuts = T.cut(head, embedder.lengths(head)) if head.strip() else []
+    n = min(VECTORS, max(0, len(cuts) - more))  # the head may end within a word
+    out = [p for a, b in cuts[:n] for p in vectors(embedder, title, body, a, b)]
+    at = cuts[n][0] if n < len(cuts) else 0 if more else len(body)
     while body[at:].strip():
-        stop = body.find("\n", at + 1500, at + 3000) + 1 or min(at + 3000, len(body))
+        stop = len(body)
+        if stop > at + 3000:
+            stop = body.find("\n", at + 1500, at + 3000) + 1 or body.rfind(" ", at + 1500, at + 3000) + 1 or at + 3000
         out.append((at, stop, None))
         at = stop
     return out

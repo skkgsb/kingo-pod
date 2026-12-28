@@ -19,8 +19,9 @@ CJK = "\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\
 
 
 def nfc(text):
-    """A Mac may write ü and 한 as several characters; here they are one."""
-    return unicodedata.normalize("NFC", text)
+    """A Mac may write ü and 한 as several characters; here they are one. Half
+    a character, as a broken PDF may have it, does not go into the index."""
+    return unicodedata.normalize("NFC", text.encode("utf-8", "replace").decode())
 
 
 def decoded(data):
@@ -68,8 +69,11 @@ def cut(text, lengths, size=SIZE, overlap=OVERLAP):
         a, b = bisect.bisect_left(tokens, first + size * 7 // 10), bisect.bisect_right(tokens, first + size)
         if a < b:
             after, _, stop = max(lines[a:b], key=lambda c: (c[1], c[0]))
-        else:  # one long line
-            after, stop = first + size, token(first + size)
+        else:  # one long line: a word at the cut is whole in the next passage
+            out.append((start, token(first + size)))
+            first += size - overlap
+            start = token(first)
+            continue
         out.append((start, stop))
         back = bisect.bisect_left(tokens, max(after - overlap, first + 1))
         first, start = (tokens[back], lines[back][2]) if back < len(lines) and tokens[back] < after else (after, stop)

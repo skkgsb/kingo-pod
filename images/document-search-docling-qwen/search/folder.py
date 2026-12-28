@@ -9,7 +9,7 @@ import stat
 from typing import NamedTuple
 
 from .reader import KINDS, kind_of
-from .text import nfc
+from .text import decoded, nfc
 
 FOLDER = os.O_RDONLY | os.O_DIRECTORY
 GONE = {errno.ENOTDIR, errno.ELOOP, errno.ENOENT}  # since the look, or a link now
@@ -27,12 +27,12 @@ def look(root):
     itself and "rules/" for one in it."""
     found, closed = {}, {}
 
-    def walk(fd, below):
+    def walk(fd, path_below, below):
         for entry in sorted(os.scandir(fd), key=lambda e: e.name):
             if entry.name.startswith((".", "~$")):  # ~$: Office has a document open
                 continue
-            path = below + entry.name
-            name = nfc(path)
+            path = path_below + entry.name
+            name = below + nfc(decoded(os.fsencode(entry.name)))  # an old ZIP brings names that are not UTF-8
             try:
                 if entry.is_dir(follow_symlinks=False):
                     name += "/"
@@ -40,13 +40,13 @@ def look(root):
                         raise OSError("too many folders in each other")
                     inner = os.open(entry.name, FOLDER | os.O_NOFOLLOW, dir_fd=fd)
                     try:
-                        walk(inner, path + "/")
+                        walk(inner, path + "/", name)
                     finally:
                         os.close(inner)
                 elif entry.is_file(follow_symlinks=False):
                     if kind_of(name) in KINDS:
                         s = entry.stat(follow_symlinks=False)
-                        found.setdefault(name, File(path, s.st_size, s.st_mtime_ns))
+                        found.setdefault(name, File(path, s.st_size, min(s.st_mtime_ns, 2**63 - 1)))
                     else:  # only counted: no need to ask a slow shared folder
                         found.setdefault(name, File(path))
             except OSError as e:
@@ -56,7 +56,7 @@ def look(root):
     try:
         top = os.open(root, FOLDER)
         try:
-            walk(top, "")
+            walk(top, "", "")
         finally:
             os.close(top)
     except OSError as e:
