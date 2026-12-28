@@ -24,6 +24,9 @@ of its files may be online only.
 cd ~/document-search-pilot/pilot/document-search && ./run.sh ~/pilot-documents
 ```
 
+Of a long table, only the first 30 rows without words are read: nobody asks
+for one of 10,000 simulated days, and they would take hours.
+
 **Write about ten real questions** into `questions.txt`, one per line, with
 a part of the name of the file that has the answer. Then run the same line
 again. The first time, it downloads about 5 GB, and with a graphics card
@@ -31,6 +34,7 @@ about 8 GB.
 
 **Read the report,** `work/report.html`: for each question the best pages by
 words, by meaning, and by both in turns, which is how the app would search.
+A page that is the same in several files is one hit.
 The report holds passages from your documents. `work/summary.txt` has only
 numbers.
 

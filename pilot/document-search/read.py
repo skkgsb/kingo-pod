@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import resource
 import time
 import unicodedata
@@ -24,7 +25,7 @@ WITH_DOCLING = {
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp",
 }
 PLAIN = {".md", ".txt"}
-READER = "3"  # another number reads every file again
+READER = "4"  # another number reads every file again
 
 
 def converter(ocr):
@@ -78,6 +79,26 @@ def text_of(doc):
     return {n: doc.export_to_markdown(page_no=n, **how) for n in sorted(doc.pages)}
 
 
+def without_long_numbers(text):
+    """Of a table's rows that hold only numbers, the first 30 stay: nobody asks
+    for one of 10,000 simulated days, and they would take hours to index."""
+    out, numbers, left = [], 0, 0
+    for line in [*text.split("\n"), ""]:
+        table = line.startswith("|")
+        if not table:
+            numbers = 0
+        elif not re.search(r"[^\W\d_]{2}", line):
+            numbers += 1
+            if numbers > 30:
+                left += 1
+                continue
+        if left and not table:
+            out.append(f"({left} more rows of numbers are not in the index.)")
+            left = 0
+        out.append(line)
+    return "\n".join(out)
+
+
 def read_one(path, kind, conv):
     if kind in PLAIN:
         return {0: path.read_text(encoding="utf-8", errors="replace")}, 0, 0
@@ -119,7 +140,7 @@ def main():
     last = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
     before = last.get("files", {})
     now, conv = {}, None
-    paths = sorted(p for p in DOCS.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(DOCS).parts))
+    paths = sorted(p for p in DOCS.rglob("*") if p.is_file() and not any(part.startswith((".", "~$")) for part in p.relative_to(DOCS).parts))  # ~$: Office has a file open
     for i, path in enumerate(paths, 1):
         name = unicodedata.normalize("NFC", str(path.relative_to(DOCS)))
         kind = path.suffix.lower()
@@ -141,7 +162,7 @@ def main():
         start = time.time()
         try:
             pages, entry["pages"], entry["scans"] = read_one(path, kind, conv)
-            pages = {n: text.strip() for n, text in pages.items() if text.strip()}
+            pages = {n: without_long_numbers(text).strip() for n, text in pages.items() if text.strip()}
             if not pages:
                 raise ValueError("no text found")
             entry["characters"] = sum(map(len, pages.values()))

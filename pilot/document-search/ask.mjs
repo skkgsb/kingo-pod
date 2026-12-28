@@ -61,14 +61,14 @@ const withText = (h) => {
 };
 
 async function byMeaning(q) {
-  return (await store.searchVector(plain(q), { limit: 20 })).map((r) => found(r, r.chunkPos ?? 0));
+  return (await store.searchVector(plain(q), { limit: 50 })).map((r) => found(r, r.chunkPos ?? 0));
 }
 // each word on its own; a page counts more the more of the words it has, and
 // the higher they put it
 async function byWords(q) {
   const score = new Map();
   for (const word of wordsOf(q)) {
-    const hits = await store.searchLex(word, { limit: 20 });
+    const hits = await store.searchLex(word, { limit: 50 });
     for (const [i, r] of hits.entries()) {
       const h = found(r, 0);
       if (!score.has(h.key)) score.set(h.key, { ...h, points: 0, at: Math.max(0, pageText(h.key).toLowerCase().indexOf(word.toLowerCase())) });
@@ -91,11 +91,24 @@ const modes = [
   ["meaning", byMeaning],
   ["both", async (q) => inTurns(await byMeaning(q), await byWords(q))],
 ];
+// The same page in several files (a copy, an older version) is one hit: the
+// first of them, with the names of the others.
+const once = (hits) => {
+  const out = new Map();
+  for (const h of hits) {
+    const text = pageText(h.key);
+    const body = text.slice(text.indexOf("\n")).replace(/\s+/g, " ");
+    if (out.has(body)) out.get(body).also.push(h.name);
+    else out.set(body, { ...h, also: [] });
+  }
+  return [...out.values()];
+};
 async function search(how, q) {
   const start = Date.now();
-  const hits = (await how(q)).slice(0, 10);
+  const hits = once(await how(q)).slice(0, 10);
   return { seconds: (Date.now() - start) / 1000, hits: hits.map(withText) };
 }
+const holds = (h, want) => [h.name, ...h.also].some((n) => n.toLowerCase().includes(want));
 
 const warm = await search(byMeaning, "warm up");
 const rows = [];
@@ -103,7 +116,7 @@ for (const [i, { q, want }] of questions.entries()) {
   const row = { q, want, by: {} };
   for (const [mode, how] of modes) {
     const r = await search(how, q);
-    r.rank = want ? r.hits.findIndex((h) => h.name.toLowerCase().includes(want)) + 1 : 0;
+    r.rank = want ? r.hits.findIndex((h) => holds(h, want)) + 1 : 0;
     row.by[mode] = r;
   }
   rows.push(row);
@@ -155,7 +168,7 @@ const title = { words: "By its words", meaning: "By its meaning", both: "By both
 const cell = (row, mode) => {
   const { hits, rank } = row.by[mode];
   const place = row.want ? `<p class="${rank ? "yes" : "no"}">${rank ? `the right file is number ${rank}` : "the right file is not in the first 10"}</p>` : "";
-  return `<td>${place}<ol>${hits.slice(0, 3).map((h) => `<li${row.want && h.name.toLowerCase().includes(row.want) ? ' class="right"' : ""}><b>${esc(h.name)}</b>${h.page ? `, page ${h.page}` : ""}<blockquote>${esc(h.text.slice(0, 400))}</blockquote></li>`).join("")}</ol></td>`;
+  return `<td>${place}<ol>${hits.slice(0, 3).map((h) => `<li${row.want && holds(h, row.want) ? ' class="right"' : ""}><b>${esc(h.name)}</b>${h.page ? `, page ${h.page}` : ""}${h.also.length ? ` <small title="${esc(h.also.join("\n"))}">and the same in ${h.also.length} more</small>` : ""}<blockquote>${esc(h.text.slice(0, 400))}</blockquote></li>`).join("")}</ol></td>`;
 };
 writeFileSync("/work/report.html", `<!doctype html><html><head><meta charset="utf-8"><title>Pilot of the document search</title><style>
 :root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:1300px;margin:2rem auto;padding:0 1rem}

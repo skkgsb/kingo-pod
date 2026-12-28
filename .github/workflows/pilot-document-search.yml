@@ -75,9 +75,26 @@ jobs:
         run: |
           rm "/tmp/my documents/Lab safety.pdf"
           echo "The barrier is broken since Monday." >> "/tmp/my documents/Parking.md"
+          # a copy, a long table of numbers, and what Excel leaves beside an open file
+          mkdir "/tmp/my documents/archive"
+          cp "/tmp/my documents/Exam regulations.pdf" "/tmp/my documents/archive/Exam regulations old.pdf"
+          echo x > "/tmp/my documents/~\$Budget 2026.xlsx"
+          /tmp/venv/bin/python - "/tmp/my documents/Bakery.xlsx" <<'EOF'
+          import openpyxl, sys
+          book = openpyxl.Workbook()
+          for day in range(5000):
+              book.active.append([day, day * 1.5, 90])
+          book.active.append(["The bakery should make 115 cakes a day"])
+          book.save(sys.argv[1])
+          EOF
+          echo "How many cakes should the bakery make? => bakery" >> questions.txt
           ./run.sh "/tmp/my documents" | tee /tmp/again.txt
           test "$(grep -c "as before" /tmp/again.txt)" = 7
-          grep -q "^Read: 8 files" work/summary.txt
+          grep -q "^Read: 10 files" work/summary.txt
+          grep -q "more rows of numbers are not in the index" work/text/*.md
+          test "$(cat work/text/*.md | wc -l)" -lt 400
+          grep -q "Exam regulations.pdf</b>, page 1 <small title=\"archive/Exam regulations old.pdf\">and the same in 1 more" work/report.html
+          grep -q 'number 1</p><ol><li class="right"><b>Bakery.xlsx' work/report.html
       - uses: actions/upload-artifact@v7
         if: always()
         with:
