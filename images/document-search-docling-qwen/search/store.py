@@ -13,7 +13,7 @@ from . import text as T
 from .embedder import TooLong
 
 MAKE = "1"  # another number makes every index anew
-VECTORS = 40  # passages of one page at most; a long table has its words only
+VECTORS = 80  # passages of one page at most; a long table has its words only
 SCHEMA = """
 CREATE TABLE meta(make TEXT);
 -- one row for each document. live 1: it is searched. 0: a new version that is

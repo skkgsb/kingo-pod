@@ -38,9 +38,14 @@ FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d
 LABEL org.opencontainers.image.description="The document search for kingo-pod's agents: Docling and RapidOCR read PDF, Word, PowerPoint, Excel, pictures and scans, Qwen3-Embedding and SQLite find the page, over MCP."
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tini libgomp1 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /models/rapidocr /models/docling/docling-project--docling-layout-heron \
+      /models/docling/docling-project--docling-models/model_artifacts/tableformer/accurate
 
 # The models, each file by its hash, before the packages: they change least.
+# Their folders are made above: BuildKit gives a folder that ADD makes the
+# mode of --chmod, and root without a capability (kp's run line) cannot open
+# one of 644.
 # Qwen3-Embedding 0.6B (Apache-2.0) for the vectors
 ADD --checksum=sha256:06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439 --chmod=644 \
     https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf /models/

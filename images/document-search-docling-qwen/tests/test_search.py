@@ -221,7 +221,7 @@ class Search(unittest.TestCase):
         rows = "\n".join(f"| Customer {i} | Street {i} | code{i}x |" for i in range(3000))
         self.put("Customers.pdf", [rows])
         self.settle()
-        self.assertLess(self.worker.embedder.asked, 60)
+        self.assertLess(self.worker.embedder.asked, 90)
         self.assertIn("code2987x", self.ask("code2987x"))
 
     def test_a_broken_index(self):

@@ -198,10 +198,11 @@ asyncio.run(main())"""
     wait("the look after the links", lambda: "After.md" in call("chair-token", "search", query="written after the links"), 40)
     ok("a link leads to no other folder", "Incheon" not in call("chair-token", "search", query="excursion Incheon harbour"))
 
-    # ---- a folder taken away from a project: at once
+    # ---- a folder taken away from a project (a Mac hands the list on after a second)
     allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "both-token": ["c1"]})
-    ok("a folder taken away is gone at once", "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401)
+    wait("a folder taken away is gone", lambda: "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401, 5)
     allow({"c1": "Chair", "c2": "Course"}, {"chair-token": ["c1"], "both-token": ["c1", "c2"], "course-token": ["c2"]})
+    wait("  and there again", lambda: "Course.pptx" in call("course-token", "search", query="excursion"), 5)
 
     # ---- the memory: a long book, a long scan, a long table
     threading.Thread(target=watch, daemon=True).start()

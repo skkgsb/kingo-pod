@@ -19,8 +19,8 @@ passage, the file and the page.
  "tokens": {"<sha256 of a project's token>": ["k3x9"]}}
 ```
 
-The server reads the list again when it changed, at the next question. It
-looks at each token itself: a folder that a token does not open is, for its
+The server looks at the list at every question, so a change counts within
+seconds (a Mac hands it on after about one). It checks each token itself: a folder that a token does not open is, for its
 agent, one that does not exist. An index whose folder is no longer in the list
 is deleted. A new folder needs a new container, because Podman cannot mount
 one into a container that runs; the indexes stay.
@@ -45,7 +45,7 @@ kp: `podman exec … python -m search.status`.
   something to read. A document that breaks it, takes too long or takes too
   much memory costs that process, and the pages it could not read are named.
 - **`store.py` puts each page into the index on its own,** cut into passages of
-  at most 900 tokens. With whole documents the passage that was found began on
+  at most 450 tokens. With whole documents the passage that was found began on
   the right page in only 55 of 100 questions.
 - **`find.py` takes the hits by meaning and by words in turns.** Meaning finds
   what a question asks in other words, words find a number or a name. No fixed

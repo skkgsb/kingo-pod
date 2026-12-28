@@ -4,10 +4,12 @@ question becomes the words to look for."""
 import bisect
 import re
 
-# A passage holds at most SIZE of the model's tokens (about 600 English words
-# or a page of Korean), and OVERLAP of them are in the next one too, so that a
-# sentence at a cut is whole in one of them.
-SIZE, OVERLAP = 900, 135
+# A passage holds at most SIZE of the model's tokens (about 300 English words
+# or half a page of Korean), and OVERLAP of them are in the next one too, so
+# that a sentence at a cut is whole in one of them. With 900 the right page
+# came first a little less often (60 of 100 questions, with 450 it was 65),
+# and an agent gets twice the text for each hit.
+SIZE, OVERLAP = 450, 70
 
 # Chinese characters, kana and Hangul
 CJK = "\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"

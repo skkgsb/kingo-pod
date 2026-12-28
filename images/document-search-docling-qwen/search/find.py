@@ -20,7 +20,7 @@ def search(places, embedder, question, limit):
     """places: [(the folder's name, its Store)]. Meaning finds what a question
     asks in other words, words find a number or a name; no weight suits both
     (measured), so the hits come from the two lists in turns."""
-    vector = embedder.question(question[:1500])  # more than the model takes at once is no question
+    vector = embedder.question(question)
     asked = words(question)
     dbs = [store.open() for _, store in places]
     try:

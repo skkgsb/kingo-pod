@@ -14,7 +14,7 @@ import numpy as np
 
 SERVER, MODEL = "/opt/llama/llama-server", "/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
 SOCKET = "/tmp/embedder.sock"
-TOKENS = 2048  # of one text at most; a passage has 900 and its file's name
+TOKENS = 1024  # of one text at most; a passage has 450 and its file's name
 
 
 class TooLong(Exception):
@@ -95,7 +95,10 @@ class Embedder:
 
     def question(self, text):
         # as Qwen3-Embedding was trained; a passage has no such line
-        return self.vector(f"Instruct: Retrieve relevant documents for the given query\nQuery: {text}")
+        try:
+            return self.vector(f"Instruct: Retrieve relevant documents for the given query\nQuery: {text}")
+        except TooLong:
+            return self.question(text[: len(text) // 2])
 
     def stop(self):
         if self.process:
