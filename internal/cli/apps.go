@@ -795,6 +795,7 @@ func (a *App) startApps(ctx context.Context, p *project.Project, office bool) *s
 		}
 		return nil
 	}
+	m.PackagesLater = true
 	s := &startingApps{c: c, m: m}
 	if course {
 		s.done = make(chan error, 1)

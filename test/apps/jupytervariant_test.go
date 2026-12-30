@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
-	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 // mnist is a first neural network as a course's notebook builds it (part
@@ -98,15 +97,13 @@ func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
 		t.Fatal(err)
 	}
 	token := sec.Get("jupyter", "token")
-	code, session, out := mcpCallAt(url, token, "", mcpInit)
-	if code != 200 {
-		t.Fatalf("jupyter-mcp: %d %.500s", code, out)
-	}
-	mcpCallAt(url, token, session, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	session := mcpSession(t, url, token)
+	var out string
 	for i, call := range []string{
 		fmt.Sprintf(`{"name":"use_notebook","arguments":{"notebook_path":%q,"notebook_name":"agents"}}`, path),
 		`{"name":"execute_cell","arguments":{"cell_index":0,"timeout":60}}`,
 	} {
+		var code int
 		code, _, out = mcpCallAt(url, token, session, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, 2+i, call))
 		if code != 200 || strings.Contains(out, `"isError":true`) {
 			t.Errorf("%s: %d %.1000s", call, code, out)
@@ -148,11 +145,9 @@ func TestJupyterProjectPackagesInPodman(t *testing.T) {
 	if !strings.Contains(errOut, "kingo-pod is downloading Jupyter 2026-12-30-kingo1 …") || strings.Contains(errOut, "! Jupyter") {
 		t.Errorf("up: %s", errOut)
 	}
-	names := strings.Fields(w.podmanOut(t, "ps", "--filter", "name=-jupyter$", "--format", "{{.Names}}"))
-	if len(names) != 1 {
-		t.Fatalf("Jupyter's container: %v", names)
-	}
-	jup := names[0]
+	_, p := w.project(dir)
+	c := p.AppsName()
+	jup := box(c, "jupyter")
 	if out, err := w.podman("", "exec", jup, "/home/jovyan/.venv/bin/python", "-c", "import humanize"); err != nil {
 		t.Errorf("kp up did not get the packages: %v %s", err, out)
 	}
@@ -189,13 +184,8 @@ except OSError as e:
 	}
 
 	// the agent over jupyter-mcp, by the notebook's path in the project
-	l, err := project.Load(w.places.ProjectsFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, _ := l.Find(dir, w.home)
 	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "import humanize; print(humanize.intcomma(98765))")), 0o644)
-	agentInNotebook(t, w, p.AppsName(), fmt.Sprintf("http://127.0.0.1:%d", 8888+p.Apps.Offset), "notebooks/week-1.ipynb", "98,765")
+	agentInNotebook(t, w, c, fmt.Sprintf("http://127.0.0.1:%d", 8888+p.Apps.Offset), "notebooks/week-1.ipynb", "98,765")
 
 	list(`"humanize", "tabulate"`)
 	if out := run("import tabulate; print('tabulate', tabulate.__version__)"); !strings.Contains(out, "tabulate 0.") {

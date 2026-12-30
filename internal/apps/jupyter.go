@@ -55,6 +55,9 @@ func init() {
 		// jupyter-mcp-server's extension: "Jupyter's identity provider still
 		// authenticates the incoming MCP request" (its docs)
 		mcp: struct{ path, tokenVar string }{"/mcp", "JUPYTER_TOKEN"},
+		ready: func(ctx context.Context, m *Manager, c Course, started time.Time) error {
+			return m.projectPackages(ctx, c, started)
+		},
 		// n8n's MCP Client nodes send the token as "Authorization: Bearer"
 		// (credential httpBearerAuth, n8n 2.47.7,
 		// nodes-langchain/nodes/mcp/shared), which Jupyter's identity
@@ -84,22 +87,28 @@ func init() {
 // not in front of their first notebook. Each kernel does the same before it
 // starts (images/jupyter-uv-project-packages/packages), so a failure here,
 // as without the internet, is only said: that notebook's first cell says
-// why. Only for a Jupyter that Up started: in one that ran on, a notebook
-// may be at work, and new packages under it would mix with those it has in
-// memory (code review of J2). Nothing to do takes about a second.
-func (m *Manager) projectPackages(ctx context.Context, c Course) error {
-	if c.Variants["jupyter"] != ProjectPackages {
+// why. Not for a Jupyter that ran on (started zero): a notebook may be at
+// work there, and new packages would mix with those it has in memory (code
+// review of J2). Nothing to do takes about a second. With PackagesLater
+// they come in the background, and a notebook opened meanwhile waits.
+func (m *Manager) projectPackages(ctx context.Context, c Course, started time.Time) error {
+	if started.IsZero() || c.Variants["jupyter"] != ProjectPackages {
 		return nil
 	}
-	what := "Python for Jupyter"
-	if _, err := os.Stat(filepath.Join(c.Dir, "pyproject.toml")); err == nil {
-		what = "the packages of pyproject.toml for Jupyter"
+	run := []string{c.Container("jupyter"), "/opt/kingo/packages"}
+	if m.PackagesLater {
+		output(ctx, m.Podman, nil, append([]string{"exec", "-d"}, run...)...)
+		return ctx.Err()
 	}
-	slow := time.AfterFunc(3*time.Second, func() { m.say("kingo-pod is getting %s …", what) })
-	_, err := output(ctx, m.Podman, nil, "exec", c.Container("jupyter"), "/opt/kingo/packages")
+	what := "Python"
+	if _, err := os.Stat(filepath.Join(c.Dir, "pyproject.toml")); err == nil {
+		what = "the packages of pyproject.toml"
+	}
+	slow := time.AfterFunc(3*time.Second, func() { m.say("kingo-pod is getting %s for Jupyter …", what) })
+	_, err := output(ctx, m.Podman, nil, append([]string{"exec"}, run...)...)
 	slow.Stop()
 	if err != nil && ctx.Err() == nil {
-		m.say("! Jupyter did not get %s. A notebook starts all the same, and its first cell says why.", strings.TrimSuffix(what, " for Jupyter"))
+		m.say("! Jupyter did not get %s. A notebook starts all the same, and its first cell says why.", what)
 	}
 	return ctx.Err()
 }

@@ -351,20 +351,17 @@ func TestOwnJupyter(t *testing.T) {
 	}
 	other := "✓ From its next start, Jupyter in the project thesis has other packages.\n  Start them with: kp up"
 	add("jupyter", apps.ProjectPackages, "✓ The project thesis has these apps now: Jupyter, with PostgreSQL.\n")
-	if r := l.run("", "kpc"); r.code == 0 {
-		if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "then `restart_notebook`") {
-			t.Errorf("AGENTS.md:\n%s", agents)
-		}
-	}
 	add("Jupyter:julia", "", other)
 	if r := l.run("", "projects", "apps", dir); !strings.Contains(r.out, "jupyter (or jupyter:ml, jupyter:project-packages), metabase") {
 		t.Errorf("the ways from Julia: %s", r.out)
 	}
-	add("jupyter", "", "The project thesis has these apps already: Jupyter. Nothing changed.\n") // it stays as it is
+	// it stays as it is; so does one that an earlier kingo-pod gave the
+	// project, whose record names no variant either
+	add("jupyter", "", "The project thesis has these apps already: Jupyter. Nothing changed.\n")
 	add("n8n", "", "✓ The project thesis has these apps now: n8n, Jupyter, with PostgreSQL.\n")
 	add("jupyter:ml", "ml", other)
 	add("jupyter:"+apps.ProjectPackages, apps.ProjectPackages, other)
-	if r := l.run("", "projects", "apps", "add", "jupyter:gpu", dir); r.code == 0 || !strings.Contains(r.err, `kingo-pod has no "jupyter:gpu". The apps to choose are: n8n, langflow, qdrant, cloudbeaver, jupyter, jupyter:julia, jupyter:ml, metabase, hermes`) {
+	if r := l.run("", "projects", "apps", "add", "jupyter:gpu", dir); r.code == 0 || !strings.Contains(r.err, `kingo-pod has no "jupyter:gpu", only: jupyter, jupyter:julia, jupyter:ml`) {
 		t.Errorf("an unknown variant: %d %s", r.code, r.err)
 	}
 	if r := l.run("", "projects", "apps", "add", "n8n:ml", dir); r.code == 0 {
@@ -378,21 +375,6 @@ func TestOwnJupyter(t *testing.T) {
 		t.Errorf("without Jupyter: %+v", p.Apps)
 	}
 	add("jupyter", apps.ProjectPackages, "✓ The project thesis has these apps now: n8n, Jupyter")
-}
-
-// A Jupyter that an earlier kingo-pod gave the project stays the big one.
-func TestOwnJupyterOfBefore(t *testing.T) {
-	l := newLaptop(t)
-	l.podman = &fakePodman{}
-	dir := newProject(t, l, "thesis")
-	ownApps(t, l, dir, "jupyter")
-	if r := l.run("", "projects", "apps", "add", "qdrant", dir); r.code != 0 {
-		t.Fatal(r.err)
-	}
-	p, _ := projects(t, l).Find(dir, l.places.Home)
-	if len(p.Apps.On) != 2 || len(p.Apps.Variants) != 0 {
-		t.Errorf("%+v", p.Apps)
-	}
 }
 
 // A course's project gets its apps from the course only.

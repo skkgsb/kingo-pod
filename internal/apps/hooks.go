@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"time"
 )
 
 // hooks are what an app needs beyond its row in the table. Each app's own
@@ -26,6 +27,9 @@ type hooks struct {
 	// setUp makes what the app needs once it answers, and notes in the
 	// secrets file at once what it made (save).
 	setUp func(ctx context.Context, m *Manager, c Course, sec *Secrets, save func() error) error
+	// ready is what Up does last, once every app is set up; started: when
+	// this Up started the app's container, zero for one that ran on.
+	ready func(ctx context.Context, m *Manager, c Course, started time.Time) error
 	// agent is what the agent gets of the app, as variables of its
 	// environment; nil or none: nothing, and its sandbox does not open the
 	// app's port. yours: with the login of the student's rights (Rights

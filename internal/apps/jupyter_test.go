@@ -2,16 +2,16 @@ package apps
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
 func TestJupyterHooks(t *testing.T) {
@@ -127,13 +127,6 @@ func TestJupyterVariant(t *testing.T) {
 	}
 }
 
-// runnerFunc is a Podman that only does or fails.
-type runnerFunc func(args []string) error
-
-func (f runnerFunc) Run(_ context.Context, _ io.Reader, _, _ io.Writer, args ...string) error {
-	return f(args)
-}
-
 // The variant project-packages sees the project read-only, with notebooks/
 // writable in it, and keeps the packages in a volume; the others see only
 // notebooks/ and have none. kp up gets the packages before a notebook asks
@@ -159,31 +152,30 @@ func TestJupyterProjectPackages(t *testing.T) {
 		t.Errorf("mounts without the variant: %q", got)
 	}
 
+	f := &fake{}
+	m := newManager(t, f)
 	var said []string
-	var ran [][]string
-	fail := false
-	m := &Manager{Say: func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) },
-		Podman: runnerFunc(func(args []string) error {
-			ran = append(ran, args)
-			if fail {
-				return errors.New("no internet")
-			}
-			return nil
-		})}
-	if err := m.projectPackages(t.Context(), plain); err != nil || ran != nil {
-		t.Errorf("without the variant: %v %q", err, ran)
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	now := time.Now()
+	if err := m.projectPackages(t.Context(), plain, now); err != nil || len(f.calls) != 0 {
+		t.Errorf("without the variant: %v %q", err, f.calls)
 	}
-	if err := m.projectPackages(t.Context(), c); err != nil || len(ran) != 1 || !slices.Equal(ran[0], []string{"exec", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages"}) || said != nil {
-		t.Errorf("the packages: %v %q %q", err, ran, said)
+	if err := m.projectPackages(t.Context(), c, now); err != nil || len(f.called("exec", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages")) != 1 || said != nil {
+		t.Errorf("the packages: %v %q %q", err, f.calls, said)
 	}
-	fail = true
+	m.PackagesLater = true
+	if err := m.projectPackages(t.Context(), c, now); err != nil || len(f.called("exec", "-d", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages")) != 1 {
+		t.Errorf("in the background: %v %q", err, f.calls)
+	}
+	m.PackagesLater = false
+	f.execFail = []string{"/opt/kingo/packages"}
 	os.WriteFile(filepath.Join(c.Dir, "pyproject.toml"), nil, 0o644)
-	if err := m.projectPackages(t.Context(), c); err != nil || !slices.Equal(said, []string{"! Jupyter did not get the packages of pyproject.toml. A notebook starts all the same, and its first cell says why."}) {
+	if err := m.projectPackages(t.Context(), c, now); err != nil || !slices.Equal(said, []string{"! Jupyter did not get the packages of pyproject.toml. A notebook starts all the same, and its first cell says why."}) {
 		t.Errorf("a failure: %v %q", err, said)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := m.projectPackages(ctx, c); err == nil || len(said) != 1 {
+	if err := m.projectPackages(ctx, c, now); err == nil || len(said) != 1 {
 		t.Errorf("Ctrl-C: %v %q", err, said)
 	}
 }
@@ -216,15 +208,7 @@ func TestUpGetsPackagesOnlyAtAStart(t *testing.T) {
 	c.On, c.Variants = []string{"jupyter"}, map[string]string{"jupyter": ProjectPackages}
 	jupyter, _ := Lookup("jupyter")
 	f := &fake{live: true, apps: map[string]func() func(){c.Container("jupyter"): func() func() {
-		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", c.HostPort(jupyter)))
-		if err != nil {
-			t.Error(err)
-			return func() {}
-		}
-		s := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
-		go s.Serve(l)
-		t.Cleanup(func() { s.Close() })
-		return func() { s.Close() }
+		return fakeapps.Serve(t, c.HostPort(jupyter), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	}}}
 	m := newManager(t, f)
 	got := func() int { return len(f.called("exec", c.Container("jupyter"), "/opt/kingo/packages")) }
