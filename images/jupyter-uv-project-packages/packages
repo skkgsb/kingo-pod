@@ -1,0 +1,39 @@
+#!/bin/sh
+# Gives the notebooks the packages of the project (pyproject.toml, uv.lock),
+# in ~/.venv. kingo-pod runs it when the apps start, and the kernel before
+# each start, when most often there is nothing to do. What %pip install
+# brought stays (--inexact), but a package of the list goes back to the
+# list's version. It fails when the list's packages did not come.
+set -eu
+PATH=/usr/local/bin:$PATH # the image's uv, also when the project has one
+project=$HOME/project
+python=$UV_PROJECT_ENVIRONMENT/bin/python
+list=$HOME/.cache/kingo-pod/list
+mkdir -p "$list"
+cd "$list"
+exec 9>"$list.lock" && flock 9 # kingo-pod and the kernels, one after the other
+
+# The project is read only here, and uv writes a uv.lock when the project
+# has none or changed its pyproject.toml since: so uv works in a folder of
+# links to the project's files, beside its own copy of uv.lock, which stays
+# until the project's two files change.
+find "$list" -mindepth 1 ! -name uv.lock -delete
+failed=0
+if grep -q '^ *\[ *project *\]' "$project/pyproject.toml" 2>/dev/null; then
+  for file in "$project"/* "$project/.python-version"; do
+    if [ -e "$file" ] && [ "$file" != "$project/uv.lock" ]; then ln -s "$file" .; fi
+  done
+  if [ -f "$project/uv.lock" ] && ! cat "$project/pyproject.toml" "$project/uv.lock" | cmp -s - "$list.from"; then
+    cp -f "$project/uv.lock" uv.lock
+    cat "$project/pyproject.toml" "$project/uv.lock" >"$list.from"
+  fi
+  uv sync --inexact || failed=1
+fi
+
+# Without a list, or with a broken one, a Python all the same, for %pip
+# install; and what the kernel needs, no newer than Jupyter's own packages
+# (Dockerfile), so that this image gives the same kernel next year.
+[ -x "$python" ] || uv venv -q --clear "$UV_PROJECT_ENVIRONMENT" || uv venv -q --clear --no-project --no-config "$UV_PROJECT_ENVIRONMENT"
+"$python" -c 'import ipykernel, pip' 2>/dev/null ||
+  uv pip install -q --python "$python" --exclude-newer "$(cat /opt/venv/newest)" ipykernel pip
+exit $failed

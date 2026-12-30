@@ -1,0 +1,6 @@
+{
+  "argv": ["/opt/kingo/kernel", "{connection_file}"],
+  "display_name": "Python (packages of this project)",
+  "language": "python",
+  "metadata": {"debugger": true}
+}

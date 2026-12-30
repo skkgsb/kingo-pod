@@ -1,0 +1,47 @@
+name: kingo 2.0 jupyter packages
+
+# The image of Jupyter with the packages of the project
+# (images/jupyter-uv-project-packages), built as kingo2-images.yml builds
+# it, and the whole container with a project (tests/whole.py): the list's
+# packages in a notebook, uv add and a restart, %pip install, no internet, a
+# broken list, and TensorFlow from the list. On a side branch whose push
+# changes the image, so before it comes to main; by hand:
+# gh workflow run kingo2-jupyter.yml --ref <branch>. It publishes nothing:
+# main's kingo2-images.yml does.
+on:
+  push:
+    branches: ["feature/kingo-2.0-*"]
+    paths: ["images/jupyter-uv-project-packages/**", "images/shared/**", "!**/README.md", "internal/versions/versions.toml", "test/apps/*.sh", ".github/workflows/kingo2-jupyter.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: kingo2-jupyter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  jupyter:
+    name: ${{ matrix.part }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        part: [packages, tensorflow]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      IMAGE: jupyter-uv-project-packages
+    steps:
+      - uses: actions/checkout@v7
+      # as in the job "apps": Podman without root, as on a student's Ubuntu
+      - run: test/apps/podman-setup.sh
+      - name: build the image, with its quick checks
+        run: test/apps/build-image.sh "$IMAGE"
+      - name: the whole container
+        run: |
+          # the agent's uv, in the version kingo-pod gives it
+          uv=$(sed -n '/^\[uv\]/,/^version/s/^version = "\(.*\)"/\1/p' internal/versions/versions.toml)
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install "uv==$uv"
+          PATH="/tmp/venv/bin:$PATH" python3 "images/$IMAGE/tests/whole.py" "localhost/$IMAGE:ci" ${{ matrix.part }}

@@ -11,9 +11,9 @@ a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's
 page on GitHub shows; the workflow stops before any build without it. Every Python package is
 pinned by version and hash; one carries a patch of kingo-pod's:
-jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, and
-`shared/patch-mcp.py` (which says why) makes it wait until the kernel
-answers. `shared` holds what several images use. The workflow passes it as
+jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
+all right after a restart, and `shared/patch-mcp.py` (which says why) makes
+it wait until the kernel answers. `shared` holds what several images use. The workflow passes it as
 the build context `shared`, and a change there builds every image that
 mounts it; to build such an image by hand:
 `docker buildx build --build-context shared=images/shared images/jupyter-python-julia-jump-ipopt`.
@@ -32,6 +32,7 @@ downloads after `kp update`.
 | `langflow-ragas-guardrails-qdrant` | `langflow` | Langflow (`langflowai/langflow`) with ragas, statsmodels, NeMo Guardrails and the component Qdrant (`lfx-bundles[qdrant]`); scikit-network, which ragas needs for test sets, built from its source for Python 3.14 |
 | `jupyter-python-julia-jump-ipopt` | `jupyter` | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): those of Jupyter's scipy-notebook, Pyomo, HiGHS, PuLP and cyipopt for Python with Ipopt from Debian, Julia with JuMP, HiGHS.jl and Ipopt.jl (precompiled in a stage of their own), and jupyter-mcp as an extension of Jupyter, patched (`shared/patch-mcp.py`) |
 | `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): TensorFlow (`tensorflow-cpu` on amd64) with Keras and the MNIST data, which `mnist.load_data()` then finds without the internet, numpy, pandas, matplotlib (its font cache made in the image), seaborn, scikit-learn, HiGHS, PuLP, Pyomo and jupyter-mcp, patched (`shared/patch-mcp.py`); no Julia, no Ipopt |
+| `jupyter-uv-project-packages` | `jupyter`, a variant to come (part J2 of the plan of 30 Dec 2026) | Jupyter on Python's official image (`python:3.14-slim-trixie`) with jupyter-mcp, patched (`shared/patch-mcp.py`), and uv, and no packages for data: the kernel takes those of the project's `pyproject.toml` and `uv.lock`; its README says how |
 | `mailbox-postgres-sync` | `mail` | the mail service (Alpine with mbsync, notmuch, goimapnotify and Python), from kingo 1.x; a course's mailbox or a person's own |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | LibreOffice for the agents (parts P and S): Gotenberg's LibreOffice image (`gotenberg/gotenberg:9.14.0-libreoffice`), and in front of it kingo-office (`server/`, Go), which runs the two macros of Anthropic's office skills (recalculate a workbook, accept tracked changes) and turns files into docx, pptx and xlsx; kingo-pod pins it in `internal/apps/office.go`, not in `apps.toml` |
 | `document-search-docling-qwen` | none: a project gets it, as with LibreOffice (part B of the plan of 28 Dec 2026) | the document search for the agents: Docling with RapidOCR reads the documents of a folder, Qwen3-Embedding (llama.cpp) and SQLite find the page, and a small server of kingo-pod's (`search/`, Python) lets an agent search and read over MCP; its README says how |
@@ -88,6 +89,15 @@ gives them on free of charge, for teaching.
   Yann LeCun and Corinna Cortes, under CC BY-SA 3.0
   (<https://creativecommons.org/licenses/by-sa/3.0/>), from TensorFlow's
   copy that Keras loads.
+- `jupyter-uv-project-packages`: Python is under the PSF License
+  (<https://docs.python.org/3/license.html>), its official image under the
+  MIT License, Debian's packages under their own free licences (tini: MIT;
+  their sources are at <https://sources.debian.org/>); GCC's OpenMP library
+  (libgomp): GPL-3.0 with the GCC Runtime Library Exception. uv: Apache-2.0
+  or MIT. Jupyter, jupyter-mcp-server and jupyter-collaboration: BSD
+  3-Clause; mcp, FastAPI and the rest: MIT, ISC, BSD or Apache-2.0; certifi:
+  MPL-2.0. The packages of a project come from PyPI onto the student's
+  laptop, not with the image.
 - `libreoffice-gotenberg-recalc`: Gotenberg is under the MIT License
   (<https://github.com/gotenberg/gotenberg/blob/main/LICENSE>), LibreOffice
   under the Mozilla Public License 2.0 (<https://www.libreoffice.org/about-us/licenses>),
