@@ -81,7 +81,8 @@ packages kingo-pod chose. These packages need others, and the row "every
 Python package" links to the list of all of them, each with its version
 and its checksum. A row that ends with "by its checksum" is a file the
 build downloads and takes only if it has the checksum the Dockerfile
-names.
+names. A row that says "for a step of the build" is a tool: the build
+uses it to make a part of the image, and it does not go into the image.
 
 ### Langflow
 
@@ -104,6 +105,7 @@ source. What Langflow's own image holds is in
 | `nemoguardrails` | 0.24.1 | PyPI |
 | `lfx-bundles[qdrant]` | 1.2.13 | PyPI |
 | every Python package kingo-pod installs: these and the ones they need |  | [`requirements.txt`](https://github.com/skkgsb/kingo-pod/blob/main/images/langflow-ragas-guardrails-qdrant/requirements.txt), each with its checksum |
+| `cython`, for a step of the build | 3.3.2 | PyPI, by its checksum in [`build.txt`](https://github.com/skkgsb/kingo-pod/blob/main/images/langflow-ragas-guardrails-qdrant/build.txt) |
 | `scikit-network`, built from its source | 0.33.5 | PyPI, by its checksum |
 
 ### The code runner of n8n
@@ -190,13 +192,13 @@ says where and why.
 | `pip` | 26.3 | PyPI |
 | `setuptools` | 84.2.1 | PyPI |
 | every Python package kingo-pod installs: these and the ones they need |  | [`uv.lock`](https://github.com/skkgsb/kingo-pod/blob/main/images/jupyter-python-julia-jump-ipopt/uv.lock), each with its checksum |
+| `cyipopt`, built from its source | 1.7.0 | PyPI, by its checksum |
 | Julia | 1.12.4 | `julialang.org`, by its checksum |
 | `HiGHS`, for Julia | 1.28.1 | Julia's registry of packages |
 | `IJulia`, for Julia | 1.34.5 | Julia's registry of packages |
 | `Ipopt`, for Julia | 1.17.0 | Julia's registry of packages |
 | `JuMP`, for Julia | 1.32.1 | Julia's registry of packages |
 | every Julia package kingo-pod installs: these and the ones they need |  | [`Manifest.toml`](https://github.com/skkgsb/kingo-pod/blob/main/images/jupyter-python-julia-jump-ipopt/Manifest.toml), each with its checksum |
-| `cyipopt`, built from its source | 1.7.0 | PyPI, by its checksum |
 
 ### Jupyter with TensorFlow
 

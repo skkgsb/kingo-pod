@@ -13,25 +13,39 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 )
 
-// The guide to the images (docs/IMAGES-GUIDE.md, "Check an image on your
-// laptop") gives a reader two lines for Podman. With an image that
-// kingo-pod pins, pulled as kingo-pod pulls it, they show what the guide
-// says: the first the image by the digest of the guide's list, the second
-// the commit of kingo-pod that the image was built from.
+// The guide to the images (docs/IMAGES-GUIDE.md) gives a reader lines for
+// the terminal. With an image that kingo-pod builds, pulled as kingo-pod
+// pulls it, each shows what the guide says: one the image by the digest of
+// the guide's list, one the commit of kingo-pod that the image was built
+// from. A line that this test has no check for stops it.
 func TestImagesGuideInPodman(t *testing.T) {
 	w := newWorld(t)
-	img := apps.Pinned()["mail"] // the smallest that kingo-pod builds
+	img, err := apps.Course{From: apps.Latest()}.Image("mail") // the smallest that kingo-pod builds
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.podmanOut(t, "pull", "-q", img.Ref())
 	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "IMAGES-GUIDE.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := regexp.MustCompile("(?m)^```sh\n(podman images .*)\n```$").FindAllStringSubmatch(string(guide), -1)
-	if len(lines) != 2 {
-		t.Fatalf("the guide has %d lines with podman images, not the two this test knows", len(lines))
+	// what a line must show, by a word that only this line has
+	shows := map[string]*regexp.Regexp{
+		"RepoDigests":    regexp.MustCompile(regexp.QuoteMeta(img.Ref())),
+		"image.revision": regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(img.Repo) + ` [0-9a-f]{40}$`),
 	}
-	run := func(line string) string {
-		t.Helper()
+	for _, m := range regexp.MustCompile("(?m)^```sh\n(.*)\n```$").FindAllStringSubmatch(string(guide), -1) {
+		line := m[1]
+		var word string
+		for known := range shows {
+			if strings.Contains(line, known) {
+				word = known
+			}
+		}
+		if word == "" {
+			t.Errorf("the guide has a line for the terminal that this test does not try: %s", line)
+			continue
+		}
 		cmd := exec.Command("sh", "-c", line)
 		cmd.Env = w.env()
 		out, err := cmd.CombinedOutput()
@@ -39,12 +53,12 @@ func TestImagesGuideInPodman(t *testing.T) {
 			t.Fatalf("%s: %v %s", line, err, out)
 		}
 		t.Logf("%s\n%s", line, out)
-		return string(out)
+		if !shows[word].Match(out) {
+			t.Errorf("%s\ndoes not show %s", line, shows[word])
+		}
+		delete(shows, word)
 	}
-	if out := run(lines[0][1]); !strings.Contains(out, img.Ref()) {
-		t.Errorf("the first line does not show %s", img.Ref())
-	}
-	if out := run(lines[1][1]); !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(img.Repo) + ` [0-9a-f]{40}$`).MatchString(out) {
-		t.Errorf("the second line does not show %s with the commit it was built from", img.Repo)
+	for word := range shows {
+		t.Errorf("the guide no longer has the line with %s: take its check out of this test", word)
 	}
 }

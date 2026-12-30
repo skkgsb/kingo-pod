@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -86,10 +87,48 @@ var said = []struct{ guide, file, words string }{
 	{"`amd64`", ".github/workflows/kingo2-images.yml", `"$name@$(cat digests/amd64)" "$name@$(cat digests/arm64)"`},
 }
 
+// systems are the programs that install an operating system's packages, as
+// this test knows them: the command that installs, and whose packages they
+// are.
+type system struct{ command, whose string }
+
+var systems = []system{
+	{"apt-get install", "Debian's packages, with `apt-get`"},
+	{"apk add", "Alpine's packages, with `apk`"},
+	{"microdnf install", "Red Hat's packages, with `microdnf`"},
+}
+
+// installers are the programs that bring software from outside into a
+// build. A command of one of them that this test does not know stops it
+// (install): what the command brings would be missing from the guide
+// without a word.
+var installers = strings.Fields("apt apt-get apk dnf microdnf yum pip pip3 pipx uv uvx conda mamba npm npx pnpm yarn go cargo gem curl wget git")
+
+// beforeCommand are the shell's words that stand in front of a command.
+var beforeCommand = strings.Fields("! if then elif else do while until time exec env sudo")
+
 var (
 	tableLines = regexp.MustCompile(`(?m)(^\|.*\n)+`)
 	listLines  = regexp.MustCompile("(?m)^```text\n(?:.*\n)*?```\n")
 	headings   = regexp.MustCompile(`(?m)^#{1,6} (.+)$`)
+	notInSlug  = regexp.MustCompile(`[^\p{L}\p{N} _-]`)
+	comments   = regexp.MustCompile(`(?m)^[ \t]*#.*\n?`)
+	// where the shell ends one command of a RUN line and starts the next;
+	// with ")", so that a command after the pattern of a case is one too
+	nextCommand = regexp.MustCompile(`&&|[;|(){}]`)
+	fromFlag    = regexp.MustCompile(`(?:--|,)from=([^\s,]+)`)
+	pkgCall     = regexp.MustCompile(`\bPkg\.(\w+)`)
+	// a download: Julia as its makers build it, a file by its checksum, the
+	// source of a Python package (cyipopt-1.7.0.tar.gz), a commit
+	juliaDownload = regexp.MustCompile(`https://julialang-s3\.julialang\.org/\S*/julia-(\d+\.\d+\.\d+)-linux`)
+	checksum      = regexp.MustCompile(` --checksum=sha256:[0-9a-f]{64} `)
+	sourceOnPyPI  = regexp.MustCompile(`^files\.pythonhosted\.org/.*/([^/]+)-([^/-]+)\.tar\.gz$`)
+	commit        = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	// a line of requirements.txt ("numpy==2.4.1"), of requirements.in
+	// ("lfx-bundles[qdrant]==1.2.0"), and what a lock writes as "-" in a name
+	pin         = regexp.MustCompile(`(?m)^([A-Za-z0-9._-]+)==(\S+)`)
+	requirement = regexp.MustCompile(`^[A-Za-z0-9._-]+(\[[^\]]+\])?`)
+	separators  = regexp.MustCompile(`[-_.]+`)
 )
 
 func TestImagesGuide(t *testing.T) {
@@ -98,12 +137,19 @@ func TestImagesGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := string(b)
+	// The guide lists the images of the newest set of apps.toml. A course on
+	// an older set downloads others, which the guide would not name.
+	if sets := apps.Sets(); len(sets) != 1 {
+		t.Errorf("kingo-pod has the sets %v, and %s lists the images of the newest only: say there what a course on another set gets", sets, imagesGuide)
+	}
+	// as in the workflow that builds them (kingo2-images.yml): a folder
+	// without a Dockerfile, shared, is not an image
 	folders, err := os.ReadDir(filepath.Join("..", "images"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range folders {
-		if f.IsDir() && f.Name() != "shared" && headingOf(f.Name()) == "" {
+		if _, err := os.Stat(filepath.Join("..", "images", f.Name(), "Dockerfile")); err == nil && headingOf(f.Name()) == "" {
 			t.Errorf("images/%s has no part in %s: give it one in builtImages and in the guide", f.Name(), imagesGuide)
 		}
 	}
@@ -114,9 +160,10 @@ func TestImagesGuide(t *testing.T) {
 		lines   *regexp.Regexp
 		want    string
 	}
+	table, list := pinned(t)
 	all := []made{
-		{"## The images", tableLines, pinnedTable(t)},
-		{"## Check an image on your laptop", listLines, pinnedList()},
+		{"## The images", tableLines, table},
+		{"## Check an image on your laptop", listLines, list},
 	}
 	for _, b := range builtImages {
 		all = append(all, made{"### " + b.heading, tableLines, partsTable(t, b.folder)})
@@ -154,20 +201,39 @@ func TestImagesGuide(t *testing.T) {
 		}
 	}
 
-	// Each link goes somewhere: to a heading of this guide or of another
-	// (the website's build stops at any other), or to a file of the
-	// repository.
+	// images/README.md says nothing of an image a second time: its row for
+	// the folder links to the image's part here.
+	readme, err := os.ReadFile(filepath.Join("..", "images", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range builtImages {
+		row, link := "| `"+b.folder+"` |", fmt.Sprintf("(../docs/%s#%s)", imagesGuide, slug(b.heading))
+		if !slices.ContainsFunc(strings.Split(string(readme), "\n"), func(line string) bool {
+			return strings.HasPrefix(line, row) && strings.Contains(line, link)
+		}) {
+			t.Errorf("images/README.md has no row %s … that links to the image's part of the guide, %s", row, link)
+		}
+	}
+
+	// Each link goes somewhere: to a heading of this guide or of another, or
+	// to a file of the repository. The website's build stops at a link to no
+	// heading too (chapters and linkGuides in site/src/lib/guides.mjs); this
+	// says so before a push.
+	slugs := map[string][]string{}
 	for _, m := range regexp.MustCompile(`\]\(([\w.-]+\.md)?#([^)]+)\)`).FindAllStringSubmatch(doc, -1) {
-		file, in := cmp.Or(m[1], imagesGuide), doc
-		if file != imagesGuide {
+		file := cmp.Or(m[1], imagesGuide)
+		if _, read := slugs[file]; !read {
 			b, err := os.ReadFile(file)
 			if err != nil {
 				t.Errorf("%s links to %s: %v", imagesGuide, file, err)
-				continue
 			}
-			in = string(b)
+			slugs[file] = []string{}
+			for _, h := range headings.FindAllStringSubmatch(string(b), -1) {
+				slugs[file] = append(slugs[file], slug(h[1]))
+			}
 		}
-		if !slices.ContainsFunc(headings.FindAllStringSubmatch(in, -1), func(h []string) bool { return slug(h[1]) == m[2] }) {
+		if !slices.Contains(slugs[file], m[2]) {
 			t.Errorf("%s links to %s#%s, which is no heading there", imagesGuide, m[1], m[2])
 		}
 	}
@@ -189,11 +255,12 @@ func headingOf(folder string) string {
 	return ""
 }
 
-// slug is the address of a heading on GitHub and on the website:
-// "The code runner of n8n" is #the-code-runner-of-n8n.
+// slug is the address of a heading on GitHub and on the website (which
+// makes it with github-slugger): "The code runner of n8n" is
+// #the-code-runner-of-n8n. Not for a heading that a guide has twice: there
+// the second gets a number.
 func slug(heading string) string {
-	s := regexp.MustCompile(`[^\p{L}\p{N} _-]`).ReplaceAllString(strings.ToLower(heading), "")
-	return strings.ReplaceAll(s, " ", "-")
+	return strings.ReplaceAll(notInSlug.ReplaceAllString(strings.ToLower(heading), ""), " ", "-")
 }
 
 // markdown is a table: its first line and a line for each row.
@@ -223,7 +290,7 @@ func under(doc, heading string, lines *regexp.Regexp) (start, end int, ok bool) 
 	}
 	from := i + len(heading) + 2
 	part := doc[from:]
-	if next := regexp.MustCompile(`(?m)^#{1,6} `).FindStringIndex(part); next != nil {
+	if next := headings.FindStringIndex(part); next != nil {
 		part = part[:next[0]]
 	}
 	found := lines.FindStringIndex(part)
@@ -252,18 +319,21 @@ func firstDifference(have, want string) string {
 	return ""
 }
 
-// pinnedTable is the table of every image kingo-pod downloads (apps.Pinned):
-// the app, the image's version, and who makes it.
-func pinnedTable(t *testing.T) string {
-	pinned := apps.Pinned()
+// pinned is every image kingo-pod downloads (apps.Pinned), twice: as the
+// guide's first table, with the app, the image's version and who makes it;
+// and as the list of the images as Podman names them, by their digests,
+// which a reader compares with the images on their laptop.
+func pinned(t *testing.T) (table, list string) {
+	images := apps.Pinned()
 	var rows [][]string
+	refs := []string{"```text"}
 	for _, r := range pinnedRows {
-		img, ok := pinned[r.name]
+		img, ok := images[r.name]
 		if !ok {
 			t.Errorf("kingo-pod pins no image for %q any more: take it out of pinnedRows", r.name)
 			continue
 		}
-		delete(pinned, r.name)
+		delete(images, r.name)
 		var by string
 		if folder, own := strings.CutPrefix(img.Repo, ownRepo); own {
 			heading := headingOf(folder)
@@ -279,24 +349,45 @@ func pinnedTable(t *testing.T) string {
 			by = fmt.Sprintf("%s: [`%s`](https://hub.docker.com/r/%s) on Docker Hub", makers[img.Repo], hub, hub)
 		}
 		rows = append(rows, []string{r.app, "`" + img.Tag + "`", by})
+		refs = append(refs, img.Ref())
 	}
-	for name := range pinned {
+	for name := range images {
 		t.Errorf("kingo-pod pins an image for %q, which %s does not list: give it a row in pinnedRows", name, imagesGuide)
 	}
-	return markdown("| App | Version of the image | Who makes the image |", rows)
+	return markdown("| App | Version of the image | Who makes the image |", rows), strings.Join(append(refs, "```"), "\n") + "\n"
 }
 
-// pinnedList is every image kingo-pod downloads as Podman names it, by its
-// digest: what a reader compares with the images on their laptop.
-func pinnedList() string {
-	pinned := apps.Pinned()
-	lines := []string{"```text"}
-	for _, r := range pinnedRows {
-		if img, ok := pinned[r.name]; ok {
-			lines = append(lines, img.Ref())
-		}
+// built is one folder of images/ while the table of its image is made.
+type built struct {
+	t      *testing.T
+	folder string
+}
+
+// has says whether the folder holds a file of this name ("*/go.sum": in
+// one of its folders).
+func (b built) has(name string) bool {
+	found, _ := filepath.Glob(filepath.Join("..", "images", b.folder, name))
+	return len(found) > 0
+}
+
+// read is a file of the folder that the build needs.
+func (b built) read(name string) string {
+	text, err := os.ReadFile(filepath.Join("..", "images", b.folder, name))
+	if err != nil {
+		b.t.Fatal(err)
 	}
-	return strings.Join(append(lines, "```"), "\n") + "\n"
+	return string(text)
+}
+
+// link is a link to a file of the folder on GitHub.
+func (b built) link(file string) string {
+	return fmt.Sprintf("[`%s`](%sblob/main/images/%s/%s)", file, repoURL, b.folder, file)
+}
+
+// errorf fails the test with words about the image's Dockerfile.
+func (b built) errorf(format string, args ...any) {
+	b.t.Helper()
+	b.t.Errorf("images/%s/Dockerfile %s", b.folder, fmt.Sprintf(format, args...))
 }
 
 // partsTable is the table of an image that kingo-pod builds, read from its
@@ -304,120 +395,189 @@ func pinnedList() string {
 // from, the system's packages, the packages kingo-pod chose with the
 // versions the locks hold, and the files the Dockerfile downloads.
 func partsTable(t *testing.T, folder string) string {
-	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join("..", "images", folder, name))
-		if err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	in := func(file string) string {
-		return fmt.Sprintf("[`%s`](%sblob/main/images/%s/%s)", file, repoURL, folder, file)
-	}
-	dockerfile := read("Dockerfile")
-	steps := stages(t, folder, dockerfile)
-	last := instructions(steps[len(steps)-1].body)
-
+	b := built{t, folder}
 	// Between the change to an image and the commit that enters its digest
 	// in kingo-pod, the folder is ahead of what kingo-pod downloads.
-	version := "`" + strings.TrimSpace(read("tag")) + "`"
+	tag := strings.TrimSpace(b.read("tag"))
+	version := "`" + tag + "`"
 	for _, img := range apps.Pinned() {
-		if img.Repo == ownRepo+folder && "`"+img.Tag+"`" != version {
+		if img.Repo == ownRepo+folder && img.Tag != tag {
 			version += ", which kingo-pod does not download yet: it downloads `" + img.Tag + "`"
 		}
 	}
 	rows := [][]string{{"this image", version,
-		fmt.Sprintf("kingo-pod builds it from its %s; [its page on GitHub](%spkgs/container/kingo-pod-%s)", in("Dockerfile"), repoURL, folder)}}
-	rows = append(rows, fromRows(t, folder, steps, last)...)
-	rows = append(rows, systemRows(steps)...)
-	rows = append(rows, pythonRows(t, folder, read, in)...)
-	rows = append(rows, juliaRows(t, folder, dockerfile, read, in)...)
-	rows = append(rows, downloadRows(t, folder, dockerfile)...)
+		fmt.Sprintf("kingo-pod builds it from its %s; [its page on GitHub](%spkgs/container/kingo-pod-%s)", b.link("Dockerfile"), repoURL, folder)}}
+
+	// What a step installs is in the image, or it serves the build. The
+	// system's packages are in the image when the last step installs them.
+	// An environment of Python or of Julia is a folder that the Dockerfile
+	// hands on, so its packages are in the image when the step's files
+	// arrive there.
+	const forBuild = ", for a step of the build"
+	steps := b.stages(b.read("Dockerfile"))
+	arrives := arriving(steps)
+	var image, build installs
+	for i, s := range steps {
+		in := b.installs(s)
+		if i == len(steps)-1 {
+			image.system = in.system
+		} else {
+			build.system = append(build.system, in.system...)
+		}
+		to := &build
+		if arrives[i] {
+			to = &image
+		}
+		to.locks, to.julia = append(to.locks, in.locks...), to.julia || in.julia
+	}
+	rows = append(rows, b.fromRows(steps)...)
+	rows = append(rows, systemRows(image.system, "")...)
+	rows = append(rows, systemRows(build.system, forBuild)...)
+	for _, lock := range image.locks {
+		rows = append(rows, b.pythonRows(lock, "")...)
+	}
+	for _, lock := range build.locks {
+		rows = append(rows, b.pythonRows(lock, forBuild)...)
+	}
+	rows = append(rows, b.downloadRows(steps)...)
+	if build.julia {
+		b.errorf("installs Julia's packages in a step whose files do not go into the image: say here what for")
+	}
+	if image.julia {
+		rows = append(rows, b.juliaRows()...)
+	}
 	return markdown("| What | Version | Where it comes from |", rows)
 }
 
 // stage is a step of a Dockerfile: its FROM line's image or earlier step,
-// its name (AS), and the lines up to the next FROM.
-type stage struct{ from, name, body string }
+// its name (AS), and its instructions up to the next FROM.
+type stage struct {
+	from, name string
+	lines      []string
+}
 
-// stages are the steps of a Dockerfile. A FROM line that this cannot read
-// stops the test: its image would be missing from the guide without a word.
-func stages(t *testing.T, folder, dockerfile string) []stage {
-	var all []stage
-	found := regexp.MustCompile(`(?mi)^FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?[ \t]*$`).FindAllStringSubmatchIndex(dockerfile, -1)
-	if lines := regexp.MustCompile(`(?mi)^[ \t]*FROM\b`).FindAllString(dockerfile, -1); len(found) == 0 || len(found) != len(lines) {
-		t.Fatalf("images/%s/Dockerfile has %d FROM lines, of which this test can read %d", folder, len(lines), len(found))
-	}
-	for i, m := range found {
-		end := len(dockerfile)
-		if i+1 < len(found) {
-			end = found[i+1][0]
+// copies are the COPY lines of a step, each as its words after COPY.
+func (s stage) copies() [][]string {
+	var all [][]string
+	for _, line := range s.lines {
+		if words := strings.Fields(line); strings.EqualFold(words[0], "COPY") {
+			all = append(all, words[1:])
 		}
-		s := stage{from: dockerfile[m[2]:m[3]], body: dockerfile[m[1]:end]}
-		if m[4] >= 0 {
-			s.name = dockerfile[m[4]:m[5]]
-		}
-		all = append(all, s)
 	}
 	return all
 }
 
-// instructions are the instructions of a step, each on one line, without
-// the comments.
-func instructions(body string) string {
-	var lines []string
-	for line := range strings.SplitSeq(strings.ReplaceAll(body, "\\\n", " "), "\n") {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-			lines = append(lines, line)
+// instructions are the instructions of a Dockerfile, each on one line,
+// without the comments.
+func instructions(dockerfile string) []string {
+	var all []string
+	for line := range strings.SplitSeq(strings.ReplaceAll(comments.ReplaceAllString(dockerfile, ""), "\\\n", " "), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			all = append(all, line)
 		}
 	}
-	return strings.Join(lines, "\n")
+	return all
+}
+
+// stages are the steps of a Dockerfile. A FROM line that this cannot read
+// stops the test: its image would be missing from the guide without a word.
+func (b built) stages(dockerfile string) []stage {
+	var all []stage
+	for _, line := range instructions(dockerfile) {
+		words := strings.Fields(line)
+		if !strings.EqualFold(words[0], "FROM") {
+			if len(all) > 0 { // before the first FROM, a Dockerfile may only set variables
+				all[len(all)-1].lines = append(all[len(all)-1].lines, line)
+			}
+			continue
+		}
+		words = slices.DeleteFunc(words[1:], func(w string) bool { return strings.HasPrefix(w, "--") })
+		switch {
+		case len(words) == 1:
+			all = append(all, stage{from: words[0]})
+		case len(words) == 3 && strings.EqualFold(words[1], "AS"):
+			all = append(all, stage{from: words[0], name: words[2]})
+		default:
+			b.t.Fatalf("images/%s/Dockerfile: this test cannot read %s", b.folder, line)
+		}
+	}
+	if len(all) == 0 {
+		b.t.Fatalf("images/%s/Dockerfile has no FROM line", b.folder)
+	}
+	return all
+}
+
+// arriving says of each step whether its files go into the image: the last
+// step does, and so does a step that such a step starts from or copies
+// from.
+func arriving(steps []stage) []bool {
+	arrives := make([]bool, len(steps))
+	taken := map[string]bool{}
+	for i := len(steps) - 1; i >= 0; i-- {
+		s := steps[i]
+		if arrives[i] = i == len(steps)-1 || s.name != "" && taken[s.name]; !arrives[i] {
+			continue
+		}
+		taken[s.from] = true
+		for _, words := range s.copies() {
+			for _, w := range words {
+				if from, ok := strings.CutPrefix(w, "--from="); ok {
+					taken[from] = true
+				}
+			}
+		}
+	}
+	return arrives
 }
 
 // fromRows are the images a Dockerfile names, each by tag and digest: first
 // the one the image itself starts from, the last. Another one gives a step
 // of the build its tools, unless the last step copies files straight from
 // it, as uv from uv's image: then they are in the image.
-func fromRows(t *testing.T, folder string, steps []stage, last string) [][]string {
+func (b built) fromRows(steps []stage) [][]string {
 	type image struct{ repo, tag string }
 	var all []image
 	var final image
 	asItIs := map[image][]string{} // the steps that are an image and nothing more
 	names := map[string]bool{"scratch": true}
-	for _, s := range steps {
-		final = image{}
-		// "llama-${TARGETARCH}" is one of the earlier steps llama-amd64 and
-		// llama-arm64; any other name with a variable could be any image
-		if before, _, variable := strings.Cut(s.from, "$"); variable {
-			if before == "" || !slices.ContainsFunc(steps, func(e stage) bool { return names[e.name] && strings.HasPrefix(e.name, before) }) {
-				t.Errorf("images/%s/Dockerfile: FROM %s names no earlier step, and no image by tag and digest", folder, s.from)
+	for i, s := range steps {
+		switch before, _, variable := strings.Cut(s.from, "$"); {
+		case variable:
+			// "llama-${TARGETARCH}" is one of the earlier steps llama-amd64 and
+			// llama-arm64; any other name with a variable could be any image
+			if before == "" || !slices.ContainsFunc(steps[:i], func(e stage) bool { return strings.HasPrefix(e.name, before) }) {
+				b.errorf("has FROM %s, which names no earlier step, and no image by tag and digest", s.from)
 			}
-		} else if !names[s.from] { // not an earlier step of this build: an image
+		case names[s.from]: // an earlier step of this build
+		default:
 			ref, _, pinned := strings.Cut(s.from, "@sha256:")
-			i := strings.LastIndex(ref, ":")
-			if !pinned || i < 0 {
-				t.Errorf("images/%s/Dockerfile: FROM %s names no tag with a digest", folder, s.from)
-				names[s.name] = true
-				continue
+			j := strings.LastIndex(ref, ":")
+			if !pinned || j < 0 {
+				b.errorf("has FROM %s, which names no tag with a digest", s.from)
+				break
 			}
-			if final = (image{ref[:i], ref[i+1:]}); !slices.Contains(all, final) {
-				all = append(all, final)
+			img := image{ref[:j], ref[j+1:]}
+			if !slices.Contains(all, img) {
+				all = append(all, img)
 			}
-			if s.name != "" && instructions(s.body) == "" {
-				asItIs[final] = append(asItIs[final], s.name)
+			if s.name != "" && len(s.lines) == 0 {
+				asItIs[img] = append(asItIs[img], s.name)
+			}
+			if i == len(steps)-1 {
+				final = img
 			}
 		}
 		names[s.name] = true
 	}
 	if final == (image{}) {
-		t.Errorf("images/%s/Dockerfile: its last FROM names no image", folder)
+		b.errorf("names no image in its last FROM")
 	}
 	// files come from a step, or from the build context "shared"
 	// (images/shared): an image named only here would have no row
 	for _, s := range steps {
-		for _, m := range regexp.MustCompile(`(?:--|,)from=([^\s,]+)`).FindAllStringSubmatch(instructions(s.body), -1) {
+		for _, m := range fromFlag.FindAllStringSubmatch(strings.Join(s.lines, "\n"), -1) {
 			if !names[m[1]] && m[1] != "shared" {
-				t.Errorf("images/%s/Dockerfile takes files from %s, which is no step of it: give the image a FROM line with its digest", folder, m[1])
+				b.errorf("takes files from %s, which is no step of it: give the image a FROM line with its digest", m[1])
 			}
 		}
 	}
@@ -430,7 +590,7 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 		case strings.HasPrefix(name, "docker.io/"):
 			name = strings.TrimPrefix(strings.TrimPrefix(name, "docker.io/"), "library/")
 		case strings.Contains(strings.SplitN(name, "/", 2)[0], "."):
-			t.Errorf("images/%s/Dockerfile: say here which registry %s is", folder, name)
+			b.errorf("takes %s: say here which registry that is", name)
 		}
 		row := []string{"", "`" + img.tag + "`", where + ", by its digest"}
 		if img == final {
@@ -439,8 +599,7 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 			continue
 		}
 		var takes []string
-		for _, m := range regexp.MustCompile(`(?m)^COPY\s+(.*)$`).FindAllStringSubmatch(last, -1) {
-			words := strings.Fields(m[1])
+		for _, words := range steps[len(steps)-1].copies() {
 			if !slices.ContainsFunc(asItIs[img], func(step string) bool { return slices.Contains(words, "--from="+step) }) {
 				continue
 			}
@@ -458,52 +617,134 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 	return rows
 }
 
-// systemRows are the packages a Dockerfile installs from the system of its
-// image, by name only, so the build takes the newest of that day: first
-// those of the last step, which are in the image, then those of the earlier
-// steps, which compile what goes into it.
-func systemRows(steps []stage) [][]string {
-	systems := []struct{ install, whose string }{
-		{"apt-get install", "Debian's packages, with `apt-get`"},
-		{"apk add", "Alpine's packages, with `apk`"},
-		{"microdnf install", "Red Hat's packages, with `microdnf`"},
+// installs are what the RUN lines of a step install: packages of the
+// system, each with the command that installs it (systems); Python
+// packages, by the lock that names them ("uv.lock", "requirements.txt");
+// and Julia's packages, which Manifest.toml names.
+type installs struct {
+	system [][2]string
+	locks  []string
+	julia  bool
+}
+
+// installs reads what a step installs from its RUN lines, command by
+// command.
+func (b built) installs(s stage) installs {
+	var in installs
+	for _, line := range s.lines {
+		if !strings.EqualFold(strings.Fields(line)[0], "RUN") {
+			continue
+		}
+		for _, m := range pkgCall.FindAllStringSubmatch(line, -1) {
+			switch m[1] {
+			case "instantiate": // the packages of Manifest.toml, each by its checksum
+				in.julia = true
+			case "precompile":
+			default:
+				b.errorf("calls Julia's Pkg.%s, a way to install that this test does not know", m[1])
+			}
+		}
+		for _, command := range nextCommand.Split(line[len("RUN"):], -1) {
+			w := strings.Fields(command)
+			// in front of a command: a flag of RUN, a variable, a word of the shell
+			for len(w) > 0 && (strings.Contains(w[0], "=") || slices.Contains(beforeCommand, w[0])) {
+				w = w[1:]
+			}
+			if len(w) > 0 && !b.install(w, &in) {
+				b.errorf("installs in a way this test does not know: %s", strings.Join(w, " "))
+			}
+		}
 	}
+	return in
+}
+
+// install adds to in what one command installs, by its words, and says
+// whether this test knows the command: every command of a program that is
+// no installer, and of the installers the forms below. Each form takes
+// only what a lock or a checksum of the Dockerfile names, or the system's
+// packages by name.
+func (b built) install(w []string, in *installs) bool {
+	has := func(flag string) bool { return slices.Contains(w, flag) }
+	command := path.Base(w[0])
+	if !slices.Contains(installers, command) {
+		return !has("pip") // python -m pip
+	}
+	if len(w) > 1 {
+		command += " " + w[1]
+	}
+	switch {
+	case slices.ContainsFunc(systems, func(s system) bool { return s.command == command }):
+		for _, name := range w[2:] {
+			if !strings.HasPrefix(name, "-") {
+				in.system = append(in.system, [2]string{command, name})
+			}
+		}
+		return true
+	case slices.Contains([]string{"apt-get update", "apk info", "microdnf clean"}, command):
+		return true
+	case command == "uv sync": // the packages of pyproject.toml, as uv.lock names them
+		in.locks = append(in.locks, "uv.lock")
+		return has("--locked")
+	case command == "uv build": // compiles a source with the packages that are there
+		return has("--no-build-isolation")
+	case command == "uv pip" && len(w) > 2 && w[2] == "check":
+		return true
+	case command == "uv pip" && len(w) > 2 && w[2] == "install":
+		if i := slices.Index(w, "-r"); i >= 0 && i+1 < len(w) {
+			in.locks = append(in.locks, path.Base(w[i+1]))
+			return has("--require-hashes")
+		}
+		// files of the build and nothing they ask for: a package that a
+		// step compiled, a source that ADD downloaded
+		known := has("--no-deps")
+		for i := 3; i < len(w); i++ {
+			switch {
+			case w[i] == "--python":
+				i++ // and where Python is
+			case strings.HasPrefix(w[i], "-"):
+			case !strings.Contains(w[i], "/"), strings.HasSuffix(w[i], ".tar.gz") && !has("--no-build-isolation"):
+				known = false
+			}
+		}
+		return known
+	case slices.Contains([]string{"go vet", "go test", "go build"}, command):
+		// without a go.sum, Go takes no module from outside
+		return !b.has("go.sum") && !b.has("*/go.sum")
+	}
+	return false
+}
+
+// systemRows are the packages a Dockerfile installs from the system of its
+// image, by name only, so the build takes the newest of that day: a row for
+// each system. what says what they are for when they are not in the image.
+func systemRows(packages [][2]string, what string) [][]string {
 	var rows [][]string
-	for _, part := range []struct {
-		steps []stage
-		what  string
-	}{{steps[len(steps)-1:], ""}, {steps[:len(steps)-1], ", for a step of the build"}} {
-		for _, system := range systems {
-			var names []string
-			// the words of one instruction up to its next command
-			install := regexp.MustCompile(regexp.QuoteMeta(system.install) + `((?:[ \t]+[^\s&;|]+)+)`)
-			for _, s := range part.steps {
-				for _, m := range install.FindAllStringSubmatch(instructions(s.body), -1) {
-					for _, word := range strings.Fields(m[1]) {
-						if name := "`" + word + "`"; !strings.HasPrefix(word, "-") && !slices.Contains(names, name) {
-							names = append(names, name)
-						}
-					}
-				}
+	for _, sys := range systems {
+		var names []string
+		for _, p := range packages {
+			if name := "`" + p[1] + "`"; p[0] == sys.command && !slices.Contains(names, name) {
+				names = append(names, name)
 			}
-			if len(names) > 0 {
-				rows = append(rows, []string{strings.Join(names, ", ") + part.what, "the newest on the day of the build", system.whose})
-			}
+		}
+		if len(names) > 0 {
+			rows = append(rows, []string{strings.Join(names, ", ") + what, "the newest on the day of the build", sys.whose})
 		}
 	}
 	return rows
 }
 
-// pythonRows are the Python packages kingo-pod chose for the image
-// (pyproject.toml, or requirements.in), each with the version its lock
-// holds (uv.lock, or requirements.txt), and a row for the lock, which
-// names every package with its checksum.
-func pythonRows(t *testing.T, folder string, read func(string) string, in func(string) string) [][]string {
+// pythonRows are the Python packages that a build installs by a lock: the
+// ones kingo-pod chose (pyproject.toml for uv.lock, requirements.in for
+// requirements.txt), each with the version the lock holds, and a row for
+// the lock, which names every package with its checksum. A lock without a
+// list of the chosen ones (build.txt) has a row for each of its packages.
+// what says what they are for when they are not in the image.
+func (b built) pythonRows(lock, what string) [][]string {
 	type locked struct{ version, from string }
 	var chosen []string
-	var lock string
 	versions := map[string][]locked{}
-	if pyproject := read("pyproject.toml"); pyproject != "" {
+	every := []string{"every Python package kingo-pod installs: these and the ones they need" + what, "", b.link(lock) + ", each with its checksum"}
+	if lock == "uv.lock" {
 		var p struct {
 			Project struct {
 				Dependencies []string `toml:"dependencies"`
@@ -518,12 +759,11 @@ func pythonRows(t *testing.T, folder string, read func(string) string, in func(s
 				} `toml:"source"`
 			} `toml:"package"`
 		}
-		lock = "uv.lock"
-		if err := toml.Unmarshal([]byte(pyproject), &p); err != nil {
-			t.Fatalf("images/%s/pyproject.toml: %v", folder, err)
+		if err := toml.Unmarshal([]byte(b.read("pyproject.toml")), &p); err != nil {
+			b.t.Fatalf("images/%s/pyproject.toml: %v", b.folder, err)
 		}
-		if err := toml.Unmarshal([]byte(read(lock)), &l); err != nil {
-			t.Fatalf("images/%s/%s: %v", folder, lock, err)
+		if err := toml.Unmarshal([]byte(b.read(lock)), &l); err != nil {
+			b.t.Fatalf("images/%s/%s: %v", b.folder, lock, err)
 		}
 		chosen = p.Project.Dependencies
 		for _, pkg := range l.Package {
@@ -533,62 +773,64 @@ func pythonRows(t *testing.T, folder string, read func(string) string, in func(s
 			}
 			versions[pkg.Name] = append(versions[pkg.Name], locked{pkg.Version, from})
 		}
-	} else if list := read("requirements.in"); list != "" {
-		lock = "requirements.txt"
-		for line := range strings.SplitSeq(list, "\n") {
-			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-				chosen = append(chosen, line)
+	} else {
+		pins, list, from := b.read(lock), strings.TrimSuffix(lock, path.Ext(lock))+".in", "PyPI"
+		if strings.Contains(pins, "index-url") || strings.Contains(pins, "find-links") {
+			b.t.Errorf("images/%s/%s takes packages from another place than PyPI: say here which", b.folder, lock)
+		}
+		if !b.has(list) {
+			from, every = "PyPI, by its checksum in "+b.link(lock), nil
+		}
+		for _, m := range pin.FindAllStringSubmatch(pins, -1) {
+			versions[packageName(m[1])] = append(versions[packageName(m[1])], locked{m[2], from})
+			if every == nil {
+				chosen = append(chosen, m[1])
 			}
 		}
-		pins := read(lock)
-		if strings.Contains(pins, "index-url") || strings.Contains(pins, "find-links") {
-			t.Errorf("images/%s/%s takes packages from another place than PyPI: say here which", folder, lock)
+		if every != nil {
+			for line := range strings.SplitSeq(b.read(list), "\n") {
+				if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+					chosen = append(chosen, line)
+				}
+			}
 		}
-		for _, m := range regexp.MustCompile(`(?m)^([A-Za-z0-9._-]+)==(\S+)`).FindAllStringSubmatch(pins, -1) {
-			versions[packageName(m[1])] = append(versions[packageName(m[1])], locked{m[2], "PyPI"})
-		}
-	}
-	if lock == "" {
-		return nil
 	}
 	var rows [][]string
 	for _, line := range chosen {
-		name := regexp.MustCompile(`^[A-Za-z0-9._-]+(\[[^\]]+\])?`).FindString(line)
+		name := requirement.FindString(line)
 		bare, _, _ := strings.Cut(name, "[")
 		found := versions[packageName(bare)]
 		if len(found) != 1 {
-			t.Errorf("images/%s: %s holds %d versions of %s, not one", folder, lock, len(found), bare)
+			b.t.Errorf("images/%s: %s holds %d versions of %s, not one", b.folder, lock, len(found), bare)
 			continue
 		}
-		what := "`" + name + "`"
+		name = "`" + name + "`"
 		switch _, marker, _ := strings.Cut(line, ";"); strings.TrimSpace(marker) {
 		case "":
 		case "platform_machine == 'x86_64'":
-			what += ", for Intel and AMD processors"
+			name += ", for Intel and AMD processors"
 		case "platform_machine == 'aarch64'":
-			what += ", for ARM processors"
+			name += ", for ARM processors"
 		default:
-			t.Errorf("images/%s: say here in plain words when %s is installed", folder, line)
+			b.t.Errorf("images/%s: say here in plain words when %s is installed", b.folder, line)
 		}
-		rows = append(rows, []string{what, found[0].version, found[0].from})
+		rows = append(rows, []string{name + what, found[0].version, found[0].from})
 	}
-	return append(rows, []string{"every Python package kingo-pod installs: these and the ones they need", "", in(lock) + ", each with its checksum"})
+	if every != nil {
+		rows = append(rows, every)
+	}
+	return rows
 }
 
 // packageName is a Python package's name as a lock writes it:
 // "scikit_learn" and "Scikit.Learn" are scikit-learn.
 func packageName(name string) string {
-	return regexp.MustCompile(`[-_.]+`).ReplaceAllString(strings.ToLower(name), "-")
+	return separators.ReplaceAllString(strings.ToLower(name), "-")
 }
 
-// juliaRows are Julia, in the version the Dockerfile downloads, and the
-// Julia packages kingo-pod chose (Project.toml), each with the version of
-// Manifest.toml, which names every package.
-func juliaRows(t *testing.T, folder, dockerfile string, read func(string) string, in func(string) string) [][]string {
-	project := read("Project.toml")
-	if project == "" {
-		return nil
-	}
+// juliaRows are the Julia packages kingo-pod chose (Project.toml), each
+// with the version of Manifest.toml, which names every package.
+func (b built) juliaRows() [][]string {
 	var p struct {
 		Deps map[string]string `toml:"deps"`
 	}
@@ -597,87 +839,78 @@ func juliaRows(t *testing.T, folder, dockerfile string, read func(string) string
 			Version string `toml:"version"`
 		} `toml:"deps"`
 	}
-	if err := toml.Unmarshal([]byte(project), &p); err != nil {
-		t.Fatalf("images/%s/Project.toml: %v", folder, err)
+	if err := toml.Unmarshal([]byte(b.read("Project.toml")), &p); err != nil {
+		b.t.Fatalf("images/%s/Project.toml: %v", b.folder, err)
 	}
-	if err := toml.Unmarshal([]byte(read("Manifest.toml")), &m); err != nil {
-		t.Fatalf("images/%s/Manifest.toml: %v", folder, err)
+	if err := toml.Unmarshal([]byte(b.read("Manifest.toml")), &m); err != nil {
+		b.t.Fatalf("images/%s/Manifest.toml: %v", b.folder, err)
 	}
-	julia := regexp.MustCompile(`julialang\.org/\S*/julia-(\d+\.\d+\.\d+)-linux`).FindStringSubmatch(dockerfile)
-	if julia == nil || !strings.Contains(dockerfile, "sha256sum -c") {
-		t.Fatalf("images/%s/Dockerfile no longer downloads Julia from julialang.org by a checksum", folder)
-	}
-	rows := [][]string{{"Julia", julia[1], "`julialang.org`, by its checksum"}}
-	names := make([]string, 0, len(p.Deps))
-	for name := range p.Deps {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
+	var rows [][]string
+	for _, name := range slices.Sorted(maps.Keys(p.Deps)) {
 		if len(m.Deps[name]) != 1 || m.Deps[name][0].Version == "" {
-			t.Errorf("images/%s: Manifest.toml holds no one version of %s", folder, name)
+			b.t.Errorf("images/%s: Manifest.toml holds no one version of %s", b.folder, name)
 			continue
 		}
 		rows = append(rows, []string{"`" + name + "`, for Julia", m.Deps[name][0].Version, "Julia's registry of packages"})
 	}
-	return append(rows, []string{"every Julia package kingo-pod installs: these and the ones they need", "", in("Manifest.toml") + ", each with its checksum"})
+	return append(rows, []string{"every Julia package kingo-pod installs: these and the ones they need", "", b.link("Manifest.toml") + ", each with its checksum"})
 }
 
-// downloadRows are the files a Dockerfile downloads with ADD, each by its
-// checksum: models, data, a program as its makers build it, a package's
-// source. One row for the files of one place in one version. A download
-// without a checksum, or one in a RUN line that this test does not know
-// (it knows Julia's, see juliaRows), stops the test.
-func downloadRows(t *testing.T, folder, dockerfile string) [][]string {
-	type place struct{ what, version, from string }
+// juliaVersion is the version of Julia that a RUN line downloads from
+// julialang.org and takes only with the checksum the line names; "" for
+// any other line. It is the one download this test knows outside ADD.
+func juliaVersion(line string) string {
+	m := juliaDownload.FindStringSubmatch(line)
+	if m == nil || strings.Count(line, "://") != 1 || !strings.Contains(line, "| sha256sum -c") || !strings.EqualFold(strings.Fields(line)[0], "RUN") {
+		return ""
+	}
+	return m[1]
+}
+
+// downloadRows are the files a Dockerfile downloads, each by its checksum:
+// models, data, a program as its makers build it, a package's source. One
+// row for the files of one place in one version. A download without a
+// checksum, or one in a way that this test does not know, stops the test.
+func (b built) downloadRows(steps []stage) [][]string {
+	type place struct{ version, from string }
 	var places []place
 	files := map[place][]string{}
-	for line := range strings.SplitSeq(instructions(dockerfile), "\n") {
-		words := strings.Fields(line)
-		at, ok := "", false
-		for _, w := range words[1:] {
-			if rest, web := strings.CutPrefix(w, "https://"); web || strings.HasPrefix(w, "http://") {
-				at, ok = strings.TrimPrefix(rest, "www."), web
+	for _, s := range steps {
+		for _, line := range s.lines {
+			words := strings.Fields(line)
+			i := slices.IndexFunc(words, func(w string) bool { return strings.Contains(w, "://") })
+			if i < 0 {
+				continue // downloads nothing
 			}
-		}
-		switch {
-		case !strings.Contains(line, "://"):
-			continue
-		case strings.EqualFold(words[0], "RUN") && strings.Contains(line, "julialang.org/") && strings.Contains(line, "sha256sum -c"):
-			continue
-		case !strings.EqualFold(words[0], "ADD") || !ok || !regexp.MustCompile(` --checksum=sha256:[0-9a-f]{64} `).MatchString(line):
-			t.Errorf("images/%s/Dockerfile downloads in a way this test does not know, or without a checksum: %.120s", folder, line)
-			continue
-		}
-		file := path.Base(at)
-		p := place{from: "`" + path.Dir(at) + "`"}
-		if strings.HasPrefix(at, "files.pythonhosted.org/") { // a package's source: cyipopt-1.7.0.tar.gz
-			name := strings.TrimSuffix(file, ".tar.gz")
-			i := strings.LastIndex(name, "-")
-			p, file = place{what: "`" + packageName(name[:i]) + "`, built from its source", version: name[i+1:], from: "PyPI"}, ""
-		}
-		for _, mark := range []string{"/resolve/", "/releases/download/"} { // a model's files, a release
-			if repo, rest, ok := strings.Cut(at, mark); ok {
-				version, _, _ := strings.Cut(rest, "/")
-				p.from, p.version = "`"+repo+"`", "`"+version+"`"
-				if regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(version) {
-					p.version = "the commit `" + version[:12] + "`"
+			at, https := strings.CutPrefix(words[i], "https://")
+			at = strings.TrimPrefix(at, "www.")
+			what, p := "`"+path.Base(at)+"`", place{from: "`" + path.Dir(at) + "`"}
+			if julia := juliaVersion(line); julia != "" {
+				what, p = "Julia", place{julia, "`julialang.org`"}
+			} else if !strings.EqualFold(words[0], "ADD") || !https || strings.Count(line, "://") != 1 || !checksum.MatchString(line) {
+				b.errorf("downloads in a way this test does not know, or without a checksum: %.120s", line)
+				continue
+			} else if m := sourceOnPyPI.FindStringSubmatch(at); m != nil {
+				what, p = "`"+packageName(m[1])+"`, built from its source", place{m[2], "PyPI"}
+			}
+			for _, mark := range []string{"/resolve/", "/releases/download/"} { // a model's files, a release
+				if repo, rest, ok := strings.Cut(at, mark); ok {
+					version, _, _ := strings.Cut(rest, "/")
+					p = place{"`" + version + "`", "`" + repo + "`"}
+					if commit.MatchString(version) {
+						p.version = "the commit `" + version[:12] + "`"
+					}
 				}
 			}
-		}
-		if _, seen := files[p]; !seen {
-			places, files[p] = append(places, p), nil
-		}
-		if file != "" {
-			files[p] = append(files[p], "`"+file+"`")
+			if _, seen := files[p]; !seen {
+				places = append(places, p)
+			}
+			files[p] = append(files[p], what)
 		}
 	}
 	var rows [][]string
 	for _, p := range places {
-		if p.what == "" {
-			p.what = strings.Join(files[p], ", ")
-		}
-		rows = append(rows, []string{p.what, p.version, p.from + ", by its checksum"})
+		rows = append(rows, []string{strings.Join(files[p], ", "), p.version, p.from + ", by its checksum"})
 	}
 	return rows
 }
