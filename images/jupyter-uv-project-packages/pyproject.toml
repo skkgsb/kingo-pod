@@ -1,6 +1,8 @@
 # Jupyter itself, and nothing for data: those packages come from the
 # project (Dockerfile). uv.lock holds each by version and hash, for Linux
 # on amd64 and on arm64. A new version: change this file, then `uv lock`.
+# The first uv.lock began as a copy of jupyter-python-julia-jump-ipopt's, so
+# that Jupyter and jupyter-mcp are the ones the course has tried.
 [project]
 name = "kingo-pod-jupyter-project-packages"
 version = "1"
@@ -11,6 +13,9 @@ dependencies = [
     "ipykernel==7.4.0",
     "jupyter-collaboration==5.0.4",
     "jupyter-mcp-server==2.2.6",
+    # jupyter-mcp 2.2.6 takes any, but with 1.0.0 it runs no cell of a
+    # notebook ("no attribute '_Extension__execution_stack'"; 30 Dec 2026)
+    "jupyter-server-nbmodel<1",
     # the browser's half of ipywidgets; the kernel's half is the project's
     "ipywidgets==8.1.9",
 ]
