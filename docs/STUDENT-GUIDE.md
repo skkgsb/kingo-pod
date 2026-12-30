@@ -522,6 +522,11 @@ The addresses stay the same for the whole course.
 **Only the apps of one course or project run at a time.** Their data stays when you stop them,
 when you close the terminal and when you restart the laptop.
 
+**Close the browser tabs of apps that are stopped.** Such a tab keeps trying
+to reach its app. In Firefox, the apps that run then wait behind it: a
+notebook in Jupyter takes long to load, and Jupyter says "The document is
+taking some time to load".
+
 **Put files for n8n and Langflow into `files-for-apps/`** in your project,
 such as a CSV file, a PDF or a database: a workflow or a flow can read them
 there. Inside the apps, the folder is called `/files-for-apps`. **Keep
