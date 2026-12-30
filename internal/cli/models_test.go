@@ -412,11 +412,20 @@ func TestPreset(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "  It keeps its model, "+preset+".\nkingo-pod asks "+preset+" to use a tool") || strings.Contains(r.out, "Or choose another") {
 		t.Errorf("replace: %d %s %s", r.code, r.out, r.err)
 	}
+	// kp keys names what the new key's try took, and nothing once the try
+	// of a new key fails: the name of before came from the key that is gone
+	// (code review, 30 Dec 2026)
 	before := l.offers
+	l.offers = named("openai/gpt-oss-20b")
+	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "✓ It did.\n  The preset took the model openai/gpt-oss-20b this time.\n") ||
+		choices(t, l)["my-own"] != (keys.Model{ID: preset, Context: 120000, Answered: "openai/gpt-oss-20b"}) {
+		t.Errorf("replace, the model that answered: %d %s %+v", r.code, r.out, choices(t, l)["my-own"])
+	}
 	l.offers = nil
 	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with "+preset+" and this key: ") ||
-		!strings.Contains(r.out, "that keeps the preset. Or choose another model: kp keys model \"my own\" <ID>\n") || strings.Contains(r.out, "Nothing changed") {
-		t.Errorf("replace with another account's: %d %s %s", r.code, r.out, r.err)
+		!strings.Contains(r.out, "that keeps the preset. Or choose another model: kp keys model \"my own\" <ID>\n") || strings.Contains(r.out, "Nothing changed") ||
+		choices(t, l)["my-own"] != was {
+		t.Errorf("replace with another account's: %d %s %s %+v", r.code, r.out, r.err, choices(t, l)["my-own"])
 	}
 	l.offers = before
 
@@ -739,8 +748,11 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 		}
 	}
 	l.status = nil
-	l.offers = atOpenRouter(usedMessages, usedChat, usedResponses)
-	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") {
+	// of the model that answered, kp says nothing for a course's preset: it
+	// keeps none, and kp keys shows the course's line (code review, 30 Dec 2026)
+	l.offers = atOpenRouter(`{"model":"z-ai/glm-5.3-flash",`+usedMessages[1:], usedChat, usedResponses)
+	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") ||
+		strings.Contains(r.out, "The preset took") || len(choices(t, l)) != 0 {
 		t.Errorf("the course's: %d %s %s", r.code, r.out, r.err)
 	}
 
@@ -748,7 +760,8 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 	dir := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	setKeyLine(t, dir, presetLine, `openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }`)
 	setVersion(t, dir, "1.1.0", "A larger context.")
-	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod tries the course's preset with your key \"OpenRouter ai-mba-2027 key\".\n") || !strings.Contains(r.out, "✓ It did.\n") {
+	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod tries the course's preset with your key \"OpenRouter ai-mba-2027 key\".\n") || !strings.Contains(r.out, "✓ It did.\n") ||
+		strings.Contains(r.out, "The preset took") {
 		t.Errorf("build: %d %s %s", r.code, r.out, r.err)
 	}
 	l.offers = nil

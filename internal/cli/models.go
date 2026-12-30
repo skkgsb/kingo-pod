@@ -688,10 +688,11 @@ func (a *App) lookUpPreset(ctx context.Context, value, id string, tokens int, re
 	case list.offline != nil:
 		return keys.Model{}, fmt.Errorf("kingo-pod could not reach OpenRouter to look up the preset %s. Try again when this laptop is online. Nothing changed", id)
 	}
-	answered, err := a.tryPreset(ctx, value, id)
+	took, err := a.tryPreset(ctx, value, id)
 	if err != nil {
 		return keys.Model{}, fmt.Errorf("%w. Nothing changed", err)
 	}
+	answered := a.sayTook(took)
 	if listed, _ := keys.InList(id, list.models); listed.Context == 0 && tokens == 0 {
 		tokens = keys.MinContext
 		fmt.Fprintf(a.Out, "  OpenRouter does not say how many tokens the preset holds, so the agents compact a session at %d. If its models hold more, you can give a larger number: --context <tokens>\n", tokens)
@@ -705,41 +706,49 @@ func (a *App) lookUpPreset(ctx context.Context, value, id string, tokens int, re
 // error when it does in none, which says what to check. It is a
 // keys.NotNow when the answers say nothing about the preset and the key, and
 // keys.ErrNoTool when the key sees the preset, but its model takes no tools.
-// When it works, kp says which model answered, the only word it gets on
-// what is behind the preset (Frank's hand test, 30 Dec 2026: "ich kann aber
-// nicht herausfinden, welches model verwendet wird"), and answered names
-// it; "" when no answer does.
-func (a *App) tryPreset(ctx context.Context, value, id string) (answered string, err error) {
+// When it works, took names the models that answered, in order, the only
+// word kp gets on what is behind the preset; none when no answer names one.
+func (a *App) tryPreset(ctx context.Context, value, id string) (took []string, err error) {
 	names, errs := a.askTools(ctx, value, provider.OpenRouter, id)
 	if slices.Contains(errs, nil) {
 		a.sayTools(errs)
-		var took []string
 		for i, name := range names {
 			// a stranger's text: only what can be a model's ID
 			if errs[i] == nil && !keys.IsPreset(name) && keys.CheckModel(name) == nil && !slices.Contains(took, name) {
 				took = append(took, name)
 			}
 		}
-		if len(took) > 0 {
-			slices.Sort(took)
-			answered = andList(took)
-			word := "model"
-			if len(took) > 1 { // a preset may name several, and each API asks anew
-				word = "models"
-			}
-			fmt.Fprintf(a.Out, "  The preset took the %s %s this time.\n", word, answered)
-		}
-		return answered, nil
+		slices.Sort(took)
+		return took, nil
 	}
 	i := slices.IndexFunc(errs, func(err error) bool { return errors.Is(err, keys.ErrNoTool) })
 	if i >= 0 {
-		return "", fmt.Errorf("the agents cannot work with %s: %w. The model of the preset must use tools", id, errs[i])
+		return nil, fmt.Errorf("the agents cannot work with %s: %w. The model of the preset must use tools", id, errs[i])
 	}
 	i = slices.IndexFunc(errs, func(err error) bool { return !keys.NotNow(err) })
 	if i < 0 {
-		return "", fmt.Errorf("the preset %s could not be tried now: %w", id, errs[0])
+		return nil, fmt.Errorf("the preset %s could not be tried now: %w", id, errs[0])
 	}
-	return "", fmt.Errorf("the agents cannot work with %s and this key: %w. Check the preset's name at openrouter.ai/settings/presets, and that the key comes from the account or the organization that keeps the preset", id, errs[i])
+	return nil, fmt.Errorf("the agents cannot work with %s and this key: %w. Check the preset's name at openrouter.ai/settings/presets, and that the key comes from the account or the organization that keeps the preset", id, errs[i])
+}
+
+// sayTook says which models answered the try of a preset that the student
+// chose for a key (took, of tryPreset), and returns them as kp keeps them
+// for kp keys, in keys.Model's Answered (Frank's hand test, 30 Dec 2026:
+// "ich kann aber nicht herausfinden, welches model verwendet wird"). Not for
+// a course's preset: kp keeps nothing of it, and kp keys could not show the
+// name (code review, 30 Dec 2026).
+func (a *App) sayTook(took []string) string {
+	if len(took) == 0 {
+		return ""
+	}
+	word := "model"
+	if len(took) > 1 { // a preset may name several, and each API asks anew
+		word = "models"
+	}
+	answered := andList(took)
+	fmt.Fprintf(a.Out, "  The preset took the %s %s this time.\n", word, answered)
+	return answered
 }
 
 // tryKeysPreset tries the preset that the key k, one of f's, takes without a
@@ -748,7 +757,9 @@ func (a *App) tryPreset(ctx context.Context, value, id string) (answered string,
 // comes from another account; it keeps the key either way. Only for a key of
 // OpenRouter's: the model of a key at another address may have such a name
 // too, and no key goes to a server that is not its own (code review, 30 Dec
-// 2026).
+// 2026). For the student's own preset, kp keys names from now on what this
+// key's try took, and nothing when the try failed: the name kp kept came
+// from the key that this one replaces (code review, 30 Dec 2026).
 func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km keyModel) {
 	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(km.ID) {
 		return
@@ -758,7 +769,19 @@ func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km ke
 		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s: %v.\n", km.ID, err)
 		return
 	}
-	if _, err = a.tryPreset(ctx, value, km.ID); err == nil {
+	took, err := a.tryPreset(ctx, value, km.ID)
+	if km.From == fromChoice {
+		m := km.Model
+		if m.Answered = ""; err == nil {
+			m.Answered = a.sayTook(took)
+		}
+		if m != km.Model {
+			if werr := a.changeModel(k.ID(), m); werr != nil {
+				fmt.Fprintf(a.Out, "! kingo-pod could not write down which model the preset took: %v. kp keys may name another.\n", werr)
+			}
+		}
+	}
+	if err == nil {
 		return
 	}
 	how := fmt.Sprintf("Or choose another model: kp keys model %q <ID>", k.Name)
