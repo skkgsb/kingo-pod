@@ -17,9 +17,9 @@ kingo-pod's own container images. The CI builds each folder here
 into `internal/apps/apps.toml` (plan of step 6, part 6a). A folder holds
 its `Dockerfile`, the image's `tag` (only to show; the digest decides), and
 the files the build needs. A push that changes a file of the folder, or
-of `shared` for an image that mounts it, must change the `tag` too: the
-workflow stops before any build without it, and it never moves a tag to
-another image. Its name, and so the
+of `shared` for an image that mounts it, needs a `tag` that is not
+published yet: else the workflow leaves that image out, builds the others
+and ends red. It never moves a tag to another image. Its name, and so the
 package's, says what the image holds beyond the app (Frank, 8 Dec 2026);
 a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's

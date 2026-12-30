@@ -49,6 +49,7 @@ jobs:
       images: ${{ steps.list.outputs.images }}
       inputs: ${{ steps.list.outputs.inputs }}
       about: ${{ steps.list.outputs.about }}
+      left: ${{ steps.list.outputs.left }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,6 +58,7 @@ jobs:
         env:
           WANT: ${{ inputs.image }}
           BEFORE: ${{ github.event.before }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # a folder without a Dockerfile (shared) is not an image
           all=$(cd images && for d in */; do if [ -f "$d/Dockerfile" ]; then echo "${d%/}"; fi; done)
@@ -77,29 +79,68 @@ jobs:
           fi
           json=$(for d in $list; do if [ -f "images/$d/Dockerfile" ]; then echo "$d"; fi; done | sort -u | jq -R . | jq -cs .)
           ins=$(for d in $all; do jq -n --arg d "$d" --arg i "$(inputs "$d")" '{($d): $i}'; done | jq -cs add)
-          # before any build, not after hours of it
-          bad=0
+          # what the registry has under a version of an image: the answer's
+          # code, 200 with an index or 404 for a version that is new
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          published() {
+            local t
+            t=$(curl -s --max-time 30 -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/kingo-pod-$1:pull" | jq -r '.token // empty' || true)
+            curl -s --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $t" \
+              -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/kingo-pod-$1/manifests/$2" || true
+          }
+          # Before any build, not after hours of it. An image that fails a
+          # check is left out and the others are built: the push that
+          # mends it lists only its folder, so an image that had waited
+          # for it would never be built (code review, 30 Dec 2026). The
+          # job left-out makes the run red.
+          left=""
           for d in $(jq -r '.[]' <<< "$json"); do
+            ok=1
             if [ "$(about "$d" | wc -l)" -ne 1 ]; then
               echo "::error title=$d::images/$d/Dockerfile needs one line LABEL org.opencontainers.image.description=\"…\""
-              bad=1
+              ok=0
             fi
             # A version names one image (Frank, 30 Dec 2026: "Ja, einbauen"):
-            # a push that changes what an image is built from changes its
-            # tag too. Twice an image was built anew under the version it
-            # had (858cb90). A build by hand, or after a change to this
-            # file, changes no folder: there the merge asks the registry.
-            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && changed $(inputs "$d") | grep -q . && ! changed "images/$d/tag" | grep -q .; then
-              echo "::error title=$d::this push changes what images/$d is built from, but not its version: raise the number in images/$d/tag"
-              bad=1
+            # a push that changes what an image is built from needs a
+            # version that is not published yet. Twice an image was built
+            # anew under the version it had (858cb90). The registry is
+            # asked, not git: after a build that failed, the version is
+            # still free. A build by hand, or after a change to this file,
+            # changes no folder: there the merge alone asks.
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && changed $(inputs "$d") | grep -q .; then
+              tag=$(cat "images/$d/tag")
+              case "$(published "$d" "$tag")" in
+                200)
+                  echo "::error title=$d::this push changes what images/$d is built from, and its version $tag is published already: raise the number in images/$d/tag"
+                  ok=0
+                  ;;
+                404) ;;
+                *) echo "::warning title=$d::the registry did not say whether the version $tag is published already. The merge asks again after the build" ;;
+              esac
             fi
+            if [ "$ok" = 0 ]; then left="$left $d"; fi
           done
-          [ "$bad" = 0 ]
+          left=${left# }
+          json=$(jq -c --arg left "$left" '. - ($left | split(" "))' <<< "$json")
           abouts=$(for d in $all; do jq -n --arg d "$d" --arg a "$(about "$d")" '{($d): $a}'; done | jq -cs add)
-          echo "images: $json; inputs: $ins; about: $abouts"
+          echo "images: $json; left out: ${left:-none}; inputs: $ins; about: $abouts"
           echo "images=$json" >> "$GITHUB_OUTPUT"
           echo "inputs=$ins" >> "$GITHUB_OUTPUT"
           echo "about=$abouts" >> "$GITHUB_OUTPUT"
+          echo "left=$left" >> "$GITHUB_OUTPUT"
+
+  # An image that failed a check before the build: the job which says why,
+  # the other images are built, and this makes the run red.
+  left-out:
+    needs: which
+    if: needs.which.outputs.left != ''
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          LEFT: ${{ needs.which.outputs.left }}
+        run: |
+          echo "::error::not built: $LEFT. The job which says why, for each of them"
+          exit 1
 
   build:
     needs: which
@@ -152,12 +193,13 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           # the layers not in the image that apps.toml pins for this
-          # image (its last pin), and their size; LibreOffice's image is
-          # pinned in office.go, its Digest on the line after its Repo
+          # image (its last pin), and their size; an image of kingo-pod's
+          # own containers beside the apps (LibreOffice) is pinned in a Go
+          # file of internal/apps, its Digest on the line after its Repo
           name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kingo-pod-$IMAGE"
           digest=$(cat "digests/$ARCH")
           pinned=$(awk -v r="\"$name\"" '$1 == "repo" { mine = ($3 == r) } mine && $1 == "digest" { p = $3 } END { gsub(/"/, "", p); print p }' internal/apps/apps.toml)
-          pinned=${pinned:-$(grep -A1 -F "Repo: \"$name\"" internal/apps/office.go | grep -o -E 'sha256:[0-9a-f]{64}' || true)}
+          pinned=${pinned:-$(grep -h -A1 -F "Repo: \"$name\"" internal/apps/*.go | grep -o -E 'sha256:[0-9a-f]{64}' | head -1 || true)}
           pin=${pinned:+$name@$pinned}
           old='[]'
           if [ -n "$pin" ]; then
@@ -202,23 +244,42 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           ABOUT: ${{ fromJSON(needs.which.outputs.about)[matrix.image] }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           owner=${GITHUB_REPOSITORY_OWNER,,}
           name="ghcr.io/$owner/kingo-pod-$IMAGE"
           tag=$(cat "images/$IMAGE/tag")
-          # A version names one image: the tag is new, or it names these two
-          # already, as after a build of the same files from the cache.
-          # Else the build stops here and no tag moves; the two images are
-          # in the registry by their digests, under no name.
-          if was=$(docker buildx imagetools inspect --raw "$name:$tag" 2>/dev/null); then
-            for arch in amd64 arm64; do
-              had=$(jq -r --arg a "$arch" '.manifests[]? | select(.platform.architecture == $a) | .digest' <<< "$was")
-              if [ "$had" != "$(cat "digests/$arch")" ]; then
-                echo "::error title=$IMAGE::the version $tag names another image already ($arch: ${had:-none}, built now: $(cat "digests/$arch")): raise the number in images/$IMAGE/tag"
-                exit 1
-              fi
-            done
-          fi
+          for arch in amd64 arm64; do
+            if [ ! -s "digests/$arch" ]; then
+              echo "::error title=$IMAGE::the build for $arch gave no image. See its job, then rerun the failed jobs"
+              exit 1
+            fi
+          done
+          # A version names one image: the tag is new (404), or it names
+          # these two already, as after a build of the same files from the
+          # cache. Else the build stops here and no tag moves; the two
+          # images are in the registry by their digests, under no name. An
+          # answer that is neither stops it too: a registry that could not
+          # be asked would let a tag move.
+          t=$(curl -s --max-time 30 -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/kingo-pod-$IMAGE:pull" | jq -r '.token // empty' || true)
+          code=$(curl -s --max-time 30 -o was.json -w '%{http_code}' -H "Authorization: Bearer $t" \
+            -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/kingo-pod-$IMAGE/manifests/$tag" || true)
+          case "$code" in
+            200)
+              for arch in amd64 arm64; do
+                had=$(jq -r --arg a "$arch" '.manifests[]? | select(.platform.architecture == $a) | .digest' was.json)
+                if [ "$had" != "$(cat "digests/$arch")" ]; then
+                  echo "::error title=$IMAGE::the version $tag names another image already ($arch: ${had:-none}, built now: $(cat "digests/$arch")): raise the number in images/$IMAGE/tag"
+                  exit 1
+                fi
+              done
+              ;;
+            404) ;;
+            *)
+              echo "::error title=$IMAGE::the registry did not say whether the version $tag names an image already (answer $code), so no tag moves. Rerun the failed jobs"
+              exit 1
+              ;;
+          esac
           docker buildx imagetools create -t "$name:$tag" \
             --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --annotation "index:org.opencontainers.image.description=$ABOUT" \
