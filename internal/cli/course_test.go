@@ -317,6 +317,21 @@ func TestCourseBuildRefuses(t *testing.T) {
 	}
 }
 
+// Large notebooks go into every backup of every student (part J3).
+func TestCourseBuildLargeNotebooks(t *testing.T) {
+	l := newLaptop(t)
+	dir := filepath.Join(l.places.Home, "py-2027")
+	if r := l.run("", "course", "new", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	data := filepath.Join(dir, "notebooks", "sales.csv")
+	os.MkdirAll(filepath.Dir(data), 0o755)
+	os.WriteFile(data, make([]byte, 11<<20), 0o644)
+	r := l.run("", "course", "build", dir)
+	contains(t, "build", r.out, "! notebooks/ has 11 MB. kingo-pod saves it with each student's work, in git and in each backup for kp undo, which can be more than 20. "+
+		"It leaves out a file over 50 MB, and saves none of the student's files when they have more than 500 MB together.\n")
+}
+
 // A long list shows 20 names and how many more.
 func TestCourseBuildLongList(t *testing.T) {
 	l := newLaptop(t)

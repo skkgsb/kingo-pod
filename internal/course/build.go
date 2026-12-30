@@ -35,11 +35,6 @@ const (
 	briefBytes = 200 << 10
 )
 
-// notebookBytes is the limit for notebooks/, which each student's git and
-// backups hold: the most that one file may have there, and a tenth of what
-// they take in all (project.MaxFile, project.MaxCommit).
-const notebookBytes = 50 << 20
-
 // Contents is what kingo course build puts into a course file: the course,
 // its folders and its files with their SHA-256.
 type Contents struct {
@@ -47,10 +42,18 @@ type Contents struct {
 	Files map[string]string // path → SHA-256 (hex)
 	Dirs  []string          // sorted
 	Size  int64
+	// Folders say how much each folder at the top holds.
+	Folders map[string]Tally
 	// Left are what stays out of the file: hidden files and folders, and
 	// what is no part of a course; sorted, folders end in /.
 	Left     []string
 	Warnings []string
+}
+
+// Tally is how much a folder holds.
+type Tally struct {
+	Files int
+	Bytes int64
 }
 
 // Collect reads the course in dir as kingo course build puts it into a
@@ -72,10 +75,8 @@ func Collect(dir string) (*Contents, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Contents{Course: c, Files: map[string]string{}}
+	out := &Contents{Course: c, Files: map[string]string{}, Folders: map[string]Tally{}}
 	seen := map[string]string{}
-	var brief int
-	var briefSize, bookSize int64
 	add := func(name string, d fs.DirEntry) error {
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
@@ -106,12 +107,9 @@ func Collect(dir string) (*Contents, error) {
 		if out.Size += n; out.Size > fetch.MaxTree {
 			return fmt.Errorf("the course is larger than %d MB", fetch.MaxTree>>20)
 		}
-		if strings.HasPrefix(name, "ai-briefing/") {
-			brief++
-			briefSize += n
-		}
-		if strings.HasPrefix(name, NotebooksFolder+"/") {
-			bookSize += n
+		if folder, _, ok := strings.Cut(name, "/"); ok {
+			t := out.Folders[folder]
+			out.Folders[folder] = Tally{t.Files + 1, t.Bytes + n}
 		}
 		return nil
 	}
@@ -149,12 +147,10 @@ func Collect(dir string) (*Contents, error) {
 	}
 	slices.Sort(out.Dirs)
 	slices.Sort(out.Left)
-	hasData := false
 	for _, f := range slices.Sorted(maps.Keys(out.Files)) {
 		if !strings.HasPrefix(f, DataFolder+"/") {
 			continue
 		}
-		hasData = true
 		if err := sqlOnly(root, f); err != nil {
 			return nil, err
 		}
@@ -167,37 +163,24 @@ func Collect(dir string) (*Contents, error) {
 			return nil, fmt.Errorf("the command %s in [commands] runs %s, but the course does not hold that file", name, c.Commands[name].Run)
 		}
 	}
-	if !c.HasCommands() && out.has(CommandsFolder) {
+	if !c.HasCommands() && out.Folders[CommandsFolder].Files > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ holds files, but [commands] in %s names none, so no student can run them.", CommandsFolder, SpecFile))
 	}
-	if !c.HasApp("jupyter") && out.has(NotebooksFolder) {
+	if !c.HasApp("jupyter") && out.Folders[NotebooksFolder].Files > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ holds files, but on in [apps] of %s does not name \"jupyter\", so your students need a program of their own to open them.", NotebooksFolder, SpecFile))
 	}
-	if bookSize > notebookBytes {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ has %d MB. Each student's git and kp undo hold a copy of it. They leave out a file over 50 MB, and save none of the student's files when these have more than 500 MB together. Put large data into course-material/.", NotebooksFolder, bookSize>>20))
-	}
-	switch {
+	switch hasData := out.Folders[DataFolder].Files > 0; {
 	case hasData && !c.HasApps():
 		return nil, fmt.Errorf("%s/ needs apps, because its tables go into the PostgreSQL of the apps. Name the apps in [apps] of %s", DataFolder, SpecFile)
 	case !hasData && slices.Contains(c.Reset.Parts, DataFolder):
 		return nil, fmt.Errorf(`[reset] parts names %q, but %s/ holds no .sql or .csv file`, DataFolder, DataFolder)
 	}
-	if brief > briefFiles || briefSize > briefBytes {
+	if brief := out.Folders["ai-briefing"]; brief.Files > briefFiles || brief.Bytes > briefBytes {
 		out.Warnings = append(out.Warnings, fmt.Sprintf(
 			"ai-briefing/ holds %d files (%d KB). The AI reads it at the start of each session, so keep it short. Put the rest into course-material/.",
-			brief, (briefSize+1023)>>10))
+			brief.Files, (brief.Bytes+1023)>>10))
 	}
 	return out, nil
-}
-
-// has reports whether the course holds a file in the folder part.
-func (c *Contents) has(part string) bool {
-	for f := range c.Files {
-		if strings.HasPrefix(f, part+"/") {
-			return true
-		}
-	}
-	return false
 }
 
 // format is the format that the course's package needs. 2 is for a preset

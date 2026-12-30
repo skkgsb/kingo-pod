@@ -31,9 +31,7 @@ var Folders = []string{"course-material", "ai-briefing", "ai-skills", NotebooksF
 
 // NotebooksFolder holds the course's notebooks, for Jupyter, which opens
 // the project's folder of that name (apps.App.Folder). There they are the
-// student's to run and change, so a new version never replaces one that
-// the student changed: it comes beside it, as "… (course v1.1.0).ipynb"
-// (part J3 of the plan of 30 Dec 2026).
+// student's to run and change (project.areas).
 const NotebooksFolder = "notebooks"
 
 // DataFolder holds the course's data for the database classroom, which

@@ -127,9 +127,11 @@ make the folder `notebooks/` in the course folder and put them there. With
 the variant `project-packages`, a notebook reads your data as
 `../course-material/sales.csv`. The other two variants see only
 `notebooks/`, so put the data there too, for example into
-`notebooks/data/`. Keep it small: kingo-pod saves this folder with the
-student's work, but no file over 50 MB, and nothing at all when the files
-have more than 500 MB together. `kp course build` warns you from 50 MB on.
+`notebooks/data/`. Keep it small, because kingo-pod saves this folder with
+the student's work, in git and in each backup for `kp undo`, which can be
+more than 20. It leaves out a file over 50 MB, and saves nothing at all when
+the student's files have more than 500 MB together. `kp course build` warns
+you when the folder has more than 10 MB.
 
 **kingo-pod publishes nothing.** It keeps the notebooks in git on the
 student's laptop, with the student's work. But a student who puts the

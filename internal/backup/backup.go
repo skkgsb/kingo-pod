@@ -138,6 +138,7 @@ type About struct {
 	Kingo      string            `toml:"kingo"`
 	Course     string            `toml:"course"`
 	Version    string            `toml:"course-version,omitempty"` // the course's
+	Notebooks  map[string]string `toml:"notebooks,omitempty"`      // the course's, as kingo wrote them (project.Undone)
 	Apps       string            `toml:"apps,omitempty"`           // the set of app versions (from)
 	Executions bool              `toml:"executions,omitempty"`
 	Same       string            `toml:"same"`              // the sum by which two backups are the same

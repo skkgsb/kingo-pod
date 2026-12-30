@@ -472,11 +472,9 @@ func TestCollectNotebooks(t *testing.T) {
 		t.Errorf("warnings %v", c.Warnings)
 	}
 
-	spec := filepath.Join(dir, SpecFile)
-	data, _ := os.ReadFile(spec)
-	write(t, dir, SpecFile, string(data)+"\n[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\n")
-	data, _ = os.ReadFile(spec)
-	write(t, dir, SpecFile, strings.Replace(string(data), "# port-offset = ", "port-offset = ", 1))
+	withApps(t, dir, "")
+	spec, _ := os.ReadFile(filepath.Join(dir, SpecFile))
+	write(t, dir, SpecFile, strings.Replace(string(spec), `on = ["n8n", "langflow"]`, `on = ["jupyter"]`, 1))
 	if c, err = Collect(dir); err != nil || len(c.Warnings) != 0 {
 		t.Errorf("with Jupyter: %v %+v", err, c)
 	}

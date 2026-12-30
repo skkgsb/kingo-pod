@@ -571,6 +571,8 @@ func TestUndoBeforeNewNotebooks(t *testing.T) {
 	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", map[string]string{"notebooks/ran.ipynb": "ran 1", "notebooks/new.ipynb": "new 1"})
 	start()
 	os.WriteFile(at("ran.ipynb"), []byte("ran 1, with results"), 0o644)
+	packages := filepath.Join(dir, "pyproject.toml")
+	os.WriteFile(packages, []byte("mine"), 0o644)
 	if r := l.run("", "undo", dir, "--to", "now"); r.code != 0 {
 		t.Fatal(r.err)
 	}
@@ -581,7 +583,7 @@ func TestUndoBeforeNewNotebooks(t *testing.T) {
 	}
 	saved := filepath.Base(list[i].Dir)
 
-	installCourse(t, l, dir, "ai-mba-2027", "1.1.0", "Better notebooks.", map[string]string{"notebooks/ran.ipynb": "ran 2", "notebooks/new.ipynb": "new 2"})
+	installCourse(t, l, dir, "ai-mba-2027", "1.1.0", "Better notebooks.", map[string]string{"notebooks/ran.ipynb": "ran 2", "notebooks/new.ipynb": "new 2", "pyproject.toml": "[project]\n"})
 	copied := at("ran (course v1.1.0).ipynb")
 	arrived := func(when string) {
 		t.Helper()
@@ -602,6 +604,9 @@ func TestUndoBeforeNewNotebooks(t *testing.T) {
 		t.Errorf("after the undo: %v, version %s", err, courseVersion(t, l, dir))
 	}
 	arrived("after the undo")
+	if text := read(t, packages); text != "mine" { // a package file stays as the undo brought it back
+		t.Errorf("pyproject.toml after the undo: %q", text)
+	}
 	if strings.Contains(start(), "ran.ipynb") {
 		t.Error("the next start says it again")
 	}

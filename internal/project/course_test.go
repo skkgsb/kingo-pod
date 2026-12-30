@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
 // testCourse unpacks a course as kingo keeps it, in share/courses/<name>/<version>.
@@ -668,42 +670,34 @@ func TestCourseNotebooks(t *testing.T) {
 	dir := filepath.Join(home(t), "abp")
 	id, _ := newProject(t, dir)
 	at := func(name string) string { return filepath.Join(dir, "notebooks", name) }
-	put := func(name, text string) {
+	change := func(name, body string) {
 		t.Helper()
-		os.MkdirAll(filepath.Dir(at(name)), 0o755)
-		if err := os.WriteFile(at(name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		put(t, dir, map[string]string{"notebooks/" + name: body})
 	}
 	holds := func(want map[string]string) {
 		t.Helper()
-		var got []string
-		filepath.WalkDir(at(""), func(p string, d os.DirEntry, err error) error {
-			if err == nil && !d.IsDir() {
-				name, _ := filepath.Rel(at(""), p)
-				got = append(got, name)
-				if text := read(t, p); text != want[name] {
-					t.Errorf("%s holds %q, want %q", name, text, want[name])
-				}
+		got, err := fsx.HashTree(dir, "notebooks")
+		if err != nil || len(got) != len(want) {
+			t.Errorf("notebooks/ holds %q, %v", slices.Sorted(maps.Keys(got)), err)
+		}
+		for name, body := range want {
+			if s := text(t, dir, "notebooks/"+name); s != body {
+				t.Errorf("%s holds %q, want %q", name, s, body)
 			}
-			return nil
-		})
-		if len(got) != len(want) {
-			t.Errorf("notebooks/ holds %q", got)
 		}
 	}
-	course := func(texts ...string) map[string]string {
-		out := v1
+	with := func(texts ...string) map[string]string {
+		out := maps.Clone(v1)
 		for i := 0; i < len(texts); i += 2 {
-			out = mapsWith(out, "notebooks/"+texts[i], texts[i+1])
+			out["notebooks/"+texts[i]] = texts[i+1]
 		}
 		return out
 	}
 
 	// the first time: a notebook of the student's own with a name of the
 	// course's stays
-	put("mine.ipynb", "my own")
-	one := course("ran.ipynb", "ran 1", "new.ipynb", "new 1", "same.ipynb", "same 1", "gone.ipynb", "gone 1", "mine.ipynb", "course's", "data/sales.csv", "1")
+	change("mine.ipynb", "my own")
+	one := with("ran.ipynb", "ran 1", "new.ipynb", "new 1", "same.ipynb", "same 1", "gone.ipynb", "gone 1", "mine.ipynb", "course's", "data/sales.csv", "1")
 	res := ensureCourse(t, dir, id, tc.version("1.0.0", true, one))
 	holds(map[string]string{"ran.ipynb": "ran 1", "new.ipynb": "new 1", "same.ipynb": "same 1", "gone.ipynb": "gone 1", "data/sales.csv": "1",
 		"mine.ipynb": "my own", "mine (course v1.0.0).ipynb": "course's"})
@@ -724,8 +718,8 @@ func TestCourseNotebooks(t *testing.T) {
 
 	// the same version: what the student has stays, one that is gone comes
 	// anew, but not the course's beside the student's
-	put("ran.ipynb", "ran 1, with results")
-	put("same.ipynb", "same 1, with results")
+	change("ran.ipynb", "ran 1, with results")
+	change("same.ipynb", "same 1, with results")
 	os.Remove(at("new.ipynb"))
 	os.Remove(at("mine (course v1.0.0).ipynb"))
 	res = ensureCourse(t, dir, id, c)
@@ -735,7 +729,7 @@ func TestCourseNotebooks(t *testing.T) {
 
 	// a new version: beside the one the student ran, in place of the one
 	// they did not, and nothing for the one it left as it was
-	two := course("ran.ipynb", "ran 2", "new.ipynb", "new 2", "same.ipynb", "same 1", "mine.ipynb", "course's", "data/sales.csv", "1")
+	two := with("ran.ipynb", "ran 2", "new.ipynb", "new 2", "same.ipynb", "same 1", "mine.ipynb", "course's", "data/sales.csv", "1")
 	res = ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
 	after := map[string]string{"ran.ipynb": "ran 1, with results", "ran (course v1.1.0).ipynb": "ran 2", "new.ipynb": "new 2",
 		"same.ipynb": "same 1, with results", "mine.ipynb": "my own", "data/sales.csv": "1"}
@@ -754,7 +748,7 @@ func TestCourseNotebooks(t *testing.T) {
 	// next that changes it comes beside both
 	ensureCourse(t, dir, id, tc.version("1.2.0", true, two))
 	holds(after)
-	three := mapsWith(two, "notebooks/ran.ipynb", "ran 3")
+	three := maps.Clone(two)
 	three["notebooks/ran.ipynb"] = "ran 3"
 	ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
 	after["ran (course v1.3.0).ipynb"] = "ran 3"
@@ -771,7 +765,7 @@ func TestCourseNotebooks(t *testing.T) {
 	if len(res.Placed.Saved) != 0 || !slices.Equal(res.Placed.Changed, []string{copied}) {
 		t.Errorf("preview: %+v", res.Placed)
 	}
-	put("ran (course v1.3.0).ipynb", "ran 3b, with work")
+	change("ran (course v1.3.0).ipynb", "ran 3b, with work")
 	three["notebooks/ran.ipynb"] = "ran 3c"
 	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
 	after["ran (course v1.3.0).ipynb"] = "ran 3c"
@@ -782,7 +776,7 @@ func TestCourseNotebooks(t *testing.T) {
 
 	// the project removed from kp and added again: kingo knows no more what
 	// it wrote, and leaves a copy that the student worked in
-	put("ran (course v1.3.0).ipynb", "ran 3c, with work")
+	change("ran (course v1.3.0).ipynb", "ran 3c, with work")
 	os.Remove(tc.written)
 	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
 	after["ran (course v1.3.0).ipynb"] = "ran 3c, with work"
@@ -790,66 +784,5 @@ func TestCourseNotebooks(t *testing.T) {
 	holds(after)
 	if len(res.Placed.Saved) != 0 {
 		t.Errorf("without the list: %+v", res.Placed)
-	}
-}
-
-// kp undo brings the notebooks back to an older version of the course: the
-// next start brings the newest again, as at any new version (Undone).
-func TestCourseNotebooksAfterUndo(t *testing.T) {
-	tc := newTestCourse(t)
-	dir := filepath.Join(home(t), "abp")
-	id, _ := newProject(t, dir)
-	at := func(name string) string { return filepath.Join(dir, "notebooks", name) }
-	put := func(name, text string) { os.WriteFile(at(name), []byte(text), 0o644) }
-	one := mapsWith(mapsWith(v1, "notebooks/ran.ipynb", "ran 1"), "notebooks/new.ipynb", "new 1")
-	ensureCourse(t, dir, id, tc.version("1.0.0", true, one))
-	put("ran.ipynb", "ran 1, with results")
-	two := mapsWith(mapsWith(v1, "notebooks/ran.ipynb", "ran 2"), "notebooks/new.ipynb", "new 2")
-	two["pyproject.toml"] = "[project]\n"
-	ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
-
-	// as project.Back leaves it, with a package file from before the course's
-	os.Remove(at("ran (course v1.1.0).ipynb"))
-	put("new.ipynb", "new 1")
-	os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("mine"), 0o644)
-	if err := Undone(tc.written, "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-	res := ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
-	if want := []string{"notebooks/new.ipynb", "notebooks/ran (course v1.1.0).ipynb"}; !slices.Equal(res.Placed.Changed, want) || len(res.Placed.Saved) != 0 {
-		t.Errorf("after the undo: %+v", res.Placed)
-	}
-	if read(t, at("new.ipynb")) != "new 2" || read(t, at("ran.ipynb")) != "ran 1, with results" || read(t, filepath.Join(dir, "pyproject.toml")) != "mine" {
-		t.Error("the files after the undo")
-	}
-	// and from before the course: the notebooks are the student's then
-	if err := Undone(tc.written, ""); err != nil {
-		t.Fatal(err)
-	}
-	if list, _ := loadWritten(tc.written); len(notebooksOf(list.Files)) != 0 || list.Files["course-material/welcome.md"] == "" || len(list.Notebooks) != 2 {
-		t.Errorf("before the course: %+v", list)
-	}
-}
-
-// kp course build warns of large notebooks with the limits of git and the
-// backups.
-func TestLargeNotebooks(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "py-2027")
-	if err := course.New(dir, 2027); err != nil {
-		t.Fatal(err)
-	}
-	os.MkdirAll(filepath.Join(dir, "notebooks"), 0o755)
-	for name, size := range map[string]int64{"week-1.ipynb": 2, "sales.csv": MaxFile} {
-		p := filepath.Join(dir, "notebooks", name)
-		os.WriteFile(p, []byte("{}"), 0o644)
-		os.Truncate(p, size)
-	}
-	c, err := course.Collect(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := fmt.Sprintf("They leave out a file over %d MB, and save none of the student's files when these have more than %d MB together.", MaxFile>>20, MaxCommit>>20)
-	if !slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, want) }) {
-		t.Errorf("warnings: %q", c.Warnings)
 	}
 }

@@ -60,6 +60,11 @@ func (a *App) startBackup(ctx context.Context, t toBackUp) (*backingUp, error) {
 	if t.apps != nil {
 		about.Apps = t.apps.From
 	}
+	if t.course != "" {
+		// an error: as with a backup of an older kingo, kp undo then takes
+		// the notebooks for the student's own
+		about.Notebooks, _ = project.Notebooks(a.Places.Written(t.id))
+	}
 	into, err := a.backupsOf(&project.Project{Course: t.course, ID: t.id})
 	if err != nil {
 		return nil, err

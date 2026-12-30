@@ -14,6 +14,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/update"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -350,7 +351,16 @@ func (a *App) sayLeft(c *course.Contents) {
 	for _, w := range c.Warnings {
 		fmt.Fprintln(a.Out, "! "+w)
 	}
+	if n := c.Folders[course.NotebooksFolder].Bytes; n > notebookBytes {
+		fmt.Fprintf(a.Out, "! %s/ has %d MB. kingo-pod saves it with each student's work, in git and in each backup for kp undo, which can be more than 20. "+
+			"It leaves out a file over %d MB, and saves none of the student's files when they have more than %d MB together.\n",
+			course.NotebooksFolder, n>>20, project.MaxFile>>20, project.MaxCommit>>20)
+	}
 }
+
+// notebookBytes in notebooks/ are many for a folder that each backup holds
+// (backup.Keep).
+const notebookBytes = 10 << 20
 
 // buildPassword is the password for the file, "" for none, and the check
 // for .kingo-built. A course keeps its password: the next build asks for
