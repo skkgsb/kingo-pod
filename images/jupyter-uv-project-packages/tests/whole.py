@@ -162,18 +162,23 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
 
         # the agent adds a package, and restarts the kernel itself
         status, page = http("GET", f"/lab?token={TOKEN}")
-        ok("JupyterLab opens", status == 200 and "jupyterlab" in page.lower(), f"{status} {page[:300]}")
+        ok("JupyterLab opens, in notebooks/", status == 200 and re.search(r'"preferredPath": *"/?notebooks"', page), f"{status} {re.findall('.{0,40}preferredPath.{0,60}', page)} {page[:300]}")
         answer = mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
         ok("jupyter-mcp answers", "result" in answer, str(answer))
         mcp("notifications/initialized", notify=True)
         said = tool("use_notebook", notebook_path="notebooks/campaigns.ipynb", notebook_name="campaigns")
         ok("the agent opens the student's notebook, by its path in the project", "campaigns" in said and "rror" not in said, said)
-        said = tool("execute_code", code="import humanize")
+        # in the notebook: execute_code alone would take a kernel of its own,
+        # as long as no cell of the notebook has run (jupyter-mcp 2.2.6), and
+        # restart_notebook another one
+        said = tool("insert_execute_code_cell", cell_index=-1, cell_source="import humanize", timeout=120)
         ok("a package that the list does not have", "ModuleNotFoundError" in said, said)
         uv("add", "-q", "humanize")
-        said = tool("restart_notebook", notebook_name="campaigns")
-        said += tool("execute_code", code="import humanize, sys; print('humanize', humanize.__version__, sys.prefix)", timeout=120)
-        ok("after uv add and a restart it is there", "humanize 4" in said and "/home/jovyan/.venv" in said, said)
+        said = tool("restart_notebook", notebook_name="campaigns") + "\n"
+        said += tool("insert_execute_code_cell", cell_index=-1, cell_source="import humanize, sys; print('humanize', humanize.__version__, sys.prefix)", timeout=120)
+        ok("after uv add and a restart of the kernel it is there", "humanize 4" in said and "/home/jovyan/.venv" in said, said)
+        said = tool("execute_code", code="print('the same kernel:', humanize.__name__)")
+        ok("execute_code runs in the notebook's kernel then", "the same kernel: humanize" in said, said)
 
         # what a student does by hand
         said = notebook("by-hand", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__)")
@@ -241,7 +246,7 @@ print('test accuracy', round(net.evaluate(xt, yt, verbose=0)[1], 3))""")
         ok("a new container has the data too, without the internet", "images 60000" in said, said)
 
     if bad:
-        print(run("podman", "logs", NAME, check=False).stderr[-6000:])
+        print(re.sub(r"(?m)^(\[I | {20}).*\n", "", run("podman", "logs", NAME, check=False).stderr)[-6000:])
     if "KEEP" not in os.environ:
         away()
 print(f"\n{len(bad)} NOT OK" if bad else "\nall ok")
