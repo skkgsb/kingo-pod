@@ -314,6 +314,18 @@ func labels(cs []choice) string {
 // them it did not: a model server may list a model and offer an API, and
 // yet refuse tools (keys.TryTool). The key stays either way.
 func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, model string) {
+	a.sayTools(a.askTools(ctx, value, p, model))
+}
+
+// noAnswer is keys.ErrOffline in askTools' words.
+type noAnswer struct{}
+
+func (noAnswer) Error() string { return "no answer came within a minute" }
+func (noAnswer) Unwrap() error { return keys.ErrOffline }
+
+// askTools is the question of tryTools: an error for each of
+// provider.APIs, nil where the model used the tool or p has no such API.
+func (a *App) askTools(ctx context.Context, value string, p provider.Provider, model string) []error {
 	fmt.Fprintf(a.Out, "kingo-pod asks %s to use a tool, as the agents do. This may take a minute …\n", model)
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -323,10 +335,18 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 		if p.Speaks(api) {
 			wg.Go(func() {
 				errs[i] = keys.TryTool(ctx, a.HTTP, api, a.providerURL(p.Base(api)+api.Path()), value, model)
+				if errors.Is(errs[i], keys.ErrOffline) {
+					errs[i] = noAnswer{}
+				}
 			})
 		}
 	}
 	wg.Wait()
+	return errs
+}
+
+// sayTools says for which APIs the model did not use the tool (askTools).
+func (a *App) sayTools(errs []error) {
 	failed := false
 	for i, api := range provider.APIs {
 		err := errs[i]
@@ -334,9 +354,6 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 			continue
 		}
 		failed = true
-		if errors.Is(err, keys.ErrOffline) {
-			err = errors.New("no answer came within a minute")
-		}
 		fmt.Fprintf(a.Out, "! It did not work in %s: %v. The agents ask like this all the time, so %s may not work with this key.\n", api.Title(), err, agentShortcut(api))
 	}
 	if !failed {

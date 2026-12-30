@@ -84,6 +84,33 @@ func TestNamedProviderInTheSandbox(t *testing.T) {
 	}
 }
 
+// A preset of OpenRouter's as the model of a key of one's own: kp has the
+// stand-in use a tool before it keeps the preset, and each agent sends the
+// preset's name as it is, with its @ and /, at the path of its API. No real
+// OpenRouter: only the account that made a preset can use it.
+func TestPresetInTheSandbox(t *testing.T) {
+	const preset, key = "@preset/my-class", "sk-or-v1-kingotest-preset-0123456789abcdef0123456789"
+	w := newWorld(t)
+	out, err := w.kingo(key+"\n", time.Minute, "keys", "add", "my own", "--model", preset, "--context", "131072")
+	t.Logf("keys add:\n%s", out)
+	if err != nil || !strings.Contains(out, "✓ It did.") {
+		t.Fatalf("keys add: %v", err)
+	}
+	w.practice(func(p *project.Project) { p.Keys = map[string]string{"openrouter": "my-own"} })
+	w.key = key
+	w.asks("kpc", "/v1/messages", strict, preset, key)
+	w.asks("kpo", "/chat/completions", strictOC, preset, key)
+	w.asks("kpx", "/responses", strictCX, preset, key)
+
+	before := len(w.model.Notes())
+	run, err := w.kingoRPC(nil, 15*time.Minute, "run the probe", "Yes", "kpp", "~/projects/practice", "--mode", "rpc")
+	run.log(t, "kpp")
+	if err != nil {
+		t.Errorf("kpp: %v", err)
+	}
+	w.askedFor("kpp", "/chat/completions", w.model.Notes()[before:], preset, func(auth string) bool { return auth == "Bearer "+key })
+}
+
 // ownKey and ownModel: a key of one's own at an address, and its model.
 const (
 	ownKey   = "kt-kingotest-own-0123456789abcdef0123456789abcd"
@@ -112,8 +139,16 @@ func (w *world) asksAt(srv *fakemodel.Server, agent, path string, args []string,
 	if !strings.Contains(out, fakemodel.Done) {
 		w.t.Errorf("%s did not finish its turn", agent)
 	}
-	asked := false
 	notes := srv.Notes()[before:]
+	w.askedFor(agent, path, notes, model, auth)
+	return notes
+}
+
+// askedFor checks that the agent's requests, notes, ask for the model at the
+// path of its API, with an Authorization header that auth accepts.
+func (w *world) askedFor(agent, path string, notes []fakemodel.Note, model string, auth func(string) bool) {
+	w.t.Helper()
+	asked := false
 	for _, n := range notes {
 		w.t.Logf("%s: the model saw %s %s model=%s auth=%.16s…", agent, n.Kind, n.Path, n.Model, n.Auth)
 		if n.Model == "" { // a key check, a count of tokens
@@ -127,7 +162,6 @@ func (w *world) asksAt(srv *fakemodel.Server, agent, path string, args []string,
 	if !asked {
 		w.t.Errorf("%s asked no model", agent)
 	}
-	return notes
 }
 
 // addNamedCourse makes the course with KT's key (ktLine) and installs it

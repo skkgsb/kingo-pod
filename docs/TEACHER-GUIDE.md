@@ -178,6 +178,32 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
+**To name a preset instead of a model**, write its name:
+
+```toml
+openrouter = { for = ["agents"], model = "@preset/my-class" }
+```
+
+A preset is a setting with a name that you keep in your OpenRouter account,
+on [openrouter.ai/settings/presets](https://openrouter.ai/settings/presets).
+It says which model answers, and from which providers. You can change the
+model there during the term, and no student needs a new version of the
+course. The model must use tools and hold at least 100000 tokens.
+
+**Make the students' keys in the same OpenRouter account**, as a key from
+another account cannot use your preset. kingo-pod tries the preset when a
+student pastes the course's key, and says so at once if it does not work.
+A student who takes a key of their own for the course gets GLM 5.3 Flash
+instead, and kingo-pod tells them.
+
+**To let the agents hold a longer session**, add `context`, such as
+`context = 200000`. Without it they sum up a session at 100000 tokens, which
+every model for the agents holds.
+
+`kp course build` tries the preset if you have a key from the same account
+on your laptop. Without `context`, your students need the newest kingo-pod:
+an older one tells them to run `kp update`.
+
 **Turn on zero data retention** in the
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's
 OpenRouter account. Each group of models has its own switch there: choose

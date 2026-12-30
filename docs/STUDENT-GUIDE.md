@@ -822,6 +822,14 @@ the one you added without a course:
 kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 ```
 
+**You can also give a preset.** A preset is a setting with a name in an
+OpenRouter account, which says which model answers. You make one on
+<https://openrouter.ai/settings/presets>, and its name begins with
+`@preset/`: `kp keys model "my own OpenRouter key" @preset/my-class`.
+The key must come from the account or the organization that keeps the
+preset. kingo-pod tries the preset once before it takes it, which costs a
+little.
+
 kingo-pod checks that the agents can work with the model, and asks which of
 your projects should use the new key. For the course's project, run
 `kp projects`, pick it and choose **Choose its keys**.
@@ -830,7 +838,8 @@ your projects should use the new key. For the course's project, run
 model costs more for each question. kingo-pod tells you when the providers
 of a model may keep what your agent sends. A key of your own without a
 model takes the course's model in the course's project, and GLM 5.3 Flash
-elsewhere.
+elsewhere. If the course's model is a preset, your own key takes GLM 5.3
+Flash there too, since only the course's keys can use the preset.
 
 **To make the agents sum up a long session sooner**, so that it costs less,
 add `--context` with a number of tokens (100000 or more), such as

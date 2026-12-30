@@ -586,6 +586,7 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 	}
 	ms, _ := a.loadModels(nil, nil) // where a key goes, for its check
 	var out []keys.Key
+	silent := false // OpenRouter did not answer the check of a new key just now
 	for _, kind := range slices.Sorted(maps.Keys(spec.Keys)) {
 		have := f.OfKind(kind)
 		ownName, own := spec.CourseKeyName(kind, c)
@@ -642,6 +643,16 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 				continue
 			}
 			out = append(out, k)
+			_, answered := checks[k.ID()]
+			silent = !answered && kind == provider.OpenRouter.Kind
+		}
+	}
+	for _, k := range out {
+		switch {
+		case !a.isCourseKey(k.Name):
+			fmt.Fprint(a.Out, ms.presetNote(&project.Project{Course: c}, k))
+		case !silent: // a key of another course may come from another account
+			a.tryKeysPreset(ctx, f, k, keyModel{Model: spec.Model(), From: fromCourse, Course: c})
 		}
 	}
 	return out, nil

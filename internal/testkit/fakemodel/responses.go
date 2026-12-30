@@ -3,7 +3,8 @@ package fakemodel
 // The Responses API, which Codex speaks (Codex 0.174: wire_api "responses"
 // is the only one left), as kpx sends it to OpenRouter (POST
 // <base>/responses, stream true): the browser's tool first with Browse, then
-// one call of Codex's tool for commands with Probe, then Done.
+// one call of Codex's tool for commands with Probe, then Done. Without
+// stream, as kp's own trial asks (trialTool), the answer is one JSON.
 
 import (
 	"cmp"
@@ -22,8 +23,9 @@ type responsesTool struct {
 }
 
 type responsesRequest struct {
-	Model string `json:"model"`
-	Input []struct {
+	Model  string `json:"model"`
+	Stream bool   `json:"stream"`
+	Input  []struct {
 		Type   string          `json:"type"`
 		Name   string          `json:"name"`
 		Output json.RawMessage `json:"output"`
@@ -51,7 +53,7 @@ func (req responsesRequest) offered() (names []string, namespace map[string]stri
 
 // shellTools are Codex's tools for commands, in the order the stand-in
 // takes them: one of them is offered, by the model's shell_type.
-var shellTools = []string{"shell_command", "exec_command", "shell", "local_shell"}
+var shellTools = []string{"shell_command", "exec_command", "shell", "local_shell", trialTool}
 
 // shellCall is the call of the first tool for commands Codex offers, as the
 // item of a response, or nil.
@@ -61,7 +63,7 @@ func shellCall(offered []string, probe string) map[string]any {
 			continue
 		}
 		switch n {
-		case "shell_command":
+		case "shell_command", trialTool:
 			return functionCall(n, "", map[string]any{"command": probe})
 		case "exec_command":
 			// long enough for the probe to end before Codex hands back a
@@ -116,6 +118,11 @@ func (s *Server) responses(w http.ResponseWriter, r *http.Request, auth string) 
 		}
 	}
 	s.note(Note{Path: r.URL.Path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: offered, body: body})
+	if !req.Stream {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"id": "resp_kingo_ci", "object": "response", "status": "completed", "model": req.Model, "output": []any{item}})
+		return
+	}
 	var b strings.Builder
 	event := func(data map[string]any) {
 		j, _ := json.Marshal(data)

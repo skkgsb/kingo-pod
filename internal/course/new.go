@@ -55,6 +55,9 @@ changes = "First version."
 # another model, name it by its ID on openrouter.ai/models, with how many
 # tokens it holds (its context there); kp course build checks both:
 #   openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
+# In place of a model, name a preset of your OpenRouter account; the
+# students' keys must come from this account too:
+#   openrouter = { for = ["agents"], model = "@preset/my-class" }
 # A smaller context makes the agents compact a session there, as soon as
 # it holds that many tokens; a session costs less then. Alone, it is for
 # KINGOMODEL, which holds KINGOCONTEXT tokens:

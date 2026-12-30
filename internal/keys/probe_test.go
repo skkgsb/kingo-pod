@@ -22,9 +22,10 @@ func TestModelAt(t *testing.T) {
 	err := json.Unmarshal([]byte(`[{"id":"vllm","max_model_len":262144},{"id":"openrouter","context_length":131072},
 {"id":"deepseek","context_window":1048576},{"id":"mistral","max_context_length":32768},{"id":"anthropic","max_input_tokens":200000},
 {"id":"two","context_length":262144,"max_model_len":65536},{"id":"openai","owned_by":"openai"},{"id":"null","max_model_len":null},
-{"id":"odd","max_model_len":"lots","context_length":{"max":1}},{"id":"negative","max_model_len":-1}]`), &got)
+{"id":"odd","max_model_len":"lots","context_length":{"max":1}},{"id":"negative","max_model_len":-1},
+{"id":"top","context_length":262144,"top_provider":{"context_length":131072}},{"id":"none","context_length":262144,"top_provider":"x"}]`), &got)
 	want := []ModelAt{{"vllm", 262144}, {"openrouter", 131072}, {"deepseek", 1048576}, {"mistral", 32768}, {"anthropic", 200000},
-		{"two", 65536}, {"openai", 0}, {"null", 0}, {"odd", 0}, {"negative", 0}}
+		{"two", 65536}, {"openai", 0}, {"null", 0}, {"odd", 0}, {"negative", 0}, {"top", 131072}, {"none", 262144}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%v %v", got, err)
 	}
@@ -124,6 +125,33 @@ func TestTryTool(t *testing.T) {
 	}
 	if answer = "<html>"; try(provider.Chat) == nil {
 		t.Error("a web page")
+	}
+	// what says nothing about the key and the model
+	for code, now := range map[int]bool{402: true, 429: true, 502: true, 400: false, 403: false, 404: false} {
+		if status = code; NotNow(try(provider.Chat)) != now {
+			t.Errorf("%d: %v", code, try(provider.Chat))
+		}
+	}
+	if !NotNow(fmt.Errorf("a trial: %w", ErrOffline)) || NotNow(ErrNoTool) || NotNow(nil) {
+		t.Error("NotNow without an answer")
+	}
+	// what OpenRouter says in the body (its docs: Errors and Debugging)
+	for _, c := range []struct {
+		status      int
+		body, want  string
+		now, noTool bool
+	}{
+		{403, `{"error":{"code":403,"message":"Budget limit exceeded (weekly limit).","metadata":{"limit_source":"openrouter_key_limit"}}}`, "the error 403: Budget limit exceeded (weekly limit)", true, false},
+		{200, `{"error":{"code":502,"message":"Provider returned error"}}`, "the error 502: Provider returned error", true, false},
+		{200, `{"error":{"message":"Provider returned error"},"choices":[]}`, "the error 502: Provider returned error", true, false},
+		{404, `{"error":{"code":404,"message":"No endpoints found that support tool use. Try another model."}}`, "the error 404: No endpoints found that support tool use", false, true},
+		{404, `{"error":{"code":404,"message":"No endpoints found"}}`, "the error 404: No endpoints found", false, false},
+		{200, `{"error":null,"output":[{"type":"message"}]}`, "the model answered without the tool", false, true},
+	} {
+		status, answer = c.status, c.body
+		if err := try(provider.Responses); err == nil || !strings.Contains(err.Error(), c.want) || NotNow(err) != c.now || errors.Is(err, ErrNoTool) != c.noTool {
+			t.Errorf("%s: %v, not now %v, no tool %v", c.body, err, NotNow(err), errors.Is(err, ErrNoTool))
+		}
 	}
 	status = http.StatusBadRequest
 	for body, want := range map[string]string{

@@ -736,7 +736,18 @@ counts in every project, also in a course's: `kp keys add <name> --model
 <ID>`, `kp keys model <name> <ID>` (`default` takes the choice back), or
 `kp keys` → the key → "Choose its model". `--context <tokens>` beside the
 ID makes the agents compact a session there, from 100000 tokens to what
-the model holds. Without a choice it takes the
+the model holds. In place of the ID, a key takes a preset of its OpenRouter
+account, `@preset/<name>`. OpenRouter's public list has no presets, so kp
+asks with the key: the preset must use a tool in at least one of the three
+APIs before kp keeps it. Its tokens come from `--context` or from the list
+OpenRouter gives that key; else they count as 100000, the least that kp
+takes for the agents. kp cannot see which models a preset takes, so it
+checks nothing else about them. A course may name a preset too, also
+without `context`. Only a key of the account that keeps it can use it, so a
+student's own key without a model takes GLM 5.3 Flash in that course, and a
+new key of the course tries the preset at once. A package whose preset has no
+`context` has the format 2, for which an older kp says that it needs a newer
+one. Without a choice it takes the
 course's model in a course's project and GLM 5.3 Flash elsewhere. kp looks
 the ID up in OpenRouter's list of models, which anyone may read (the
 request carries no key), and refuses a model without tools, one that

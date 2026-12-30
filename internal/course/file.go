@@ -43,7 +43,7 @@ import (
 // Head and signature come first, so that kingo knows from the first few KB
 // whose a file is and whether it is new.
 const (
-	Format       = 1
+	Format       = 2 // the newest this kingo-pod reads (Spec.format)
 	signedPrefix = "kingo-course-file/1\n"
 	partHead     = "kingo-file.toml"
 	partSig      = "signature"
@@ -288,7 +288,7 @@ func readHead(tr *tar.Reader) (h Head, raw, sig []byte, err error) {
 		}
 		return h, nil, nil, e
 	}
-	if f.Format != Format {
+	if f.Format < 1 {
 		return h, nil, nil, refused("its head is damaged")
 	}
 	if err := decodeStrict(raw, &h); err != nil {

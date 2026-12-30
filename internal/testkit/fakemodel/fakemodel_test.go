@@ -1,11 +1,15 @@
 package fakemodel
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
 // post sends body with a key and returns the answer.
@@ -169,6 +173,17 @@ func TestModels(t *testing.T) {
 		srv.Close()
 		if strings.TrimSpace(string(b)) != want {
 			t.Errorf("%v: %s", models.Models, b)
+		}
+	}
+}
+
+// kp's own trial of a model finds the tool used in each of the three APIs.
+func TestTrial(t *testing.T) {
+	srv := httptest.NewServer(&Server{Probe: "echo hi"})
+	defer srv.Close()
+	for _, api := range provider.APIs {
+		if err := keys.TryTool(context.Background(), srv.Client(), api, srv.URL+api.Path(), "real-key", "@preset/my-class"); err != nil {
+			t.Errorf("%s: %v", api, err)
 		}
 	}
 }

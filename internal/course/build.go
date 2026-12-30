@@ -275,7 +275,7 @@ func (c *Contents) Pack(out string, key *Key, password string) (*Head, error) {
 	if size > fetch.MaxSize {
 		return nil, fmt.Errorf("the course package would be larger than %d MB", fetch.MaxSize>>20)
 	}
-	h := Head{Format: Format, Course: c.Name, Version: c.Spec.Version, Encrypted: password != "",
+	h := Head{Format: c.Spec.format(), Course: c.Name, Version: c.Spec.Version, Encrypted: password != "",
 		Public: base64.StdEncoding.EncodeToString(key.Public), Size: size, SHA256: hex.EncodeToString(sum.Sum(nil))}
 	head, err := toml.Marshal(h)
 	if err != nil {

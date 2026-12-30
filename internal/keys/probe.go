@@ -2,6 +2,7 @@ package keys
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,9 +30,10 @@ type ModelAt struct {
 
 // UnmarshalJSON reads one model of a list. Its tokens have another name at
 // each provider: max_model_len in vLLM and SGLang (their ModelCard),
-// context_length at OpenRouter and Moonshot, context_window at DeepSeek
-// and Groq, max_context_length at Mistral, max_input_tokens at Anthropic
-// (their docs, 24 Dec 2026). The smallest counts if there are several.
+// context_length at OpenRouter (also its top provider's, as LookUpModel
+// reads it) and Moonshot, context_window at DeepSeek and Groq,
+// max_context_length at Mistral, max_input_tokens at Anthropic (their docs,
+// 24 Dec 2026). The smallest counts if there are several.
 // What is no number counts as none: a list kp can read in part is worth
 // more than no list.
 func (m *ModelAt) UnmarshalJSON(data []byte) error {
@@ -42,12 +44,18 @@ func (m *ModelAt) UnmarshalJSON(data []byte) error {
 		Window tokens `json:"context_window"`
 		Max    tokens `json:"max_context_length"`
 		Input  tokens `json:"max_input_tokens"`
+
+		TopProvider json.RawMessage `json:"top_provider"`
 	}
 	if err := json.Unmarshal(data, &v); err != nil {
 		return err
 	}
+	var top struct {
+		Length tokens `json:"context_length"`
+	}
+	json.Unmarshal(v.TopProvider, &top) // none, or another provider's field of this name: 0
 	*m = ModelAt{ID: v.ID}
-	for _, n := range []tokens{v.VLLM, v.Length, v.Window, v.Max, v.Input} {
+	for _, n := range []tokens{v.VLLM, v.Length, v.Window, v.Max, v.Input, top.Length} {
 		if n > 0 && (m.Context == 0 || int(n) < m.Context) {
 			m.Context = int(n)
 		}
@@ -98,6 +106,12 @@ const (
 	Offered               // one that misses something in the request
 )
 
+// busy reports whether a provider answers with code while it does not work
+// now, but may later.
+func busy(code int) bool {
+	return code == http.StatusTooManyRequests || code >= 500 && code != http.StatusNotImplemented
+}
+
 // AskAPI asks whether a provider offers an API at url, the address of its
 // requests, such as https://api.example.com/v1/messages, with an empty
 // request, which names no model and so costs no tokens. An API answers that
@@ -115,7 +129,7 @@ func AskAPI(ctx context.Context, client *http.Client, url, value string) Offer {
 		return Offered
 	case c == http.StatusUnauthorized:
 		return Refused
-	case c == http.StatusTooManyRequests, c >= 500 && c != http.StatusNotImplemented:
+	case busy(c):
 		return Busy
 	}
 	return NoAPI
@@ -130,6 +144,52 @@ const ClaudeEffort = "medium"
 
 // ErrNoTool: the model answered, but it did not use the tool.
 var ErrNoTool = errors.New("the model answered without the tool")
+
+// statusError is an answer of a provider with an error (failed).
+type statusError struct {
+	code  int
+	text  string // errorText
+	spent bool   // the budget of the key or of its account is spent
+}
+
+func (e statusError) Error() string {
+	return fmt.Sprintf("the provider answered with the error %d%s", e.code, e.text)
+}
+
+// Is: OpenRouter also answers 404 when no provider of the model takes tools:
+// "No endpoints found that support tool use".
+func (e statusError) Is(target error) bool {
+	return target == ErrNoTool && e.code == http.StatusNotFound && strings.Contains(e.text, "tool use")
+}
+
+// failed is the error in an answer with code. OpenRouter answers 200 too when
+// a provider fails after it began, with the code in the body, and it names
+// the limit when a budget is spent (openrouter.ai/docs/api_reference/errors-and-debugging,
+// 30 Dec 2026).
+func failed(code int, body []byte) error {
+	var v struct {
+		Error struct {
+			Code     int
+			Metadata struct {
+				Limit string `json:"limit_source"`
+			}
+		}
+	}
+	json.Unmarshal(body, &v) // others' errors look otherwise
+	if code == http.StatusOK {
+		code = cmp.Or(v.Error.Code, http.StatusBadGateway)
+	}
+	return statusError{code, errorText(body), v.Error.Metadata.Limit != ""}
+}
+
+// NotNow reports whether err, of TryTool, says nothing about the key or the
+// model: no answer came (also 408), the account has no credit (402), a
+// budget is spent, or the provider is busy.
+func NotNow(err error) bool {
+	var s statusError
+	return errors.Is(err, ErrOffline) || errors.As(err, &s) &&
+		(s.spent || s.code == http.StatusPaymentRequired || s.code == http.StatusRequestTimeout || busy(s.code))
+}
 
 // TryTool asks the model at a provider's API, whose requests go to url, to
 // use a tool, as the agents do in every session; nil when it does. A model
@@ -169,10 +229,8 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrOffline, err)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the provider answered with the error %d%s", resp.StatusCode, errorText(data))
-	}
 	var v struct {
+		Error   json.RawMessage         // null in Responses when all is well
 		Content []struct{ Type string } // Messages
 		Choices []struct {              // Chat
 			Message struct {
@@ -181,7 +239,11 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 		}
 		Output []struct{ Type string } // Responses
 	}
-	if json.Unmarshal(data, &v) != nil {
+	err = json.Unmarshal(data, &v)
+	switch {
+	case resp.StatusCode != http.StatusOK, bytes.HasPrefix(v.Error, []byte("{")):
+		return failed(resp.StatusCode, data)
+	case err != nil:
 		return errors.New("the provider's answer is not one of this API")
 	}
 	for _, c := range v.Content {
