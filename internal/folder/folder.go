@@ -75,7 +75,8 @@ func check(want string, env Env, write bool) (Result, error) {
 		return Result{}, fmt.Errorf("%s is a Windows folder (%s). kingo-pod takes a folder in Linux", want, dir)
 	}
 	home := real(env.Home)
-	rel, inside := below(dir, home)
+	seen := asked{}
+	rel, inside := seen.below(dir, home)
 	if !inside || rel == "" {
 		return Result{}, fmt.Errorf("choose a folder inside your home folder (%s), not %s and not the home folder itself. The agent may read and change everything in the folder that you give it", home, dir)
 	}
@@ -88,18 +89,18 @@ func check(want string, env Env, write bool) (Result, error) {
 		}
 	}
 	for _, p := range privatePlaces(env) {
-		if _, in := below(dir, p.at); in {
+		if _, in := seen.below(dir, p.at); in {
 			return Result{}, fmt.Errorf("%s is in %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
-		if _, holds := below(p.at, dir); holds {
+		if _, holds := seen.below(p.at, dir); holds {
 			return Result{}, fmt.Errorf("%s holds %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
 	}
-	if _, in := below(dir, filepath.Join(home, "Library", "LaunchAgents")); in && write {
+	if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in && write {
 		return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
 	}
 	for _, p := range commandPlaces(env) {
-		if _, holds := below(p, dir); holds && write {
+		if _, holds := seen.below(p, dir); holds && write {
 			return Result{}, fmt.Errorf("%s is or holds %s, a folder where your terminal finds its commands. A program that the agent put there would run outside the sandbox. Choose a folder without commands in it. Is a Python environment on in this terminal? Type deactivate, then start again", dir, p)
 		}
 	}
@@ -108,7 +109,7 @@ func check(want string, env Env, write bool) (Result, error) {
 		if same(dir, c) {
 			return Result{}, fmt.Errorf("%s is the top of a cloud folder, which holds too much to give to the agent as a whole. Choose a folder inside it, or make one", dir)
 		}
-		if _, in := below(dir, c); in {
+		if _, in := seen.below(dir, c); in {
 			res.Warning = fmt.Sprintf("%s is in a cloud folder (%s). The agent's sessions may break when the cloud syncs them. A folder outside the cloud, like ~/projects, is safer.", dir, c)
 		}
 	}
@@ -117,16 +118,54 @@ func check(want string, env Env, write bool) (Result, error) {
 
 func isWindows(p string) bool { return p == "/mnt" || strings.HasPrefix(p, "/mnt/") }
 
-// below reports whether p is top or inside top, and the path from top to p.
-func below(p, top string) (string, bool) {
-	rel, err := filepath.Rel(top, p)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+// below reports whether p is top or inside top, and the path from top to
+// p. Where the paths do not say so, the folders themselves are asked: a
+// Mac takes ~/library/launchagents for ~/Library/LaunchAgents, and a rule
+// for the one holds for the other (kingo 1.4, claude_below: "it compares
+// folders, not names"; found again on 31 Dec 2026, when a folder typed
+// with other capitals passed the rules for a place with keys).
+func below(p, top string) (string, bool) { return asked{}.below(p, top) }
+
+// asked keeps what the folders said (os.Stat) while the rules look at
+// one folder: they ask about the same folders, and the folders above
+// them, some hundred times, and under Windows a folder of PATH on a
+// Windows drive answers slowly.
+type asked map[string]os.FileInfo
+
+// of is the folder at path; nil when there is none.
+func (a asked) of(path string) os.FileInfo {
+	fi, ok := a[path]
+	if !ok {
+		if st, err := os.Stat(path); err == nil {
+			fi = st
+		}
+		a[path] = fi
+	}
+	return fi
+}
+
+func (a asked) below(p, top string) (string, bool) {
+	if rel, err := filepath.Rel(top, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		if rel == "." {
+			rel = ""
+		}
+		return rel, true
+	}
+	want := a.of(top)
+	if want == nil {
 		return "", false
 	}
-	if rel == "." {
-		rel = ""
+	rel := ""
+	for at := p; ; {
+		if fi := a.of(at); fi != nil && os.SameFile(fi, want) {
+			return rel, true
+		}
+		up := filepath.Dir(at)
+		if up == at {
+			return "", false
+		}
+		rel, at = filepath.Join(filepath.Base(at), rel), up
 	}
-	return rel, true
 }
 
 func same(a, b string) bool {
