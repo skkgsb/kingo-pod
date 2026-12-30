@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import sqlite3
 import tempfile
 import unicodedata
@@ -111,9 +112,9 @@ class Search(unittest.TestCase):
     def places(self, token, folder=""):
         return server.places(SimpleNamespace(headers={"authorization": f"Bearer {token}"}), folder)
 
-    def ask(self, question, token="one", folder=""):
+    def ask(self, question, token="one", folder="", results=8):
         chosen, problem = self.places(token, folder)
-        return problem or server.careful(server.find, chosen, question, 8)
+        return problem or server.careful(server.find, chosen, question, results)
 
     def read(self, file, pages="", token="both"):
         return server.careful(server.show, self.places(token)[0], file, pages)
@@ -378,6 +379,24 @@ class Search(unittest.TestCase):
         self.settle()
         self.assertIn("[1] Chair / Room.md", self.ask("9B112 desk"))
         self.assertIn("[1] Chair / Desk.md", self.ask("Where is the desk of 9B112?"))
+
+    def test_a_long_list(self):
+        """The later ones come as a file and a page."""
+        self.put("Lamps.pdf", [f"lamp {n}, bulb {n * n + 1000}" for n in range(60)])
+        self.settle()
+        for asked, given in ((0, 1), (8, 8), (20, 20), (30, 30), (99, 50)):
+            answer = self.ask("lamp", results=asked)
+            self.assertEqual(answer.count("Chair / Lamps.pdf, page"), given)
+            self.assertEqual(answer.count(", bulb"), min(given, 20))
+            self.assertEqual("More pages" in answer, given > 20)
+        self.assertRegex(answer, r"bulb \d+\n\nMore pages, [^\n]*:\n\[21\] Chair / Lamps.pdf, page \d+\n\[22\]")
+
+    def test_a_long_list_of_long_pages(self):
+        """Each has many passages that fit, and still 50 of them come."""
+        for n in range(55):
+            self.put(f"Lamp {n}.md", " ".join("lamp" if k * 7 % 60 >= n else "bulb" for k in range(1190)))
+        self.settle()
+        self.assertEqual(len(re.findall(r"^\[\d+\] ", self.ask("lamp", results=50), re.M)), 50)
 
     def test_a_damaged_index(self):
         """It is made anew, and the other folders do not wait for it."""

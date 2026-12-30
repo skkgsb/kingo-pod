@@ -163,6 +163,11 @@ try:
     answer = call("chair-token", "read", file="rules/Travel rules 2026.pdf", pages="3")
     ok("read gives a page", "KTX" in answer and "Busan" not in answer, answer)
     ok("a page keeps the end of a sentence that began before it", "secretary of the dean" in call("chair-token", "read", file="Archive.pdf", pages="2"))
+    for file, page, heading in (("Lease.tif", 1, "Lease of the copy machine"), ("Lease.tif", 2, "Costs"), ("출장 안내.pdf", 2, "신청과 정산")):
+        answer = call("chair-token", "read", file=file, pages=str(page))
+        ok(f"the heading of a scan: {heading}", f"## {heading}\n" in answer, answer)
+    answer = call("chair-token", "read", file="Notice.pdf")
+    ok("a page with text and a picture of text: each once", all(answer.count(x) == 1 for x in ("Notice of the office", "letter of the repair company", "Repair of the elevator", "14 July")), answer)
     ok("read takes a name as search writes it", "KTX" in call("both-token", "read", file="Chair / rules/Travel rules 2026.pdf"))
     answer = call("chair-token", "search", query="anything")
     ok("it says what is not in the index", all(x in answer for x in (".hwp 1", "broken.pdf (it is not a PDF", "Locked.pdf (it needs a password")), answer[-600:])

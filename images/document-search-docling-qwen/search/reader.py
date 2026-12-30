@@ -103,11 +103,25 @@ def converter():
     from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
     from docling.models.postprocessing.reading_order_rb import ReadingOrderPredictor
+    from docling.models.stages.ocr.rapid_ocr_model import RapidOcrModel
+    from docling_core.types.doc import BoundingBox, CoordOrigin
 
     # Docling joins a paragraph that goes on after the end of its page, and
     # counts all of it to the first page: the second one lost its beginning,
     # and a page of one paragraph lost everything.
     ReadingOrderPredictor.predict_merges = lambda self, sorted_elements: {}
+
+    # Docling gives RapidOCR one block of the page after the other. A heading
+    # on its own is enlarged so much that it falls apart: "Costs" became
+    # ".osts". So it gets the whole page as soon as one block needs it; a scan
+    # also takes less time then. Docling drops each line that touches real
+    # text of the page, with what a picture in the same line says.
+    blocks = RapidOcrModel.get_ocr_rects
+
+    def whole_page(self, page):
+        return blocks(self, page) and [BoundingBox(l=0, t=0, r=page.size.width, b=page.size.height, coord_origin=CoordOrigin.TOPLEFT)]
+
+    RapidOcrModel.get_ocr_rects = whole_page
 
     options = PdfPipelineOptions(artifacts_path="/models/docling")
     options.do_ocr = True  # only for pages and pictures without text of their own
@@ -116,7 +130,13 @@ def converter():
     # authorities, 75% of the text came out right with it, 96% without.
     ocr = "/models/rapidocr/"
     options.ocr_options = RapidOcrOptions(lang=["korean"], use_cls=False, det_model_path=ocr + "ch_PP-OCRv5_det_mobile.onnx",
-        rec_model_path=ocr + "korean_PP-OCRv5_rec_mobile.onnx", cls_model_path=ocr + "ch_ppocr_mobile_v2.0_cls_mobile.onnx")
+        rec_model_path=ocr + "korean_PP-OCRv5_rec_mobile.onnx", cls_model_path=ocr + "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
+        # RapidOCR makes a page smaller, to 2000 pixels, and then the gaps
+        # between Korean words get lost: 49% of the words came out right.
+        # Now it only finds the lines at that size and reads them as they
+        # are: 54%, with the same memory. (Lines found at the full size: 57%,
+        # and 0.35 GB more.)
+        rapidocr_params={"Global.max_side_len": 2600, "Det.limit_type": "max", "Det.limit_side_len": 2000})
     options.accelerator_options = AcceleratorOptions(num_threads=THREADS)
     return DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)})
 

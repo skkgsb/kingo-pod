@@ -24,7 +24,8 @@ from .text import nfc
 from .worker import Worker
 
 PORT = 8080
-MOST = 20  # hits at a time
+MOST = 50  # hits at a time
+WHOLE = 20  # of them come with their passage: 12,000 tokens, and Claude Code puts more than 25,000 into a file
 LONG = 24000  # characters that read gives at a time
 ABOUT = """Searches the documents of the user (PDF, Word, PowerPoint, Excel, pictures, scans, text), by meaning and by words. \
 Use it when a question may be answered in their documents, and name the file and the page of what you found.
@@ -91,10 +92,10 @@ def find(chosen, query, results):
     hits = search(chosen, embedder, query, max(1, min(results, MOST)))
     if not hits:
         return "Nothing was found." + missing(chosen)
-    out = ["The passages that come closest. They need not hold the answer."]
-    for n, h in enumerate(hits, 1):
-        also = f"\n(the same page is in: {some(h.also)})" if h.also else ""
-        out.append(f"[{n}] {where(h.folder, h.file, h.unit, h.number)}{also}\n{h.text}")
+    heads = [f"[{n}] {where(h.folder, h.file, h.unit, h.number)}" + (f"\n(the same page is in: {some(h.also)})" if h.also else "") for n, h in enumerate(hits, 1)]
+    out = ["The passages that come closest. They need not hold the answer.", *(f"{head}\n{h.text}" for head, h in zip(heads[:WHOLE], hits))]
+    if heads[WHOLE:]:
+        out.append("More pages, without their passages (read gives the text):\n" + "\n".join(heads[WHOLE:]))
     return "\n\n".join(out) + missing(chosen)
 
 
@@ -159,7 +160,8 @@ def text_of(db, folder, name, row, first, last):
 
 @mcp.tool(name="search", title="Search the documents", annotations=ONLY_READS, structured_output=False,
     description="Finds the pages of the user's documents that fit a question, by meaning and by words, and gives the passage, the file and the page. "
-    "query: a question, or the name, number or word that must be there. folder: only this folder (its name as in a result). results: how many, 8 if not given.")
+    f"query: a question, or the name, number or word that must be there. folder: only this folder (its name as in a result). results: how many pages, 8 if not given, at most {MOST}; those after the first {WHOLE} come without the passage. "
+    "One long document may take many of them, and the list never says that there are no more: to find every document about something, ask again in other words and folder by folder.")
 async def search_tool(query: str, ctx: Context, folder: str = "", results: int = 8) -> str:
     chosen, problem = places(ctx, nfc(folder))
     return problem or await anyio.to_thread.run_sync(careful, find, chosen, nfc(query[:4000]), results)

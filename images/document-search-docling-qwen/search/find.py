@@ -8,7 +8,7 @@ from typing import NamedTuple
 from .text import words
 
 PAGES = 50  # of each list
-PASSAGES = 200  # that they come from
+PASSAGES = 200  # that they come from, and more for a long list: a page has up to 16
 
 
 class Hit(NamedTuple):
@@ -28,21 +28,22 @@ def search(places, embedder, question, limit):
     vector = embedder.question(question)
     asked = words(question)
     dbs = [store.open() for _, store in places]
+    most = max(PASSAGES, 20 * limit)
 
     def ranked(rows):
         """The passages of all folders, the best first: (folder, page), place."""
         found = sorted((rank, i, page, *place) for i, (_, store) in enumerate(places) for rank, page, *place in rows(store, dbs[i]))
-        return [((i, page), tuple(place)) for _, i, page, *place in found[:PASSAGES]]
+        return [((i, page), tuple(place)) for _, i, page, *place in found[:most]]
 
     try:
         meaning = {}  # page -> its best passage
-        for page, place in ranked(lambda store, db: store.by_meaning(db, vector, PASSAGES)):
+        for page, place in ranked(lambda store, db: store.by_meaning(db, vector, most)):
             meaning.setdefault(page, place)
         # each word on its own: a page counts more the more of the words it
         # has, and the higher they put it
         points, has = Counter(), defaultdict(Counter)
         for word in asked:
-            passages = ranked(lambda store, db: store.by_word(db, word, PASSAGES))
+            passages = ranked(lambda store, db: store.by_word(db, word, most))
             for page, place in passages:
                 has[page][place] += 1
             for n, page in enumerate(list(dict.fromkeys(page for page, _ in passages))[:PAGES]):

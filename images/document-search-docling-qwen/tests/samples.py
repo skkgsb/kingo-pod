@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from pptx import Presentation
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -39,19 +40,21 @@ def pdf(name, pages, password=None):
     c.save()
 
 
+def picture(lines):
+    """A page as a scanner gives it, a little crooked and grey."""
+    page = Image.new("L", (1654, 2339), 250)
+    draw = ImageDraw.Draw(page)
+    y = 180
+    for i, line in enumerate(lines):
+        draw.text((170, y), line, fill=30, font=ImageFont.truetype(FONT, 52 if i == 0 else 34))
+        y += 110 if i == 0 else 62
+    return page.rotate(random.uniform(-0.8, 0.8), fillcolor=250).filter(ImageFilter.GaussianBlur(0.7)).convert("RGB")
+
+
 def scan(name, pages):
-    """Pictures of pages, a little crooked and grey, without any text layer."""
+    """Pictures of pages, without any text layer."""
     random.seed(7)
-    images = []
-    for lines in pages:
-        page = Image.new("L", (1654, 2339), 250)
-        draw = ImageDraw.Draw(page)
-        y = 180
-        for i, line in enumerate(lines):
-            draw.text((170, y), line, fill=30, font=ImageFont.truetype(FONT, 52 if i == 0 else 34))
-            y += 110 if i == 0 else 62
-        page = page.rotate(random.uniform(-0.8, 0.8), fillcolor=250).filter(ImageFilter.GaussianBlur(0.7))
-        images.append(page.convert("RGB"))
+    images = [picture(lines) for lines in pages]
     images[0].save(out / name, save_all=True, append_images=images[1:], resolution=200)
 
 
@@ -80,6 +83,15 @@ pdf("Archive.pdf", [
     ["The archive of the school", "The archive is on the first floor behind the copy machine, and", "it is open on Tuesdays from nine to eleven. The keys are kept by the"],
     ["secretary of the dean, in the red cabinet next to the window, and", "a second pair is with the guard at the main gate."],
 ])
+# real text, and a picture of a letter in the same page
+c = canvas.Canvas(str(out / "Notice.pdf"), pagesize=A4)
+c.setFont("Nanum", 18)
+c.drawString(60, 780, "Notice of the office")
+c.setFont("Nanum", 11)
+c.drawString(60, 746, "The picture shows the letter of the repair company.")
+letter = picture(["Repair of the elevator", "The elevator stands still on 14 July from 9:00 to 12:00.", "Please take the stairs behind the office."]).crop((0, 100, 1654, 500))
+c.drawImage(ImageReader(letter), 60, 560, 475, 475 * 400 / 1654)
+c.save()
 pdf("Lab safety.pdf", [["Lab safety", "Wear glasses at all times.", "Food is not allowed in the lab.", "The next extinguisher hangs beside the door."]])
 pdf("장학금 규정.pdf", [["장학금 규정", "성적 장학금은 평점 3.8 이상인 학생에게 지급됩니다.", "신청 기간은 매년 2월과 8월입니다."]])
 
