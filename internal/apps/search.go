@@ -94,7 +94,8 @@ func searchRun(access string, folders []SearchFolder) []string {
 // list of who may search what, which the container reads from the folder
 // access.
 type SearchList interface {
-	// Folders are the folders with documents, as the projects are now.
+	// Folders are the folders with documents, as the projects are now;
+	// an error when no project searches any more.
 	Folders() ([]SearchFolder, error)
 	// Shut takes the list of who may search what away: a search that
 	// starts without it answers nobody and reads nothing.
@@ -116,10 +117,13 @@ type SearchList interface {
 // folders (searchSame): before one starts, the list of who may search
 // what goes (Shut), and it comes back only after that look (Open). So a
 // kp that ends in between, by Ctrl-C or a closed terminal, leaves a
-// search that is shut, and the next start looks again. A container that
-// does not pass is removed, with what it noted under that folder's ID.
-// The look is taken at every start, also at a container that runs: one
-// whose folder was replaced since is made anew once.
+// search that is shut, and the next start looks again. The list goes
+// only once no container runs (sideClear): a search that runs keeps the
+// list it read, so with the list away, a project that turned its search
+// off meanwhile would stay in it. A container that does not pass is
+// removed, with what it noted under that folder's ID. The look is taken
+// at every start, also at a container that runs: one whose folder was
+// replaced since is made anew once.
 func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -136,10 +140,13 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 			return err
 		}
 		if !is.runs {
+			if err := m.sideClear(ctx, searchSide, is); err != nil {
+				return err
+			}
 			if err := list.Shut(); err != nil {
 				return err
 			}
-			if err := m.sideMake(ctx, searchSide, is); err != nil {
+			if err := m.sideStart(ctx, searchSide, is); err != nil {
 				return err
 			}
 		}

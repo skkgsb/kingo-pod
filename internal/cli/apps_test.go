@@ -33,7 +33,10 @@ type fakePodman struct {
 	calls [][]string
 	ps    string
 	onRun func(args []string) // podman run made a container
-	onRm  func(name string)   // podman rm took one away
+	// onStop, onStart: podman stop stopped the container of this name,
+	// podman start started it again
+	onStop, onStart func(name string)
+	onRm            func(name string) // podman rm took one away
 	// runFails: podman run fails, as when an image cannot be pulled
 	runFails error
 	// importFails: n8n's import of workflows fails
@@ -71,11 +74,18 @@ type fakePodman struct {
 	// there now has. lookFails: Podman fails when kingo-pod asks the
 	// container for its folders. openAtRun: for each container made for
 	// the search, whether kingo-pod's list of who may search what was
-	// there then
-	swapNext    bool
-	searchWrong bool
-	lookFails   error
-	openAtRun   []bool
+	// there then; openAtStart: the same for each podman start of one
+	// that was stopped
+	swapNext     bool
+	searchWrong  bool
+	lookFails    error
+	openAtRun    []bool
+	openAtStart  []bool
+	searchAccess string // the folder with that list, from the run line
+	// stopped: the containers that podman stop stopped (with live)
+	stopped map[string]bool
+	// pullFails: podman pull fails with it
+	pullFails error
 }
 
 // sameLines answers the search's look at its folders (apps.searchSame):
@@ -150,7 +160,24 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			ps = "[]"
 		}
 		io.WriteString(out, ps)
+	case "stop":
+		if f.stopped == nil {
+			f.stopped = map[string]bool{}
+		}
+		f.stopped[args[len(args)-1]] = true
+		if f.onStop != nil {
+			f.onStop(args[len(args)-1])
+		}
+	case "start":
+		delete(f.stopped, args[len(args)-1])
+		if args[len(args)-1] == apps.SearchContainer {
+			f.openAtStart = append(f.openAtStart, search.IsOpen(f.searchAccess))
+		}
+		if f.onStart != nil {
+			f.onStart(args[len(args)-1])
+		}
 	case "rm":
+		delete(f.stopped, args[len(args)-1])
 		f.made = slices.DeleteFunc(f.made, func(run []string) bool { return slices.Contains(run, args[len(args)-1]) })
 		if f.onRm != nil {
 			f.onRm(args[len(args)-1])
@@ -165,6 +192,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			f.machines = runningMachine
 		}
 	case "pull":
+		if f.pullFails != nil {
+			return f.pullFails
+		}
 		if f.pulled == nil {
 			f.pulled = map[string]bool{}
 		}
@@ -196,6 +226,7 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			f.searchWrong, f.swapNext = f.swapNext, false
 			for _, a := range args {
 				if access, ok := strings.CutSuffix(a, ":/access:ro"); ok {
+					f.searchAccess = access
 					f.openAtRun = append(f.openAtRun, search.IsOpen(access))
 				}
 			}
@@ -252,7 +283,11 @@ func (f *fakePodman) livePS(args []string) string {
 		if v, ok := labels[want]; want != "" && (!ok || byValue && v != value) {
 			continue
 		}
-		list = append(list, map[string]any{"Names": []string{run[slices.Index(run, "--name")+1]}, "State": "running", "Labels": labels, "Image": run[len(run)-1]})
+		name, state := run[slices.Index(run, "--name")+1], "running"
+		if f.stopped[name] {
+			state = "exited"
+		}
+		list = append(list, map[string]any{"Names": []string{name}, "State": state, "Labels": labels, "Image": run[len(run)-1]})
 	}
 	data, _ := json.Marshal(list)
 	return string(data)

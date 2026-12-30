@@ -284,11 +284,7 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 	if err != nil {
 		return search.Folder{}, err
 	}
-	var projects []string
-	for i := range l.Projects {
-		projects = append(projects, l.Projects[i].Dir)
-	}
-	link, end := search.LinkIn(full, projects)
+	link, end := search.LinkIn(full, agentsWrite(l))
 	if link != "" {
 		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
 	}
@@ -485,16 +481,33 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 	return mounts, left
 }
 
-// projectAbove is the folder of the outermost project of l that holds the
-// folder dir, and dir's path from there: agents write there, so the
-// search's container is asked whether it got that folder
-// (apps.SearchFolder). "" for a folder in no project. A project holds a
-// folder by the folders themselves (folder.Inside): on a Mac, a path
-// written with other capitals leads into the project all the same.
-func projectAbove(l *project.List, dir string) (root, rel string) {
+// agentsWrite are the folders of l that agents write: each project's own,
+// and each further folder that a project's agents may change (kp
+// projects folders). An agent can put a link in them.
+func agentsWrite(l *project.List) []string {
+	var out []string
 	for i := range l.Projects {
-		if r, in := folder.Inside(dir, l.Projects[i].Dir); in && len(r) > len(rel) {
-			root, rel = l.Projects[i].Dir, r
+		out = append(out, l.Projects[i].Dir)
+		for _, f := range l.Projects[i].Folders {
+			if f.Write {
+				out = append(out, f.Dir)
+			}
+		}
+	}
+	return out
+}
+
+// projectAbove is the outermost folder that agents write (agentsWrite)
+// and that holds the folder dir, and dir's path from there: the search's
+// container is asked whether it got that folder (apps.SearchFolder). ""
+// for a folder in none, and for such a folder itself: an agent cannot
+// write beside it. A folder holds another by the folders themselves
+// (folder.Inside): on a Mac, a path written with other capitals leads
+// into the project all the same.
+func projectAbove(l *project.List, dir string) (root, rel string) {
+	for _, top := range agentsWrite(l) {
+		if r, in := folder.Inside(dir, top); in && len(r) > len(rel) {
+			root, rel = top, r
 		}
 	}
 	return root, rel
@@ -540,10 +553,17 @@ type searchDoor struct {
 	starting string
 }
 
+// Folders stops a start once no project searches any more: another
+// kingo-pod turned the last one's search off since this one looked, and
+// deleted the container with what it noted, or will (searchEnd, which
+// waits for the lock of the apps that this start holds).
 func (d searchDoor) Folders() ([]apps.SearchFolder, error) {
 	l, err := d.a.loadProjects()
 	if err != nil {
 		return nil, err
+	}
+	if !slices.ContainsFunc(l.Projects, func(p project.Project) bool { return d.a.searchOn(&p) && project.ValidID(p.ID) }) {
+		return nil, errors.New("no project searches documents any more")
 	}
 	mounts, _ := d.a.searchMounts(l, d.starting)
 	return mounts, nil

@@ -39,9 +39,9 @@ func (s side) runLine(flags ...string) []string {
 // the image and the container, anew when it was made another way (its
 // run line up to the image, the image and its command). Podman must
 // answer: on a Mac, ReadyFor makes and starts its machine first. It
-// returns once the container answers, or after its wait. Its three steps
-// are apart for the document search, which looks at its container
-// between the start and the answer (SearchUp).
+// returns once the container answers, or after its wait. Its steps are
+// apart for the document search, which shuts its list before the start
+// and looks at its container before the answer (SearchUp).
 func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -53,7 +53,10 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 		return err
 	}
 	if !is.runs {
-		if err := m.sideMake(ctx, s, is); err != nil {
+		if err := m.sideClear(ctx, s, is); err != nil {
+			return err
+		}
+		if err := m.sideStart(ctx, s, is); err != nil {
 			return err
 		}
 	}
@@ -85,25 +88,31 @@ func (m *Manager) sideLook(ctx context.Context, s side, run, command []string) (
 	return is, nil
 }
 
-// sideMake starts a side container that does not run (sideLook): the one
-// that is there, or a new one, with its image and its network.
-func (m *Manager) sideMake(ctx context.Context, s side, is sideIs) error {
+// sideClear gets the image for a side container that is made anew
+// (sideLook), and only then takes the one of before away: without the
+// image, that one runs on. After it, no container of the name runs.
+func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 	if is.there && !is.replaced {
-		if err := m.freePort(ctx, s.app, s.port); err != nil {
-			return err
-		}
-		_, err := output(ctx, m.Podman, nil, "start", s.name)
-		return err
+		return nil
 	}
 	if err := m.sideImage(ctx, s); err != nil {
 		return err
 	}
 	if is.replaced {
-		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name); err != nil {
-			return err
-		}
+		_, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name)
+		return err
 	}
+	return nil
+}
+
+// sideStart starts a side container after sideClear: the one that is
+// there, or a new one, with its network.
+func (m *Manager) sideStart(ctx context.Context, s side, is sideIs) error {
 	if err := m.freePort(ctx, s.app, s.port); err != nil {
+		return err
+	}
+	if is.there && !is.replaced {
+		_, err := output(ctx, m.Podman, nil, "start", s.name)
 		return err
 	}
 	if err := m.sideNetwork(ctx, s); err != nil {

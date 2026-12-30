@@ -19,7 +19,8 @@
 // Outside, the test looks at the container: its network has no way out,
 // its port is only on 127.0.0.1, it can only read the folders, its file
 // system can only be read, kp status says what it read, and kp down stops
-// it.
+// it. The start after kp down starts that container again: kp's list is
+// away at that moment too, and back for the agent.
 //
 // In the CI job "sandbox-search": Ubuntu (x86-64 and arm64) with Podman.
 // GitHub's Mac runners have no Podman.
@@ -240,6 +241,51 @@ func TestSearchInTheSandbox(t *testing.T) {
 		t.Errorf("after the swap, Claude Code did not get the passage, or got the private note (called: %v):\n%.2000s", called, answer)
 	}
 	lookAtTheSearch(t, w, env, admin)
+	afterDown(t, w, env)
+}
+
+// afterDown is the start that a student makes each day: kp down stopped
+// the search's container, and the next start of an agent starts it again.
+// A podman in front of the real one notes whether kp's list of who may
+// search what was there at that podman start. It must be away, as for a
+// new container, and back once kp has looked at the folders: the probe
+// inside the sandbox is answered with the project's token.
+func afterDown(t *testing.T, w *world, env []string) {
+	t.Helper()
+	real, err := exec.LookPath("podman")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := filepath.Join(w.places.SearchAccess(), "access.json")
+	if _, err := os.Stat(list); err != nil {
+		t.Fatalf("after kp down, kp's list is not there, so this test shows nothing: %v", err)
+	}
+	front, said := filepath.Join(w.bin, "podman"), filepath.Join(w.home, "started")
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = start ] && [ "$2" = %[2]s ]; then
+	echo "list=$(test -e %[3]q && echo there || echo away)" >> %[4]q
+fi
+exec %[1]q "$@"
+`, real, apps.SearchContainer, list, said)
+	if err := os.WriteFile(front, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.model.Ask = ""
+	out, err := w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", w.project}, strict...)...)
+	os.Remove(front)
+	t.Logf("the start after kp down:\n%s", out)
+	if err != nil {
+		t.Errorf("the agent did not start: %v", err)
+	}
+	if got, _ := os.ReadFile(said); string(got) != "list=away\n" {
+		t.Errorf("kp's list at the podman start of the stopped container: %q, want one line list=away", got)
+	}
+	if _, err := os.Stat(list); err != nil {
+		t.Errorf("kp's list did not come back after the look: %v", err)
+	}
+	if v := w.answer(t)("DS5"); v != "200" {
+		t.Errorf("after kp down and a new start, the search does not answer the project's token: DS5=%q", v)
+	}
 }
 
 // searchRead waits until the search has read the one document of each of

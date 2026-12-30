@@ -73,19 +73,25 @@ func (s searchLaptop) opens(token string) map[string]string {
 // container is there.
 func serveSearch(t *testing.T) *fakePodman {
 	stop := func() {}
-	return &fakePodman{live: true,
+	serve := func(name string) {
+		if name == apps.SearchContainer {
+			stop = fakeapps.Serve(t, apps.SearchPort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/health" {
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+		}
+	}
+	end := func(name string) {
+		if name == apps.SearchContainer {
+			stop()
+			stop = func() {}
+		}
+	}
+	return &fakePodman{live: true, onStart: serve, onStop: end, onRm: end,
 		onRun: func(args []string) {
 			if slices.Contains(args, apps.SearchContainer) {
-				stop = fakeapps.Serve(t, apps.SearchPort, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path != "/health" {
-						w.WriteHeader(http.StatusNotFound)
-					}
-				}))
-			}
-		},
-		onRm: func(name string) {
-			if name == apps.SearchContainer {
-				stop()
+				serve(apps.SearchContainer)
 			}
 		}}
 }
@@ -350,6 +356,13 @@ func TestProjectsSearch(t *testing.T) {
 	if r := l.run("", "down"); r.code != 0 || f.called("stop", "-t", "10", apps.SearchContainer) != 1 {
 		t.Errorf("down: %d %q %v", r.code, r.err, f.calls)
 	}
+	// the next start starts that container again: like a new one, it
+	// starts without the list, which comes back after the look
+	looks := f.called("exec", apps.SearchContainer, "python", "-c")
+	if r := l.run("", "kpc", dir); r.code != 0 || f.called("start", apps.SearchContainer) != 1 || !slices.Equal(f.openAtStart, []bool{false}) ||
+		f.called("exec", apps.SearchContainer, "python", "-c") != looks+1 || s.opens(s.token()) == nil {
+		t.Errorf("the start after down: %d %q, the list at its start %v, now %v", r.code, r.err, f.openAtStart, s.access())
+	}
 
 	// off in the last project that searched: the container and what it
 	// noted go now
@@ -611,6 +624,27 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 		t.Errorf("the start after a kingo-pod that ended early: %d %q, the list %v", r.code, r.err, s.access())
 	}
 
+	// a container that must be made anew, but its image cannot be got (a
+	// new version, and no network): the one of before runs on, and a
+	// search that runs keeps the list it read. So the list stays where
+	// it is, and a change to a project still reaches the search
+	if r := l.run("", "projects", "search", "add", other, dir); r.code != 0 || len(s.opens(s.token())) != 3 {
+		t.Fatalf("add: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	f.noImages, f.pullFails = true, errors.New("no network")
+	removed, mine := f.called("rm", "-f"), s.token()
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || !there() || made() != 6 || f.called("rm", "-f") != removed ||
+		len(s.opens(mine)) != 3 || !strings.Contains(r.err, "! The document search for the agents did not start: ") {
+		t.Errorf("a start without the new image: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	f.noImages, f.pullFails = false, nil
+	if r := l.run("", "projects", "search", "remove", other, dir); r.code != 0 || len(s.opens(mine)) != 2 {
+		t.Errorf("remove, with the container of before: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || made() != 6 {
+		t.Errorf("the start after it: %d %q", r.code, r.err)
+	}
+
 	// a project whose search went off without kp writing its list (here:
 	// the list could not be written) loses its token at its next start;
 	// it was the last, so the container and what it noted go then too
@@ -627,6 +661,63 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 	if r := l.run("", "projects", "search", "off", dir); r.code != 0 || f.called("volume", "rm", apps.SearchContainer) != 1 ||
 		!strings.Contains(r.out, "The agents of practice search no documents. Nothing changed.") {
 		t.Errorf("off again: %d %q %q", r.code, r.out, r.err)
+	}
+	// a start that comes to the container only now, after another
+	// kingo-pod turned the last project's search off, makes none
+	a, _ := l.app()
+	if _, err := (searchDoor{a, ""}).Folders(); err == nil || err.Error() != "no project searches documents any more" {
+		t.Errorf("the folders for a start, with no project that searches: %v", err)
+	}
+}
+
+// A further folder that a project's agents may change (kp projects
+// folders) is a place where an agent can put a link, like the project
+// itself: search add follows no link there, and the look after a start
+// asks for a folder in it.
+func TestSearchInAFolderAgentsChange(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	shared, private := filepath.Join(l.places.Home, "shared"), filepath.Join(l.places.Home, "private")
+	os.MkdirAll(filepath.Join(shared, "papers"), 0o755)
+	os.MkdirAll(private, 0o755)
+	if err := os.Symlink(private, filepath.Join(shared, "link")); err != nil {
+		t.Fatal(err)
+	}
+	f := serveSearch(t)
+	l.podman = f
+	// while the agents may only read it, a link in it is the student's
+	if r := l.run("", "projects", "search", "add", "~/shared/link", dir); r.code != 0 {
+		t.Fatalf("a link in a folder that no agent changes: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "search", "off", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	a, _ := l.app()
+	list := projects(t, l)
+	if err := a.addFolder(list, list.ByID(list.Projects[0].ID), "~/shared", true); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "projects", "search", "add", "~/shared/link", dir); r.code == 0 ||
+		!strings.Contains(r.err, "the agents cannot search ~/shared/link: it is a link, or lies behind one") {
+		t.Errorf("a link in a folder that the agents change: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "search", "add", "~/shared/papers", dir); r.code != 0 {
+		t.Fatalf("a folder in it: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 {
+		t.Fatalf("kpc: %d %q", r.code, r.err)
+	}
+	var looks [][]string
+	for _, c := range f.calls {
+		if c[0] == "run" && slices.Contains(c, "--rm") {
+			looks = append(looks, c)
+		}
+	}
+	if len(looks) != 1 || !slices.Contains(looks[0], shared+":/projects/0:ro") ||
+		!slices.Equal(asked(looks[0]), []string{"/projects/0", "papers", "/projects/0", "."}) {
+		t.Errorf("the look at a folder in a folder that the agents change: %q", looks)
 	}
 }
 

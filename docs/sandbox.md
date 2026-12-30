@@ -687,16 +687,18 @@ sandbox, as LibreOffice does, and here is how it is held in.
   says so. For a folder outside the project, the path must be the real
   one. `kp projects search add` refuses a link in a project too, on any
   step of the way to the folder: an agent may have put it there for the
-  student to add. Whether a folder lies in a project, kingo-pod asks the
-  folders themselves, not how their paths are written: a Mac takes
-  `~/projects/Practice` for `~/projects/practice`.
+  student to add. A further folder that a project's agents may change
+  (`kp projects folders`) counts like a project here. Whether a folder
+  lies in a project, kingo-pod asks the folders themselves, not how
+  their paths are written: a Mac takes `~/projects/Practice` for
+  `~/projects/practice`.
 - Podman follows a link when it mounts a folder, a moment after
   kingo-pod looked at the path. An agent that runs in the project at that
   moment could put its link there just then and take it away again
   (tried on a Mac, 31 Dec 2026: Podman mounted the other folder). So the
   search's container answers nobody before kingo-pod has looked at it.
-  Before the container starts, kingo-pod takes the list of who opens
-  what away. Then it asks the container which folder it holds for each
+  Before a container starts, a new one or the one that `kp down`
+  stopped, kingo-pod takes the list of who opens what away. Then it asks the container which folder it holds for each
   folder in a project, and a second container, which has no network,
   mounts the project's folder to read, follows no link and ends at once,
   which folder lies at that place. Only when the two agree does
@@ -732,12 +734,15 @@ sandbox, as LibreOffice does, and here is how it is held in.
   outside the project at the moment Podman mounts it, and asks that
   container with the project's own token, which the search answered a
   moment before: the answer is 401. kingo-pod removes the container, and
-  nothing of that folder is found.
+  nothing of that folder is found. After `kp down`, the list is away
+  again at the moment Podman starts the stopped container.
 - What stays open: every project with the search shares one container, so
   a flaw in the search's server could show one project's documents to the
   agent of another. The look after each start covers the folders in a
-  project; a folder outside every project that an agent may write
-  (`--write`, or the open laptop) is not looked at this way. The CI
+  project and in a further folder that a project's agents may change; a
+  folder elsewhere that an agent may write for one start (`--write`, or
+  the open laptop) is not looked at this way, and `search add` follows a
+  link there. The CI
   tries the look under Linux only, as GitHub's Mac runners have no
   Podman; on a Mac it was tried by hand (31 Dec 2026). On a Mac,
   Podman's machine does not grow for the search: beside a course's apps,
