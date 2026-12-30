@@ -645,7 +645,11 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 		}
 	}
 	for _, k := range out {
-		a.tryCourseKey(ctx, f, k, spec.Model())
+		if a.isCourseKey(k.Name) { // of another course, it may come from another account
+			a.tryKeysPreset(ctx, f, k, keyModel{Model: spec.Model(), From: fromCourse})
+		} else {
+			fmt.Fprint(a.Out, ms.presetNote(&project.Project{Course: c}, k))
+		}
 	}
 	return out, nil
 }
@@ -664,9 +668,6 @@ func (a *App) giveKeys(l *project.List, p *project.Project, given []keys.Key) {
 	ms, _ := a.loadModels(l, nil)
 	for _, k := range given {
 		ms.giveKey(f, p, k)
-		if !a.isCourseKey(k.Name) { // courseKeys tried the others
-			fmt.Fprint(a.Out, ms.presetNote(p, k))
-		}
 	}
 }
 

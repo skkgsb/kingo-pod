@@ -104,6 +104,12 @@ const (
 	Offered               // one that misses something in the request
 )
 
+// busy reports whether a provider answers with code while it does not work
+// now, but may later.
+func busy(code int) bool {
+	return code == http.StatusTooManyRequests || code >= 500 && code != http.StatusNotImplemented
+}
+
 // AskAPI asks whether a provider offers an API at url, the address of its
 // requests, such as https://api.example.com/v1/messages, with an empty
 // request, which names no model and so costs no tokens. An API answers that
@@ -121,7 +127,7 @@ func AskAPI(ctx context.Context, client *http.Client, url, value string) Offer {
 		return Offered
 	case c == http.StatusUnauthorized:
 		return Refused
-	case c == http.StatusTooManyRequests, c >= 500 && c != http.StatusNotImplemented:
+	case busy(c):
 		return Busy
 	}
 	return NoAPI
@@ -148,12 +154,12 @@ func (e statusError) Error() string {
 }
 
 // NotNow reports whether err, of TryTool, says nothing about the key or the
-// model: no answer came, the account has no credit (402), or the provider is
-// busy or out of order (408, 429, 5xx).
+// model: no answer came (also 408), the account has no credit (402), or the
+// provider is busy.
 func NotNow(err error) bool {
 	var s statusError
 	return errors.Is(err, ErrOffline) || errors.As(err, &s) &&
-		(s.code == http.StatusPaymentRequired || s.code == http.StatusRequestTimeout || s.code == http.StatusTooManyRequests || s.code >= 500)
+		(s.code == http.StatusPaymentRequired || s.code == http.StatusRequestTimeout || busy(s.code))
 }
 
 // TryTool asks the model at a provider's API, whose requests go to url, to

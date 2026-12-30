@@ -158,8 +158,6 @@ func newLaptop(t *testing.T) *laptop {
 					w.WriteHeader(http.StatusNotFound)
 				case string(body) == "{}":
 					w.WriteHeader(http.StatusBadRequest)
-				case answer == "busy":
-					w.WriteHeader(http.StatusTooManyRequests)
 				case strings.HasPrefix(answer, "{\"error\""):
 					w.WriteHeader(http.StatusBadRequest)
 					fmt.Fprint(w, answer)

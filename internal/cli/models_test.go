@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -308,14 +307,18 @@ func TestKeysModelRefuses(t *testing.T) {
 	}
 }
 
+// atOpenRouter is what OpenRouter's three APIs answer (l.offers, l.status).
+func atOpenRouter[T any](messages, chat, responses T) map[string]T {
+	const at = "/openrouter.ai/api/v1"
+	return map[string]T{at + "/messages": messages, at + "/chat/completions": chat, at + "/responses": responses}
+}
+
 // A preset of OpenRouter's (Yanbo, 30 Dec 2026: "the current kp does not
 // accept preset models from openrouters"): only its account sees it, so kp
 // asks with the key, and has it use a tool before it keeps anything.
 func TestPreset(t *testing.T) {
-	const preset, all = "@preset/my-class", "/openrouter.ai/api/v1"
-	works := func() map[string]string {
-		return map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
-	}
+	const preset = "@preset/my-class"
+	works := func() map[string]string { return atOpenRouter(usedMessages, usedChat, usedResponses) }
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	l.offers = works()
@@ -358,7 +361,7 @@ func TestPreset(t *testing.T) {
 	}
 
 	// an API where it does not work: kp says which agents need it
-	l.offers[all+"/responses"] = `{"error":{"message":"No endpoints found"}}`
+	l.offers["/openrouter.ai/api/v1/responses"] = `{"error":{"message":"No endpoints found"}}`
 	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
 		!strings.Contains(r.out, "! It did not work in OpenAI's Responses API: the provider answered with the error 400: No endpoints found. The agents ask like this all the time, so kpx may not work with this key.\n") {
 		t.Errorf("two APIs: %d %s %s", r.code, r.out, r.err)
@@ -384,7 +387,7 @@ func TestPreset(t *testing.T) {
 	}{
 		{"no such preset", goodKey, "the agents cannot work with @preset/other and this key: the provider answered with the error 404", func() { l.offers = nil }},
 		{"no tool", goodKey, "the model answered without the tool", func() {
-			l.offers = map[string]string{all + "/messages": `{}`, all + "/chat/completions": `{}`, all + "/responses": `{}`}
+			l.offers = map[string]string{"/openrouter.ai/api/v1/messages": `{}`, "/openrouter.ai/api/v1/chat/completions": `{}`, "/openrouter.ai/api/v1/responses": `{}`}
 		}},
 		{"a small one", goodKey, "must be between 100000 and 10000000 tokens, not 8192", func() { l.offers, l.listed = works(), `{"data":[{"id":"@preset/other","context_length":8192}]}` }},
 		{"another key", "sk-or-v1-another-0123456789abcdef", "OpenRouter does not accept this key. Nothing changed", func() {}},
@@ -567,16 +570,23 @@ func TestCourseContextAlone(t *testing.T) {
 // course takes the course key.
 func installCourseWith(t *testing.T, l *laptop, line string) string {
 	t.Helper()
+	if r := l.run("", "install", offerCourseWith(t, l, line)); r.code != 0 {
+		t.Fatalf("install: %s %s", r.out, r.err)
+	}
+	return filepath.Join(l.places.Home, "ai-mba-2027")
+}
+
+// offerCourseWith is the address of the course ai-mba-2027 with line for its
+// OpenRouter key.
+func offerCourseWith(t *testing.T, l *laptop, line string) string {
+	t.Helper()
 	srv := tlsServer(t, l)
 	if r := l.run("", "course", "new", "~/courses/ai-mba-2027"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	setKeyLine(t, filepath.Join(l.places.Home, "courses", "ai-mba-2027"), starterKeyLine, line)
 	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
-	if r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp"); r.code != 0 {
-		t.Fatalf("install: %s %s", r.out, r.err)
-	}
-	return filepath.Join(l.places.Home, "ai-mba-2027")
+	return l.tls.URL + "/ai-mba-2027.kp"
 }
 
 // A course key takes the model the course names, with its context, and
@@ -671,7 +681,6 @@ func TestOwnKeyInACourseWithAPreset(t *testing.T) {
 // from another account shows when the student pastes it, not at the
 // agent's start. kp keeps the key either way.
 func TestCourseKeyTriesThePreset(t *testing.T) {
-	const all = "/openrouter.ai/api/v1"
 	l := newLaptop(t)
 	installCourseWith(t, l, `openrouter = { for = ["agents"], model = "@preset/my-class" }`)
 	r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key")
@@ -680,16 +689,17 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 		t.Errorf("another account: %d %s %s", r.code, r.out, r.err)
 	}
 	// OpenRouter is busy, or the preset's model takes no tools: no other key helps
-	for answer, want := range map[string]string{
-		"busy": "! The preset @preset/my-class could not be tried now: the provider answered with the error 429. Your key may still be right. Try kpc in a few minutes\n",
-		"{}":   "! The agents cannot work with @preset/my-class: the model answered without the tool. The model of the preset must use tools. The preset is your course's: tell your teacher\n",
+	for status, want := range map[int]string{
+		429: "! The preset @preset/my-class could not be tried now: the provider answered with the error 429. Your key may still be right. Try kpc in a few minutes\n",
+		0:   "! The agents cannot work with @preset/my-class: the model answered without the tool. The model of the preset must use tools. The preset is your course's: tell your teacher\n",
 	} {
-		l.offers = map[string]string{all + "/messages": answer, all + "/chat/completions": answer, all + "/responses": answer}
+		l.offers, l.status = atOpenRouter("{}", "{}", "{}"), atOpenRouter(status, status, status)
 		if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, want) {
-			t.Errorf("%s: %d %s %s", answer, r.code, r.out, r.err)
+			t.Errorf("%d: %d %s %s", status, r.code, r.out, r.err)
 		}
 	}
-	l.offers = map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
+	l.status = nil
+	l.offers = atOpenRouter(usedMessages, usedChat, usedResponses)
 	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") {
 		t.Errorf("the course's: %d %s %s", r.code, r.out, r.err)
 	}
@@ -707,13 +717,11 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with @preset/other and this key: ") {
 		t.Errorf("build with a preset that is not there: %d %s %s", r.code, r.out, r.err)
 	}
-	// the next build tries a preset that did not work again, but not one that did
-	l.offers = map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
-	for i, tries := range []bool{true, false} {
-		setVersion(t, dir, fmt.Sprintf("1.3.%d", i), "The same preset.")
-		if r := l.run("", "course", "build", dir); r.code != 0 || strings.Contains(r.out, "kingo-pod tries the course's preset") != tries {
-			t.Errorf("build %d with the same preset: %d %s %s", i, r.code, r.out, r.err)
-		}
+	// also when the course's line stays: the preset may have changed
+	l.offers = atOpenRouter(usedMessages, usedChat, usedResponses)
+	setVersion(t, dir, "1.3.0", "The same preset.")
+	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "✓ It did.\n") {
+		t.Errorf("build with the same preset: %d %s %s", r.code, r.out, r.err)
 	}
 }
 
@@ -727,11 +735,7 @@ func TestPresetWithAnotherCoursesKey(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2026 key"); r.code != 0 || strings.Contains(r.out, "@preset") {
 		t.Fatalf("the key of 2026: %d %s %s", r.code, r.out, r.err)
 	}
-	srv := tlsServer(t, l)
-	l.run("", "course", "new", "~/courses/ai-mba-2027")
-	setKeyLine(t, filepath.Join(l.places.Home, "courses", "ai-mba-2027"), starterKeyLine, `openrouter = { for = ["agents"], model = "@preset/my-class" }`)
-	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
-	r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp")
+	r := l.run("", "install", offerCourseWith(t, l, `openrouter = { for = ["agents"], model = "@preset/my-class" }`))
 	if r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with @preset/my-class and this key: the provider answered with the error 404. ") || strings.Contains(r.out, "is named after another course") {
 		t.Errorf("install: %d %s %s", r.code, r.out, r.err)
 	}

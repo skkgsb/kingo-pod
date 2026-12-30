@@ -246,7 +246,7 @@ func checkModel(kind string, use Use) error {
 		return fmt.Errorf("only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key %s", kind)
 	case !agents:
 		return fmt.Errorf(`the key %s names a model or a context for the agents, but it is not for the agents. Add them: for = ["agents", …]`, kind)
-	case use.Context == 0 && !keys.IsPreset(use.Model):
+	case use.Context == 0 && !use.barePreset():
 		return fmt.Errorf(noContext+"kp course build checks it at OpenRouter", kind, use.Model)
 	}
 	return use.model().Check()
@@ -325,7 +325,7 @@ func checkNamed(kind string, use Use, names map[string]bool, lines lineMap) erro
 // ID, for a context alone; the zero Model for neither; a preset of
 // OpenRouter's with keys.MinContext when the line names no context.
 func (u Use) model() keys.Model {
-	if !u.Named() && u.Context == 0 && keys.IsPreset(u.Model) {
+	if u.barePreset() {
 		return keys.Model{ID: u.Model, Context: keys.MinContext}
 	}
 	if u.Model == "" && u.Context != 0 {
@@ -388,11 +388,15 @@ func Load(dir string) (*Course, error) {
 // teacher has to write; with a format it does not know, it says that the
 // course needs a newer kingo-pod (NewerError).
 func (s *Spec) format() int {
-	if u := s.Keys[provider.OpenRouter.Kind]; keys.IsPreset(u.Model) && u.Context == 0 {
+	if s.Keys[provider.OpenRouter.Kind].barePreset() {
 		return 2
 	}
 	return 1
 }
+
+// barePreset reports whether u names a preset of OpenRouter's without a
+// context.
+func (u Use) barePreset() bool { return !u.Named() && u.Context == 0 && keys.IsPreset(u.Model) }
 
 // LaterError says that kingo-course.toml holds a part that comes with a
 // later kingo (Field: "[apps]"), or one that kingo does not know at all.

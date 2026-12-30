@@ -249,9 +249,7 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 	if back := keyLine(agent, def); back != "" {
 		*chose += "\n  To go back to the project's key: " + back
 	}
-	if note := ms.presetNote(p, k); note != "" {
-		*chose += "\n" + strings.TrimSuffix(note, "\n")
-	}
+	*chose += strings.TrimSuffix("\n"+ms.presetNote(p, k), "\n")
 	return &k, nil
 }
 

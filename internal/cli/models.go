@@ -689,9 +689,9 @@ func (a *App) lookUpPreset(ctx context.Context, k keys.Key, id string, tokens in
 }
 
 // tryPreset has the preset id use a tool in each API with the key value; an
-// error when it does in none, which says what to check. It is notNow when
-// the answers say nothing about the preset and the key, and keys.ErrNoTool
-// when the key sees the preset, but its model takes no tools.
+// error when it does in none, which says what to check. It is a
+// keys.NotNow when the answers say nothing about the preset and the key, and
+// keys.ErrNoTool when the key sees the preset, but its model takes no tools.
 func (a *App) tryPreset(ctx context.Context, value, id string) error {
 	errs := a.askTools(ctx, value, provider.OpenRouter, id)
 	if slices.Contains(errs, nil) {
@@ -701,34 +701,35 @@ func (a *App) tryPreset(ctx context.Context, value, id string) error {
 	if slices.ContainsFunc(errs, func(err error) bool { return errors.Is(err, keys.ErrNoTool) }) {
 		return fmt.Errorf("the agents cannot work with %s: %w. The model of the preset must use tools", id, keys.ErrNoTool)
 	}
-	i := slices.IndexFunc(errs, func(err error) bool { return !notNow(err) })
+	i := slices.IndexFunc(errs, func(err error) bool { return !keys.NotNow(err) })
 	if i < 0 {
 		return fmt.Errorf("the preset %s could not be tried now: %w", id, errs[0])
 	}
 	return fmt.Errorf("the agents cannot work with %s and this key: %w. Check the preset's name at openrouter.ai/settings/presets, and that the key comes from the account or the organization that keeps the preset", id, errs[i])
 }
 
-// notNow reports whether err, of askTools, says nothing about the key or the
-// model (keys.NotNow).
-func notNow(err error) bool { return errors.Is(err, errNoAnswer) || keys.NotNow(err) }
-
-// tryKeysPreset tries the preset that the key k takes without a word of the
-// student: the course's, or the one chosen for the key it replaces (km). kp
+// tryKeysPreset tries the preset that the key k, one of f's, takes without a
+// word of the student: the course's, or the one chosen for the key it
+// replaces (km). kp
 // tells at once, not at the agent's start, that the key comes from another
 // account; it keeps the key either way. Only for a key of OpenRouter's: the
 // model of a key at another address may have such a name too, and no key goes
 // to a server that is not its own (code review, 30 Dec 2026).
-func (a *App) tryKeysPreset(ctx context.Context, k keys.Key, km keyModel) {
+func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km keyModel) {
 	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(km.ID) {
 		return
 	}
-	err := a.tryPreset(ctx, k.Value, km.ID)
-	if err == nil {
+	value, err := a.keyValue(ctx, f, k) // a key pasted just now is open
+	if err != nil {
+		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s: %v.\n", km.ID, err)
+		return
+	}
+	if err = a.tryPreset(ctx, value, km.ID); err == nil {
 		return
 	}
 	how := fmt.Sprintf("Or choose another model: kp keys model %q <ID>", k.Name)
 	switch {
-	case notNow(err):
+	case keys.NotNow(err):
 		how = "Your key may still be right. Try kpc in a few minutes"
 	case km.From == fromCourse && errors.Is(err, keys.ErrNoTool):
 		how = "The preset is your course's: tell your teacher"
@@ -738,37 +739,19 @@ func (a *App) tryKeysPreset(ctx context.Context, k keys.Key, km keyModel) {
 	fmt.Fprintf(a.Out, "! %s. %s\n", upper(err.Error()), how)
 }
 
-// tryCourseKey is tryKeysPreset for the key k that kp install takes for a
-// course with the preset model: one of the student's keys may come from
-// another course, and so from another account. A key of the student's own
-// does not take the preset (inProject).
-func (a *App) tryCourseKey(ctx context.Context, f *keys.File, k keys.Key, model keys.Model) {
-	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(model.ID) || !a.isCourseKey(k.Name) {
-		return
-	}
-	value, err := a.keyValue(ctx, f, k)
-	if err != nil {
-		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s: %v.\n", model.ID, err)
-		return
-	}
-	k.Value = value
-	a.tryKeysPreset(ctx, k, keyModel{Model: model, From: fromCourse})
-}
-
 // presetNote says what a project p whose course takes a preset does with the
 // key k: the agents take kingo-pod's model with a key of the student's own,
 // as only the course's key can use the preset (inProject); a key of another
 // course may come from another account. "" else.
 func (m *models) presetNote(p *project.Project, k keys.Key) string {
-	s := m.courses()[p.Course]
-	if k.Kind != provider.OpenRouter.Kind || s == nil || !keys.IsPreset(s.Model().ID) {
+	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(m.ofCourse(p.Course, fromProject).ID) {
 		return ""
 	}
-	at, courses := keyCourse(k.Name, m.hasCourse)
+	at, _ := keyCourse(k.Name, m.hasCourse)
 	switch {
-	case courses && at != "" && strings.TrimSuffix(at, course.PreviewSuffix) != strings.TrimSuffix(p.Course, course.PreviewSuffix):
+	case at != "" && strings.TrimSuffix(at, course.PreviewSuffix) != strings.TrimSuffix(p.Course, course.PreviewSuffix):
 		return fmt.Sprintf("  Your key %q is named after another course. If the agents get no answer with it here, ask your teacher for a key of this course.\n", k.Name)
-	case !courses && m.of(k, p).From == fromKingo:
+	case m.of(k, p).From == fromKingo: // one's own
 		return fmt.Sprintf("  The model of the course works only with the course's key. With your key %q, the agents take %s. To choose another model: kp keys model %q <ID>\n", k.Name, keys.KingoModelName, k.Name)
 	}
 	return ""

@@ -399,11 +399,11 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
 		}
 	}
-	if _, checked := checks[k.ID()]; checked && modelID == "" { // OpenRouter answered just now
-		a.tryKeysPreset(ctx, k, ms.of(k, nil))
-	}
 	if !existed { // after its model: the agents' menu names it
 		added(f, k)
+	}
+	if _, checked := checks[k.ID()]; checked && modelID == "" { // OpenRouter answered just now
+		a.tryKeysPreset(ctx, f, k, ms.of(k, nil))
 	}
 	return nil
 }
@@ -598,8 +598,10 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 		return err
 	}
 	ms, _ := a.loadModels(l, nil)
+	note := "" // the first one: it names the key, not the project
 	for _, id := range picked {
 		p := l.ByID(id)
+		note = cmp.Or(note, ms.presetNote(p, k))
 		if both := ms.giveKey(f, p, k); both != nil {
 			if err := a.chooseAgents(ms, f, p, both); err != nil {
 				return err
@@ -610,12 +612,7 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ %d of your projects use %q now.\n", len(picked), k.Name)
-	for _, id := range picked {
-		if note := ms.presetNote(l.ByID(id), k); note != "" {
-			fmt.Fprint(a.Out, note)
-			break
-		}
-	}
+	fmt.Fprint(a.Out, note)
 	return nil
 }
 
