@@ -73,9 +73,24 @@ func TestTheDocumentSearch(t *testing.T) {
 		t.Errorf("with the browser: allow %v, ask %v", allow, ask)
 	}
 
-	// OpenCode: its base allows all, so no rule; the server is there
-	if conf := file(build("opencode", e), "opencode.json"); !strings.Contains(conf, `"Bearer {env:`+search.TokenVar+`}"`) || !strings.Contains(conf, `"documents"`) {
-		t.Errorf("OpenCode's servers: %s", conf)
+	// OpenCode: its base allows all, so no rule; the server is there, with
+	// its tools as tools of their own, not behind Code Mode's execute as
+	// Jupyter's are
+	var oc struct {
+		MCP struct {
+			Servers map[string]map[string]any `json:"servers"`
+		} `json:"mcp"`
+	}
+	opencode := file(build("opencode", e), "opencode.json")
+	if err := json.Unmarshal([]byte(opencode), &oc); err != nil {
+		t.Fatal(err)
+	}
+	own, jupyter := oc.MCP.Servers[search.Server], oc.MCP.Servers["jupyter"]
+	if !strings.Contains(opencode, `"Bearer {env:`+search.TokenVar+`}"`) || own["codemode"] != false || own["type"] != "remote" {
+		t.Errorf("OpenCode's server for the search: %v", own)
+	}
+	if _, set := jupyter["codemode"]; set || jupyter["type"] != "remote" {
+		t.Errorf("OpenCode's server for Jupyter: %v", jupyter)
 	}
 	if start := file(build("opencode", e), "kingo-start.md"); !strings.Contains(start, note) {
 		t.Errorf("OpenCode's start note: %s", start)

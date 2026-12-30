@@ -159,12 +159,16 @@ func TestSecretAndToken(t *testing.T) {
 	if err != nil || string(again) != string(first) {
 		t.Errorf("a second time: %v", err)
 	}
-	a, b := Token(first, "abcdefghij"), Token(first, "bcdefghijk")
-	if a == b || len(a) != 64 || a != Token(again, "abcdefghij") {
+	a, b := Token(first, "abcdefghij", 1), Token(first, "bcdefghijk", 1)
+	if a == b || len(a) != 64 || a != Token(again, "abcdefghij", 1) {
 		t.Errorf("tokens: %s %s", a, b)
 	}
-	if other := Token([]byte(strings.Repeat("x", 32)), "abcdefghij"); other == a {
+	if other := Token([]byte(strings.Repeat("x", 32)), "abcdefghij", 1); other == a {
 		t.Error("another secret gives the same token")
+	}
+	// off and on again: a new token; and no round reads as another's project
+	if Token(first, "abcdefghij", 2) == a || Token(first, "abcdefghij\n1", 0) == a || Token(first, "abcdefghij", 11) == Token(first, "abcdefghij\n1", 1) {
+		t.Error("another round gives the same token")
 	}
 	os.WriteFile(file, []byte("not a secret\n"), 0o600)
 	if _, err := Secret(file); err == nil || !strings.Contains(err.Error(), "Move the file away") {
@@ -201,5 +205,52 @@ func TestWriteAccess(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "access.json")); !strings.Contains(string(data), `"tokens": {}`) {
 		t.Errorf("for nobody: %s", data)
+	}
+}
+
+// A link in a project on the way to a folder: an agent may have put it
+// there for the student to add. One outside the projects is the
+// student's own, as a cloud folder in the home folder is.
+func TestLinkIn(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(home, "projects", "practice")
+	taxes := filepath.Join(home, "Documents", "Taxes")
+	for _, dir := range []string{filepath.Join(project, "documents", "sub"), taxes, filepath.Join(home, "cloud-real", "papers")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, at string) {
+		t.Helper()
+		if err := os.Symlink(target, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(taxes, filepath.Join(project, "papers"))
+	link(filepath.Join(home, "Documents"), filepath.Join(project, "documents", "all"))
+	link(filepath.Join(home, "cloud-real"), filepath.Join(home, "Cloud"))
+	link(project, filepath.Join(home, "p")) // the project by another way
+	projects := []string{project}
+	for dir, want := range map[string]string{
+		filepath.Join(project, "documents"):              "",
+		filepath.Join(project, "documents", "sub"):       "",
+		filepath.Join(project, "papers"):                 filepath.Join(project, "papers"),
+		filepath.Join(project, "documents", "all/Taxes"): filepath.Join(project, "documents", "all"),
+		filepath.Join(home, "Cloud", "papers"):           "",
+		filepath.Join(home, "p", "papers"):               filepath.Join(project, "papers"),
+		filepath.Join(home, "p") + "/./documents//sub":   "",
+		// the system goes to the link first, then up: Documents/Taxes/..
+		project + "/papers/../Taxes": filepath.Join(project, "papers"),
+		// up from a folder that is no link: nothing of the project's
+		project + "/documents/sub/../../../../Documents/Taxes": "",
+		filepath.Join(project, "missing"):                      "",
+		taxes:                                                  "",
+	} {
+		if got := LinkIn(dir, projects); got != want {
+			t.Errorf("LinkIn(%s) = %q, want %q", dir, got, want)
+		}
 	}
 }

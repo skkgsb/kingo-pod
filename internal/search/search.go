@@ -109,6 +109,49 @@ func Keep(project, dir string) (string, error) {
 // one.
 var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder. Give the folder it leads to instead")
 
+// LinkIn is the first link on the way to dir that lies in one of
+// projects, the folders of the projects, where agents write; "" when
+// there is none. dir is a full path as the student typed it, not cleaned:
+// the way is walked as the system walks it, each link outside the
+// projects followed (a cloud folder in the home folder is often one), and
+// ".." taken from where the way is by then.
+func LinkIn(dir string, projects []string) string {
+	var real []string
+	for _, p := range projects {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			real = append(real, r)
+		}
+	}
+	at := string(filepath.Separator)
+	for part := range strings.SplitSeq(filepath.ToSlash(dir), "/") {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			at = filepath.Dir(at)
+			continue
+		}
+		next := filepath.Join(at, part)
+		fi, err := os.Lstat(next)
+		if err != nil {
+			return "" // not there: the caller's own look says so
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			at = next
+			continue
+		}
+		for _, p := range real {
+			if rel, err := filepath.Rel(p, next); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return next
+			}
+		}
+		if at, err = filepath.EvalSymlinks(next); err != nil {
+			return ""
+		}
+	}
+	return ""
+}
+
 // ErrGone is the error of Real for a folder that is not there.
 var ErrGone = errors.New("it is gone")
 
@@ -218,10 +261,12 @@ func Secret(file string) ([]byte, error) {
 
 // Token is the token of the project id: made of the secret, so that
 // kingo-pod keeps one secret and no list of tokens, and no project's
-// token tells another's.
-func Token(secret []byte, id string) string {
+// token tells another's. round counts how often the student turned the
+// project's search on: off and on again gives a new token, and the old
+// one opens nothing any more, should it have got out.
+func Token(secret []byte, id string, round int) string {
 	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte("kingo-pod document search\n" + id))
+	fmt.Fprintf(mac, "kingo-pod document search\n%s\n%d", id, round)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 

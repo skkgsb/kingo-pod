@@ -74,7 +74,16 @@ func TestResponsesAsk(t *testing.T) {
 			t.Errorf("after %s:\n%s", call, second)
 		}
 	}
-	if n := s.Notes(); n[0].Kind != "documents call" || n[1].Kind != "tool call" || !slices.Contains(n[1].Results, "report.pdf, page 2") {
+	if n := s.Notes(); n[0].Kind != "documents call" || n[1].Kind != "tool call" || !slices.Contains(n[1].Results, "report.pdf, page 2") ||
+		!slices.Contains(n[0].Tools, "mcp__documents__search") || !slices.Contains(n[0].Tools, "search") {
 		t.Errorf("notes %+v", n)
+	}
+	// Codex 0.174 names the namespace by the server alone
+	bare := `"tools":[{"type":"function","name":"exec_command"},{"type":"namespace","name":"documents","tools":[{"type":"function","name":"read"},{"type":"function","name":"search"}]}]`
+	if first := post(`{` + bare + `,"input":[]}`); !strings.Contains(first, `"name":"search"`) || !strings.Contains(first, `"namespace":"documents"`) {
+		t.Errorf("first answer, namespace documents:\n%s", first)
+	}
+	if second := post(`{` + bare + `,"input":[{"type":"function_call","name":"search","namespace":"documents"},{"type":"function_call_output","output":"x"}]}`); !strings.Contains(second, `"name":"exec_command"`) {
+		t.Errorf("second answer, namespace documents:\n%s", second)
 	}
 }

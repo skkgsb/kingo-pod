@@ -1197,8 +1197,16 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		// the apps' MCP servers (OpenCode 2.4.3, schema/src/mcp.ts:
 		// RemoteConfig); no OAuth, the token is Jupyter's own
 		for name, m := range e.Apps.MCP {
-			servers[name] = map[string]any{"type": "remote", "url": m.URL, "oauth": false,
+			server := map[string]any{"type": "remote", "url": m.URL, "oauth": false,
 				"headers": map[string]string{"Authorization": "Bearer {env:" + m.TokenVar + "}"}}
+			if m.OnlyReads {
+				// the document search's tools as tools of their own: a
+				// question to the documents is one call then, not code the
+				// model writes for Code Mode's tool execute (the CI of
+				// part B: OpenCode offered no tool of the search)
+				server["codemode"] = false
+			}
+			servers[name] = server
 		}
 	}
 	if e.BrowserMCP != "" {

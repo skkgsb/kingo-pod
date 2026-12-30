@@ -36,11 +36,17 @@ func (s side) runLine(flags ...string) []string {
 }
 
 // sideUp starts a side container, making what is missing: the network, the
-// image and the container, anew when it was made another way (run and
-// command, with the image). Podman must answer: on a Mac, ReadyFor makes
-// and starts its machine first. It returns once the container answers, or
-// after its wait.
-func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) error {
+// image and the container, anew when it was made another way (its run
+// line and command, with the image). how gives the run line up to the
+// image and the command, asked once kp holds the lock of the apps: two kp
+// that start it at once then make it the same way. Podman must answer: on
+// a Mac, ReadyFor makes and starts its machine first. It returns once the
+// container answers, or after its wait.
+//
+// same, if given, looks at the container once it runs, at every start,
+// and learns whether this start made or started it (fresh): a container
+// that same does not pass is removed before it answers anyone.
+func (m *Manager) sideUp(ctx context.Context, s side, how func() (run, command []string, err error), same func(ctx context.Context, fresh bool) error) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -50,19 +56,24 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 	if err != nil {
 		return err
 	}
+	run, command, err := how()
+	if err != nil {
+		return err
+	}
 	tail := slices.Concat([]string{s.image.Ref()}, command)
 	sum := configSum(slices.Concat(run, tail))
 	replaced := now != nil && now.Labels[labelConfig] != sum
-	if now != nil && !replaced {
-		if now.State != "running" {
-			if err := m.freePort(ctx, s.app, s.port); err != nil {
-				return err
-			}
-			if _, err := output(ctx, m.Podman, nil, "start", s.name); err != nil {
-				return err
-			}
+	ran := now != nil && !replaced && now.State == "running"
+	switch {
+	case ran:
+	case now != nil && !replaced:
+		if err := m.freePort(ctx, s.app, s.port); err != nil {
+			return err
 		}
-	} else {
+		if _, err := output(ctx, m.Podman, nil, "start", s.name); err != nil {
+			return err
+		}
+	default:
 		if err := m.sideImage(ctx, s); err != nil {
 			return err
 		}
@@ -88,6 +99,13 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 			}
 		}
 	}
+	if same != nil {
+		if err := same(ctx, !ran); err != nil {
+			// it must go, also when the student pressed Ctrl-C meanwhile
+			output(context.WithoutCancel(ctx), m.Podman, nil, "rm", "-f", "-t", "0", s.name)
+			return err
+		}
+	}
 	wait := min(m.Wait, s.wait)
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, s.port, s.app.Health) }) {
 		return fmt.Errorf("%s did not answer within %s. See what it does with: podman logs %s", s.app.Label, wait, s.name)
@@ -96,6 +114,11 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
 	}
 	return nil
+}
+
+// fixed is how a side container is made that is the same at every start.
+func fixed(run, command []string) func() ([]string, []string, error) {
+	return func() ([]string, []string, error) { return run, command, nil }
 }
 
 // sideRow is a side container as podman ps shows it; nil when there is
@@ -165,15 +188,22 @@ func (m *Manager) sideStop(ctx context.Context, s side) error {
 }
 
 // sideRemove deletes a side container, its network and the volumes named,
-// at kp uninstall. Its image goes with RemoveImages.
+// at kp uninstall. Its image goes with RemoveImages. While Podman's
+// machine stands still on a Mac, nothing can go: with volumes, which hold
+// data, that is ErrMachineStopped, so that kp does not say they went.
 func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return err // without the machine there is nothing to delete now
+	switch down, err := m.machineState(ctx); {
+	case err != nil:
+		return err
+	case down == "stopped" && len(volumes) > 0:
+		return ErrMachineStopped
+	case down != "":
+		return nil // no machine, nothing in it; or only a container without data
 	}
 	k, err := m.sideRow(ctx, s)
 	if err != nil {

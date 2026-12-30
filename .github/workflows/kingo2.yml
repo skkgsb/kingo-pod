@@ -189,8 +189,10 @@ jobs:
   # real Podman, with the documents of two projects. The real Claude Code,
   # not in its bypass mode, asks the search through its MCP server and
   # gets the passage with its file; in the second project the same
-  # question does not find it; OpenCode, Codex and pi ask too. From
-  # outside, the test looks at the container's network, port and folders.
+  # question does not find it; OpenCode, Codex and pi ask too. The test
+  # also swaps documents for a link to another folder at the moment Podman
+  # mounts it, and kp must remove the container. From outside, the test
+  # looks at the container's network, port and folders.
   # Linux only: GitHub's Mac runners have no Podman. Also for arm64, since
   # the image is one per processor type.
   sandbox-search:

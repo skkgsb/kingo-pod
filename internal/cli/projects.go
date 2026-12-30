@@ -329,6 +329,20 @@ func (a *App) full(want string) string {
 	return filepath.Clean(want)
 }
 
+// typed is want as a full path, as the student typed it: not cleaned, so
+// that the way it names can be walked step by step (search.LinkIn).
+func (a *App) typed(want string) string {
+	switch {
+	case want == "~":
+		return a.Places.Home
+	case strings.HasPrefix(want, "~/"):
+		return a.Places.Home + "/" + want[2:]
+	case !filepath.IsAbs(want) && a.cwd() != "":
+		return a.cwd() + "/" + want
+	}
+	return want
+}
+
 // short writes a folder the way the student types it: ~/projects/practice.
 func (a *App) short(dir string) string {
 	homes := []string{a.Places.Home}

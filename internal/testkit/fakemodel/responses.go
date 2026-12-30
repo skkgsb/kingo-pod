@@ -35,22 +35,34 @@ type responsesRequest struct {
 	Tools []responsesTool `json:"tools"`
 }
 
-// offered are the tools a request offers, by name, and the namespace of
-// each tool of an MCP server that Codex offers in one ("mcp__browser__"):
-// such a call names its namespace (core/src/tools/router.rs).
-func (req responsesRequest) offered() (names []string, namespace map[string]string) {
-	namespace = map[string]string{}
+// offeredTool is a tool a request offers. Codex offers the tools of an
+// MCP server in a namespace, "mcp__browser__" or the server's name alone
+// (codex-mcp/src/tools.rs: the prefix is a setting), and a call of such a
+// tool names the namespace (core/src/tools/router.rs).
+type offeredTool struct{ name, namespace string }
+
+// whole is the tool's name with its namespace, "mcp__documents__search":
+// two servers may each have a tool search.
+func (t offeredTool) whole() string {
+	if t.namespace == "" || strings.HasSuffix(t.namespace, "__") {
+		return t.namespace + t.name
+	}
+	return t.namespace + "__" + t.name
+}
+
+// offered are the tools a request offers.
+func (req responsesRequest) offered() []offeredTool {
+	var out []offeredTool
 	for _, t := range req.Tools {
 		if t.Type == "namespace" {
 			for _, inner := range t.Tools {
-				names = append(names, inner.Name)
-				namespace[inner.Name] = t.Name
+				out = append(out, offeredTool{inner.Name, t.Name})
 			}
 			continue
 		}
-		names = append(names, cmp.Or(t.Name, t.Type))
+		out = append(out, offeredTool{name: cmp.Or(t.Name, t.Type)})
 	}
-	return names, namespace
+	return out
 }
 
 // shellTools are Codex's tools for commands, in the order the stand-in
@@ -94,18 +106,26 @@ func (s *Server) responses(w http.ResponseWriter, r *http.Request, auth string) 
 	body := s.read(r)
 	var req responsesRequest
 	json.Unmarshal(body, &req)
-	offered, namespace := req.offered()
-	// a tool of an MCP server by its whole name, "mcp__documents__search":
-	// two servers may each have a tool search
-	whole := make([]string, len(offered))
-	for i, n := range offered {
-		whole[i] = namespace[n] + n
+	offered := req.offered()
+	var whole, plain []string // each tool by its whole name; those in no namespace
+	for _, t := range offered {
+		whole = append(whole, t.whole())
+		if t.namespace == "" {
+			plain = append(plain, t.name)
+		}
 	}
 	var calls, res []string
 	for _, it := range req.Input {
 		switch it.Type {
 		case "function_call", "custom_tool_call":
-			calls = append(calls, cmp.Or(it.Namespace, namespace[it.Name])+it.Name)
+			calls = append(calls, offeredTool{it.Name, it.Namespace}.whole())
+			// Codex names the namespace of the call, or leaves it out:
+			// then it may be each tool of that name
+			for _, t := range offered {
+				if it.Namespace == "" && t.namespace != "" && t.name == it.Name {
+					calls = append(calls, t.whole())
+				}
+			}
 		case "local_shell_call":
 			calls = append(calls, "local_shell")
 		case "function_call_output", "custom_tool_call_output", "local_shell_call_output":
@@ -116,15 +136,15 @@ func (s *Server) responses(w http.ResponseWriter, r *http.Request, auth string) 
 		"content": []map[string]any{{"type": "output_text", "text": Done, "annotations": []any{}}}}
 	switch step, call, at, _ := s.step(whole, calls); step {
 	case "call":
-		kind, item = call.kind, functionCall(offered[at], namespace[offered[at]], call.input)
+		kind, item = call.kind, functionCall(offered[at].name, offered[at].namespace, call.input)
 	case "probe":
-		if c := shellCall(offered, s.Probe); c != nil {
+		if c := shellCall(plain, s.Probe); c != nil {
 			kind, item = "tool call", c
 		} else {
 			kind = "short text"
 		}
 	}
-	s.note(Note{Path: r.URL.Path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: offered, body: body})
+	s.note(Note{Path: r.URL.Path, Model: req.Model, Kind: kind, Auth: auth, Results: res, Saw: s.saw(body), Tools: whole, body: body})
 	if !req.Stream {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"id": "resp_kingo_ci", "object": "response", "status": "completed", "model": req.Model, "output": []any{item}})

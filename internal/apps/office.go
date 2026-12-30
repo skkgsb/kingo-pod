@@ -96,7 +96,7 @@ func officeRun() []string {
 // enough for the course's apps beside it. It returns once Gotenberg
 // answers, or after officeWait.
 func (m *Manager) OfficeUp(ctx context.Context) error {
-	return m.sideUp(ctx, officeSide, officeRun(), officeCommand)
+	return m.sideUp(ctx, officeSide, fixed(officeRun(), officeCommand), nil)
 }
 
 // OfficeStop stops LibreOffice's container, when it runs: at kp down,

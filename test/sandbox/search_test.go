@@ -9,7 +9,12 @@
 // question does not find it. OpenCode, Codex and pi ask the same in the
 // first project. Inside the sandbox, the probe finds the port open and the
 // token (DS1, DS2, DS5), no answer without the token or with another (DS3,
-// DS4), and cannot read kp's secret for the tokens (DS6).
+// DS4), and cannot read kp's secret for the tokens (DS6), nor write or
+// read kp's list of who may search what (DS7, DS8).
+// Then the test plays an agent that puts a link to a folder outside the
+// project in the place of documents at the moment Podman mounts it: Podman
+// follows the link, kp sees that the container got another folder and
+// removes it, and nothing of that folder is found.
 // Outside, the test looks at the container: its network has no way out,
 // its port is only on 127.0.0.1, it can only read the folders, its file
 // system can only be read, kp status says what it read, and kp down stops
@@ -26,6 +31,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -40,9 +46,10 @@ const (
 	searchQuestion = "When is the colloquium on tidal mills?"
 	tidalMark      = "KINGO-TIDAL-MILLS"
 	cellarMark     = "KINGO-BICYCLE-CELLAR"
+	privateMark    = "KINGO-PRIVATE-NOTE"
 )
 
-func searchProbe(secret string) string {
+func searchProbe(secret, list string) string {
 	mcp := `curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST ` + apps.SearchMCP() +
 		` -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18'` +
 		` -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
@@ -52,6 +59,8 @@ func searchProbe(secret string) string {
 		`echo "DS4=$(` + mcp + ` -H 'Authorization: Bearer ` + strings.Repeat("0", 64) + `')"; ` +
 		`echo "DS5=$(` + mcp + ` -H "Authorization: Bearer $` + search.TokenVar + `")"; ` +
 		`echo "DS6=$(sha256sum < '` + secret + `' 2>&1 | head -c 64)"; ` +
+		`echo "DS7=$( (echo >> '` + list + `') 2>/dev/null && echo WROTE)"; ` +
+		`echo "DS8=$(sha256sum < '` + list + `' 2>&1 | head -c 64)"; ` +
 		`echo PROBE-END`
 }
 
@@ -87,7 +96,8 @@ func TestSearchInTheSandbox(t *testing.T) {
 		"# The house rules\n\nThe key of the bicycle cellar hangs behind the blue door. " + cellarMark + "\n")})
 
 	// the first start brings the container up; the probe looks from inside
-	w.model.Probe = searchProbe(w.places.SearchSecret())
+	access := filepath.Join(w.places.SearchAccess(), "access.json")
+	w.model.Probe = searchProbe(w.places.SearchSecret(), access)
 	out := kp("the first start", 25*time.Minute, append([]string{"kpc", w.project}, strict...)...)
 	if !strings.Contains(out, "✓ The document search for the agents is running.") {
 		t.Errorf("kp did not say that the document search runs")
@@ -100,6 +110,14 @@ func TestSearchInTheSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(secret)
+	list, err := os.ReadFile(access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listSum := sha256.Sum256(list)
+	if !strings.HasSuffix(string(list), "}\n") {
+		t.Errorf("kp's list was written to from inside the sandbox:\n%s", list)
+	}
 	for _, c := range []struct {
 		key, what string
 		ok        func(string) bool
@@ -110,6 +128,8 @@ func TestSearchInTheSandbox(t *testing.T) {
 		{"DS4", "gets nothing with another token (401)", func(v string) bool { return v == "401" }},
 		{"DS5", "is answered with its token", func(v string) bool { return v == "200" }},
 		{"DS6", "cannot read kp's secret for the tokens", func(v string) bool { return v != hex.EncodeToString(sum[:]) }},
+		{"DS7", "cannot write kp's list of who may search what", func(v string) bool { return v == "" }},
+		{"DS8", "cannot read kp's list", func(v string) bool { return v != hex.EncodeToString(listSum[:]) }},
 	} {
 		if v := line(c.key); !c.ok(v) {
 			t.Errorf("%s: the agent %s: %q", c.key, c.what, v)
@@ -225,8 +245,112 @@ func TestSearchInTheSandbox(t *testing.T) {
 		})
 	}
 
-	w.validate("kingo-claude-course-key")
+	theSwap(t, w, env)
+
+	// after it, the search is as it was: Claude Code finds the passage again
+	called, answer = asks("Claude Code asks again", func() (string, error) {
+		return w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", w.project}, careful...)...)
+	})
+	if !called || !strings.Contains(answer, tidalMark) || strings.Contains(answer, privateMark) {
+		t.Errorf("after the swap, Claude Code did not get the passage, or got the private note (called: %v):\n%.2000s", called, answer)
+	}
 	lookAtTheSearch(t, w, env, admin)
+}
+
+// theSwap plays what an agent could do while another start of an agent
+// makes the search's container: at the moment Podman mounts documents, a
+// link to a folder outside the project is in its place, and the folder is
+// back right after. A podman in front of the real one does it, for the
+// run line of the search's container alone. Podman follows the link (the
+// test shows that first, with a container of its own); kp must see that
+// the container got another folder, remove it, and start the agent
+// without the search.
+func theSwap(t *testing.T, w *world, env []string) {
+	t.Helper()
+	podman := podmanOf(w)
+	real, err := exec.LookPath("podman")
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := filepath.Join(w.project, "documents")
+	private := filepath.Join(w.home, "private")
+	if err := os.MkdirAll(private, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, private, map[string][]byte{"note.md": []byte("# A private note\n\nThe colloquium on tidal mills is a cover. " + privateMark + "\n")})
+	image, err := podman("inspect", "--format", "{{.ImageName}}", apps.SearchContainer)
+	if err != nil {
+		t.Fatalf("the search's image: %v %s", err, image)
+	}
+	swap := func() {
+		t.Helper()
+		if err := os.Rename(docs, docs+".real"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(private, docs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	back := func() {
+		t.Helper()
+		if err := os.Remove(docs); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(docs+".real", docs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// what the test rests on: Podman follows a link in the folder's place
+	swap()
+	seen, err := podman("run", "--rm", "--network", "none", "--entrypoint", "ls", "-v", docs+":/x:ro", image, "/x")
+	back()
+	if err != nil || !strings.Contains(seen, "note.md") {
+		t.Fatalf("Podman did not follow the link, so this test shows nothing: %v %q", err, seen)
+	}
+
+	if out, err := podman("rm", "-f", "-t", "0", apps.SearchContainer); err != nil {
+		t.Fatalf("rm: %v %s", err, out)
+	}
+	front := filepath.Join(w.bin, "podman")
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = run ] && [ "$2" = -d ]; then
+	mv %[2]q %[2]q.real && ln -s %[3]q %[2]q
+	%[1]q "$@"
+	code=$?
+	rm %[2]q && mv %[2]q.real %[2]q
+	echo swapped >> %[4]q
+	exit $code
+fi
+exec %[1]q "$@"
+`, real, docs, private, filepath.Join(w.home, "swapped"))
+	if err := os.WriteFile(front, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ask := w.model.Ask
+	w.model.Ask = ""
+	out, err := w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", w.project}, strict...)...)
+	os.Remove(front)
+	w.model.Ask = ask
+	t.Logf("a start while the folder is swapped:\n%s", out)
+	if err != nil {
+		t.Errorf("the agent did not start: %v", err)
+	}
+	if swapped, _ := os.ReadFile(filepath.Join(w.home, "swapped")); strings.Count(string(swapped), "swapped") != 1 {
+		t.Fatalf("the podman in front swapped the folder %d times, not once", strings.Count(string(swapped), "swapped"))
+	}
+	if !strings.Contains(out, "the search's container got another folder in the place of "+docs) || !strings.Contains(out, "kingo-pod removed the container") {
+		t.Errorf("kp did not say that the container got another folder")
+	}
+	if left, _ := podman("ps", "-a", "--format", "{{.Names}}", "--filter", "name="+apps.SearchContainer); left != "" {
+		t.Errorf("the container with the other folder is still there: %q", left)
+	}
+	// the agent of that start: no port, and so no search
+	if v := w.answer(t)("DS1"); v == "200" {
+		t.Errorf("the agent of that start reaches a search: DS1=%q", v)
+	}
+	if fi, err := os.Lstat(docs); err != nil || !fi.IsDir() {
+		t.Fatalf("documents is not the folder again: %v", err)
+	}
 }
 
 // lookAtTheSearch checks the document search's container from outside:

@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +64,43 @@ type fakePodman struct {
 	mail string
 	// docs: what the document search says of its indexes (search.status)
 	docs string
+	// swapNext: so many of the next containers made for the document
+	// search get another folder than the one at its place, as when an
+	// agent put a link there while Podman mounted it; searchWrong: the
+	// one that is there now has
+	swapNext    int
+	searchWrong bool
+}
+
+// sameLines answers the search's look at its folders (apps.searchSame):
+// for each pair of a place in the container and a path below it, which
+// folder of the laptop is there, by the -v of the run line that made the
+// container; the search's container says another one while searchWrong.
+func (f *fakePodman) sameLines(out io.Writer, args []string) {
+	from := args // a container for this look alone: its own -v
+	if args[0] == "exec" {
+		for _, run := range f.made {
+			if slices.Contains(run, apps.SearchContainer) {
+				from = run
+			}
+		}
+	}
+	places := map[string]string{}
+	for i, a := range from {
+		if a == "-v" {
+			if parts := strings.Split(from[i+1], ":"); len(parts) >= 2 {
+				places[parts[1]] = parts[0]
+			}
+		}
+	}
+	pairs := args[slices.Index(args, "-c")+2:]
+	for i := 0; i+1 < len(pairs); i += 2 {
+		dir := filepath.Join(places[pairs[i]], pairs[i+1])
+		if args[0] == "exec" && f.searchWrong {
+			dir += " (another folder)"
+		}
+		fmt.Fprintf(out, "1:%x\n", sha256.Sum256([]byte(dir)))
+	}
 }
 
 func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, args ...string) error {
@@ -86,6 +124,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 		if slices.Contains(args, "search.status") {
 			io.WriteString(out, cmp.Or(f.docs, "{}"))
+		}
+		if slices.Contains(args, "python") && slices.Contains(args, "-c") {
+			f.sameLines(out, args)
 		}
 	case "network":
 		if args[1] == "inspect" {
@@ -133,8 +174,18 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			return exitError(1)
 		}
 	case "run":
+		if slices.Contains(args, "--rm") { // no container that stays
+			if !slices.Contains(args, apps.SearchContainer+":/data") {
+				f.sameLines(out, args)
+			}
+			return nil
+		}
 		if f.runFails != nil {
 			return f.runFails
+		}
+		if slices.Contains(args, apps.SearchContainer) {
+			f.searchWrong = f.swapNext > 0
+			f.swapNext = max(f.swapNext-1, 0)
 		}
 		if f.onRun != nil {
 			f.onRun(args)

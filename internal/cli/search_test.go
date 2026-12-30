@@ -189,6 +189,19 @@ func TestProjectsSearch(t *testing.T) {
 			"-v", docs+":/folders/"+id+":ro", "--label") != 1 {
 		t.Errorf("its network and container: %v", f.calls)
 	}
+	// then kp asks the container which folder it got, and a container for
+	// this look alone which one is at that place in the project
+	look := []string{"run", "--rm", "--label", "io.kp.search=1", "--network", "none", "--read-only", "--cap-drop", "all",
+		"--security-opt", "no-new-privileges", "--entrypoint", "python", "-v", dir + ":/projects/0:ro"}
+	if f.called(look...) != 1 || f.called("exec", apps.SearchContainer, "python", "-c") != 1 {
+		t.Errorf("the look at its folders: %v", f.calls)
+	}
+	for _, c := range f.calls {
+		if tail := c[max(len(c)-2, 0):]; c[0] == "run" && slices.Contains(c, "--rm") && !slices.Equal(tail, []string{"/projects/0", "documents"}) ||
+			c[0] == "exec" && slices.Contains(c, "-c") && !slices.Equal(tail, []string{"/folders/" + id, "."}) {
+			t.Errorf("the look asks for %q", tail)
+		}
+	}
 	first := s.token()
 	if len(first) != 64 || !opensOnly(s.opens(first), "documents", id) || len(s.access()) != 1 {
 		t.Errorf("the agent's token %q and the list %v", first, s.access())
@@ -279,14 +292,36 @@ func TestProjectsSearch(t *testing.T) {
 	if fi, err := os.Lstat(docs); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("kingo-pod touched the link: %v", err)
 	}
+	// the line kingo-pod named takes the folder with the link off the
+	// list, not the folder the link leads to
+	if r := l.run("", "projects", "search", "remove", "~/projects/practice/documents", "~/projects/practice"); r.code != 0 ||
+		!strings.Contains(r.out, "✓ The agents of practice no longer search ~/projects/practice/documents.") {
+		t.Errorf("remove a folder that became a link: %d %q %q", r.code, r.out, r.err)
+	}
+	if got := projects(t, l).Projects[0].SearchFolders; !slices.Equal(got, []string{papers}) {
+		t.Errorf("after that remove: %q", got)
+	}
+	// and a link in the project is no folder to add: the student would
+	// give the agents the folder it leads to
+	for _, want := range []string{"~/projects/practice/documents", "~/projects/practice/documents/2026"} {
+		if r := l.run("", "projects", "search", "add", want, dir); r.code == 0 ||
+			!strings.Contains(r.err, "the agents cannot search ~/projects/practice/documents: it is a link, or lies behind one, and kingo-pod follows no link here") {
+			t.Errorf("add %s, a link in the project: %d %q", want, r.code, r.err)
+		}
+	}
 	os.Remove(docs)
+	os.MkdirAll(docs, 0o755)
+	if r := l.run("", "projects", "search", "add", "~/projects/practice/documents", dir); r.code != 0 {
+		t.Fatalf("add the folder again: %q", r.err)
+	}
 
 	// a folder goes: off the list at once; the last one stays
 	if r := l.run("", "projects", "search", "remove", "~/elsewhere", dir); r.code == 0 ||
-		!strings.Contains(r.err, "the agents of practice do not search ~/elsewhere. They search ~/projects/practice/documents and ~/papers") {
+		!strings.Contains(r.err, "the agents of practice do not search ~/elsewhere. They search ~/papers and ~/projects/practice/documents") {
 		t.Errorf("remove a folder that is not on the list: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "projects", "search", "remove", "~/papers", dir); r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice no longer search ~/papers. Its documents stay as they are.") {
+	if r := l.run("", "projects", "search", "remove", "~/papers", dir); r.code != 0 ||
+		!strings.Contains(r.out, "✓ The agents of practice no longer search ~/papers. Its documents stay as they are. The search deletes what it noted of them when it runs next, unless another project searches the same folder.") {
 		t.Errorf("remove: %d %q %q", r.code, r.out, r.err)
 	}
 	if got := s.opens(first); !opensOnly(got, "documents", id) || !isDir(papers) {
@@ -306,9 +341,13 @@ func TestProjectsSearch(t *testing.T) {
 		t.Errorf("down: %d %q %v", r.code, r.err, f.calls)
 	}
 
+	// off in the last project that searched: the container and what it
+	// noted go now
 	r = l.run("", "projects", "search", "off", dir)
-	if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice search no documents any more. Your documents stay as they are") || projects(t, l).Projects[0].Search != "off" {
-		t.Fatalf("off: %d %q %q", r.code, r.out, r.err)
+	if r.code != 0 || projects(t, l).Projects[0].Search != "off" ||
+		!strings.Contains(r.out, "✓ The agents of practice search no documents any more. Your documents stay as they are. No project searches documents now, so kingo-pod deleted the search's container and what it noted of them.") ||
+		f.called("volume", "rm", apps.SearchContainer) != 1 {
+		t.Fatalf("off: %d %q %q %v", r.code, r.out, r.err, f.calls)
 	}
 	if list := s.access(); list == nil || len(list) != 0 {
 		t.Errorf("the list after off: %v", list)
@@ -375,6 +414,22 @@ func TestSearchOfTwoProjects(t *testing.T) {
 		t.Errorf("its folders: %q, want %q; made %d times", got, want, f.called("run", "-d", "--name", apps.SearchContainer))
 	}
 
+	// off in one of two: the search itself deletes what no project
+	// searches any more, and stays for the other
+	if r := l.run("", "projects", "search", "off", admin); r.code != 0 || f.called("volume", "rm") != 0 ||
+		!strings.Contains(r.out, "The search deletes what it noted of them when it runs next, unless another project searches the same folder.") {
+		t.Errorf("off in one of two: %d %q %q", r.code, r.out, r.err)
+	}
+	// on again: a new token, and the one of before opens nothing
+	if r := l.run("", "projects", "search", "on", admin); r.code != 0 {
+		t.Fatalf("on again: %q", r.err)
+	}
+	if r := l.run("", "kpc", admin); r.code != 0 || s.token() == two || len(s.token()) != 64 || s.opens(two) != nil ||
+		!opensOnly(s.opens(s.token()), "shared papers", search.ID(shared)) {
+		t.Errorf("after off and on: the token %q, before %q, the list %v", s.token(), two, s.access())
+	}
+	two = s.token()
+
 	if r := l.run("", "projects", "remove", thesis, "--yes"); r.code != 0 {
 		t.Fatalf("forget: %q", r.err)
 	}
@@ -424,5 +479,130 @@ func TestCourseGivesSearch(t *testing.T) {
 	}
 	if list := s.access(); list == nil || len(list) != 0 {
 		t.Errorf("the list after off: %v", list)
+	}
+}
+
+// Podman follows a link when it mounts a folder, some time after kp looked
+// at the path. So kp asks the container which folders it got, at every
+// start (apps.searchSame): one that got another folder is removed before
+// it answers, and the agent starts without the search. A folder that was
+// replaced since an earlier start gets the container made anew. (Code
+// review of part B, 31 Dec 2026.)
+func TestSearchGetsItsOwnFolders(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	s := searchLaptop{l, t}
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	docs := filepath.Join(dir, "documents")
+	outside := filepath.Join(l.places.Home, "papers")
+	os.MkdirAll(outside, 0o755)
+	f := serveSearch(t)
+	l.podman = f
+	for _, line := range [][]string{{"projects", "search", "on", dir}, {"projects", "search", "add", outside, dir}} {
+		if r := l.run("", line...); r.code != 0 {
+			t.Fatalf("%v: %q", line, r.err)
+		}
+	}
+	made := func() int { return f.called("run", "-d", "--name", apps.SearchContainer) }
+	there := func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return slices.ContainsFunc(f.made, func(run []string) bool { return slices.Contains(run, apps.SearchContainer) })
+	}
+
+	// an agent's link was in the folder's place while Podman mounted it
+	f.swapNext = 1
+	r := l.run("", "kpc", dir)
+	if r.code != 0 || !s.note(searchDownNote) || s.note(searchUpNote) || s.token() != "" || there() || f.called("rm", "-f", "-t", "0", apps.SearchContainer) != 1 ||
+		!strings.Contains(r.err, "! The document search for the agents did not start: the search's container got another folder in the place of "+docs+": the folder changed while the container started") ||
+		!strings.Contains(r.err, "kingo-pod removed the container. Start the agent again. The agent starts without it.") {
+		t.Fatalf("another folder in the container: %d %q %v", r.code, r.err, f.calls)
+	}
+	// only the folder in the project is asked for: no agent writes on the
+	// way to the one outside. And what the container may have noted under
+	// that folder's ID goes
+	once := []string{"run", "--rm", "--label", "io.kp.search=1", "--network", "none", "--read-only", "--cap-drop", "all",
+		"--security-opt", "no-new-privileges", "--entrypoint", "python"}
+	for _, c := range f.calls {
+		switch {
+		case c[0] != "run" || !slices.Contains(c, "--rm"):
+		case slices.Contains(c, apps.SearchContainer+":/data"):
+			if c[len(c)-1] != search.ID(docs) || slices.Contains(c, search.ID(outside)) {
+				t.Errorf("the indexes that go: %q", c[len(c)-2:])
+			}
+		case slices.ContainsFunc(c, func(a string) bool { return strings.Contains(a, outside) }) || c[len(c)-1] != "documents":
+			t.Errorf("the look: %q", c)
+		}
+	}
+	if f.called(append(once, "-v", apps.SearchContainer+":/data")...) != 1 {
+		t.Errorf("what it noted under the folder's ID stays: %v", f.calls)
+	}
+	// the next start finds the right folders
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || !there() || made() != 2 {
+		t.Fatalf("the start after it: %d %q", r.code, r.err)
+	}
+	// the folder was replaced by another while the container ran: anew, once
+	f.searchWrong = true
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || !there() || made() != 3 {
+		t.Errorf("a folder replaced since: %d %q, made %d times", r.code, r.err, made())
+	}
+	// and when the new one is wrong again, it goes
+	f.searchWrong, f.swapNext = true, 1
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || there() || made() != 4 {
+		t.Errorf("wrong again: %d %q, made %d times", r.code, r.err, made())
+	}
+
+	// a project whose search went off without kp writing its list (here:
+	// the list could not be written) loses its token at its next start
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) {
+		t.Fatalf("up again: %d %q", r.code, r.err)
+	}
+	token := s.token()
+	os.Chmod(l.places.SearchAccess(), 0o555)
+	if r := l.run("", "projects", "search", "off", dir); r.code == 0 || projects(t, l).Projects[0].Search != "off" || s.opens(token) == nil {
+		t.Fatalf("off with a list that cannot be written: %d %q %q", r.code, r.out, r.err)
+	}
+	os.Chmod(l.places.SearchAccess(), 0o755)
+	if r := l.run("", "kpc", dir); r.code != 0 || s.opens(token) != nil || len(s.access()) != 0 {
+		t.Errorf("the token of a project without the search stays on the list: %d %q %v", r.code, r.err, s.access())
+	}
+	// and the off that could not finish is finished by a second one
+	if r := l.run("", "projects", "search", "off", dir); r.code != 0 || f.called("volume", "rm", apps.SearchContainer) != 1 ||
+		!strings.Contains(r.out, "The agents of practice search no documents. Nothing changed.") {
+		t.Errorf("off again: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// kp uninstall with keys and data promises that what the search noted of
+// the documents goes. While Podman's machine stands still it cannot, and
+// kp says so, with the line that deletes it.
+func TestUninstallSaysWhenSearchNotesStay(t *testing.T) {
+	const stays = "! What the document search noted of your documents stays in Podman, whose machine does not run. To delete it: podman machine start && podman rm -f kingo-pod-document-search && podman volume rm kingo-pod-document-search"
+	l := setupLaptop(t)
+	l.goos = "darwin"
+	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Default":true,"Running":false,"Memory":"4294967296"}]`}
+	setup := func() {
+		t.Helper()
+		if r := l.run("", "setup"); r.code != 0 {
+			t.Fatalf("setup: %d %q %q", r.code, r.out, r.err)
+		}
+	}
+	// a laptop where no project ever searched has no notes
+	setup()
+	if r := l.run("", "uninstall", "--yes", "--keys-and-data"); r.code != 0 || strings.Contains(r.err, "document search") {
+		t.Errorf("no search ever: %d %q", r.code, r.err)
+	}
+	setup()
+	if r := l.run("", "projects", "search", "on", newProject(t, l, "admin")); r.code != 0 {
+		t.Fatalf("on: %q", r.err)
+	}
+	// without data, the notes stay by design
+	if r := l.run("", "uninstall", "--yes"); r.code != 0 || strings.Contains(r.err, "document search") {
+		t.Errorf("without data: %d %q", r.code, r.err)
+	}
+	setup()
+	if r := l.run("", "uninstall", "--yes", "--keys-and-data"); r.code != 0 || !strings.Contains(r.err, stays) {
+		t.Errorf("with data: %d %q %q", r.code, r.out, r.err)
 	}
 }

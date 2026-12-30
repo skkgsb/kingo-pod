@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -68,14 +69,15 @@ func (a *App) searchCmd() *cobra.Command {
 		Short: "take a folder with documents away from its search",
 		Long: "Takes a folder away from the search of a project: its agents no longer find\n" +
 			"its documents, within seconds. The documents stay as they are. The search\n" +
-			"deletes what it noted of them, unless another project searches the folder.",
+			"deletes what it noted of them when it runs next, unless another project\n" +
+			"searches the folder.",
 		Args: cobra.RangeArgs(1, 2),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			l, p, err := a.switchProject(args[1:], "search remove ~/papers")
 			if err != nil {
 				return err
 			}
-			return a.removeSearchFolder(l, p, args[0])
+			return a.removeSearchFolder(cmd.Context(), l, p, args[0])
 		},
 	}
 	cmd.AddCommand(add, remove)
@@ -112,8 +114,10 @@ func (a *App) searchNames(folders []search.Folder) string {
 
 // setSearch turns the search of p's agents on or off, from their next
 // start. With on, it makes the folder in the project that the search
-// begins with, so that the student sees where the documents go.
-func (a *App) setSearch(_ context.Context, l *project.List, p *project.Project, on bool) error {
+// begins with, so that the student sees where the documents go, and the
+// project gets a new token (project.SearchRound). With off, the search
+// forgets the documents (searchForgets).
+func (a *App) setSearch(ctx context.Context, l *project.List, p *project.Project, on bool) error {
 	had := a.searchOn(p)
 	folders := searchFolders(p)
 	if on {
@@ -123,26 +127,67 @@ func (a *App) setSearch(_ context.Context, l *project.List, p *project.Project, 
 	}
 	if want := onOff(on); p.Search != want { // also the course's: the student's choice counts over a later course's
 		p.Search = want
+		if on && !had {
+			p.SearchRound++
+		}
 		if err := a.saveProjects(l); err != nil {
 			return err
 		}
 	}
-	if err := a.writeSearchList(); err != nil {
+	list, err := a.writeSearchListFor("")
+	if err != nil {
 		return err
 	}
+	last := len(list.byToken) == 0
 	switch {
 	case had && on:
 		fmt.Fprintf(a.Out, "The agents of %s search your documents already, in %s.\n", p.Name, a.searchNames(folders))
 	case !had && !on:
 		fmt.Fprintf(a.Out, "The agents of %s search no documents. Nothing changed.\n", p.Name)
+		if last && isDir(a.Places.SearchAccess()) { // what an earlier off could not delete
+			if err := a.searchGone(ctx); err != nil {
+				fmt.Fprintf(a.Err, "! kingo-pod could not delete what the search noted of your documents earlier: %v.\n", err)
+			}
+		}
 	case on:
 		fmt.Fprintf(a.Out, "✓ The agents of %s search your documents in %s from their next start: %s.\n", p.Name, a.searchNames(folders), searchWhat)
 		a.saySearch()
 	default:
-		fmt.Fprintf(a.Out, "✓ The agents of %s search no documents any more. Your documents stay as they are; what the search noted of them is deleted, unless another project searches the same folder.\n", p.Name)
+		fmt.Fprintf(a.Out, "✓ The agents of %s search no documents any more. Your documents stay as they are. %s\n", p.Name, a.searchForgets(ctx, last))
 		fmt.Fprintln(a.Out, "  To turn it on again: kp projects search on")
 	}
 	return nil
+}
+
+// searchForgets says what becomes of what the search noted of documents
+// that left kingo-pod's list. While a project still searches, the search
+// deletes it by itself, when it reads the list. With none left (last),
+// kingo-pod deletes the search's container and its indexes now.
+func (a *App) searchForgets(ctx context.Context, last bool) string {
+	if !last {
+		return "The search deletes what it noted of them when it runs next, unless another project searches the same folder."
+	}
+	if err := a.searchGone(ctx); err != nil {
+		return fmt.Sprintf("kingo-pod could not delete what the search noted of them: %v. To try again: kp projects search off", err)
+	}
+	return "No project searches documents now, so kingo-pod deleted the search's container and what it noted of them."
+}
+
+// searchGone deletes the search's container and the volume with its
+// indexes: no project searches any more. Without Podman on the laptop
+// there is neither.
+func (a *App) searchGone(ctx context.Context) error {
+	if a.DryRun() {
+		return nil
+	}
+	m, err := a.manager("")
+	if errors.Is(err, apps.ErrNoPodman) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return m.SearchRemove(ctx, true)
 }
 
 // saySearch says what a student should know when the search comes on.
@@ -180,8 +225,17 @@ func (a *App) saySearchLeft(p *project.Project, f search.Folder, err error) {
 // searchFolder is the folder want, as the student typed it, for the
 // search of p, as p's list keeps it (search.Keep): it must be there and
 // pass the rules of a folder an agent reads (folder.CheckRead), and may
-// not hold the project.
-func (a *App) searchFolder(p *project.Project, want string) (string, error) {
+// not hold the project. A link in a project of l on the way to it is
+// refused (search.LinkIn): an agent may have put it there, for the
+// student to add.
+func (a *App) searchFolder(l *project.List, p *project.Project, want string) (string, error) {
+	var projects []string
+	for i := range l.Projects {
+		projects = append(projects, l.Projects[i].Dir)
+	}
+	if link := search.LinkIn(a.typed(want), projects); link != "" {
+		return "", fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
+	}
 	res, err := folder.CheckRead(want, a.folderEnv(a.cwd()))
 	if err != nil {
 		return "", err
@@ -207,7 +261,7 @@ func (a *App) searchFolder(p *project.Project, want string) (string, error) {
 // search on. The folder the search begins with stays only when the
 // student's list names it.
 func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) error {
-	kept, err := a.searchFolder(p, want)
+	kept, err := a.searchFolder(l, p, want)
 	if err != nil {
 		return err
 	}
@@ -224,6 +278,9 @@ func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) 
 		list = append(list, kept)
 	}
 	p.Search, p.SearchFolders = "on", list
+	if !had {
+		p.SearchRound++
+	}
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
@@ -239,17 +296,19 @@ func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) 
 
 // removeSearchFolder takes a folder away from the search of p. want is
 // the folder as the student types it, or as the list shows it: a folder
-// that is gone is taken off as well.
-func (a *App) removeSearchFolder(l *project.List, p *project.Project, want string) error {
+// that is gone is taken off as well, and so is one that became a link,
+// by its own path, not by where the link leads.
+func (a *App) removeSearchFolder(ctx context.Context, l *project.List, p *project.Project, want string) error {
 	if !a.searchOn(p) {
 		return fmt.Errorf("the agents of %s search no documents. Nothing changed", p.Name)
 	}
 	folders := searchFolders(p)
 	full := a.full(want)
-	if real, err := folder.CheckRead(want, a.folderEnv(a.cwd())); err == nil {
-		full = real.Dir
-	}
 	i := slices.IndexFunc(folders, func(f search.Folder) bool { return f.Dir == full || f.Kept == want })
+	if real, err := folder.CheckRead(want, a.folderEnv(a.cwd())); i < 0 && err == nil {
+		full = real.Dir
+		i = slices.IndexFunc(folders, func(f search.Folder) bool { return f.Dir == full })
+	}
 	if i < 0 {
 		return fmt.Errorf("the agents of %s do not search %s. They search %s", p.Name, a.short(full), a.searchNames(folders))
 	}
@@ -267,7 +326,7 @@ func (a *App) removeSearchFolder(l *project.List, p *project.Project, want strin
 	if err := a.writeSearchList(); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Out, "✓ The agents of %s no longer search %s. Its documents stay as they are.\n", p.Name, a.short(gone.Dir))
+	fmt.Fprintf(a.Out, "✓ The agents of %s no longer search %s. Its documents stay as they are. %s\n", p.Name, a.short(gone.Dir), a.searchForgets(ctx, false))
 	return nil
 }
 
@@ -302,7 +361,7 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 		}
 		return a.addSearchFolder(l, p, want)
 	}
-	return a.removeSearchFolder(l, p, picked)
+	return a.removeSearchFolder(ctx, l, p, picked)
 }
 
 // searchList is kingo-pod's list for the document search, from the
@@ -344,7 +403,7 @@ func (a *App) readSearchList(starting string) (searchList, error) {
 			}
 		}
 		folders := searchFolders(p)
-		out.byToken[search.Token(secret, p.ID)] = folders
+		out.byToken[search.Token(secret, p.ID, p.SearchRound)] = folders
 		for _, f := range folders {
 			if err := search.Real(p.Dir, f, p.ID == starting); err != nil {
 				if p.ID == starting {
@@ -353,12 +412,29 @@ func (a *App) readSearchList(starting string) (searchList, error) {
 				continue
 			}
 			if !slices.ContainsFunc(out.mounts, func(m apps.SearchFolder) bool { return m.ID == f.ID }) {
-				out.mounts = append(out.mounts, apps.SearchFolder{Dir: f.Dir, ID: f.ID})
+				root, rel := projectAbove(l, f.Dir)
+				out.mounts = append(out.mounts, apps.SearchFolder{Dir: f.Dir, ID: f.ID, Root: root, Path: rel})
 			}
 		}
 	}
 	slices.SortFunc(out.mounts, func(x, y apps.SearchFolder) int { return cmp.Compare(x.ID, y.ID) })
 	return out, nil
+}
+
+// projectAbove is the folder of the outermost project of l that holds the
+// folder dir, and dir's path from there: agents write there, so the
+// search's container is asked whether it got that folder
+// (apps.SearchFolder). "" for a folder in no project.
+func projectAbove(l *project.List, dir string) (root, rel string) {
+	for i := range l.Projects {
+		if q := l.Projects[i].Dir; q != dir && folder.Within(dir, q) && (root == "" || len(q) < len(root)) {
+			root = q
+		}
+	}
+	if root != "" {
+		rel, _ = filepath.Rel(root, dir)
+	}
+	return root, rel
 }
 
 // writeSearchList writes kingo-pod's list for the document search anew
@@ -423,6 +499,13 @@ func (d *documentSearch) start() *sideStart {
 // In a dry run it writes nothing and starts nothing.
 func (a *App) searchFor(p *project.Project) *documentSearch {
 	if !a.searchOn(p) {
+		// off without kp projects search off, as when the course's new
+		// version has no search any more: the project's token leaves the list
+		if !a.DryRun() && isDir(a.Places.SearchAccess()) {
+			if err := a.writeSearchList(); err != nil {
+				fmt.Fprintf(a.Err, "! kingo-pod could not write its list for the document search: %v.\n", err)
+			}
+		}
 		return nil
 	}
 	d := &documentSearch{folders: searchFolders(p)}
@@ -433,7 +516,7 @@ func (a *App) searchFor(p *project.Project) *documentSearch {
 	if err == nil {
 		var secret []byte
 		if secret, err = search.Secret(a.Places.SearchSecret()); err == nil {
-			d.token = search.Token(secret, p.ID)
+			d.token = search.Token(secret, p.ID, p.SearchRound)
 		}
 	}
 	if err != nil {
@@ -445,7 +528,14 @@ func (a *App) searchFor(p *project.Project) *documentSearch {
 	}
 	access := a.Places.SearchAccess()
 	d.side = &sideStart{what: "the document search", memory: apps.Search.Memory,
-		up: func(ctx context.Context, m *apps.Manager) error { return m.SearchUp(ctx, access, list.mounts) }}
+		// the folders as they are when the container is made, which may
+		// be after a download and after another kingo-pod's change
+		up: func(ctx context.Context, m *apps.Manager) error {
+			return m.SearchUp(ctx, access, func() ([]apps.SearchFolder, error) {
+				now, err := a.readSearchList(p.ID)
+				return now.mounts, err
+			})
+		}}
 	return d
 }
 
