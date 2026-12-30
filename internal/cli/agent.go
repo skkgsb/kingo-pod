@@ -583,7 +583,7 @@ func (a *App) findKey(ctx context.Context, l *project.List, p *project.Project, 
 		return keys.Key{}, nil, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
 	if p.Keys[picked.Kind] != picked.ID() {
-		fmt.Fprint(a.Err, ms.notCoursePreset(p, *picked))
+		fmt.Fprint(a.Err, ms.presetNote(p, *picked))
 	}
 	ms.giveKey(f, p, *picked)
 	return *picked, f, checks, ms, nil

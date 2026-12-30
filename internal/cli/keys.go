@@ -400,7 +400,7 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		}
 	}
 	if _, checked := checks[k.ID()]; checked && modelID == "" { // OpenRouter answered just now
-		a.tryKeysPreset(ctx, ms, k)
+		a.tryKeysPreset(ctx, k, ms.of(k, nil))
 	}
 	if !existed { // after its model: the agents' menu names it
 		added(f, k)
@@ -611,7 +611,7 @@ func (a *App) giveProjects(l *project.List, f *keys.File, k keys.Key) error {
 	}
 	fmt.Fprintf(a.Out, "✓ %d of your projects use %q now.\n", len(picked), k.Name)
 	for _, id := range picked {
-		if note := ms.notCoursePreset(l.ByID(id), k); note != "" {
+		if note := ms.presetNote(l.ByID(id), k); note != "" {
 			fmt.Fprint(a.Out, note)
 			break
 		}

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -364,15 +365,46 @@ func TestTooManyFiles(t *testing.T) {
 
 func TestNewerFormat(t *testing.T) {
 	_, key := testCourse(t)
-	data := craft(t, key, Head{Format: 2, Course: "ai-mba-2027", Version: "2.0.0"}, payload(t, false))
+	data := craft(t, key, Head{Format: Format + 1, Course: "ai-mba-2027", Version: "2.0.0"}, payload(t, false))
 	var newer *NewerError
 	if _, err := check(data, Want{}); !errors.As(err, &newer) || err.Error() != "version 2.0.0 of the course ai-mba-2027 needs a newer kingo-pod. Get it with: kp update" {
 		t.Errorf("%v", err)
 	}
 	// a name that cannot be shown is left out
-	data = craft(t, key, Head{Format: 3, Course: "\x1b[2J", Version: "1.0.0"}, payload(t, false))
+	data = craft(t, key, Head{Format: Format + 1, Course: "\x1b[2J", Version: "1.0.0"}, payload(t, false))
 	if _, err := check(data, Want{}); err == nil || err.Error() != "this course package needs a newer kingo-pod. Get it with: kp update" {
 		t.Errorf("%v", err)
+	}
+}
+
+// A course has the first format, which every kingo-pod reads. One whose
+// preset has no context has the second, for which an older kingo-pod says
+// that it needs a newer one.
+func TestFormatOfAPreset(t *testing.T) {
+	for line, want := range map[string]int{
+		"": 1,
+		`model = "openai/gpt-oss-20b", context = 131072`: 1,
+		`model = "@preset/my-class", context = 200000`:   1,
+		`model = "@preset/my-class"`:                     2,
+	} {
+		c, key := testCourse(t)
+		if line != "" {
+			spec := filepath.Join(c.Dir, SpecFile)
+			text, _ := os.ReadFile(spec)
+			new := regexp.MustCompile(`(?m)^openrouter = .*$`).ReplaceAllLiteral(text, []byte(`openrouter = { for = ["agents"], `+line+` }`))
+			os.WriteFile(spec, new, 0o644)
+			var err error
+			if c, err = Collect(c.Dir); err != nil {
+				t.Fatal(line, err)
+			}
+		}
+		f, err := check(pack(t, c, key, ""), Want{})
+		if err != nil || f.Format != want {
+			t.Fatalf("%s: format %d, %v", line, f.Format, err)
+		}
+		if u, err := f.Unpack(t.TempDir(), ""); err != nil || line != "" && u.Spec.Model().ID == "" {
+			t.Errorf("%s: %v", line, err)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -657,7 +658,7 @@ func TestOwnKeyInACourseWithAPreset(t *testing.T) {
 	}
 	a, _ := l.app()
 	ms, _ := a.loadModels(nil, nil)
-	if note := ms.notCoursePreset(&project.Project{Course: "ai-mba-2027"}, keys.Key{Name: "OpenRouter course key", Kind: "openrouter"}); note != "" {
+	if note := ms.presetNote(&project.Project{Course: "ai-mba-2027"}, keys.Key{Name: "OpenRouter course key", Kind: "openrouter"}); note != "" {
 		t.Errorf("the course's key: %s", note)
 	}
 	l.run(goodKey+"\n", "keys", "add", "other")
@@ -678,6 +679,16 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 		!strings.Contains(r.out, "The preset is your course's: ask your teacher for a key from the course's account, then run: kp keys add \"OpenRouter ai-mba-2027 key\" --replace\n") {
 		t.Errorf("another account: %d %s %s", r.code, r.out, r.err)
 	}
+	// OpenRouter is busy, or the preset's model takes no tools: no other key helps
+	for answer, want := range map[string]string{
+		"busy": "! The preset @preset/my-class could not be tried now: the provider answered with the error 429. Your key may still be right. Try kpc in a few minutes\n",
+		"{}":   "! The agents cannot work with @preset/my-class: the model answered without the tool. The model of the preset must use tools. The preset is your course's: tell your teacher\n",
+	} {
+		l.offers = map[string]string{all + "/messages": answer, all + "/chat/completions": answer, all + "/responses": answer}
+		if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, want) {
+			t.Errorf("%s: %d %s %s", answer, r.code, r.out, r.err)
+		}
+	}
 	l.offers = map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
 	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") {
 		t.Errorf("the course's: %d %s %s", r.code, r.out, r.err)
@@ -695,6 +706,63 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 	setVersion(t, dir, "1.2.0", "Another preset.")
 	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with @preset/other and this key: ") {
 		t.Errorf("build with a preset that is not there: %d %s %s", r.code, r.out, r.err)
+	}
+	// the next build tries a preset that did not work again, but not one that did
+	l.offers = map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
+	for i, tries := range []bool{true, false} {
+		setVersion(t, dir, fmt.Sprintf("1.3.%d", i), "The same preset.")
+		if r := l.run("", "course", "build", dir); r.code != 0 || strings.Contains(r.out, "kingo-pod tries the course's preset") != tries {
+			t.Errorf("build %d with the same preset: %d %s %s", i, r.code, r.out, r.err)
+		}
+	}
+}
+
+// A student's key from another course may come from another account: kp
+// install tries the preset with it, and kp projects says so.
+func TestPresetWithAnotherCoursesKey(t *testing.T) {
+	l := newLaptop(t)
+	old := practice(t, l)
+	installCourse(t, l, old, "ai-mba-2026", "1.0.0", "First version.", nil)
+	l.run("", "keys", "remove", "course key", "--yes")
+	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2026 key"); r.code != 0 || strings.Contains(r.out, "@preset") {
+		t.Fatalf("the key of 2026: %d %s %s", r.code, r.out, r.err)
+	}
+	srv := tlsServer(t, l)
+	l.run("", "course", "new", "~/courses/ai-mba-2027")
+	setKeyLine(t, filepath.Join(l.places.Home, "courses", "ai-mba-2027"), starterKeyLine, `openrouter = { for = ["agents"], model = "@preset/my-class" }`)
+	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.0.0", "First version.", "", nil))
+	r := l.run("", "install", l.tls.URL+"/ai-mba-2027.kp")
+	if r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with @preset/my-class and this key: the provider answered with the error 404. ") || strings.Contains(r.out, "is named after another course") {
+		t.Errorf("install: %d %s %s", r.code, r.out, r.err)
+	}
+	a, _ := l.app()
+	ms, _ := a.loadModels(nil, nil)
+	k := keys.Key{Name: "OpenRouter ai-mba-2026 key", Kind: "openrouter"}
+	if note := ms.presetNote(&project.Project{Course: "ai-mba-2027"}, k); note != "  Your key \"OpenRouter ai-mba-2026 key\" is named after another course. If the agents get no answer with it here, ask your teacher for a key of this course.\n" {
+		t.Errorf("kp projects: %s", note)
+	}
+	if note := ms.presetNote(&project.Project{Course: "ai-mba-2026"}, k); note != "" {
+		t.Errorf("a course without a preset: %s", note)
+	}
+}
+
+// The model of a key at an address of its own may have the name of a preset:
+// kp never tries it at OpenRouter, where this key does not belong.
+func TestPresetNameAtAnotherAddress(t *testing.T) {
+	l := newLaptop(t)
+	l.listed = `{"data":[{"id":"@preset/my-class","context_length":200000}]}`
+	l.offers = map[string]string{"/api.x.example.com/v1/messages": usedMessages}
+	for _, more := range [][]string{nil, {"--replace"}} {
+		args := []string{"keys", "add", "mine", "--address", "https://api.x.example.com/v1", "--model", "@preset/my-class"}
+		if more != nil {
+			args = append([]string{"keys", "add", "mine"}, more...)
+		}
+		if r := l.run("sk-kt-0123456789abcdef\n", args...); r.code != 0 {
+			t.Fatalf("%v: %d %s %s", args, r.code, r.out, r.err)
+		}
+	}
+	if len(l.asked) == 0 || slices.ContainsFunc(l.asked, func(p string) bool { return strings.Contains(p, "openrouter.ai") }) {
+		t.Errorf("kp asked %v", l.asked)
 	}
 }
 
@@ -871,7 +939,7 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 	l.models = "http://127.0.0.1:1/none"
 	preset := `openrouter = { for = ["agents"], model = "@preset/my-class" }`
 	setKeyLine(t, dir, strings.Replace(gptLine, "131072", "100000", 1), preset)
-	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "! kingo-pod did not try the preset @preset/my-class, as only a key from its OpenRouter account can. If you have one, add it, then build again: kp keys add \"OpenRouter ai-mba-2027 key\"\n") {
+	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "! kingo-pod did not try the preset @preset/my-class, as only a key from its OpenRouter account can. If you add one, the next build tries it: kp keys add \"OpenRouter ai-mba-2027 key\"\n") {
 		t.Errorf("a preset: %d %q %q", r.code, r.out, r.err)
 	}
 	setKeyLine(t, dir, preset, strings.Replace(gptLine, "131072", "100000", 1))

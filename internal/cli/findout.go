@@ -317,6 +317,9 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 	a.sayTools(a.askTools(ctx, value, p, model))
 }
 
+// errNoAnswer is askTools' word for keys.ErrOffline.
+var errNoAnswer = errors.New("no answer came within a minute")
+
 // askTools is the question of tryTools: an error for each of
 // provider.APIs, nil where the model used the tool or p has no such API.
 func (a *App) askTools(ctx context.Context, value string, p provider.Provider, model string) []error {
@@ -335,7 +338,7 @@ func (a *App) askTools(ctx context.Context, value string, p provider.Provider, m
 	wg.Wait()
 	for i, err := range errs {
 		if errors.Is(err, keys.ErrOffline) {
-			errs[i] = errors.New("no answer came within a minute")
+			errs[i] = errNoAnswer
 		}
 	}
 	return errs

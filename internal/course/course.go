@@ -383,6 +383,17 @@ func Load(dir string) (*Course, error) {
 	return &Course{Name: name, Dir: dir, Spec: s}, nil
 }
 
+// format is the format that a package of the course needs. 2 is for a preset
+// without a context: a kingo-pod before that would tell the student what the
+// teacher has to write; with a format it does not know, it says that the
+// course needs a newer kingo-pod (NewerError).
+func (s *Spec) format() int {
+	if u := s.Keys[provider.OpenRouter.Kind]; keys.IsPreset(u.Model) && u.Context == 0 {
+		return 2
+	}
+	return 1
+}
+
 // LaterError says that kingo-course.toml holds a part that comes with a
 // later kingo (Field: "[apps]"), or one that kingo does not know at all.
 // A student's kingo says "needs a newer kingo" for it (plan of step 3).

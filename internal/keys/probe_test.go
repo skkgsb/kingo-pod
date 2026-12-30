@@ -126,6 +126,15 @@ func TestTryTool(t *testing.T) {
 	if answer = "<html>"; try(provider.Chat) == nil {
 		t.Error("a web page")
 	}
+	// what says nothing about the key and the model
+	for code, now := range map[int]bool{402: true, 429: true, 502: true, 400: false, 403: false, 404: false} {
+		if status = code; NotNow(try(provider.Chat)) != now {
+			t.Errorf("%d: %v", code, try(provider.Chat))
+		}
+	}
+	if !NotNow(fmt.Errorf("a trial: %w", ErrOffline)) || NotNow(ErrNoTool) || NotNow(nil) {
+		t.Error("NotNow without an answer")
+	}
 	status = http.StatusBadRequest
 	for body, want := range map[string]string{
 		`{"error":{"message":"\"auto\" tool choice requires --enable-auto-tool-choice.\n\u001b[31mand more","type":"BadRequestError"}}`: `the error 400: "auto" tool choice requires --enable-auto-tool-choice. [31mand more`,

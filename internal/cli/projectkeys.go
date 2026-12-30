@@ -249,7 +249,7 @@ func (a *App) namedKey(ms *models, f *keys.File, l *project.List, p *project.Pro
 	if back := keyLine(agent, def); back != "" {
 		*chose += "\n  To go back to the project's key: " + back
 	}
-	if note := ms.notCoursePreset(p, k); note != "" {
+	if note := ms.presetNote(p, k); note != "" {
 		*chose += "\n" + strings.TrimSuffix(note, "\n")
 	}
 	return &k, nil
@@ -391,7 +391,7 @@ func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) err
 		}
 	}
 	if k, ok := f.Find(p.Keys[provider.OpenRouter.Kind]); ok {
-		fmt.Fprint(a.Out, ms.notCoursePreset(p, k))
+		fmt.Fprint(a.Out, ms.presetNote(p, k))
 	}
 	return nil
 }

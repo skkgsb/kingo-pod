@@ -201,7 +201,8 @@ instead, and kingo-pod tells them.
 every model for the agents holds.
 
 `kp course build` tries the preset if you have a key from the same account
-on your laptop.
+on your laptop. Without `context`, your students need the newest kingo-pod:
+an older one tells them to run `kp update`.
 
 **Turn on zero data retention** in the
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's

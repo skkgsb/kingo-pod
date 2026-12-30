@@ -137,6 +137,25 @@ const ClaudeEffort = "medium"
 // ErrNoTool: the model answered, but it did not use the tool.
 var ErrNoTool = errors.New("the model answered without the tool")
 
+// statusError is an answer of a provider with an error's code.
+type statusError struct {
+	code int
+	text string // errorText
+}
+
+func (e statusError) Error() string {
+	return fmt.Sprintf("the provider answered with the error %d%s", e.code, e.text)
+}
+
+// NotNow reports whether err, of TryTool, says nothing about the key or the
+// model: no answer came, the account has no credit (402), or the provider is
+// busy or out of order (408, 429, 5xx).
+func NotNow(err error) bool {
+	var s statusError
+	return errors.Is(err, ErrOffline) || errors.As(err, &s) &&
+		(s.code == http.StatusPaymentRequired || s.code == http.StatusRequestTimeout || s.code == http.StatusTooManyRequests || s.code >= 500)
+}
+
 // TryTool asks the model at a provider's API, whose requests go to url, to
 // use a tool, as the agents do in every session; nil when it does. A model
 // server may offer an API and still not take tools: vLLM wants
@@ -176,7 +195,7 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 		return fmt.Errorf("%w: %v", ErrOffline, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the provider answered with the error %d%s", resp.StatusCode, errorText(data))
+		return statusError{resp.StatusCode, errorText(data)}
 	}
 	var v struct {
 		Content []struct{ Type string } // Messages
