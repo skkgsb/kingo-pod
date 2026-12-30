@@ -1,5 +1,13 @@
 # Images of kingo-pod
 
+**What is in each image, in which version, and how to check it** is in the
+guide to the images, [docs/IMAGES-GUIDE.md](../docs/IMAGES-GUIDE.md), whose
+tables a test makes from the folders here (`docs/images_test.go`). After a
+change to a folder here, to `internal/apps/apps.toml` or to LibreOffice's
+image in `internal/apps/office.go`, write them anew:
+`go test ./docs -run TestImagesGuide -update`. This file says how the
+images are built, and under which licences their parts are.
+
 kingo-pod's own container images. The CI builds each folder here for amd64
 and arm64 (`.github/workflows/kingo2-images.yml`) and pushes it to
 `ghcr.io/<owner>/kingo-pod-<folder>`; kingo-pod loads it by the digest
