@@ -661,24 +661,24 @@ func (a *App) lookUpForKey(ctx context.Context, id string, tokens int) (keys.Mod
 	return m, nil
 }
 
-// lookUpPreset is lookUpForKey for a preset (keys.IsPreset), with the key k
-// that is to take it: kp asks OpenRouter with this key, and has the preset
+// lookUpPreset is lookUpForKey for a preset (keys.IsPreset), with the value
+// of the key that is to take it: kp asks OpenRouter with this key, and has the preset
 // use a tool in each API, as the agents do, which shows that it is there. How
 // many tokens it holds says the student (tokens), else the list that
 // OpenRouter gives this key (openrouter.ai/docs/api-reference/models/get-models:
 // "plus presets when the caller is authenticated"), else it counts as
 // keys.MinContext, which every model for the agents holds. refused is what
 // kp says when OpenRouter does not accept the key.
-func (a *App) lookUpPreset(ctx context.Context, k keys.Key, id string, tokens int, refused error) (keys.Model, error) {
+func (a *App) lookUpPreset(ctx context.Context, value, id string, tokens int, refused error) (keys.Model, error) {
 	p := provider.OpenRouter
-	list := a.findModels(ctx, k.Value, []string{p.ModelsURL()})
+	list := a.findModels(ctx, value, []string{p.ModelsURL()})
 	switch {
 	case len(list.refused) > 0:
 		return keys.Model{}, refused
 	case list.offline != nil:
 		return keys.Model{}, fmt.Errorf("kingo-pod could not reach OpenRouter to look up the preset %s. Try again when this laptop is online. Nothing changed", id)
 	}
-	if err := a.tryPreset(ctx, k.Value, id); err != nil {
+	if err := a.tryPreset(ctx, value, id); err != nil {
 		return keys.Model{}, fmt.Errorf("%w. Nothing changed", err)
 	}
 	if listed, _ := keys.InList(id, list.models); listed.Context == 0 && tokens == 0 {
@@ -698,10 +698,11 @@ func (a *App) tryPreset(ctx context.Context, value, id string) error {
 		a.sayTools(errs)
 		return nil
 	}
-	if slices.ContainsFunc(errs, func(err error) bool { return errors.Is(err, keys.ErrNoTool) }) {
-		return fmt.Errorf("the agents cannot work with %s: %w. The model of the preset must use tools", id, keys.ErrNoTool)
+	i := slices.IndexFunc(errs, func(err error) bool { return errors.Is(err, keys.ErrNoTool) })
+	if i >= 0 {
+		return fmt.Errorf("the agents cannot work with %s: %w. The model of the preset must use tools", id, errs[i])
 	}
-	i := slices.IndexFunc(errs, func(err error) bool { return !keys.NotNow(err) })
+	i = slices.IndexFunc(errs, func(err error) bool { return !keys.NotNow(err) })
 	if i < 0 {
 		return fmt.Errorf("the preset %s could not be tried now: %w", id, errs[0])
 	}
@@ -710,11 +711,11 @@ func (a *App) tryPreset(ctx context.Context, value, id string) error {
 
 // tryKeysPreset tries the preset that the key k, one of f's, takes without a
 // word of the student: the course's, or the one chosen for the key it
-// replaces (km). kp
-// tells at once, not at the agent's start, that the key comes from another
-// account; it keeps the key either way. Only for a key of OpenRouter's: the
-// model of a key at another address may have such a name too, and no key goes
-// to a server that is not its own (code review, 30 Dec 2026).
+// replaces (km). kp tells at once, not at the agent's start, that the key
+// comes from another account; it keeps the key either way. Only for a key of
+// OpenRouter's: the model of a key at another address may have such a name
+// too, and no key goes to a server that is not its own (code review, 30 Dec
+// 2026).
 func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km keyModel) {
 	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(km.ID) {
 		return
@@ -730,13 +731,24 @@ func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km ke
 	how := fmt.Sprintf("Or choose another model: kp keys model %q <ID>", k.Name)
 	switch {
 	case keys.NotNow(err):
-		how = "Your key may still be right. Try kpc in a few minutes"
+		how = "Your key may still be right. Try kpc later"
 	case km.From == fromCourse && errors.Is(err, keys.ErrNoTool):
 		how = "The preset is your course's: tell your teacher"
 	case km.From == fromCourse:
-		how = fmt.Sprintf("The preset is your course's: ask your teacher for a key from the course's account, then run: kp keys add %q --replace", k.Name)
+		add := fmt.Sprintf("kp keys add %q --replace", k.Name)
+		if ofAnotherCourse(k, km.Course, a.hasCourse) { // which keeps its key
+			add = addKey(courseKeyName(strings.TrimSuffix(km.Course, course.PreviewSuffix)))
+		}
+		how = "The preset is your course's: ask your teacher for a key from the course's account, then run: " + add
 	}
 	fmt.Fprintf(a.Out, "! %s. %s\n", upper(err.Error()), how)
+}
+
+// ofAnotherCourse reports whether k is named after another course than c
+// (keyCourse).
+func ofAnotherCourse(k keys.Key, c string, has func(folder string) bool) bool {
+	at, _ := keyCourse(k.Name, has)
+	return at != "" && strings.TrimSuffix(at, course.PreviewSuffix) != strings.TrimSuffix(c, course.PreviewSuffix)
 }
 
 // presetNote says what a project p whose course takes a preset does with the
@@ -747,9 +759,8 @@ func (m *models) presetNote(p *project.Project, k keys.Key) string {
 	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(m.ofCourse(p.Course, fromProject).ID) {
 		return ""
 	}
-	at, _ := keyCourse(k.Name, m.hasCourse)
 	switch {
-	case at != "" && strings.TrimSuffix(at, course.PreviewSuffix) != strings.TrimSuffix(p.Course, course.PreviewSuffix):
+	case ofAnotherCourse(k, p.Course, m.hasCourse):
 		return fmt.Sprintf("  Your key %q is named after another course. If the agents get no answer with it here, ask your teacher for a key of this course.\n", k.Name)
 	case m.of(k, p).From == fromKingo: // one's own
 		return fmt.Sprintf("  The model of the course works only with the course's key. With your key %q, the agents take %s. To choose another model: kp keys model %q <ID>\n", k.Name, keys.KingoModelName, k.Name)
@@ -914,10 +925,11 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 	switch {
 	case id == "default":
 	case keys.IsPreset(id):
-		if k.Value, err = a.keyValue(ctx, f, k); err != nil {
+		value, err := a.keyValue(ctx, f, k)
+		if err != nil {
 			return err
 		}
-		if m, err = a.lookUpPreset(ctx, k, id, tokens, errors.New(rejected(k, provider.OpenRouter.Name))); err != nil {
+		if m, err = a.lookUpPreset(ctx, value, id, tokens, errors.New(rejected(k, provider.OpenRouter.Name))); err != nil {
 			return err
 		}
 	default:

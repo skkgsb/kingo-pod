@@ -135,6 +135,24 @@ func TestTryTool(t *testing.T) {
 	if !NotNow(fmt.Errorf("a trial: %w", ErrOffline)) || NotNow(ErrNoTool) || NotNow(nil) {
 		t.Error("NotNow without an answer")
 	}
+	// what OpenRouter says in the body (its docs: Errors and Debugging)
+	for _, c := range []struct {
+		status      int
+		body, want  string
+		now, noTool bool
+	}{
+		{403, `{"error":{"code":403,"message":"Budget limit exceeded (weekly limit).","metadata":{"limit_source":"openrouter_key_limit"}}}`, "the error 403: Budget limit exceeded (weekly limit)", true, false},
+		{200, `{"error":{"code":502,"message":"Provider returned error"}}`, "the error 502: Provider returned error", true, false},
+		{200, `{"error":{"message":"Provider returned error"},"choices":[]}`, "the error 502: Provider returned error", true, false},
+		{404, `{"error":{"code":404,"message":"No endpoints found that support tool use. Try another model."}}`, "the error 404: No endpoints found that support tool use", false, true},
+		{404, `{"error":{"code":404,"message":"No endpoints found"}}`, "the error 404: No endpoints found", false, false},
+		{200, `{"error":null,"output":[{"type":"message"}]}`, "the model answered without the tool", false, true},
+	} {
+		status, answer = c.status, c.body
+		if err := try(provider.Responses); err == nil || !strings.Contains(err.Error(), c.want) || NotNow(err) != c.now || errors.Is(err, ErrNoTool) != c.noTool {
+			t.Errorf("%s: %v, not now %v, no tool %v", c.body, err, NotNow(err), errors.Is(err, ErrNoTool))
+		}
+	}
 	status = http.StatusBadRequest
 	for body, want := range map[string]string{
 		`{"error":{"message":"\"auto\" tool choice requires --enable-auto-tool-choice.\n\u001b[31mand more","type":"BadRequestError"}}`: `the error 400: "auto" tool choice requires --enable-auto-tool-choice. [31mand more`,

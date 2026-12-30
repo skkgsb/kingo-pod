@@ -108,18 +108,7 @@ func TestPresetInTheSandbox(t *testing.T) {
 	if err != nil {
 		t.Errorf("kpp: %v", err)
 	}
-	asked := false
-	for _, n := range w.model.Notes()[before:] {
-		if n.Model == "" { // a key check
-			continue
-		}
-		if asked = true; n.Model != preset || n.Auth != "Bearer "+key {
-			t.Errorf("kpp asked for %s with %.16s…, not for %s with its key", n.Model, n.Auth, preset)
-		}
-	}
-	if !asked {
-		t.Error("kpp asked no model")
-	}
+	w.askedFor("kpp", "/chat/completions", w.model.Notes()[before:], preset, func(auth string) bool { return auth == "Bearer "+key })
 }
 
 // ownKey and ownModel: a key of one's own at an address, and its model.
@@ -150,8 +139,16 @@ func (w *world) asksAt(srv *fakemodel.Server, agent, path string, args []string,
 	if !strings.Contains(out, fakemodel.Done) {
 		w.t.Errorf("%s did not finish its turn", agent)
 	}
-	asked := false
 	notes := srv.Notes()[before:]
+	w.askedFor(agent, path, notes, model, auth)
+	return notes
+}
+
+// askedFor checks that the agent's requests, notes, ask for the model at the
+// path of its API, with an Authorization header that auth accepts.
+func (w *world) askedFor(agent, path string, notes []fakemodel.Note, model string, auth func(string) bool) {
+	w.t.Helper()
+	asked := false
 	for _, n := range notes {
 		w.t.Logf("%s: the model saw %s %s model=%s auth=%.16s…", agent, n.Kind, n.Path, n.Model, n.Auth)
 		if n.Model == "" { // a key check, a count of tokens
@@ -165,7 +162,6 @@ func (w *world) asksAt(srv *fakemodel.Server, agent, path string, args []string,
 	if !asked {
 		w.t.Errorf("%s asked no model", agent)
 	}
-	return notes
 }
 
 // addNamedCourse makes the course with KT's key (ktLine) and installs it

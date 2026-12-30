@@ -367,7 +367,7 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 			err = fmt.Errorf("kingo-pod knows no address for the key %q. Nothing changed", name)
 		}
 	case keys.IsPreset(modelID):
-		model, err = a.lookUpPreset(ctx, k, modelID, tokens, notAccepted(provider.OpenRouter.Name))
+		model, err = a.lookUpPreset(ctx, value, modelID, tokens, notAccepted(provider.OpenRouter.Name))
 	case !existed && a.interactive():
 		own, err = a.askProvider(ctx, ms, k)
 	}

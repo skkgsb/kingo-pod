@@ -335,15 +335,13 @@ func (a *App) askTools(ctx context.Context, value string, p provider.Provider, m
 		if p.Speaks(api) {
 			wg.Go(func() {
 				errs[i] = keys.TryTool(ctx, a.HTTP, api, a.providerURL(p.Base(api)+api.Path()), value, model)
+				if errors.Is(errs[i], keys.ErrOffline) {
+					errs[i] = noAnswer{}
+				}
 			})
 		}
 	}
 	wg.Wait()
-	for i, err := range errs {
-		if errors.Is(err, keys.ErrOffline) {
-			errs[i] = noAnswer{}
-		}
-	}
 	return errs
 }
 
