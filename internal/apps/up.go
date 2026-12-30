@@ -414,6 +414,11 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.setUp(ctx, c, sec); err != nil {
 		return err
 	}
+	if began["jupyter"] {
+		if err := m.projectPackages(ctx, c); err != nil {
+			return err
+		}
+	}
 	if c.Runs("mail") {
 		m.mailSynced(ctx, c, mailAt)
 	}

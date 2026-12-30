@@ -584,8 +584,8 @@ away, and Metabase keeps the key in its database.
 **In Jupyter, your notebooks have the packages of your project.** Ask your
 agent for one, for example "add seaborn to this project", and it puts the
 package on the project's list and restarts the notebook. The packages come
-from the internet, so the first `kp up` after a change may take a while. Code
-in a notebook can read every file in the project, also a `.env` with
+from the internet when Jupyter or a notebook starts, so the first start can
+take a while. Code in a notebook can read every file in the project, also a `.env` with
 passwords, and your agent can run code there: keep passwords out of the
 project's folder. To get Julia with JuMP and Ipopt instead, type:
 

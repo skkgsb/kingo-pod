@@ -3,12 +3,16 @@
 package apps_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 // mnist is a first neural network as a course's notebook builds it (part
@@ -77,6 +81,40 @@ func TestJupyterVariantInPodman(t *testing.T) {
 	}
 	// it waits for a kernel that is starting (parts 7e, 7f), as in Jupyter
 	mcpPatched(t, w, jup)
+	// the path that AGENTS.md teaches the agents (project/files.go): Jupyter
+	// begins one folder above notebooks/, in both images without the
+	// project's packages
+	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('from the student')")), 0o644)
+	agentInNotebook(t, w, c, "http://127.0.0.1:10928", "work/week-1.ipynb", "from the student")
+}
+
+// agentInNotebook opens the notebook at path in the Jupyter of c at url, as
+// the agent does over jupyter-mcp, and runs its first cell, which prints
+// want.
+func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
+	t.Helper()
+	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := sec.Get("jupyter", "token")
+	code, session, out := mcpCallAt(url, token, "", mcpInit)
+	if code != 200 {
+		t.Fatalf("jupyter-mcp: %d %.500s", code, out)
+	}
+	mcpCallAt(url, token, session, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	for i, call := range []string{
+		fmt.Sprintf(`{"name":"use_notebook","arguments":{"notebook_path":%q,"notebook_name":"agents"}}`, path),
+		`{"name":"execute_cell","arguments":{"cell_index":0,"timeout":60}}`,
+	} {
+		code, _, out = mcpCallAt(url, token, session, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, 2+i, call))
+		if code != 200 || strings.Contains(out, `"isError":true`) {
+			t.Errorf("%s: %d %.1000s", call, code, out)
+		}
+	}
+	if !strings.Contains(out, want) {
+		t.Errorf("the cell in %s: %.1000s", path, out)
+	}
 }
 
 // Jupyter in a project of the student's own (part J2 of the plan of 30 Dec
@@ -149,6 +187,15 @@ except OSError as e:
 	if err := os.WriteFile(result, nil, 0o644); err != nil {
 		t.Errorf("the student cannot change a file that a notebook made: %v", err)
 	}
+
+	// the agent over jupyter-mcp, by the notebook's path in the project
+	l, err := project.Load(w.places.ProjectsFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := l.Find(dir, w.home)
+	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "import humanize; print(humanize.intcomma(98765))")), 0o644)
+	agentInNotebook(t, w, p.AppsName(), fmt.Sprintf("http://127.0.0.1:%d", 8888+p.Apps.Offset), "notebooks/week-1.ipynb", "98,765")
 
 	list(`"humanize", "tabulate"`)
 	if out := run("import tabulate; print('tabulate', tabulate.__version__)"); !strings.Contains(out, "tabulate 0.") {

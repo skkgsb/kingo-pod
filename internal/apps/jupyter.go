@@ -55,9 +55,6 @@ func init() {
 		// jupyter-mcp-server's extension: "Jupyter's identity provider still
 		// authenticates the incoming MCP request" (its docs)
 		mcp: struct{ path, tokenVar string }{"/mcp", "JUPYTER_TOKEN"},
-		setUp: func(ctx context.Context, m *Manager, c Course, _ *Secrets, _ func() error) error {
-			return m.projectPackages(ctx, c)
-		},
 		// n8n's MCP Client nodes send the token as "Authorization: Bearer"
 		// (credential httpBearerAuth, n8n 2.47.7,
 		// nodes-langchain/nodes/mcp/shared), which Jupyter's identity
@@ -87,7 +84,9 @@ func init() {
 // not in front of their first notebook. Each kernel does the same before it
 // starts (images/jupyter-uv-project-packages/packages), so a failure here,
 // as without the internet, is only said: that notebook's first cell says
-// why. Nothing to do takes about a second.
+// why. Only for a Jupyter that Up started: in one that ran on, a notebook
+// may be at work, and new packages under it would mix with those it has in
+// memory (code review of J2). Nothing to do takes about a second.
 func (m *Manager) projectPackages(ctx context.Context, c Course) error {
 	if c.Variants["jupyter"] != ProjectPackages {
 		return nil

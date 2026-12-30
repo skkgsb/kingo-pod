@@ -582,7 +582,7 @@ func appsSection(ap *Apps) string {
 		if ap.ProjectPackages {
 			b.WriteString("- A notebook has the packages of the project, as you have them: those of `pyproject.toml` and `uv.lock`. For a new one, run `uv add <package>` (`uv init --bare` first if there is no `pyproject.toml`), then `restart_notebook`, and run the notebook's cells again. A package that the student installed with `%pip` is only in Jupyter, until you add it. Jupyter sees the whole project, read-only but for `notebooks/`: name a notebook by its path in the project, such as `notebooks/week-1.ipynb`, and in it a file by its path from there, such as `../course-material/sales.csv`.\n")
 		} else {
-			b.WriteString("- Jupyter's packages are its own, not those of the project's `pyproject.toml`. It sees only `notebooks/`, so name a notebook by its path in there, such as `week-1.ipynb`.\n")
+			b.WriteString("- Jupyter's packages are its own, not those of the project's `pyproject.toml`. It sees only `notebooks/`, as `work/`, so name a notebook there `work/week-1.ipynb`.\n")
 		}
 		b.WriteString("- Work in a notebook with `use_notebook` and then `insert_execute_code_cell` or `execute_cell`. `execute_code` saves nothing, and until a cell of the notebook has run, it runs in another kernel than the notebook's.\n")
 		if slices.Contains(names, "n8n") {

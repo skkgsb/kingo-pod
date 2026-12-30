@@ -495,7 +495,12 @@ const n8nURL, langflowURL, qdrantURL, jupyterURL = "http://127.0.0.1:7706", "htt
 // none) and the session; it returns the status, the session the server
 // named, and the answer, JSON or a stream of events.
 func mcpCall(token, session, body string) (int, string, string) {
-	req, _ := http.NewRequest("POST", jupyterURL+"/mcp", strings.NewReader(body))
+	return mcpCallAt(jupyterURL, token, session, body)
+}
+
+// mcpCallAt is mcpCall to the Jupyter at url.
+func mcpCallAt(url, token, session, body string) (int, string, string) {
+	req, _ := http.NewRequest("POST", url+"/mcp", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if token != "" {
