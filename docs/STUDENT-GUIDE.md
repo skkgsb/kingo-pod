@@ -694,6 +694,7 @@ n8n and Langflow.](img/student-project-folder.svg)
 |---|---|
 | your own files | your work. kingo-pod keeps them in git, with a commit before and after each session |
 | `course-material/` | what your course brings: workbooks, data, slides. It is read only: copy a file to another folder before you change it |
+| `notebooks/` | your notebooks in Jupyter, and those your course brings. You can change them all |
 | `files-for-apps/` | files that n8n and Langflow can read and write |
 | `ai-briefing/` | what the agent reads at each start. `from-kingo-pod/` is the course's, and kingo-pod replaces it with each new version. Put your team's own briefing into `team/` |
 | `ai-skills/` | skills for the agent: `from-kingo-pod/` from the course, `team/` your own |
@@ -778,6 +779,11 @@ kingo-pod asks whether there is a new version, puts in the new files, and
 shows what is new. If you changed a file of the course, kingo-pod keeps your
 version in the folder `kingo-saved/` of your project. A new version that
 brings new apps waits for `kp update`, which saves your project first.
+
+**Your notebooks stay as they are.** If you changed or ran a notebook of
+the course, the new one comes beside it in `notebooks/`, for example as
+`week-3 (course v1.1.0).ipynb`. To start a notebook from the beginning,
+give yours another name: the next `kpc` brings the course's again.
 
 **Old versions of the apps go by themselves.** Once the apps run in their
 new versions, kingo-pod deletes the old ones from Podman and says so. It
