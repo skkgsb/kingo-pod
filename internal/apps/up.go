@@ -749,6 +749,9 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 			}
 		}
 	}
+	if a.Project != "" {
+		args = append(args, "-v", c.Dir+":"+a.Project+":ro")
+	}
 	if name, inside, ok := strings.Cut(a.Folder, ":"); ok {
 		args = append(args, "-v", filepath.Join(c.Dir, name)+":"+inside)
 	}

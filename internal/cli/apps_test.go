@@ -147,7 +147,7 @@ func (f *fakePodman) images() string {
 	for ref := range f.pulled {
 		add(ref)
 	}
-	for _, variants := range []map[string]string{nil, {"jupyter": "ml"}} {
+	for _, variants := range []map[string]string{nil, {"jupyter": "ml"}, {"jupyter": apps.ProjectPackages}} {
 		c := apps.Course{On: apps.All(), From: apps.Latest(), Variants: variants}
 		for _, name := range c.Names() {
 			if img, err := c.Image(name); err == nil && !f.noImages {

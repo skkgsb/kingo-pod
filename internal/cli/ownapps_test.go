@@ -269,7 +269,7 @@ func TestChooseOwnApps(t *testing.T) {
 		return p.Apps
 	}
 	r := l.run("", "projects", "apps", dir)
-	if r.code != 0 || r.out != "The project thesis has no apps.\nIt can have: n8n, langflow, qdrant, cloudbeaver, jupyter, metabase, hermes.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n" {
+	if r.code != 0 || r.out != "The project thesis has no apps.\nIt can have: n8n, langflow, qdrant, cloudbeaver, jupyter (or jupyter:julia, jupyter:ml), metabase, hermes.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n" {
 		t.Errorf("none yet: %d %q %s", r.code, r.out, r.err)
 	}
 	r = l.run("", "projects", "apps", "add", "Qdrant", "n8n", dir)
@@ -331,6 +331,67 @@ func TestChooseOwnApps(t *testing.T) {
 	}
 	if r := l.run("", "projects", "apps", "remove", "n8n", dir); r.code != 0 || own(dir) != nil {
 		t.Errorf("without data: %d %s %+v", r.code, r.err, own(dir))
+	}
+}
+
+// Jupyter in a project of the student's own has the project's packages;
+// the student can choose one with its own packages by name, and a Jupyter
+// that is there stays as it is (Frank, 30 Dec 2026).
+func TestOwnJupyter(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir := newProject(t, l, "thesis")
+	add := func(app, variant, said string) {
+		t.Helper()
+		r := l.run("", "projects", "apps", "add", app, dir)
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		if r.code != 0 || !strings.HasPrefix(r.out, said) || p.Apps == nil || p.Apps.Variants["jupyter"] != variant {
+			t.Errorf("add %s: %d %q %s %+v", app, r.code, r.out, r.err, p.Apps)
+		}
+	}
+	other := "✓ From its next start, Jupyter in the project thesis has other packages.\n  Start them with: kp up"
+	add("jupyter", apps.ProjectPackages, "✓ The project thesis has these apps now: Jupyter, with PostgreSQL.\n")
+	if r := l.run("", "kpc"); r.code == 0 {
+		if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "then `restart_notebook`") {
+			t.Errorf("AGENTS.md:\n%s", agents)
+		}
+	}
+	add("Jupyter:julia", "", other)
+	if r := l.run("", "projects", "apps", dir); !strings.Contains(r.out, "jupyter (or jupyter:ml, jupyter:project-packages), metabase") {
+		t.Errorf("the ways from Julia: %s", r.out)
+	}
+	add("jupyter", "", "The project thesis has these apps already: Jupyter. Nothing changed.\n") // it stays as it is
+	add("n8n", "", "✓ The project thesis has these apps now: n8n, Jupyter, with PostgreSQL.\n")
+	add("jupyter:ml", "ml", other)
+	add("jupyter:"+apps.ProjectPackages, apps.ProjectPackages, other)
+	if r := l.run("", "projects", "apps", "add", "jupyter:gpu", dir); r.code == 0 || !strings.Contains(r.err, `kingo-pod has no "jupyter:gpu". The apps to choose are: n8n, langflow, qdrant, cloudbeaver, jupyter, jupyter:julia, jupyter:ml, metabase, hermes`) {
+		t.Errorf("an unknown variant: %d %s", r.code, r.err)
+	}
+	if r := l.run("", "projects", "apps", "add", "n8n:ml", dir); r.code == 0 {
+		t.Errorf("n8n has no variants: %s", r.out)
+	}
+	// away and back: as for a new one
+	if r := l.run("", "projects", "apps", "remove", "jupyter", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if p, _ := projects(t, l).Find(dir, l.places.Home); len(p.Apps.Variants) != 0 {
+		t.Errorf("without Jupyter: %+v", p.Apps)
+	}
+	add("jupyter", apps.ProjectPackages, "✓ The project thesis has these apps now: n8n, Jupyter")
+}
+
+// A Jupyter that an earlier kingo-pod gave the project stays the big one.
+func TestOwnJupyterOfBefore(t *testing.T) {
+	l := newLaptop(t)
+	l.podman = &fakePodman{}
+	dir := newProject(t, l, "thesis")
+	ownApps(t, l, dir, "jupyter")
+	if r := l.run("", "projects", "apps", "add", "qdrant", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	p, _ := projects(t, l).Find(dir, l.places.Home)
+	if len(p.Apps.On) != 2 || len(p.Apps.Variants) != 0 {
+		t.Errorf("%+v", p.Apps)
 	}
 }
 

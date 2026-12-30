@@ -47,6 +47,11 @@ repo = "ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist"
 tag = "2026-12-08-tf2.22.0-kingo6"
 digest = "sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc7"
 
+["2.0.0"."jupyter:project-packages"]
+repo = "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages"
+tag = "2026-12-30-kingo1"
+digest = "sha256:e59f57f8462d61d9ae526b8d35936865d14cc8263ff55f0982ee6ade8c43749c"
+
 ["2.0.0".mail]
 repo = "ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync"
 tag = "1.0.0-kingo6"

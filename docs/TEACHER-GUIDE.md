@@ -316,6 +316,7 @@ need Podman for apps; kingo-pod tells them how to get it.
 | `metabase` | charts and dashboards on the course's data | 1.1 GB |
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt) | 4.6 GB |
 | `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data | 3.4 GB |
+| `jupyter`, variant `project-packages` | notebooks in Python with the packages you list in the course's `pyproject.toml` | 0.5 GB and the packages |
 | `mail` | a mailbox for a mail assistant in n8n | 0.1 GB |
 | `hermes` | Hermes Agent: answers in Telegram, runs jobs at set times | 3.4 GB |
 

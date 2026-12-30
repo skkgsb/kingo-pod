@@ -1,6 +1,10 @@
 package apps
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +87,7 @@ func TestJupyterForN8n(t *testing.T) {
 func TestJupyterVariant(t *testing.T) {
 	c := Course{Name: "ml-2027", Offset: 2040, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
 		Variants: map[string]string{"jupyter": "ml"}}
-	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{"ml"}) {
+	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{"ml", ProjectPackages}) {
 		t.Errorf("variants of jupyter: %v", got)
 	}
 	if got := VariantsOf("2.0.0", "n8n"); got != nil {
@@ -118,6 +122,68 @@ func TestJupyterVariant(t *testing.T) {
 	access := AgentAccess(c, sec)
 	if access.Env["JUPYTER_URL"] != "http://127.0.0.1:10928" || access.MCP["jupyter"] != (MCP{URL: "http://127.0.0.1:10928/mcp", TokenVar: "JUPYTER_TOKEN"}) {
 		t.Errorf("the agent: %+v", access)
+	}
+}
+
+// runnerFunc is a Podman that only does or fails.
+type runnerFunc func(args []string) error
+
+func (f runnerFunc) Run(_ context.Context, _ io.Reader, _, _ io.Writer, args ...string) error {
+	return f(args)
+}
+
+// The variant project-packages sees the project read-only, with notebooks/
+// writable in it, and keeps the packages in a volume; the others see only
+// notebooks/ and have none. kp up gets the packages before a notebook asks
+// for them, and a failure stops nothing.
+func TestJupyterProjectPackages(t *testing.T) {
+	c := Course{Name: "py-2027", Offset: 2041, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
+		Variants: map[string]string{"jupyter": ProjectPackages}}
+	mounts := func(c Course) (out []string) {
+		args, _ := (&Manager{}).runArgs(c, c.Apps()[1], Secrets{}, true, map[string]string{"jupyter": "10.89.3.16"})
+		for i, arg := range args {
+			if arg == "-v" {
+				out = append(out, strings.ReplaceAll(args[i+1], c.Dir, "DIR"))
+			}
+		}
+		return out
+	}
+	if got := mounts(c); !slices.Equal(got, []string{"kingo-pod-py-2027-jupyter:/home/jovyan", "DIR:/home/jovyan/project:ro", "DIR/notebooks:/home/jovyan/project/notebooks"}) {
+		t.Errorf("mounts: %q", got)
+	}
+	plain := c
+	plain.Variants = nil
+	if got := mounts(plain); !slices.Equal(got, []string{"DIR/notebooks:/home/jovyan/work"}) {
+		t.Errorf("mounts without the variant: %q", got)
+	}
+
+	var said []string
+	var ran [][]string
+	fail := false
+	m := &Manager{Say: func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) },
+		Podman: runnerFunc(func(args []string) error {
+			ran = append(ran, args)
+			if fail {
+				return errors.New("no internet")
+			}
+			return nil
+		})}
+	setUp := appHooks["jupyter"].setUp
+	if err := setUp(t.Context(), m, plain, nil, nil); err != nil || ran != nil {
+		t.Errorf("without the variant: %v %q", err, ran)
+	}
+	if err := setUp(t.Context(), m, c, nil, nil); err != nil || len(ran) != 1 || !slices.Equal(ran[0], []string{"exec", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages"}) || said != nil {
+		t.Errorf("the packages: %v %q %q", err, ran, said)
+	}
+	fail = true
+	os.WriteFile(filepath.Join(c.Dir, "pyproject.toml"), nil, 0o644)
+	if err := setUp(t.Context(), m, c, nil, nil); err != nil || !slices.Equal(said, []string{"! Jupyter did not get the packages of pyproject.toml. A notebook starts all the same, and its first cell says why."}) {
+		t.Errorf("a failure: %v %q", err, said)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := setUp(ctx, m, c, nil, nil); err == nil || len(said) != 1 {
+		t.Errorf("Ctrl-C: %v %q", err, said)
 	}
 }
 

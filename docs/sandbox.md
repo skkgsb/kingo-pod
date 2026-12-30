@@ -179,6 +179,15 @@ locks on this page may not hold; NF1 and NF2 show two of them
       tried. Courses need custom components, so kingo-pod does not set
       `LANGFLOW_ALLOW_CUSTOM_COMPONENTS=false` (Frank, 13 Dec 2026), and
       that switch has been got around too.
+    - Jupyter: code in a notebook runs in Jupyter's container, outside the
+      agent's sandbox and with the internet, and the agent runs code there
+      through jupyter-mcp; so can a workflow in n8n, with the credential
+      jupyter. In the variant `project-packages`, which a project of the
+      student's own gets, that container sees the whole project, read-only
+      but for `notebooks/`: so also the files that the agent's own rules
+      keep from it, such as `.env`, and code there can send them anywhere.
+      The other two see only `notebooks/`. A package of the project's list
+      is code of others, and runs there too.
     - The mails of an own mailbox (`kp mailbox setup --own`). The role
       `agent` loses the mail tables while they hold an own mailbox's
       mails (`ownMailSQL` in `internal/apps/mail.go`), but three logins

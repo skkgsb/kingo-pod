@@ -1,6 +1,21 @@
 package apps
 
-import "strings"
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// ProjectPackages is the variant of Jupyter whose notebooks have the
+// packages of the project: those of its pyproject.toml and uv.lock, the
+// list that the agent's uv keeps too (plan of 30 Dec 2026; Frank: "ja, es
+// geht ja gerade darum dass mit kp und claude zu verbinden"). It sees the
+// whole project, read-only, because uv needs the list as it is now, and so
+// that a path such as ../course-material/sales.csv is the same for the
+// agent and in a notebook.
+const ProjectPackages = "project-packages"
 
 // Jupyter, for the course's optimization (plan of step 6, part 6f):
 // notebooks in Python and Julia, in the project's notebooks/, with a token
@@ -40,6 +55,9 @@ func init() {
 		// jupyter-mcp-server's extension: "Jupyter's identity provider still
 		// authenticates the incoming MCP request" (its docs)
 		mcp: struct{ path, tokenVar string }{"/mcp", "JUPYTER_TOKEN"},
+		setUp: func(ctx context.Context, m *Manager, c Course, _ *Secrets, _ func() error) error {
+			return m.projectPackages(ctx, c)
+		},
 		// n8n's MCP Client nodes send the token as "Authorization: Bearer"
 		// (credential httpBearerAuth, n8n 2.47.7,
 		// nodes-langchain/nodes/mcp/shared), which Jupyter's identity
@@ -62,4 +80,27 @@ func init() {
 		// logged in already (Jupyter's ?token=)
 		open: func(sec Secrets) string { return "/lab?token=" + sec.Get("jupyter", "token") },
 	}
+}
+
+// projectPackages gets the packages of the project into Jupyter (its
+// variant ProjectPackages) while the student waits for the apps anyway,
+// not in front of their first notebook. Each kernel does the same before it
+// starts (images/jupyter-uv-project-packages/packages), so a failure here,
+// as without the internet, is only said: that notebook's first cell says
+// why. Nothing to do takes about a second.
+func (m *Manager) projectPackages(ctx context.Context, c Course) error {
+	if c.Variants["jupyter"] != ProjectPackages {
+		return nil
+	}
+	what := "Python for Jupyter"
+	if _, err := os.Stat(filepath.Join(c.Dir, "pyproject.toml")); err == nil {
+		what = "the packages of pyproject.toml for Jupyter"
+	}
+	slow := time.AfterFunc(3*time.Second, func() { m.say("kingo-pod is getting %s …", what) })
+	_, err := output(ctx, m.Podman, nil, "exec", c.Container("jupyter"), "/opt/kingo/packages")
+	slow.Stop()
+	if err != nil && ctx.Err() == nil {
+		m.say("! Jupyter did not get %s. A notebook starts all the same, and its first cell says why.", strings.TrimSuffix(what, " for Jupyter"))
+	}
+	return ctx.Err()
 }

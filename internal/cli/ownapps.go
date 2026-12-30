@@ -51,7 +51,7 @@ func ownSpec(p *project.Project) *course.Spec {
 	if p.Course != "" || p.AppsName() == "" || len(ownOn(p)) == 0 {
 		return nil
 	}
-	return &course.Spec{PortOffset: p.Apps.Offset, Apps: course.Apps{On: p.Apps.On, From: p.Apps.From}}
+	return &course.Spec{PortOffset: p.Apps.Offset, Apps: course.Apps{On: p.Apps.On, From: p.Apps.From, Variants: p.Apps.Variants}}
 }
 
 // ownName is p's name where its apps are its own (apps.Course.Shown), ""
@@ -85,7 +85,8 @@ func briefApps(p *project.Project, spec *course.Spec) *project.Apps {
 	if spec == nil || !spec.HasApps() {
 		return nil
 	}
-	return &project.Apps{On: spec.Apps.On, Course: p.Course != "", Rights: rightsIn(p, spec), MetabaseAI: metabaseAIIn(p.MetabaseAI, spec)}
+	return &project.Apps{On: spec.Apps.On, Course: p.Course != "", Rights: rightsIn(p, spec), MetabaseAI: metabaseAIIn(p.MetabaseAI, spec),
+		ProjectPackages: spec.Apps.Variants["jupyter"] == apps.ProjectPackages}
 }
 
 // appsShown is what the student reads for the name of apps
@@ -136,7 +137,11 @@ func (a *App) ownAppsCmd() *cobra.Command {
 	add := &cobra.Command{
 		Use:   "add <app>... [<folder>]",
 		Short: "give a project of your own more apps",
-		Args:  cobra.MinimumNArgs(1),
+		Long: "Gives a project without a course more apps. The notebooks of its Jupyter have\n" +
+			"the packages of the project: those of pyproject.toml, which your agent uses too.\n" +
+			"To get Julia with JuMP and Ipopt instead, add jupyter:julia, and for TensorFlow\n" +
+			"with the MNIST data jupyter:ml. These two bring their own packages.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.changeOwnApps(c.Context(), args, giveKey, func(had, names []string) []string { return append(slices.Clone(had), names...) })
 		},
@@ -236,38 +241,90 @@ func (a *App) writeOwnApps(p *project.Project) {
 	} else {
 		fmt.Fprintf(a.Out, "The project %s has no apps.\n", p.Name)
 	}
-	fmt.Fprintf(a.Out, "It can have: %s.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n", strings.Join(ownChoosable(ownVersions(p)), ", "))
+	can := ownChoosable(ownVersions(p))
+	for i, name := range can {
+		now := ownVariant(ownVersions(p), name)
+		if slices.Contains(ownOn(p), name) {
+			now = p.Apps.Variants[name]
+		}
+		if others := otherVariants(ownVersions(p), name, now); len(others) > 0 {
+			can[i] += " (or " + strings.Join(others, ", ") + ")"
+		}
+	}
+	fmt.Fprintf(a.Out, "It can have: %s.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n", strings.Join(can, ", "))
 }
 
-// appArgs are the apps that args name, by name or label, and the folder
+// ownVariant is the variant of the app that a project of the student's own
+// gets with the versions from when the student names none.
+func ownVariant(from, name string) string {
+	app, _ := apps.Lookup(name)
+	if slices.Contains(apps.VariantsOf(from, name), app.Own) {
+		return app.Own
+	}
+	return ""
+}
+
+// otherVariants are the ways to choose the app with other packages than
+// those of its variant now, as the student types them: "jupyter:julia",
+// "jupyter:ml".
+func otherVariants(from, name, now string) (out []string) {
+	app, _ := apps.Lookup(name)
+	if now != "" && app.Plain != "" {
+		out = append(out, name+":"+app.Plain)
+	}
+	for _, v := range apps.VariantsOf(from, name) {
+		if v != now {
+			out = append(out, name+":"+v)
+		}
+	}
+	return out
+}
+
+// appArgs are the apps that args name, by name or label, the variants they
+// name, by app ("jupyter:ml"; "" for the app without one), and the folder
 // after them.
-func (a *App) appArgs(args []string) (names, folder []string, err error) {
+func (a *App) appArgs(args []string) (names []string, variants map[string]string, folder []string, err error) {
 	can := ownChoosable(apps.Latest())
+	variants = map[string]string{}
 	for i, arg := range args {
+		said, variant, named := strings.Cut(arg, ":")
 		at := slices.IndexFunc(apps.All(), func(name string) bool {
 			app, _ := apps.Lookup(name)
-			return strings.EqualFold(arg, name) || strings.EqualFold(arg, app.Label)
+			return strings.EqualFold(said, name) || strings.EqualFold(said, app.Label)
 		})
 		switch {
 		case at >= 0 && slices.Contains(can, apps.All()[at]):
-			names = append(names, apps.All()[at])
+			name := apps.All()[at]
+			names = append(names, name)
+			if !named {
+				continue
+			}
+			app, _ := apps.Lookup(name)
+			switch {
+			case app.Plain != "" && variant == app.Plain:
+				variants[name] = ""
+			case slices.Contains(apps.VariantsOf(apps.Latest(), name), variant):
+				variants[name] = variant
+			default:
+				return nil, nil, nil, usageError{fmt.Sprintf("kingo-pod has no %q. The apps to choose are: %s", arg, strings.Join(slices.Insert(can, slices.Index(can, name)+1, otherVariants(apps.Latest(), name, ownVariant(apps.Latest(), name))...), ", "))}
+			}
 		case at >= 0 && apps.All()[at] == "mail":
-			return nil, nil, errors.New("Mail comes only with a course, because it reads the course's files")
+			return nil, nil, nil, errors.New("Mail comes only with a course, because it reads the course's files")
 		case at >= 0:
-			return nil, nil, fmt.Errorf("%s comes along by itself. The apps to choose are: %s", arg, strings.Join(can, ", "))
+			return nil, nil, nil, fmt.Errorf("%s comes along by itself. The apps to choose are: %s", arg, strings.Join(can, ", "))
 		case i > 0 && i == len(args)-1 && (strings.ContainsAny(arg, "/~") || isDir(a.full(arg))):
 			folder = args[i:]
 		default:
-			return nil, nil, usageError{fmt.Sprintf("kingo-pod has no app %q. The apps to choose are: %s", arg, strings.Join(can, ", "))}
+			return nil, nil, nil, usageError{fmt.Sprintf("kingo-pod has no app %q. The apps to choose are: %s", arg, strings.Join(can, ", "))}
 		}
 	}
-	return names, folder, nil
+	return names, variants, folder, nil
 }
 
 // changeOwnApps is kp projects apps add and remove: change makes the new
 // list of apps from the one the project has and the names in args.
 func (a *App) changeOwnApps(ctx context.Context, args []string, giveKey bool, change func(had, names []string) []string) error {
-	names, folder, err := a.appArgs(args)
+	names, variants, folder, err := a.appArgs(args)
 	if err != nil {
 		return err
 	}
@@ -284,11 +341,14 @@ func (a *App) changeOwnApps(ctx context.Context, args []string, giveKey bool, ch
 			app, _ := apps.Lookup(name)
 			return fmt.Errorf("%s has the app versions of kingo-pod %s, which have no %s. Get newer ones first: kp projects apps update %s", p.Name, ownVersions(p), app.Label, quoteArg(a.short(p.Dir)))
 		}
+		if v := variants[name]; v != "" && !slices.Contains(apps.VariantsOf(ownVersions(p), name), v) {
+			return fmt.Errorf("%s has the app versions of kingo-pod %s, which have no %s:%s. Get newer ones first: kp projects apps update %s", p.Name, ownVersions(p), name, v, quoteArg(a.short(p.Dir)))
+		}
 	}
 	if !giveKey {
 		names = nil
 	}
-	added, err := a.setOwnApps(ctx, l, p, on, names)
+	added, err := a.setOwnApps(ctx, l, p, on, variants, names)
 	if err != nil || !added {
 		return err
 	}
@@ -315,27 +375,32 @@ func (a *App) tickOwnApps(ctx context.Context, l *project.List, p *project.Proje
 	var list []choice
 	for _, name := range ownChoosable(from) {
 		app, _ := apps.Lookup(name)
-		list = append(list, choice{fmt.Sprintf("%-*s %-36s %s", labelWidth, app.Label, app.About, size(ownNeed(from, name), 1e9)), name})
+		variant := ownVariant(from, name)
+		if slices.Contains(ownOn(p), name) {
+			variant = p.Apps.Variants[name]
+		}
+		list = append(list, choice{fmt.Sprintf("%-*s %-36s %s", labelWidth, app.Label, app.About, size(ownNeed(from, name, variant), 1e9)), name})
 	}
 	on, err := a.chooseSome(fmt.Sprintf("Which apps should %s have? PostgreSQL always comes along.", p.Name), list, ownOn(p))
 	if err != nil {
 		return false, err
 	}
-	return a.setOwnApps(ctx, l, p, on, nil)
+	return a.setOwnApps(ctx, l, p, on, nil, nil)
 }
 
-// ownNeed is what the images of the app name take on the disk, with those
-// that come along with it, without PostgreSQL's.
-func ownNeed(from, name string) uint64 {
-	c := apps.Course{On: []string{name}, From: from}
+// ownNeed is what the images of the app name, in its variant, take on the
+// disk, with those that come along with it, without PostgreSQL's.
+func ownNeed(from, name, variant string) uint64 {
+	c := apps.Course{On: []string{name}, From: from, Variants: map[string]string{name: variant}}
 	return c.DiskNeed(slices.DeleteFunc(c.Names(), func(name string) bool { return name == "postgres" }))
 }
 
 // setOwnApps gives p the apps on, in kingo-pod's list at once, stops those
-// it no longer has, and says so. give are apps that get the project's keys
-// without a question (askOwnKey). added: p has an app that it did not
-// have before.
-func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Project, on, give []string) (added bool, err error) {
+// it no longer has, and says so. variants are those the student named; an
+// app that is new gets ownVariant, and one that p had stays as it is. give
+// are apps that get the project's keys without a question (askOwnKey).
+// added: p has an app, or a variant, that it did not have before.
+func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Project, on []string, variants map[string]string, give []string) (added bool, err error) {
 	had, want := slices.Clone(ownOn(p)), []string{}
 	for _, name := range apps.All() { // each once, in the order they start
 		if slices.Contains(on, name) {
@@ -354,7 +419,23 @@ func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Projec
 		}
 		p.Apps = &project.OwnApps{From: apps.Latest(), Offset: offset}
 	}
-	p.Apps.On = want
+	var other []string // the apps p had, now with other packages
+	chosen := map[string]string{}
+	for _, app := range want {
+		v, named := variants[app]
+		switch {
+		case slices.Contains(had, app) && !named:
+			v = p.Apps.Variants[app]
+		case slices.Contains(had, app) && v != p.Apps.Variants[app]:
+			other = append(other, app)
+		case !named:
+			v = ownVariant(p.Apps.From, app)
+		}
+		if v != "" {
+			chosen[app] = v
+		}
+	}
+	p.Apps.On, p.Apps.Variants = want, chosen
 	p.Apps.Keys = slices.DeleteFunc(p.Apps.Keys, func(app string) bool { return !slices.Contains(want, app) })
 	if slices.Contains(want, "hermes") && p.Apps.Hermes == "" {
 		p.Apps.Hermes = a.hermesFolder(l, p)
@@ -384,14 +465,20 @@ func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Projec
 	gone := slices.ContainsFunc(had, func(app string) bool { return !slices.Contains(want, app) })
 	switch {
 	case !added && !gone:
+		if len(other) > 0 {
+			fmt.Fprintf(a.Out, "✓ From its next start, %s in the project %s has other packages.\n", labelsOf(other), p.Name)
+		}
 		if len(keyed) > 0 {
 			fmt.Fprintf(a.Out, "✓ From its next start, %s uses the project's key.\n", labelsOf(keyed))
-		} else if len(want) == 0 {
+		}
+		switch {
+		case len(other)+len(keyed) > 0:
+		case len(want) == 0:
 			fmt.Fprintf(a.Out, "The project %s has no apps. Nothing changed.\n", p.Name)
-		} else {
+		default:
 			fmt.Fprintf(a.Out, "The project %s has these apps already: %s. Nothing changed.\n", p.Name, labelsOf(want))
 		}
-		return false, nil
+		return len(other) > 0, nil
 	case len(want) > 0:
 		fmt.Fprintf(a.Out, "✓ The project %s has these apps now: %s, with PostgreSQL.\n", p.Name, labelsOf(want))
 	default:
@@ -400,7 +487,7 @@ func (a *App) setOwnApps(ctx context.Context, l *project.List, p *project.Projec
 	if gone {
 		a.dropOwnApps(ctx, p)
 	}
-	return added, nil
+	return added || len(other) > 0, nil
 }
 
 // dropOwnApps stops the containers of the apps that p no longer has. When
@@ -473,7 +560,7 @@ func getsKeys(p *project.Project, app string) bool {
 // how they do.
 func (a *App) offerStart(ctx context.Context, p *project.Project) error {
 	if a.interactive() {
-		c := apps.Course{On: p.Apps.On, From: p.Apps.From}
+		c := apps.Course{On: p.Apps.On, From: p.Apps.From, Variants: p.Apps.Variants}
 		yes, err := a.confirmAsked("Start them now?", fmt.Sprintf("kingo-pod downloads what is not on this laptop yet, all together about %s. The apps run in Podman.", size(c.DiskNeed(c.Names()), 1e9)))
 		if err != nil {
 			return err

@@ -579,6 +579,12 @@ func appsSection(ap *Apps) string {
 	}
 	if slices.Contains(names, "jupyter") {
 		b.WriteString("- Jupyter: your MCP server `jupyter` (jupyter-mcp) works in the student's notebooks, which are `notebooks/` of the project. Code you run there runs outside your sandbox, as the role `agent` in PostgreSQL.\n")
+		if ap.ProjectPackages {
+			b.WriteString("- A notebook has the packages of the project, as you have them: those of `pyproject.toml` and `uv.lock`. For a new one, run `uv add <package>` (`uv init --bare` first if there is no `pyproject.toml`), then `restart_notebook`, and run the notebook's cells again. A package that the student installed with `%pip` is only in Jupyter, until you add it. Jupyter sees the whole project, read-only but for `notebooks/`: name a notebook by its path in the project, such as `notebooks/week-1.ipynb`, and in it a file by its path from there, such as `../course-material/sales.csv`.\n")
+		} else {
+			b.WriteString("- Jupyter's packages are its own, not those of the project's `pyproject.toml`. It sees only `notebooks/`, so name a notebook by its path in there, such as `week-1.ipynb`.\n")
+		}
+		b.WriteString("- Work in a notebook with `use_notebook` and then `insert_execute_code_cell` or `execute_cell`. `execute_code` saves nothing, and until a cell of the notebook has run, it runs in another kernel than the notebook's.\n")
 		if slices.Contains(names, "n8n") {
 			b.WriteString("- n8n runs code in Jupyter too: an MCP Client node, or the MCP Client Tool of an AI Agent, with the endpoint `$N8N_JUPYTER_MCP_URL` and the credential `" + apps.CredJupyter + "` (Bearer Auth). The skill /use-the-apps has a node to copy.\n")
 		}
@@ -681,7 +687,7 @@ If Jupyter is among the apps, n8n has the credential ` + "`" + apps.CredJupyter 
  "credentials": {"httpBearerAuth": {"id": "<its ID>", "name": "` + apps.CredJupyter + `"}}}
 ` + "```" + `
 
-- ` + "`execute_code`" + ` saves nothing in a notebook. It runs in the kernel of the notebook last chosen with ` + "`use_notebook`" + `, by a workflow or by you, else in a kernel of its own; workflows and you share that kernel and its variables. ` + "`use_notebook`" + ` and ` + "`execute_cell`" + ` work in a notebook. Your own MCP server ` + "`jupyter`" + ` has the same tools: try one there first.
+- ` + "`execute_code`" + ` saves nothing in a notebook. It runs in the kernel of the notebook last chosen with ` + "`use_notebook`" + `, by a workflow or by you, once a cell of that notebook has run, else in a kernel of its own; workflows and you share that kernel and its variables. ` + "`use_notebook`" + ` and ` + "`execute_cell`" + ` work in a notebook. Your own MCP server ` + "`jupyter`" + ` has the same tools: try one there first.
 - For an AI Agent, the node is the MCP Client Tool (` + "`@n8n/n8n-nodes-langchain.mcpClientTool`" + `) with the same address and credential.
 - Code from n8n runs in Jupyter as the role ` + "`agent`" + ` of PostgreSQL, which has fewer rights than n8n's own.
 
