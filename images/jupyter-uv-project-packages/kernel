@@ -1,0 +1,17 @@
+#!/bin/sh
+# Jupyter's kernel python3 (kernel.json): Python with the packages of the
+# project. $1 is Jupyter's connection file. When the packages do not come,
+# as without the internet, the notebook starts all the same, with those from
+# before or with none, and its first cell says why (startup.py).
+set -eu
+mkdir -p "$HOME/.cache/kingo-pod"
+said=$(mktemp "$HOME/.cache/kingo-pod/packages-XXXXXX")
+if /opt/kingo/packages 2>"$said"; then
+  rm -f "$said"
+else
+  cat "$said" >&2
+  export KINGO_PACKAGES_PROBLEM="$said"
+fi
+python=$UV_PROJECT_ENVIRONMENT/bin/python
+"$python" -c 'import ipykernel' 2>/dev/null || python=/opt/venv/bin/python
+exec "$python" -m ipykernel_launcher -f "$1"

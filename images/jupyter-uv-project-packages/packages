@@ -1,0 +1,25 @@
+#!/bin/sh
+# Gives the notebooks the packages of the project: those of its uv.lock, or
+# of its pyproject.toml when it has no uv.lock, in ~/.venv. kingo-pod runs it
+# when the apps start, and the kernel before each start, when most often
+# there is nothing to do. The project is read only here, so nothing in it
+# changes. What %pip install brought stays (--inexact).
+set -eu
+project=${KINGO_PROJECT:-$HOME/project}
+python=$UV_PROJECT_ENVIRONMENT/bin/python
+
+if [ -f "$project/uv.lock" ]; then
+  uv sync --frozen --inexact --no-install-project --project "$project"
+elif [ -f "$project/pyproject.toml" ]; then
+  # uv would write the uv.lock beside it: so from a copy
+  list=$HOME/.cache/kingo-pod/list
+  mkdir -p "$list"
+  cp "$project/pyproject.toml" "$list/pyproject.toml"
+  uv sync --inexact --no-install-project --project "$list"
+elif [ ! -x "$python" ]; then
+  uv venv "$UV_PROJECT_ENVIRONMENT"
+fi
+
+# what the kernel itself needs: as in Jupyter, unless the project has its own
+"$python" -c 'import ipykernel, pip' 2>/dev/null ||
+  uv pip install --python "$python" "ipykernel==$(/opt/venv/bin/python -c 'import ipykernel; print(ipykernel.__version__)')" pip

@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""The container as kingo-pod starts it, with a project on this machine:
+
+  whole.py <image> packages     the packages of a course in marketing, and all
+                                that can go wrong with the list
+  whole.py <image> tensorflow   a first neural network, from the list too
+
+Needs Podman without root, and uv, which plays the agent's. KEEP=1 leaves the
+container and the project for a look."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+IMAGE, PART = sys.argv[1:]
+NAME, PORT, TOKEN = f"jupyter-packages-{PART}", {"packages": 3401, "tensorflow": 3402}[PART], "made-up-token"
+bad, session = [], {}
+
+
+def run(*args, check=True, **more):
+    r = subprocess.run([str(a) for a in args], capture_output=True, text=True, **more)
+    if check and r.returncode:
+        raise SystemExit(f"{' '.join(map(str, args))[:200]}: {r.stdout[-1500:]} {r.stderr[-3000:]}")
+    return r
+
+
+def ok(what, right, more=""):
+    print(("ok      " if right else "NOT OK  ") + what + (f"\n{more}" if more and not right else ""), flush=True)
+    if not right:
+        bad.append(what)
+
+
+def note(text):
+    print("        " + text, flush=True)
+
+
+def uv(*args):
+    run("uv", *args, cwd=project)
+
+
+def http(method, path, body=None, **headers):
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data, {"Authorization": f"token {TOKEN}", "Content-Type": "application/json", **headers}, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=600) as r:
+            if r.headers.get("Mcp-Session-Id"):
+                session["Mcp-Session-Id"] = r.headers["Mcp-Session-Id"]
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+    except OSError as e:  # it is starting
+        return 0, str(e)
+
+
+def away(volume=True):
+    run("podman", "rm", "-f", "-t", "5", NAME, check=False)
+    if volume:
+        run("podman", "volume", "rm", "-f", NAME, check=False)
+
+
+def start(*more, packages=True):
+    """A new container on the same volume, as after kp update."""
+    away(volume=False)
+    run("podman", "run", "-d", "--name", NAME, "-p", f"127.0.0.1:{PORT}:8888", "--userns", "keep-id:uid=1000,gid=100",
+        "-v", f"{NAME}:/home/jovyan", "-v", f"{project}:/home/jovyan/project:ro", "-v", f"{project}/notebooks:/home/jovyan/project/notebooks",
+        "-e", f"JUPYTER_TOKEN={TOKEN}", *more, IMAGE)
+    began = time.time()
+    while "--network" not in more and http("GET", "/api")[0] != 200:
+        if time.time() > began + 60:
+            raise SystemExit("Jupyter does not answer:\n" + run("podman", "logs", NAME, check=False).stderr[-3000:])
+        time.sleep(0.3)
+    if packages:
+        began = time.time()
+        r = run("podman", "exec", NAME, "/opt/kingo/packages", check=False)
+        return r, time.time() - began
+
+
+# ---- the agent, over jupyter-mcp
+
+
+def mcp(method, params=None, notify=False):
+    body = {"jsonrpc": "2.0", "method": method, "params": params or {}} | ({} if notify else {"id": 1})
+    status, answer = http("POST", "/mcp", body, Accept="application/json, text/event-stream", **session)
+    if notify:
+        return {}
+    data = [line[5:] for line in answer.splitlines() if line.startswith("data:")] or [answer]
+    try:
+        return json.loads(data[-1])
+    except ValueError:
+        return {"error": f"{status} {answer[:500]}"}
+
+
+def tool(name, **arguments):
+    answer = mcp("tools/call", {"name": name, "arguments": arguments})
+    return "".join(c.get("text", "") for c in answer.get("result", {}).get("content", [])) or str(answer)
+
+
+def notebook(name, *cells):
+    """Runs a notebook from its folder, as Jupyter does, and gives what it
+    printed or the error."""
+    path = project / "notebooks" / f"{name}.ipynb"
+    path.write_text(json.dumps({"nbformat": 4, "nbformat_minor": 5, "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}},
+        "cells": [{"cell_type": "code", "id": f"c{n}", "metadata": {}, "outputs": [], "execution_count": None, "source": code} for n, code in enumerate(cells)]}))
+    r = run("podman", "exec", "-w", "/home/jovyan/project/notebooks", NAME, "/opt/venv/bin/jupyter", "nbconvert", "--to", "notebook", "--execute", "--allow-errors",
+        "--ExecutePreprocessor.startup_timeout=600", "--ExecutePreprocessor.timeout=600", "--stdout", path.name, check=False)
+    try:
+        cells = json.loads(r.stdout)["cells"]
+    except ValueError:
+        return r.stderr[-3000:]
+    return "\n".join(o.get("text") or f"{o.get('ename', '')} {o.get('evalue', '')}" if o["output_type"] != "display_data" else "<picture>" for c in cells for o in c["outputs"])
+
+
+def size(*what):
+    return run("podman", "exec", NAME, "sh", "-c", "du -smc " + " ".join(what) + " 2>/dev/null | tail -1 | cut -f1", check=False).stdout.strip() + " MB"
+
+
+with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
+    project = Path(folder) / "marketing"
+    for d in ("notebooks", "course-material"):
+        (project / d).mkdir(parents=True)
+    (project / "course-material" / "sales.csv").write_text("campaign,spent,sold\nmail,100,12\nsearch,300,31\nposter,200,19\nradio,400,42\n")
+    away()
+    note(f"the image: {int(run('podman', 'image', 'inspect', '--format', '{{.Size}}', IMAGE).stdout) // 10**6} MB")
+
+    if PART == "packages":
+        # a course's list, as a teacher makes it with uv
+        uv("init", "--bare", "--python", "3.13")
+        (project / "pyproject.toml").write_text(re.sub(r'requires-python = .*', 'requires-python = "==3.13.*"', (project / "pyproject.toml").read_text()))
+        uv("add", "-q", "pandas", "seaborn", "statsmodels", "scikit-learn", "lightgbm")
+        r, took = start()
+        ok("the packages of the list come", r.returncode == 0, r.stderr[-2000:])
+        note(f"it took {took:.0f} s; the packages {size('/home/jovyan/.venv')}, with uv's cache and Python {size('/home/jovyan')}")
+        r = run("podman", "exec", NAME, "/opt/kingo/packages", check=False)
+        ok("a second time there is nothing to do", r.returncode == 0 and "Installed" not in r.stderr, r.stderr)
+
+        said = notebook("campaigns", "import sys, pandas as pd, seaborn as sns, statsmodels.formula.api as smf, lightgbm, sklearn\nprint('Python', sys.version.split()[0], 'pandas', pd.__version__)",
+            "sales = pd.read_csv('../course-material/sales.csv')\nprint('slope', round(smf.ols('sold ~ spent', sales).fit().params['spent'], 3))",
+            "%matplotlib inline\nsns.scatterplot(sales, x='spent', y='sold');",
+            "sales.to_csv('result.csv', index=False)\nopen('../course-material/new.csv', 'w')")
+        agents = run("uv", "run", "-q", "python", "-c", "import pandas; print(pandas.__version__)", cwd=project).stdout.strip()
+        ok("a notebook has the packages, in the agent's version and the list's Python", f"pandas {agents}" in said and "Python 3.13." in said, said)
+        ok("it reads the course's files by the same path as the agent", "slope 0.1" in said, said)
+        ok("a chart comes", "<picture>" in said, said)
+        ok("it writes in notebooks/, as the student", (project / "notebooks/result.csv").exists() and (project / "notebooks/result.csv").stat().st_uid == os.getuid(), said)
+        ok("and nowhere else in the project", "Read-only file system" in said and not (project / "course-material/new.csv").exists(), said)
+        ok("the project has nothing of Jupyter's", {p.name for p in project.iterdir()} == {"notebooks", "course-material", "pyproject.toml", "uv.lock", ".venv"}, str(list(project.iterdir())))
+
+        # the agent adds a package, and restarts the kernel itself
+        status, page = http("GET", f"/lab?token={TOKEN}")
+        ok("JupyterLab opens", status == 200 and "jupyterlab" in page.lower(), f"{status} {page[:300]}")
+        answer = mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
+        ok("jupyter-mcp answers", "result" in answer, str(answer))
+        mcp("notifications/initialized", notify=True)
+        said = tool("use_notebook", notebook_path="notebooks/campaigns.ipynb", notebook_name="campaigns")
+        ok("the agent opens the student's notebook, by its path in the project", "campaigns" in said and "rror" not in said, said)
+        said = tool("execute_code", code="import humanize")
+        ok("a package that the list does not have", "ModuleNotFoundError" in said, said)
+        uv("add", "-q", "humanize")
+        said = tool("restart_notebook", notebook_name="campaigns")
+        said += tool("execute_code", code="import humanize, sys; print('humanize', humanize.__version__, sys.prefix)", timeout=120)
+        ok("after uv add and a restart it is there", "humanize 4" in said and "/home/jovyan/.venv" in said, said)
+
+        # what a student does by hand
+        said = notebook("by-hand", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__)")
+        ok("%pip install works, and says what it means", "tabulate 0" in said and "ask your agent" in said, said)
+        r, took = start("--network", "none")
+        said = notebook("offline", "import tabulate, humanize, pandas; print('all there')")
+        ok("a new container without the internet has them all", r.returncode == 0 and "all there" in said, r.stderr + said)
+
+        # what can go wrong with the list
+        start(packages=False)
+        good = (project / "pyproject.toml").read_text(), (project / "uv.lock").read_text()
+        (project / "uv.lock").unlink()
+        (project / "pyproject.toml").write_text(good[0].replace('"humanize', '"kingo-no-such-package",\n    "humanize'))
+        said = notebook("broken", "import pandas; print('it runs')")
+        ok("a broken list: the notebook runs, and its first cell says why", "it runs" in said and "did not get the packages" in said and "kingo-no-such-package" in said, said)
+        (project / "pyproject.toml").write_text(good[0])
+        said = notebook("no-lock", "import pandas; print('it runs')")
+        ok("a list without uv.lock works, and nothing is written beside it", said.strip() == "it runs" and not (project / "uv.lock").exists(), said)
+        (project / "pyproject.toml").write_text('[project]\nname = "marketing"\nversion = "1"\nrequires-python = "==3.12.*"\ndependencies = ["humanize"]\n')
+        said = notebook("another-python", "import sys, humanize; print(sys.version.split()[0])")
+        ok("another Python in the list is the notebook's", said.startswith("3.12."), said)
+        (project / "pyproject.toml").unlink()
+        away()
+        r, took = start()
+        said = notebook("no-list", "print('it runs')")
+        ok("a project without a list has a notebook too", r.returncode == 0 and said.strip() == "it runs", r.stderr + said)
+        away()
+        start("--network", "none", packages=False)
+        said = notebook("never-online", "print('it runs')")
+        ok("one that never had the internet too", "it runs" in said, said)
+
+    if PART == "tensorflow":
+        # the notebook of a first neural network, as in jupyter-tensorflow-mnist
+        (project / "pyproject.toml").write_text('''[project]
+name = "networks"
+version = "1"
+requires-python = "==3.13.*"
+dependencies = [
+    "tensorflow-cpu==2.22.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "tensorflow==2.22.0; sys_platform != 'linux' or platform_machine != 'x86_64'",
+]
+''')
+        uv("lock", "-q")
+        r, took = start("--memory", "2g")
+        ok("TensorFlow comes from the list", r.returncode == 0, r.stderr[-2000:])
+        note(f"it took {took:.0f} s; the packages {size('/home/jovyan/.venv')}, with uv's cache and Python {size('/home/jovyan')}")
+        began = time.time()
+        said = notebook("mnist", """import tensorflow as tf
+from tensorflow.keras import layers, models
+(x, y), (xt, yt) = tf.keras.datasets.mnist.load_data()
+x, xt = x.astype('float32') / 255, xt.astype('float32') / 255
+tf.keras.utils.set_random_seed(123)
+net = models.Sequential([layers.Input([28, 28]), layers.Flatten(), layers.Dense(512, activation='sigmoid'), layers.Dense(10, activation='softmax')])
+net.compile(optimizer='rmsprop', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+net.fit(x, y, epochs=2, batch_size=128, validation_split=0.2, verbose=0)
+print('test accuracy', round(net.evaluate(xt, yt, verbose=0)[1], 3))""")
+        ok("a first neural network trains on MNIST", "test accuracy 0.9" in said, said)
+        note(f"it took {time.time() - began:.0f} s, memory at most {int(run('podman', 'exec', NAME, 'cat', '/sys/fs/cgroup/memory.peak', check=False).stdout or 0) // 10**6} MB")
+        start("--network", "none", "--memory", "2g", packages=False)
+        said = notebook("offline", "import tensorflow as tf\nprint('images', len(tf.keras.datasets.mnist.load_data()[0][0]))")
+        ok("a new container has the data too, without the internet", "images 60000" in said, said)
+
+    if bad:
+        print(run("podman", "logs", NAME, check=False).stderr[-6000:])
+    if "KEEP" not in os.environ:
+        away()
+print(f"\n{len(bad)} NOT OK" if bad else "\nall ok")
+sys.exit(bool(bad))

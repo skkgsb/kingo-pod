@@ -1,0 +1,9 @@
+{
+  "ServerApp": {
+    "root_dir": "/home/jovyan/project",
+    "preferred_dir": "/home/jovyan/project/notebooks"
+  },
+  "MappingKernelManager": {
+    "kernel_info_timeout": 900
+  }
+}

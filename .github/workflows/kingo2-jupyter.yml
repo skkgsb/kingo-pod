@@ -1,0 +1,52 @@
+name: kingo 2.0 jupyter packages
+
+# The image of Jupyter with the packages of the project
+# (images/jupyter-uv-project-packages), built as kingo2-images.yml builds
+# it, and the whole container with a project (tests/whole.py): the list's
+# packages in a notebook, uv add and a restart, %pip install, no internet, a
+# broken list, and TensorFlow from the list. On a side branch whose push
+# changes the image, so before it comes to main; by hand:
+# gh workflow run kingo2-jupyter.yml --ref <branch>. It publishes nothing:
+# main's kingo2-images.yml does.
+on:
+  push:
+    branches: ["feature/kingo-2.0-*"]
+    paths: ["images/jupyter-uv-project-packages/**", "images/shared/**", "!**/README.md", ".github/workflows/kingo2-jupyter.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: kingo2-jupyter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  jupyter:
+    name: ${{ matrix.part }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        part: [packages, tensorflow]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      IMAGE: images/jupyter-uv-project-packages
+      BUILDKIT: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c # as in kingo2-images.yml
+    steps:
+      - uses: actions/checkout@v7
+      # as in the job "apps": Podman without root, as on a student's Ubuntu
+      - run: test/apps/podman-setup.sh
+      - name: build the image, with its quick checks
+        run: |
+          docker buildx create --use --name kingo --driver-opt "image=$BUILDKIT"
+          docker buildx build "$IMAGE" --build-context shared=images/shared --provenance=false --output type=oci,dest=/tmp/image.tar
+          docker buildx rm kingo
+          podman load -q -i /tmp/image.tar | sed 's/.*: //' > /tmp/loaded
+          podman tag "$(tail -1 /tmp/loaded)" localhost/jupyter-packages:ci
+          ls -l /tmp/image.tar && rm /tmp/image.tar
+      - name: the whole container
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install uv==0.13.15 # the agent's
+          PATH="/tmp/venv/bin:$PATH" python3 "$IMAGE/tests/whole.py" localhost/jupyter-packages:ci ${{ matrix.part }}

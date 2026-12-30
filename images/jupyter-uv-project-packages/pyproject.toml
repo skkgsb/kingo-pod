@@ -1,0 +1,27 @@
+# Jupyter itself, and nothing for data: those packages come from the
+# project (Dockerfile). uv.lock holds each by version and hash, for Linux
+# on amd64 and on arm64. A new version: change this file, then `uv lock`.
+[project]
+name = "kingo-pod-jupyter-project-packages"
+version = "1"
+requires-python = "==3.14.*"
+dependencies = [
+    # as in the image jupyter-python-julia-jump-ipopt
+    "jupyterlab==4.6.6",
+    "ipykernel==7.4.0",
+    "jupyter-collaboration==5.0.4",
+    "jupyter-mcp-server==2.2.6",
+    # the browser's half of ipywidgets; the kernel's half is the project's
+    "ipywidgets==8.1.9",
+]
+
+[tool.uv]
+package = false
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
