@@ -562,8 +562,9 @@ stays.
 ### Notebooks in Jupyter
 
 **Open Jupyter with `kp apps`:** pick Jupyter, then **Open in the
-browser**. It opens in the folder `notebooks/` of your project, which holds
-the notebooks of your course and your own.
+browser**. It shows the folder `notebooks/` of your project, which holds
+the notebooks of your course and your own. In some courses, Jupyter calls
+this folder `work`.
 
 **The agent works in the same notebooks.** Ask it, for example, "In
 notebooks/week-3.ipynb, plot the sales by week." It writes the cells and

@@ -545,8 +545,9 @@ such a course, `marketing-2027`.
    ```
 
    `kp up` gets Jupyter and the packages, which takes a while the first
-   time. Then run `kp apps`, pick Jupyter, open it in the browser, and run
-   each notebook from its first cell to its last. If a notebook fails with
+   time. Then run `kp apps ~/kingo-pod-preview/marketing-2027`, pick
+   Jupyter, open it in the browser, and run each notebook from its first
+   cell to its last. If a notebook fails with
    the version of a package, name another in the course folder, such as
    `uv add "numpy<2.6"`. Then run `kp course preview` again and restart the
    notebook's kernel in Jupyter. What ran here runs for your students,
@@ -556,8 +557,8 @@ such a course, `marketing-2027`.
    [Build and publish](#build-and-publish).
 
 **Ask your students to run `kp up` once before the first class,** at a
-place with good internet. The first start downloads Jupyter and the
-packages. Later starts need no internet.
+place with good internet. `kp install` downloads Jupyter, and the first
+start gets Python and the packages. Later starts need no internet.
 
 **In class, your students work with the agent or in Jupyter itself.**
 `kpc ~/marketing-2027` starts the apps and the agent, and `kp apps` opens
@@ -566,11 +567,10 @@ Jupyter. A student who needs another package asks the agent for it;
 rest. For a package that the whole class needs, run `uv add` in the course
 folder and publish [a new version](#a-new-version).
 
-**This Jupyter has no compiler, no Julia and no LaTeX.** It cannot build a
-package from its source, so each package must come ready-made, as a wheel.
-The common packages for data do. For Julia with JuMP and Ipopt, take the
-first Jupyter of the table in [Apps](#apps). For a PDF, print the notebook
-from the browser.
+**This Jupyter has no compiler, no Julia and no LaTeX.** A package with
+compiled code must come ready-made, as a wheel; the common packages for
+data do. For Julia with JuMP and Ipopt, take the first Jupyter of the
+table in [Apps](#apps). For a PDF, print the notebook from the browser.
 
 **Code in a notebook can read every file of the student's project,** also
 a `.env` with passwords, and the agent can run code there.
