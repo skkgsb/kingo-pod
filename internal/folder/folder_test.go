@@ -150,3 +150,25 @@ func TestOtherCapitals(t *testing.T) {
 		t.Error("Within, by other capitals")
 	}
 }
+
+// The rules of one folder ask each folder once (asked): a second
+// question about it is answered from what the first one got.
+func TestAskedOnce(t *testing.T) {
+	f := newFixture(t)
+	a := asked{}
+	project, other := filepath.Join(f.home, "projects", "thesis"), filepath.Join(f.home, "Desktop")
+	if _, in := a.below(project, other); in {
+		t.Fatal("the project is no folder of Desktop")
+	}
+	first := len(a)
+	if first == 0 {
+		t.Fatal("nothing was asked")
+	}
+	os.RemoveAll(other) // what the folder said stays what it said
+	if _, in := a.below(project, other); in || len(a) != first || a.of(other) == nil {
+		t.Errorf("asked again: %d folders, then %d", first, len(a))
+	}
+	if a.of(filepath.Join(f.home, "no such folder")) != nil {
+		t.Error("a folder that is not there said something")
+	}
+}
