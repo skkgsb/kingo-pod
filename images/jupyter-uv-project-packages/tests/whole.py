@@ -114,7 +114,15 @@ def notebook(name, *cells):
         cells = json.loads(r.stdout)["cells"]
     except ValueError:
         return r.stderr[-3000:]
-    return "\n".join(o.get("text") or f"{o.get('ename', '')} {o.get('evalue', '')}" if o["output_type"] != "display_data" else "<picture>" for c in cells for o in c["outputs"])
+    said = []
+    for o in (o for c in cells for o in c["outputs"]):
+        if o["output_type"] == "stream":
+            said.append("".join(o["text"]))
+        elif o["output_type"] == "error":
+            said.append(f"{o['ename']}: {o['evalue']}")
+        elif "image/png" in o["data"]:
+            said.append("<picture>")
+    return "\n".join(said)
 
 
 def size(*what):
@@ -198,7 +206,10 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         ok("one that never had the internet too", "it runs" in said, said)
 
     if PART == "tensorflow":
-        # the notebook of a first neural network, as in jupyter-tensorflow-mnist
+        # The notebook of a first neural network, as in jupyter-tensorflow-mnist.
+        # numpy: TensorFlow 2.22.0 takes any, but does not start with 2.6.0
+        # (AttributeError: _tf_api_names; 30 Dec 2026). A course tries its
+        # list before the class; uv.lock then keeps it as it was tried.
         (project / "pyproject.toml").write_text('''[project]
 name = "networks"
 version = "1"
@@ -206,6 +217,7 @@ requires-python = "==3.13.*"
 dependencies = [
     "tensorflow-cpu==2.22.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
     "tensorflow==2.22.0; sys_platform != 'linux' or platform_machine != 'x86_64'",
+    "numpy<2.6",
 ]
 ''')
         uv("lock", "-q")
