@@ -178,14 +178,30 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
-**To name a preset instead**, write it in place of the ID, with the smallest
-context of its models: `model = "@preset/my-class", context = 200000`. You
-make presets in the course's OpenRouter account, on
-[openrouter.ai/settings/presets](https://openrouter.ai/settings/presets),
-and the students' keys must come from the same account. You can then change
-the model there without a new version of the course. `kp course build` has no
-key, so it does not check a preset. Try it first with a key of your own from
-that account: `kp keys model <name> @preset/my-class --context 200000`.
+**To name a preset instead of a model**, write its name in the same line:
+
+```toml
+openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }
+```
+
+A preset is a setting with a name that you keep in your OpenRouter account,
+on [openrouter.ai/settings/presets](https://openrouter.ai/settings/presets).
+It says which model answers, and from which providers. You can change the
+model there during the term, and no student needs a new version of the
+course.
+
+- **Write `context` in this line too.** It is how many tokens the preset's
+  model holds, and the smallest number if the preset has several models. The
+  agents sum up a session before it gets longer than that. kingo-pod cannot
+  look the number up, as it does not know which model the preset takes.
+- **Make the students' keys in the account that keeps the preset.** A key
+  from another account cannot use it.
+- **A student may use a key of their own** in the course's project, from
+  their own account. Your preset does not work with it, so the agents then
+  take GLM 5.3 Flash, or the model that the student chose for this key.
+- **Try the preset before you build the course**, with a key from the same
+  account: `kp keys model <name> @preset/my-class --context 200000`.
+  `kp course build` does not use a key, so it cannot check a preset.
 
 **Turn on zero data retention** in the
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's

@@ -397,6 +397,11 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 	case existed: // a key that replaces one keeps its model, and its provider
 		if km := ms.of(k, nil); km.From == fromChoice || km.From == fromAddress {
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
+			if km.From == fromChoice && keys.IsPreset(km.ID) { // the new key may come from another account
+				if err := a.tryPreset(ctx, value, km.ID); err != nil {
+					fmt.Fprintf(a.Out, "! %s%s. Or choose another model: kp keys model %q <ID>\n", strings.ToUpper(err.Error()[:1]), err.Error()[1:], k.Name)
+				}
+			}
 		}
 	}
 	if !existed { // after its model: the agents' menu names it

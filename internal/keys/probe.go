@@ -29,8 +29,8 @@ type ModelAt struct {
 
 // UnmarshalJSON reads one model of a list. Its tokens have another name at
 // each provider: max_model_len in vLLM and SGLang (their ModelCard),
-// context_length at OpenRouter and Moonshot, context_window at DeepSeek
-// and Groq, max_context_length at Mistral, max_input_tokens at Anthropic
+// context_length at OpenRouter (also its top provider's, as LookUpModel
+// reads it) and Moonshot, context_window at DeepSeek and Groq, max_context_length at Mistral, max_input_tokens at Anthropic
 // (their docs, 24 Dec 2026). The smallest counts if there are several.
 // What is no number counts as none: a list kp can read in part is worth
 // more than no list.
@@ -42,12 +42,18 @@ func (m *ModelAt) UnmarshalJSON(data []byte) error {
 		Window tokens `json:"context_window"`
 		Max    tokens `json:"max_context_length"`
 		Input  tokens `json:"max_input_tokens"`
+
+		TopProvider json.RawMessage `json:"top_provider"`
 	}
 	if err := json.Unmarshal(data, &v); err != nil {
 		return err
 	}
+	var top struct {
+		Length tokens `json:"context_length"`
+	}
+	json.Unmarshal(v.TopProvider, &top) // none, or another provider's field of this name: 0
 	*m = ModelAt{ID: v.ID}
-	for _, n := range []tokens{v.VLLM, v.Length, v.Window, v.Max, v.Input} {
+	for _, n := range []tokens{v.VLLM, v.Length, v.Window, v.Max, v.Input, top.Length} {
 		if n > 0 && (m.Context == 0 || int(n) < m.Context) {
 			m.Context = int(n)
 		}

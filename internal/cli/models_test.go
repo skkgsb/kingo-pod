@@ -318,7 +318,7 @@ func TestPreset(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "practice")
 	l.offers = works()
-	l.listed = `{"data":[{"id":"openai/gpt-oss-20b","context_length":131072},{"id":"` + preset + `","context_length":262144}]}`
+	l.listed = `{"data":[{"id":"openai/gpt-oss-20b","context_length":131072},{"id":"` + preset + `","context_length":1048576,"top_provider":{"context_length":262144}}]}`
 	l.models = "http://127.0.0.1:1/none" // the public list does not have it
 	r := l.run(goodKey+"\n", "keys", "add", "my own", "--model", preset)
 	if r.code != 0 || !strings.Contains(r.out, "kingo-pod asks "+preset+" to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") ||
@@ -332,6 +332,10 @@ func TestPreset(t *testing.T) {
 	installed(t, l, "nono", "claude", "opencode")
 	if env, _ := startEnv(t, l, dir); !strings.Contains(env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144\n") {
 		t.Errorf("Claude Code's context:\n%s", env)
+	}
+	// Claude Code thinks at the level kp tried the preset with
+	if s := readJSON(t, filepath.Join(agentDir(t, l, "claude"), "kingo-settings.json")); s["effortLevel"] != keys.ClaudeEffort {
+		t.Errorf("effortLevel %v", s["effortLevel"])
 	}
 	if c := openCodeContext(openCode(t, l, dir), preset); c != 262144.0 {
 		t.Errorf("OpenCode's context: %v", c)
@@ -357,6 +361,19 @@ func TestPreset(t *testing.T) {
 		!strings.Contains(r.out, "! It did not work in OpenAI's Responses API: the provider answered with the error 400: No endpoints found. The agents ask like this all the time, so kpx may not work with this key.\n") {
 		t.Errorf("two APIs: %d %s %s", r.code, r.out, r.err)
 	}
+
+	// a key that replaces it may come from another account: kp tries the
+	// preset with the new one, and keeps the key either way
+	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "  It keeps its model, "+preset+".\nkingo-pod asks "+preset+" to use a tool") || strings.Contains(r.out, "Or choose another") {
+		t.Errorf("replace: %d %s %s", r.code, r.out, r.err)
+	}
+	before := l.offers
+	l.offers = nil
+	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with "+preset+" and this key: ") ||
+		!strings.Contains(r.out, "that keeps the preset. Or choose another model: kp keys model \"my own\" <ID>\n") || strings.Contains(r.out, "Nothing changed") {
+		t.Errorf("replace with another account's: %d %s %s", r.code, r.out, r.err)
+	}
+	l.offers = before
 
 	// what kp refuses, and then keeps nothing
 	for _, c := range []struct {
@@ -613,6 +630,23 @@ func TestCourseKeyTakesTheCoursesModel(t *testing.T) {
 	pickKey(t, l, practice, "mine")
 	if _, settings := startEnv(t, l, practice); settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" {
 		t.Errorf("mine without a model, elsewhere: %v", settings["ANTHROPIC_MODEL"])
+	}
+}
+
+// A course's preset is only for the keys of the course's account: a key of
+// one's own without a choice takes kingo-pod's model in the course too.
+func TestOwnKeyInACourseWithAPreset(t *testing.T) {
+	l := newLaptop(t)
+	l.run(goodKey+"\n", "keys", "add", "OpenRouter course key")
+	dir := installCourseWith(t, l, `openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }`)
+	installed(t, l, "nono", "claude")
+	if env, settings := startEnv(t, l, dir); settings["ANTHROPIC_MODEL"] != "@preset/my-class" || !strings.Contains(env, "\nCLAUDE_CODE_MAX_CONTEXT_TOKENS=200000\n") {
+		t.Errorf("the course's key: %v\n%s", settings, env)
+	}
+	l.run(goodKey+"\n", "keys", "add", "mine")
+	pickKey(t, l, dir, "mine")
+	if _, settings := startEnv(t, l, dir); settings["ANTHROPIC_MODEL"] != "z-ai/glm-5.3-flash" {
+		t.Errorf("one's own key: %v", settings["ANTHROPIC_MODEL"])
 	}
 }
 

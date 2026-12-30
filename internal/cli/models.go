@@ -615,10 +615,14 @@ func (m *models) kindName(k keys.Key, here *project.Project) string {
 
 // inProject is the model of a key of one's own without a choice in here:
 // the course's in a course's project, else kingo-pod's own. kp status
-// says it where kpc will ask for one of several keys.
+// says it where kpc will ask for one of several keys. A course's preset is
+// only for keys of the course's account (keys.IsPreset): one's own takes
+// kingo-pod's model there too.
 func (m *models) inProject(here *project.Project) keyModel {
 	if here != nil && here.Course != "" {
-		return m.ofCourse(here.Course, fromProject)
+		if km := m.ofCourse(here.Course, fromProject); !keys.IsPreset(km.ID) {
+			return km
+		}
 	}
 	return keyModel{From: fromKingo}
 }
@@ -673,15 +677,24 @@ func (a *App) lookUpPreset(ctx context.Context, k keys.Key, id string, tokens in
 	case list.offline != nil:
 		return keys.Model{}, fmt.Errorf("kingo-pod could not reach OpenRouter to look up the preset %s. Try again when this laptop is online. Nothing changed", id)
 	}
-	errs := a.askTools(ctx, k.Value, p, id)
-	if !slices.Contains(errs, nil) {
-		return keys.Model{}, fmt.Errorf("the agents cannot work with %s and this key: %w. Nothing changed. Check the preset's name at openrouter.ai/settings/presets, and that the key comes from the account or the organization that keeps the preset", id, errs[0])
+	if err := a.tryPreset(ctx, k.Value, id); err != nil {
+		return keys.Model{}, fmt.Errorf("%w. Nothing changed", err)
 	}
-	a.sayTools(errs)
 	if listed, _ := keys.InList(id, list.models); listed.Context == 0 && tokens == 0 {
 		fmt.Fprintln(a.Out, "  OpenRouter does not say how many tokens the preset holds. Look its models up at openrouter.ai/models and take the smallest context.")
 	}
 	return a.modelThere(p, list.models, id, tokens)
+}
+
+// tryPreset has the preset id use a tool in each API with the key value; an
+// error when it does in none, which says what to check.
+func (a *App) tryPreset(ctx context.Context, value, id string) error {
+	errs := a.askTools(ctx, value, provider.OpenRouter, id)
+	if !slices.Contains(errs, nil) {
+		return fmt.Errorf("the agents cannot work with %s and this key: %w. Check the preset's name at openrouter.ai/settings/presets, and that the key comes from the account or the organization that keeps the preset", id, errs[0])
+	}
+	a.sayTools(errs)
+	return nil
 }
 
 // --context: where the agents compact a session with a key's model, below

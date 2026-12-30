@@ -22,9 +22,10 @@ func TestModelAt(t *testing.T) {
 	err := json.Unmarshal([]byte(`[{"id":"vllm","max_model_len":262144},{"id":"openrouter","context_length":131072},
 {"id":"deepseek","context_window":1048576},{"id":"mistral","max_context_length":32768},{"id":"anthropic","max_input_tokens":200000},
 {"id":"two","context_length":262144,"max_model_len":65536},{"id":"openai","owned_by":"openai"},{"id":"null","max_model_len":null},
-{"id":"odd","max_model_len":"lots","context_length":{"max":1}},{"id":"negative","max_model_len":-1}]`), &got)
+{"id":"odd","max_model_len":"lots","context_length":{"max":1}},{"id":"negative","max_model_len":-1},
+{"id":"top","context_length":262144,"top_provider":{"context_length":131072}},{"id":"none","context_length":262144,"top_provider":"x"}]`), &got)
 	want := []ModelAt{{"vllm", 262144}, {"openrouter", 131072}, {"deepseek", 1048576}, {"mistral", 32768}, {"anthropic", 200000},
-		{"two", 65536}, {"openai", 0}, {"null", 0}, {"odd", 0}, {"negative", 0}}
+		{"two", 65536}, {"openai", 0}, {"null", 0}, {"odd", 0}, {"negative", 0}, {"top", 131072}, {"none", 262144}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%v %v", got, err)
 	}
