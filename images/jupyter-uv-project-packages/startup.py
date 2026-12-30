@@ -1,11 +1,13 @@
 """Runs at the start of each kernel (IPython's startup folder). It says in
 the first cell why the packages of the project did not come (kernel), and
-after a cell that installed something what the project's list means for it."""
+after a cell that changed the packages what the project's list means for
+that."""
 
 
 def _kingo():
     # in here: the notebook would have each name of this file
     import os
+    import re
     import sysconfig
 
     events = get_ipython().events  # noqa: F821: IPython's, there in each kernel
@@ -23,22 +25,44 @@ def _kingo():
 
         events.register("pre_run_cell", tell)
 
-    # %pip, !pip and !uv pip alike
-    folder, before = sysconfig.get_path("purelib"), set()
+    # %pip, !pip and !uv pip alike. One note for each thing that happened:
+    # a student who installs a package reads nothing about versions.
+    folder, before = sysconfig.get_path("purelib"), {}
 
     def installed():
-        return {name for name in os.listdir(folder) if name.endswith(".dist-info")}
+        # "tabulate-0.9.0.dist-info": tabulate in 0.9.0. The name in one
+        # spelling: a package's folder is not written the same in each of its
+        # versions ("SQLAlchemy-1.4.54", "sqlalchemy-2.0.30").
+        found, ends = {}, ".dist-info"
+        for entry in os.listdir(folder):
+            if entry.endswith(ends):
+                name, _, version = entry[: -len(ends)].rpartition("-")
+                found[re.sub("[-_.]+", "_", name).lower()] = version
+        return found
 
     def look(*_):
         before.clear()
         before.update(installed())
 
     def compare(*_):
-        if installed() != before:
+        now = installed()
+        if now.keys() - before.keys():
             print(
-                "kingo-pod: this changed only this Jupyter. A package that is in the project's list goes back to\n"
-                "the list's version when the kernel starts again. To change the list, so that your agent and other\n"
-                "laptops have the package too, ask your agent: \"Add <package> to the project.\""
+                "kingo-pod: the new package is in this Jupyter only. Your agent and other laptops do not have it.\n"
+                "To give it to them too, ask your agent: \"Add <package> to the project.\" Your agent then puts it\n"
+                "on the project's list of packages, pyproject.toml."
+            )
+        if any(now[name] != before[name] for name in now.keys() & before.keys()):
+            print(
+                "kingo-pod: a package has another version now, in this Jupyter only. If the package is on the\n"
+                "project's list, it goes back to the version of the project's list when the kernel starts again.\n"
+                "To change the version on the project's list, ask your agent: \"Use <package> <version> in the project.\""
+            )
+        if before.keys() - now.keys():
+            print(
+                "kingo-pod: a package is gone, from this Jupyter only. If the package is on the project's list, it\n"
+                "comes back when the kernel starts again. To take it off the project's list, ask your agent:\n"
+                "\"Remove <package> from the project.\""
             )
 
     events.register("pre_run_cell", look)

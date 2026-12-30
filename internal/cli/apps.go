@@ -724,6 +724,17 @@ func (a *App) upLocked(ctx context.Context, m *apps.Manager, c apps.Course) erro
 // errNotChanged: the student kept the other course's apps.
 var errNotChanged = errors.New("the other course's apps run on")
 
+// closeTabs is what kp says when it stopped one project's apps to start
+// another's. A browser tab of a stopped app keeps trying to reach it, and
+// Firefox connects one WebSocket at a time to an address, whatever the
+// port, and waits longer after each failure (its nsWSAdmissionManager; RFC
+// 6455, 4.1 and 7.2.3). The WebSockets of the new apps wait behind it, and
+// Jupyter loads a notebook through one: it asked Frank three times whether
+// to go on waiting (hand test, 30 Dec 2026). Measured with Firefox 162 and
+// two Jupyters: 0.1 s without such a tab, 6 s with one whose Jupyter
+// stopped 45 s before, 15 s after 4.5 min; Chrome does not wait.
+const closeTabs = "  Close the browser tabs of the apps that are stopped now. With such a tab open, Firefox takes long to load a notebook in Jupyter."
+
 // upInstead asks whether to stop the other course's apps and start c's,
 // when err (of starting c's apps) is an *apps.OtherCourseError; any other
 // err it returns as it is. Only one course's apps run at a time (Skizze,
@@ -747,6 +758,7 @@ func (a *App) upInstead(ctx context.Context, m *apps.Manager, c apps.Course, err
 	if err := m.StopAll(ctx); err != nil {
 		return err
 	}
+	m.Say(closeTabs)
 	return a.upLocked(ctx, m, c)
 }
 
