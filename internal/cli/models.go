@@ -664,10 +664,11 @@ func (a *App) lookUpForKey(ctx context.Context, id string, tokens int) (keys.Mod
 // lookUpPreset is lookUpForKey for a preset (keys.IsPreset), with the key k
 // that is to take it: kp asks OpenRouter with this key, and has the preset
 // use a tool in each API, as the agents do, which shows that it is there. How
-// many tokens it holds says the student (tokens), or the list that
+// many tokens it holds says the student (tokens), else the list that
 // OpenRouter gives this key (openrouter.ai/docs/api-reference/models/get-models:
-// "plus presets when the caller is authenticated"). refused is what kp says
-// when OpenRouter does not accept the key.
+// "plus presets when the caller is authenticated"), else it counts as
+// keys.MinContext, which every model for the agents holds. refused is what
+// kp says when OpenRouter does not accept the key.
 func (a *App) lookUpPreset(ctx context.Context, k keys.Key, id string, tokens int, refused error) (keys.Model, error) {
 	p := provider.OpenRouter
 	list := a.findModels(ctx, k.Value, []string{p.ModelsURL()})
@@ -681,7 +682,8 @@ func (a *App) lookUpPreset(ctx context.Context, k keys.Key, id string, tokens in
 		return keys.Model{}, fmt.Errorf("%w. Nothing changed", err)
 	}
 	if listed, _ := keys.InList(id, list.models); listed.Context == 0 && tokens == 0 {
-		fmt.Fprintln(a.Out, "  OpenRouter does not say how many tokens the preset holds. Look its models up at openrouter.ai/models and take the smallest context.")
+		tokens = keys.MinContext
+		fmt.Fprintf(a.Out, "  OpenRouter does not say how many tokens the preset holds, so the agents compact a session at %d. If its models hold more, you can give a larger number: --context <tokens>\n", tokens)
 	}
 	return a.modelThere(p, list.models, id, tokens)
 }
@@ -695,6 +697,35 @@ func (a *App) tryPreset(ctx context.Context, value, id string) error {
 	}
 	a.sayTools(errs)
 	return nil
+}
+
+// tryKeysPreset tries the preset that the new key k takes without a word of
+// the student: the course's, or the one chosen for the key it replaces. kp
+// tells at once, not at the agent's start, that the key comes from another
+// account; it keeps the key either way.
+func (a *App) tryKeysPreset(ctx context.Context, ms *models, k keys.Key) {
+	km := ms.of(k, nil)
+	if !keys.IsPreset(km.ID) {
+		return
+	}
+	if err := a.tryPreset(ctx, k.Value, km.ID); err != nil {
+		how := fmt.Sprintf("Or choose another model: kp keys model %q <ID>", k.Name)
+		if km.From == fromCourse {
+			how = fmt.Sprintf("The preset is your course's: ask your teacher for a key from the course's account, then run: kp keys add %q --replace", k.Name)
+		}
+		fmt.Fprintf(a.Out, "! %s. %s\n", upper(err.Error()), how)
+	}
+}
+
+// notCoursePreset says, once p takes the key k, that the agents take
+// kingo-pod's model with it, as the model of p's course is a preset that
+// only the course's key can use (inProject); "" else.
+func (m *models) notCoursePreset(p *project.Project, k keys.Key) string {
+	s := m.courses()[p.Course]
+	if k.Kind != provider.OpenRouter.Kind || s == nil || !keys.IsPreset(s.Model().ID) || m.of(k, p).From != fromKingo {
+		return ""
+	}
+	return fmt.Sprintf("  The model of the course works only with the course's key. With your key %q, the agents take %s. To choose another model: kp keys model %q <ID>\n", k.Name, keys.KingoModelName, k.Name)
 }
 
 // --context: where the agents compact a session with a key's model, below

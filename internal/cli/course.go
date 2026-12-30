@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/update"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
@@ -152,7 +154,7 @@ func (a *App) courseBuild(ctx context.Context, args []string, newPassword bool) 
 	}
 	// the network after what this computer can check (simplify of 7q)
 	model := c.Spec.Model()
-	if err := a.checkCourseModel(ctx, model, last); err != nil {
+	if err := a.checkCourseModel(ctx, c.Name, model, last); err != nil {
 		return err
 	}
 
@@ -461,13 +463,14 @@ func fileSize(n int64) string {
 // gibt keinen beweis.", "Auch bei OpenRouter weg"); the guide for teachers
 // still says to turn zero data retention on in the course's account. Not
 // again when the last build (last, or nil) checked the same model and
-// context: an unchanged course builds offline.
-func (a *App) checkCourseModel(ctx context.Context, want keys.Model, last *course.Built) error {
+// context: an unchanged course builds offline. A preset has its own check
+// (tryCoursePreset).
+func (a *App) checkCourseModel(ctx context.Context, name string, want keys.Model, last *course.Built) error {
 	if want.ID == "" || last != nil && last.Model == want.ID && last.Context == want.Context {
 		return nil
 	}
-	if keys.IsPreset(want.ID) { // only a key of its account sees it, and the build has none
-		fmt.Fprintf(a.Out, "! kp course build cannot look up the preset %s without a key. To try it, give it to a key of your own from the same account: kp keys model <name> %s --context %d\n", want.ID, want.ID, want.Context)
+	if keys.IsPreset(want.ID) {
+		a.tryCoursePreset(ctx, name, want.ID)
 		return nil
 	}
 	m, err := a.lookUpModel(ctx, want.ID, "kp course build looks it up at OpenRouter, which did not answer. Try again when this computer is online")
@@ -478,4 +481,47 @@ func (a *App) checkCourseModel(ctx context.Context, want keys.Model, last *cours
 		return fmt.Errorf("the key openrouter in %s says that %s holds %d tokens, but OpenRouter says it holds %d. Write context = %d", course.SpecFile, m.ID, want.Context, m.Context, m.Context)
 	}
 	return nil
+}
+
+// tryCoursePreset tries the preset id that the course name takes, with a key
+// on this laptop that may see it: one whose agents take this preset, else
+// the course's own key, else the only OpenRouter key. A preset is no
+// reason to stop the build: only a key of its account can tell, and kp
+// cannot know which account a key comes from.
+func (a *App) tryCoursePreset(ctx context.Context, name, id string) {
+	k, value, err := a.presetKey(ctx, name, id)
+	switch {
+	case err != nil:
+		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s: %v.\n", id, err)
+	case k.Name == "":
+		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s, as only a key from its OpenRouter account can. If you have one, add it, then build again: kp keys add %q\n", id, courseKeyName(name))
+	default:
+		fmt.Fprintf(a.Out, "kingo-pod tries the course's preset with your key %q.\n", k.Name)
+		if err := a.tryPreset(ctx, value, id); err != nil {
+			fmt.Fprintf(a.Out, "! %s.\n", upper(err.Error()))
+		}
+	}
+}
+
+// presetKey is the key for tryCoursePreset, with its value; the zero Key
+// without one.
+func (a *App) presetKey(ctx context.Context, name, id string) (keys.Key, string, error) {
+	f, _, err := a.loadKeys()
+	if err != nil {
+		return keys.Key{}, "", err
+	}
+	ms, _ := a.loadModels(nil, nil)
+	all := f.OfKind(provider.OpenRouter.Kind)
+	i := slices.IndexFunc(all, func(k keys.Key) bool { return ms.of(k, nil).ID == id })
+	if i < 0 {
+		i = slices.IndexFunc(all, func(k keys.Key) bool { c, _ := namedAfter(k.Name); return c == name })
+	}
+	switch {
+	case i < 0 && len(all) != 1:
+		return keys.Key{}, "", nil
+	case i < 0:
+		i = 0
+	}
+	value, err := a.keyValue(ctx, f, all[i])
+	return all[i], value, err
 }

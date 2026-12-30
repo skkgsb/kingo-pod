@@ -582,6 +582,9 @@ func (a *App) findKey(ctx context.Context, l *project.List, p *project.Project, 
 	case picked == nil: // the new key is of another kind than the agent's
 		return keys.Key{}, nil, nil, nil, a.noAgentKey(ms, f, p, agentName)
 	}
+	if p.Keys[picked.Kind] != picked.ID() {
+		fmt.Fprint(a.Err, ms.notCoursePreset(p, *picked))
+	}
 	ms.giveKey(f, p, *picked)
 	return *picked, f, checks, ms, nil
 }

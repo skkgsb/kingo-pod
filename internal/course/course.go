@@ -156,7 +156,10 @@ func (s Spec) HasApp(name string) bool { return slices.Contains(s.Apps.On, name)
 // without asking OpenRouter. kp course build checks both there. A smaller
 // Context makes the agents compact a session there; alone, without Model,
 // it is for kingo-pod's model (part 8c; Frank, 8 Dec 2026: "idealerweise
-// kann man das einstellen").
+// kann man das einstellen"). A preset (keys.IsPreset) needs no Context:
+// keys.MinContext, the least that the agents take, holds for each model it
+// may take (Frank, 30 Dec 2026: "ja, einfachere Fassung der Presets
+// einbauen").
 //
 // A key of another provider names it (plan "Anbieter mit Adresse", part
 // B): Name, how kp names it ("KT"), and Address, where each API it offers
@@ -243,7 +246,7 @@ func checkModel(kind string, use Use) error {
 		return fmt.Errorf("only the key openrouter, or a key whose line names the address of its provider, can name a model or a context for the agents, not the key %s", kind)
 	case !agents:
 		return fmt.Errorf(`the key %s names a model or a context for the agents, but it is not for the agents. Add them: for = ["agents", …]`, kind)
-	case use.Context == 0:
+	case use.Context == 0 && !keys.IsPreset(use.Model):
 		return fmt.Errorf(noContext+"kp course build checks it at OpenRouter", kind, use.Model)
 	}
 	return use.model().Check()
@@ -319,8 +322,12 @@ func checkNamed(kind string, use Use, names map[string]bool, lines lineMap) erro
 }
 
 // model is the model u names, with its context: kingo-pod's own, by its
-// ID, for a context alone; the zero Model for neither.
+// ID, for a context alone; the zero Model for neither; a preset of
+// OpenRouter's with keys.MinContext when the line names no context.
 func (u Use) model() keys.Model {
+	if !u.Named() && u.Context == 0 && keys.IsPreset(u.Model) {
+		return keys.Model{ID: u.Model, Context: keys.MinContext}
+	}
 	if u.Model == "" && u.Context != 0 {
 		return keys.Model{ID: keys.KingoModel, Name: keys.KingoModelName, Context: u.Context}
 	}

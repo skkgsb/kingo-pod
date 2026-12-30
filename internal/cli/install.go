@@ -641,6 +641,9 @@ func (a *App) courseKeys(ctx context.Context, c string, spec *course.Spec) ([]ke
 				fmt.Fprintf(a.Err, "! %v. Add the key later with: %s\n", err, later)
 				continue
 			}
+			if _, checked := checks[k.ID()]; checked { // OpenRouter answered just now
+				a.tryKeysPreset(ctx, ms, k)
+			}
 			out = append(out, k)
 		}
 	}
@@ -661,6 +664,7 @@ func (a *App) giveKeys(l *project.List, p *project.Project, given []keys.Key) {
 	ms, _ := a.loadModels(l, nil)
 	for _, k := range given {
 		ms.giveKey(f, p, k)
+		fmt.Fprint(a.Out, ms.notCoursePreset(p, k))
 	}
 }
 

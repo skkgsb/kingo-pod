@@ -178,30 +178,30 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
-**To name a preset instead of a model**, write its name in the same line:
+**To name a preset instead of a model**, write its name:
 
 ```toml
-openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }
+openrouter = { for = ["agents"], model = "@preset/my-class" }
 ```
 
 A preset is a setting with a name that you keep in your OpenRouter account,
 on [openrouter.ai/settings/presets](https://openrouter.ai/settings/presets).
 It says which model answers, and from which providers. You can change the
 model there during the term, and no student needs a new version of the
-course.
+course. The model must use tools and hold at least 100000 tokens.
 
-- **Write `context` in this line too.** It is how many tokens the preset's
-  model holds, and the smallest number if the preset has several models. The
-  agents sum up a session before it gets longer than that. kingo-pod cannot
-  look the number up, as it does not know which model the preset takes.
-- **Make the students' keys in the account that keeps the preset.** A key
-  from another account cannot use it.
-- **A student may use a key of their own** in the course's project, from
-  their own account. Your preset does not work with it, so the agents then
-  take GLM 5.3 Flash, or the model that the student chose for this key.
-- **Try the preset before you build the course**, with a key from the same
-  account: `kp keys model <name> @preset/my-class --context 200000`.
-  `kp course build` does not use a key, so it cannot check a preset.
+**Make the students' keys in the same OpenRouter account**, as a key from
+another account cannot use your preset. kingo-pod tries the preset when a
+student pastes the course's key, and says so at once if it does not work.
+A student who takes a key of their own for the course gets GLM 5.3 Flash
+instead, and kingo-pod tells them.
+
+**To let the agents hold a longer session**, add `context`, such as
+`context = 200000`. Without it they sum up a session at 100000 tokens, which
+every model for the agents holds.
+
+`kp course build` tries the preset if you have a key from the same account
+on your laptop.
 
 **Turn on zero data retention** in the
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's

@@ -825,9 +825,7 @@ kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 **You can also give a preset.** A preset is a setting with a name in an
 OpenRouter account, which says which model answers. You make one on
 <https://openrouter.ai/settings/presets>, and its name begins with
-`@preset/`. Give it with the number of tokens that its model holds, the
-smallest number if it has several models:
-`kp keys model "my own OpenRouter key" @preset/my-class --context 200000`.
+`@preset/`: `kp keys model "my own OpenRouter key" @preset/my-class`.
 The key must come from the account or the organization that keeps the
 preset. kingo-pod tries the preset once before it takes it, which costs a
 little.
