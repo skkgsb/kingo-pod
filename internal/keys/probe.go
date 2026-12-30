@@ -195,7 +195,11 @@ func NotNow(err error) bool {
 // use a tool, as the agents do in every session; nil when it does. A model
 // server may offer an API and still not take tools: vLLM wants
 // --enable-auto-tool-choice for them. It costs a few hundred tokens.
-func TryTool(ctx context.Context, client *http.Client, api provider.API, url, value, model string) error {
+// answered is the model that the answer names, a stranger's text: for a
+// preset, OpenRouter names the model the preset took this time (its cookbook
+// "Enhance Image Generation with Presets": a request to
+// @preset/image-enhancer answers with "model": "anthropic/claude-opus-4.8").
+func TryTool(ctx context.Context, client *http.Client, api provider.API, url, value, model string) (answered string, err error) {
 	const ask = "What is the weather in Seoul? Use the tool."
 	const name, what = "weather", "Says the weather in a city."
 	takes := map[string]any{"type": "object", "required": []string{"city"}, "properties": map[string]any{"city": map[string]any{"type": "string"}}}
@@ -218,18 +222,19 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 		body["input"], body["store"] = says, false
 		body["tools"] = []any{map[string]any{"type": "function", "name": name, "description": what, "parameters": takes}}
 	default:
-		return fmt.Errorf("kingo-pod knows no API %s", api)
+		return "", fmt.Errorf("kingo-pod knows no API %s", api)
 	}
 	resp, err := post(ctx, client, url, value, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrOffline, err)
+		return "", fmt.Errorf("%w: %v", ErrOffline, err)
 	}
 	var v struct {
+		Model   string
 		Error   json.RawMessage         // null in Responses when all is well
 		Content []struct{ Type string } // Messages
 		Choices []struct {              // Chat
@@ -242,26 +247,26 @@ func TryTool(ctx context.Context, client *http.Client, api provider.API, url, va
 	err = json.Unmarshal(data, &v)
 	switch {
 	case resp.StatusCode != http.StatusOK, bytes.HasPrefix(v.Error, []byte("{")):
-		return failed(resp.StatusCode, data)
+		return "", failed(resp.StatusCode, data)
 	case err != nil:
-		return errors.New("the provider's answer is not one of this API")
+		return "", errors.New("the provider's answer is not one of this API")
 	}
 	for _, c := range v.Content {
 		if c.Type == "tool_use" {
-			return nil
+			return v.Model, nil
 		}
 	}
 	for _, c := range v.Choices {
 		if len(c.Message.Calls) > 0 {
-			return nil
+			return v.Model, nil
 		}
 	}
 	for _, o := range v.Output {
 		if o.Type == "function_call" {
-			return nil
+			return v.Model, nil
 		}
 	}
-	return ErrNoTool
+	return "", ErrNoTool
 }
 
 // errorText is what a provider says in the body of an error, as the end of

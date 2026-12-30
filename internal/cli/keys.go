@@ -870,7 +870,7 @@ func (a *App) checkSays(who string, c keys.Check) string {
 func keyActions(km keyModel) []choice {
 	todo := []choice{{"Check it now", "check"}}
 	if km.From != noModel && !km.fixed() {
-		todo = append(todo, choice{fmt.Sprintf("Choose its model (now %s)", km), "model"})
+		todo = append(todo, choice{fmt.Sprintf("Choose its model (now %s%s)", km, km.took()), "model"})
 	}
 	return append(todo, choice{"Replace it", "replace"}, choice{"Remove it", "remove"})
 }

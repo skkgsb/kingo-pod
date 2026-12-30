@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -358,6 +359,42 @@ func TestPreset(t *testing.T) {
 		!strings.Contains(r.out, "✓ With your key \"my own\", the agents take the model "+preset+" now, in every project.\n  They compact a session at 120000 tokens.\n") {
 		t.Errorf("--context: %d %s %s", r.code, r.out, r.err)
 	}
+	// the model behind it (Frank's hand test, 30 Dec 2026: "ich kann aber
+	// nicht herausfinden, welches model verwendet wird"): OpenRouter names
+	// in each answer the one the preset took, and kp says it and keeps it
+	// for kp keys; an answer that only repeats the preset, or holds
+	// something that is no model's ID, says nothing
+	named := func(model string) map[string]string {
+		in := func(answer string) string { return `{"model":` + strconv.Quote(model) + "," + answer[1:] }
+		return atOpenRouter(in(usedMessages), in(usedChat), `{"model":"`+preset+`",`+usedResponses[1:])
+	}
+	l.offers = named("z-ai/glm-5.3-flash")
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
+		!strings.Contains(r.out, "✓ It did.\n  The preset took the model z-ai/glm-5.3-flash this time.\n") ||
+		!strings.Contains(r.out, "  kingo-pod cannot read the preset itself: it may take another model the next time, and kingo-pod does not know whether its providers keep what your agent sends.\n") ||
+		strings.Contains(r.out, "cannot see which models") {
+		t.Errorf("the model that answered: %d %s %s", r.code, r.out, r.err)
+	}
+	if c := choices(t, l)["my-own"]; c != (keys.Model{ID: preset, Context: 120000, Answered: "z-ai/glm-5.3-flash"}) {
+		t.Errorf("chosen %+v", c)
+	}
+	if r := l.run("", "keys"); !strings.Contains(r.out, "model "+preset+", z-ai/glm-5.3-flash when kingo-pod tried it · ") {
+		t.Errorf("kp keys:\n%s", r.out)
+	}
+	if label := keyActions(keyModel{Model: choices(t, l)["my-own"], From: fromChoice})[1].label; label != "Choose its model (now "+preset+", z-ai/glm-5.3-flash when kingo-pod tried it)" {
+		t.Errorf("the menu: %q", label)
+	}
+	l.offers["/openrouter.ai/api/v1/chat/completions"] = `{"model":"openai/gpt-oss-20b",` + usedChat[1:]
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
+		!strings.Contains(r.out, "  The preset took the models openai/gpt-oss-20b and z-ai/glm-5.3-flash this time.\n") {
+		t.Errorf("two models: %d %s %s", r.code, r.out, r.err)
+	}
+	l.offers = named("\x1b[31mred\nand a line")
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 || strings.Contains(r.out, "The preset took") || strings.Contains(r.out, "red") ||
+		!strings.Contains(r.out, "cannot see which models and providers the preset takes") || choices(t, l)["my-own"].Answered != "" {
+		t.Errorf("an answer that names no model: %d %q %s", r.code, r.out, r.err)
+	}
+	l.offers = works()
 	was := choices(t, l)["my-own"]
 	if was.Context != 120000 {
 		t.Errorf("chosen %+v", was)

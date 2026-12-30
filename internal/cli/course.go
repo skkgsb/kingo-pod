@@ -508,7 +508,7 @@ func (a *App) tryCoursePreset(ctx context.Context, name, id string) {
 		fmt.Fprintf(a.Out, "! kingo-pod did not try the preset %s, as only a key from its OpenRouter account can. If you add one, the next build tries it: %s\n", id, addKey(courseKeyName(name)))
 	default:
 		fmt.Fprintf(a.Out, "kingo-pod tries the course's preset with your key %q.\n", k.Name)
-		if err := a.tryPreset(ctx, value, id); err != nil {
+		if _, err := a.tryPreset(ctx, value, id); err != nil {
 			fmt.Fprintf(a.Out, "! %s.\n", upper(err.Error()))
 		}
 	}
