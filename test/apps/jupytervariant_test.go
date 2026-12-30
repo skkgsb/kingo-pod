@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
 // mnist is a first neural network as a course's notebook builds it (part
@@ -100,7 +101,7 @@ func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
 	session := mcpSession(t, url, token)
 	var out string
 	for i, call := range []string{
-		fmt.Sprintf(`{"name":"use_notebook","arguments":{"notebook_path":%q,"notebook_name":"agents"}}`, path),
+		fmt.Sprintf(`{"name":"use_notebook","arguments":{"notebook_path":%q,"notebook_name":%q}}`, path, path),
 		`{"name":"execute_cell","arguments":{"cell_index":0,"timeout":60}}`,
 	} {
 		var code int
@@ -205,4 +206,60 @@ except OSError as e:
 	if up := strings.Fields(w.podmanOut(t, "ps", "--format", "{{.Names}}")); !slices.Contains(up, jup) {
 		t.Errorf("running: %v", up)
 	}
+}
+
+// A course for Jupyter as a teacher of Python makes it (part J3 of the plan
+// of 30 Dec 2026): the course brings the list of packages, the notebooks
+// and the data, they run in each student's Jupyter as they are, and a new
+// version of a notebook comes beside the one the student changed, while
+// Jupyter runs.
+func TestCourseNotebooksInPodman(t *testing.T) {
+	const name, url = "marketing-2027", "http://127.0.0.1:10928" // ports +2040
+	w := newWorld(t)
+	dir := w.courseApps(name, "on = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"project-packages\" }\n")
+	src := filepath.Join(w.home, "courses", name)
+	put := func(name, text string) {
+		t.Helper()
+		os.MkdirAll(filepath.Dir(filepath.Join(src, name)), 0o755)
+		if err := os.WriteFile(filepath.Join(src, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preview := func() string {
+		t.Helper()
+		code, _, errOut := w.kingo(w.home, "course", "preview", src)
+		if code != 0 {
+			t.Fatal(errOut)
+		}
+		return errOut
+	}
+	code := func(text string) string {
+		return notebook("python3", "python", "import humanize\nrows = open('../course-material/data.csv').read().split()\nprint('"+text+"', humanize.apnumber(len(rows)), 'lines')")
+	}
+	put("pyproject.toml", "[project]\nname = \"marketing\"\nversion = \"0\"\nrequires-python = \">=3.12\"\ndependencies = [\"humanize\"]\n")
+	put("notebooks/week-1.ipynb", code("week 1:"))
+	put("notebooks/week-2.ipynb", code("week 2:"))
+	preview()
+	w.giveKey(dir)
+	w.up(t, dir)
+	c := name + "-preview"
+	agentInNotebook(t, w, c, url, "notebooks/week-1.ipynb", "week 1: two lines")
+
+	// the student works in week 2; then the course's version 1.1.0 brings
+	// both anew
+	mine := filepath.Join(dir, "notebooks", "week-2.ipynb")
+	os.WriteFile(mine, []byte(code("my own week 2:")), 0o644)
+	put("notebooks/week-2.ipynb", code("week 2, better:"))
+	put("notebooks/week-3.ipynb", code("week 3:"))
+	spec, _ := os.ReadFile(filepath.Join(src, course.SpecFile))
+	put(course.SpecFile, strings.Replace(string(spec), `version = "1.0.0"`, `version = "1.1.0"`, 1))
+	if errOut := preview(); !strings.Contains(errOut, "yours stay as they are: notebooks/week-2.ipynb.") {
+		t.Errorf("version 1.1.0: %s", errOut)
+	}
+	if data, _ := os.ReadFile(mine); string(data) != code("my own week 2:") {
+		t.Errorf("the student's week 2: %s", data)
+	}
+	agentInNotebook(t, w, c, url, "notebooks/week-2.ipynb", "my own week 2: two lines")
+	agentInNotebook(t, w, c, url, "notebooks/week-2 (course v1.1.0).ipynb", "week 2, better: two lines")
+	agentInNotebook(t, w, c, url, "notebooks/week-3.ipynb", "week 3: two lines")
 }

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -21,8 +22,9 @@ import (
 // Course is what Ensure brings from a course into the project (plan of
 // step 3, "Projekt mit Kurs"): its ai-briefing/ and ai-skills/ into the
 // from-kingo/ folders, at each start; its course-material/ into the
-// project's, and its package files (course.PackageFiles, part T) to the
-// project's top, whole at a new version, else only what is missing.
+// project's, its notebooks/ into the project's, and its package files
+// (course.PackageFiles, part T) to the project's top, whole at a new
+// version, else only what is missing.
 type Course struct {
 	Name, Title, Version string
 	// Dir is the course, unpacked (course.Installed). "" if it is missing
@@ -68,6 +70,15 @@ func (c *Course) OutOfGit() []string {
 // out kingo-saved/<date-time>/course-material/ too, the student's saved
 // changes, which must go into git.
 const materialLine = "/course-material/"
+
+// notebooks reports whether the course brings notebooks.
+func (c *Course) notebooks() bool {
+	if c == nil || c.Dir == "" {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(c.Dir, course.NotebooksFolder))
+	return err == nil && fi.IsDir()
+}
 
 // title is how AGENTS.md names the course.
 func (c *Course) title() string {
@@ -120,6 +131,10 @@ func loadWritten(file string) (writtenList, error) {
 	return w, nil
 }
 
+// inPlace reports whether the course's folder top is the project's folder
+// of the same name.
+func inPlace(top string) bool { return top == "course-material" || top == course.NotebooksFolder }
+
 // projectPath is where a file of the course goes in the project.
 func projectPath(name string) (string, bool) {
 	top, rest, ok := strings.Cut(name, "/")
@@ -128,7 +143,7 @@ func projectPath(name string) (string, bool) {
 		return name, slices.Contains(course.PackageFiles, name)
 	case top == "ai-briefing" || top == "ai-skills":
 		return top + "/from-kingo-pod/" + rest, true
-	case top == "course-material":
+	case inPlace(top):
 		return name, true
 	}
 	return "", false
@@ -141,10 +156,17 @@ func area(p string) string {
 	switch {
 	case !ok:
 		return "."
-	case top == "course-material":
+	case inPlace(top):
 		return top
 	}
 	return top + "/from-kingo-pod"
+}
+
+// beside is the path of the course's version v of the file p, beside the
+// student's own: "notebooks/lesson-3 (course v1.1.0).ipynb".
+func beside(p, v string) string {
+	ext := path.Ext(p)
+	return strings.TrimSuffix(p, ext) + " (course v" + v + ")" + ext
 }
 
 // savedDir is the folder in kingo-saved/ for what kingo moves aside at now.
@@ -168,9 +190,10 @@ func moveToSaved(root *os.Root, saved, p string) (notes []string, err error) {
 
 // placeCourse writes the course's files into the project. A file that the
 // student changed since kingo wrote it, or that kingo never wrote, goes to
-// kingo-saved/ first. A file the new version no longer has goes only if it
-// is as kingo wrote it. The list follows only when all went well, so that
-// the next start finishes what this one did not.
+// kingo-saved/ first; one in notebooks/ stays, and the course's comes
+// beside it. A file the new version no longer has goes only if it is as
+// kingo wrote it. The list follows only when all went well, so that the
+// next start finishes what this one did not.
 func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []string, err error) {
 	list, err := loadWritten(c.Written)
 	if err != nil {
@@ -231,13 +254,16 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 
 	next := map[string]string{}
 	real := map[string]bool{}
+	var kept []string // the student's in notebooks/, with the course's beside it
 	for _, p := range slices.Sorted(maps.Keys(want)) {
 		a := area(p)
 		material := a == "course-material"
-		// a package file: the student's, as course-material/ is, and
-		// writable, for uv add and pnpm add
-		pkg := a == "."
-		students := material || pkg
+		// a package file and a notebook: the student's, as
+		// course-material/ is, and writable, for uv add and pnpm add, and
+		// for Jupyter
+		notebook := a == course.NotebooksFolder
+		writable := a == "." || notebook
+		students := material || writable
 		perm := fs.FileMode(0o644)
 		if material {
 			perm = 0o444 // it belongs to the course: copy it to change it
@@ -301,10 +327,30 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 				}
 				continue
 			}
-			if pkg && sum == had[p] {
-				// a package file the new version did not change: the
-				// student's uv add or pnpm add stays (code review of part T)
+			if writable && sum == had[p] {
+				// a file the new version did not change: the student's uv
+				// add or pnpm add stays (code review of part T)
 				next[p] = sum
+				continue
+			}
+			if had[p] != cur && notebook {
+				// next[p] is the course's newest that the student has, here
+				// beside it: a version that leaves it as it is brings nothing
+				next[p] = sum
+				b := beside(p, c.Version)
+				if there, _, err := fsx.HashIn(root, b); err == nil && there == sum {
+					continue // a start that stopped wrote it
+				}
+				if _, err := root.Lstat(b); err == nil { // kp course preview, the same version again
+					if err := save(b); err != nil {
+						return out, notes, err
+					}
+				}
+				if _, err := fsx.CopyIn(src, want[p], root, b, perm, 0o755); err != nil {
+					return out, notes, err
+				}
+				kept = append(kept, p)
+				out.Changed = append(out.Changed, b)
 				continue
 			}
 			if had[p] != cur {
@@ -333,18 +379,23 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 		}
 	}
 	if len(out.Saved) > 0 {
-		notes = append(notes, savedNote(out.Saved, saved))
+		notes = append(notes, fmt.Sprintf("These files of the course were changed in the project: %s. kingo-pod kept the changed files in %s/ and put the course's versions in their place.",
+			atMost5(out.Saved), saved))
+	}
+	if len(kept) > 0 {
+		notes = append(notes, fmt.Sprintf("The course has a new version of these files, and yours stay as they are: %s. The new ones are beside them, with \"(course v%s)\" in their names.",
+			atMost5(kept), c.Version))
 	}
 	return out, notes, nil
 }
 
-func savedNote(files []string, dir string) string {
+// atMost5 lists files for a note.
+func atMost5(files []string) string {
 	list := files
 	if len(list) > 5 {
 		list = append(slices.Clone(list[:5]), fmt.Sprintf("and %d more", len(files)-5))
 	}
-	return fmt.Sprintf("These files of the course were changed in the project: %s. kingo-pod kept the changed files in %s/ and put the course's versions in their place.",
-		strings.Join(list, ", "), dir)
+	return strings.Join(list, ", ")
 }
 
 // writtenLines are the course's lines for .gitignore that kingo wrote

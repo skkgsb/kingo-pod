@@ -24,6 +24,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -121,7 +122,7 @@ func Collect(dir string) (*Contents, error) {
 				if err != nil {
 					return err
 				}
-				if strings.HasPrefix(d.Name(), ".") {
+				if strings.HasPrefix(d.Name(), ".") || slices.Contains(litter, d.Name()) {
 					out.leave(p, d)
 					if d.IsDir() {
 						return fs.SkipDir
@@ -158,8 +159,11 @@ func Collect(dir string) (*Contents, error) {
 			return nil, fmt.Errorf("the command %s in [commands] runs %s, but the course does not hold that file", name, c.Commands[name].Run)
 		}
 	}
-	if !c.HasCommands() && slices.ContainsFunc(slices.Collect(maps.Keys(out.Files)), func(f string) bool { return strings.HasPrefix(f, CommandsFolder+"/") }) {
+	if !c.HasCommands() && out.has(CommandsFolder) {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ holds files, but [commands] in %s names none, so no student can run them.", CommandsFolder, SpecFile))
+	}
+	if !c.HasApp("jupyter") && out.has(NotebooksFolder) {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ holds files, but on in [apps] of %s does not name \"jupyter\", so your students need a program of their own to open them.", NotebooksFolder, SpecFile))
 	}
 	switch {
 	case hasData && !c.HasApps():
@@ -175,11 +179,36 @@ func Collect(dir string) (*Contents, error) {
 	return out, nil
 }
 
-// leave notes that p stays out of the file; Finder's .DS_Store goes
-// without a word.
+// has reports whether the course holds a file in the folder part.
+func (c *Contents) has(part string) bool {
+	for f := range c.Files {
+		if strings.HasPrefix(f, part+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// format is the format that the course's package needs. 2 is for a preset
+// without a context and for notebooks: a kingo-pod before that would tell
+// the student what the teacher has to write, or that notebooks/ is no part
+// of a course; with a format it does not know, it says that the course
+// needs a newer kingo-pod (NewerError).
+func (c *Contents) format() int {
+	if c.Keys[provider.OpenRouter.Kind].barePreset() || slices.Contains(c.Dirs, NotebooksFolder) {
+		return 2
+	}
+	return 1
+}
+
+// litter is what Finder, Jupyter and Python leave in a folder: it stays
+// out of the file without a word.
+var litter = []string{".DS_Store", ".ipynb_checkpoints", "__pycache__"}
+
+// leave notes that p stays out of the file, but for litter.
 func (c *Contents) leave(p string, d fs.DirEntry) {
 	switch {
-	case d.Name() == ".DS_Store":
+	case slices.Contains(litter, d.Name()):
 	case d.IsDir():
 		c.Left = append(c.Left, p+"/")
 	default:
@@ -275,7 +304,7 @@ func (c *Contents) Pack(out string, key *Key, password string) (*Head, error) {
 	if size > fetch.MaxSize {
 		return nil, fmt.Errorf("the course package would be larger than %d MB", fetch.MaxSize>>20)
 	}
-	h := Head{Format: c.Spec.format(), Course: c.Name, Version: c.Spec.Version, Encrypted: password != "",
+	h := Head{Format: c.format(), Course: c.Name, Version: c.Spec.Version, Encrypted: password != "",
 		Public: base64.StdEncoding.EncodeToString(key.Public), Size: size, SHA256: hex.EncodeToString(sum.Sum(nil))}
 	head, err := toml.Marshal(h)
 	if err != nil {

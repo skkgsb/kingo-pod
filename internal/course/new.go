@@ -149,6 +149,15 @@ VARIANTLIST
 # new version of the course that changes one replaces it; a copy the
 # student changed goes to kingo-saved/ first.
 
+# Notebooks for Jupyter go into notebooks/, with what they need beside
+# them. kingo-pod puts the folder into each student's project, where
+# Jupyter opens it, in git and writable. In a notebook, name a file of
+# course-material/ as ../course-material/sales.csv; Jupyter's variant
+# project-packages can read it there. A new version of the course replaces
+# a notebook that the student did not change; running it changes it too.
+# Next to one that the student changed, kingo-pod puts the new one, as
+# "… (course v2.0.0).ipynb".
+
 # Commands for the students' terminal go into [commands]. kp check runs
 # commands/check.sh with sh, with the student's rights and outside the
 # sandbox, in the folder the student is in. The command gets KINGO_COURSE,

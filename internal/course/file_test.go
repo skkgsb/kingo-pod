@@ -408,6 +408,24 @@ func TestFormatOfAPreset(t *testing.T) {
 	}
 }
 
+// Notebooks need the second format too: a kingo-pod before them would call
+// notebooks/ no part of a course.
+func TestFormatOfNotebooks(t *testing.T) {
+	c, key := testCourse(t)
+	write(t, c.Dir, "notebooks/week-1.ipynb", "{}")
+	c, err := Collect(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := check(pack(t, c, key, ""), Want{})
+	if err != nil || f.Format != 2 {
+		t.Fatalf("format %d, %v", f.Format, err)
+	}
+	if u, err := f.Unpack(t.TempDir(), ""); err != nil || u.Files["notebooks/week-1.ipynb"] == "" {
+		t.Errorf("%v %v", u, err)
+	}
+}
+
 func TestPassword(t *testing.T) {
 	c, key := testCourse(t)
 	data := pack(t, c, key, "k7mq-x2pd-9hfa-3rtw")

@@ -43,7 +43,7 @@ import (
 // Head and signature come first, so that kingo knows from the first few KB
 // whose a file is and whether it is new.
 const (
-	Format       = 2 // the newest this kingo-pod reads (Spec.format)
+	Format       = 2 // the newest this kingo-pod reads (Contents.format)
 	signedPrefix = "kingo-course-file/1\n"
 	partHead     = "kingo-file.toml"
 	partSig      = "signature"
@@ -540,6 +540,8 @@ func checkPath(name string, dir bool) string {
 		return checkData(parts, dir)
 	case parts[0] == TemplatesFolder:
 		return checkTemplate(parts, dir)
+	case parts[0] == NotebooksFolder && len(parts[len(parts)-1]) > maxNotebook:
+		return fmt.Sprintf("has a name longer than %d bytes, which leaves no room for the version in it", maxNotebook)
 	}
 	key := fold(name) // as a Mac compares names
 	for _, r := range Reserved {
@@ -549,6 +551,11 @@ func checkPath(name string, dir bool) string {
 	}
 	return ""
 }
+
+// maxNotebook is the longest name in notebooks/, in bytes: a file's name
+// has at most 255, and a new version comes as "… (course v1.1.0).ipynb"
+// (project.placeCourse), for a moment with 12 bytes more (fsx).
+const maxNotebook = 190
 
 // checkTemplate checks a name in app-templates/: a folder for each app, in
 // it .json files.
