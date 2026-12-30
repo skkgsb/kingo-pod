@@ -342,6 +342,8 @@ add jupyter:ml`, or `jupyter:julia` for the first Jupyter in the table.
   "week-3 (course v2.0.0).ipynb". One that is gone comes back at the next
   start. A package with notebooks has the format 2, for which an older kp
   says that it needs a newer one.
+  [The guide for teachers](docs/TEACHER-GUIDE.md#a-course-with-python-notebooks)
+  has the steps for a course with Python notebooks.
 
 ## Backups
 

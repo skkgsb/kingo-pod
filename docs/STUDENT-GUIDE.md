@@ -559,6 +559,38 @@ before happen then. **Forget the account** in `kp mailbox` deletes the
 mails that kingo-pod fetched; what workflows and flows made of them
 stays.
 
+### Notebooks in Jupyter
+
+**Open Jupyter with `kp apps`:** pick Jupyter, then **Open in the
+browser**. It opens in the folder `notebooks/` of your project, which holds
+the notebooks of your course and your own.
+
+**The agent works in the same notebooks.** Ask it, for example, "In
+notebooks/week-3.ipynb, plot the sales by week." It writes the cells and
+runs them, and the results are in the notebook.
+
+**A notebook whose kernel is called "Python (packages of this project)"
+has the packages of your project,** the same as the agent. Jupyter shows
+the kernel's name at the top right of an open notebook. A project of your
+own has this Jupyter, and your course may. With it:
+
+- **Ask the agent for a package you need,** for example "add geopandas to
+  this project". It puts the package on the project's list and restarts
+  the notebook.
+- **`%pip install` in a cell works too,** but only for Jupyter: the agent
+  does not get the package. Jupyter says so below the cell.
+- **A notebook reads your course's data** as
+  `../course-material/sales.csv`.
+- **The first start takes a while and needs the internet,** because the
+  packages come from there. `kp up` says when it gets them.
+- **Code in a notebook can read every file in the project,** also a `.env`
+  with passwords, and your agent can run code there. Keep passwords out of
+  the project's folder.
+- **For a PDF of a notebook, print it from the browser.**
+
+When your course brings new notebooks, yours stay as they are:
+[New versions](#new-versions) says how.
+
 ### Apps in a project of your own
 
 **In a project without a course, you choose the apps yourself,** for example
@@ -581,13 +613,9 @@ Mail needs a course.
 Metabase's AI get it only when you say yes. Hermes also works while you are
 away, and Metabase keeps the key in its database.
 
-**In Jupyter, your notebooks have the packages of your project.** Ask your
-agent for one, for example "add seaborn to this project", and it puts the
-package on the project's list and restarts the notebook. The packages come
-from the internet when Jupyter or a notebook starts, so the first start can
-take a while. Code in a notebook can read every file in the project, also a `.env` with
-passwords, and your agent can run code there: keep passwords out of the
-project's folder. To get Julia with JuMP and Ipopt instead, type:
+**In Jupyter, your notebooks have the packages of your project;**
+[Notebooks in Jupyter](#notebooks-in-jupyter) says how that works. To get
+Julia with JuMP and Ipopt instead, type:
 
 ```sh
 kp projects apps add jupyter:julia
