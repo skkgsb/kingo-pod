@@ -42,7 +42,7 @@ def note(text):
 
 
 def uv(*args):
-    run("uv", *args, cwd=project)
+    return run("uv", *args, cwd=project)
 
 
 def http(method, path, body=None, **headers):
@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
             "sales = pd.read_csv('../course-material/sales.csv')\nprint('slope', round(smf.ols('sold ~ spent', sales).fit().params['spent'], 3))",
             "%matplotlib inline\nsns.scatterplot(sales, x='spent', y='sold');",
             "sales.to_csv('result.csv', index=False)\nopen('../course-material/new.csv', 'w')")
-        agents = run("uv", "run", "-q", "python", "-c", "import pandas; print(pandas.__version__)", cwd=project).stdout.strip()
+        agents = uv("run", "-q", "python", "-c", "import pandas; print(pandas.__version__)").stdout.strip()
         ok("a notebook has the packages, in the agent's version and the list's Python", f"pandas {agents}" in said and "Python 3.13." in said, said)
         ok("it reads the course's files by the same path as the agent", "slope 0.1" in said, said)
         ok("a chart comes", "<picture>" in said, said)
@@ -213,7 +213,7 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         said = notebook("by-hand-uv", "!uv pip install -q roman", "import roman; print(roman.toRoman(7))")
         ok("so does !uv pip install", "VII" in said and said.count("ask your agent") == 1, said)
         # a package of the list: the note is about its version, and the next kernel has the list's again
-        agents = run("uv", "run", "-q", "python", "-c", "import humanize; print(humanize.__version__)", cwd=project).stdout.strip()
+        agents = uv("run", "-q", "python", "-c", "import humanize; print(humanize.__version__)").stdout.strip()
         said = notebook("other-version", "%pip install -q humanize==4.9.0", "import humanize; print('humanize', humanize.__version__)")
         ok("another version of a package of the list: the note says that it goes back", agents != "4.9.0" and "humanize 4.9.0" in said and "another version now" in said
             and said.count("ask your agent") == 1 and "the new package" not in said, said)
@@ -221,6 +221,14 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         ok("a package of the list taken out: the note says that it comes back", "a package is gone" in said and said.count("ask your agent") == 1, said)
         said = notebook("back", "import humanize; print('humanize', humanize.__version__)")
         ok("the next kernel has the list's version again, without a note", said.strip() == f"humanize {agents}", said)
+        # a package's folder is not written the same in each of its versions (SQLAlchemy 1.4, sqlalchemy
+        # 2.0): what pip does then, played with the folder's name, there and back
+        said = notebook("other-spelling",
+            "import glob, os, sysconfig\nwas = glob.glob(sysconfig.get_path('purelib') + '/humanize-*.dist-info')[0]\n"
+            "os.rename(was, os.path.dirname(was) + '/Humanize-0.1.dist-info')",
+            "os.rename(os.path.dirname(was) + '/Humanize-0.1.dist-info', was)")
+        ok("a folder written another way is another version, not another package", said.count("another version now") == 2
+            and "the new package" not in said and "is gone" not in said, said)
         r = start("--network", "none")
         said = notebook("offline", "import tabulate, roman, humanize, pandas; print('all there')")
         ok("a new container without the internet has them all", r.returncode == 0 and "all there" in said, r.stderr + said)

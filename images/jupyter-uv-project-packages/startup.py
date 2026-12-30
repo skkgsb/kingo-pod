@@ -7,6 +7,7 @@ that."""
 def _kingo():
     # in here: the notebook would have each name of this file
     import os
+    import re
     import sysconfig
 
     events = get_ipython().events  # noqa: F821: IPython's, there in each kernel
@@ -29,9 +30,15 @@ def _kingo():
     folder, before = sysconfig.get_path("purelib"), {}
 
     def installed():
-        # "tabulate-0.9.0.dist-info": tabulate in 0.9.0
-        ends = ".dist-info"
-        return dict(name[: -len(ends)].rpartition("-")[::2] for name in os.listdir(folder) if name.endswith(ends))
+        # "tabulate-0.9.0.dist-info": tabulate in 0.9.0. The name in one
+        # spelling: a package's folder is not written the same in each of its
+        # versions ("SQLAlchemy-1.4.54", "sqlalchemy-2.0.30").
+        found, ends = {}, ".dist-info"
+        for entry in os.listdir(folder):
+            if entry.endswith(ends):
+                name, _, version = entry[: -len(ends)].rpartition("-")
+                found[re.sub("[-_.]+", "_", name).lower()] = version
+        return found
 
     def look(*_):
         before.clear()
