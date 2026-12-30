@@ -208,10 +208,19 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
 
         # what a student does by hand
         said = notebook("by-hand", "%pip install -q tabulate", "print('and a plain cell')", "import tabulate; print('tabulate', tabulate.__version__, 'os' in dir())")
-        ok("%pip install works, and says once what it means", "tabulate 0" in said and said.count("ask your agent") == 1, said)
+        ok("%pip install works, and says once what it means", "tabulate 0" in said and said.count("ask your agent") == 1 and "the new package is in this Jupyter only" in said, said)
         ok("a notebook has no names of kingo-pod's", said.strip().endswith("False"), said)
         said = notebook("by-hand-uv", "!uv pip install -q roman", "import roman; print(roman.toRoman(7))")
         ok("so does !uv pip install", "VII" in said and said.count("ask your agent") == 1, said)
+        # a package of the list: the note is about its version, and the next kernel has the list's again
+        agents = run("uv", "run", "-q", "python", "-c", "import humanize; print(humanize.__version__)", cwd=project).stdout.strip()
+        said = notebook("other-version", "%pip install -q humanize==4.9.0", "import humanize; print('humanize', humanize.__version__)")
+        ok("another version of a package of the list: the note says that it goes back", agents != "4.9.0" and "humanize 4.9.0" in said and "another version now" in said
+            and said.count("ask your agent") == 1 and "the new package" not in said, said)
+        said = notebook("gone", "%pip uninstall -q -y humanize", "print('and a plain cell')")
+        ok("a package of the list taken out: the note says that it comes back", "a package is gone" in said and said.count("ask your agent") == 1, said)
+        said = notebook("back", "import humanize; print('humanize', humanize.__version__)")
+        ok("the next kernel has the list's version again, without a note", said.strip() == f"humanize {agents}", said)
         r = start("--network", "none")
         said = notebook("offline", "import tabulate, roman, humanize, pandas; print('all there')")
         ok("a new container without the internet has them all", r.returncode == 0 and "all there" in said, r.stderr + said)
