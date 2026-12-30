@@ -34,6 +34,8 @@ downloads after `kp update`.
 | `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): TensorFlow (`tensorflow-cpu` on amd64) with Keras and the MNIST data, which `mnist.load_data()` then finds without the internet, numpy, pandas, matplotlib (its font cache made in the image), seaborn, scikit-learn, HiGHS, PuLP, Pyomo and jupyter-mcp, patched (`shared/patch-mcp.py`); no Julia, no Ipopt |
 | `mailbox-postgres-sync` | `mail` | the mail service (Alpine with mbsync, notmuch, goimapnotify and Python), from kingo 1.x; a course's mailbox or a person's own |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | LibreOffice for the agents (parts P and S): Gotenberg's LibreOffice image (`gotenberg/gotenberg:9.14.0-libreoffice`), and in front of it kingo-office (`server/`, Go), which runs the two macros of Anthropic's office skills (recalculate a workbook, accept tracked changes) and turns files into docx, pptx and xlsx; kingo-pod pins it in `internal/apps/office.go`, not in `apps.toml` |
+| `document-search-docling-qwen` | none: a project gets it, as with LibreOffice (part B of the plan of 28 Dec 2026) | the document search for the agents: Docling with RapidOCR reads the documents of a folder, Qwen3-Embedding (llama.cpp) and SQLite find the page, and a small server of kingo-pod's (`search/`, Python) lets an agent search and read over MCP; its README says how |
+
 
 ## Licences
 
@@ -93,6 +95,23 @@ gives them on free of charge, for teaching.
   <https://sources.debian.org/>). kingo-office is kingo-pod's (MIT); its two
   macros are those of Anthropic's skills (<https://github.com/anthropics/skills>,
   Apache-2.0).
+- `document-search-docling-qwen`: Python is under the PSF License
+  (<https://docs.python.org/3/license.html>), its official image under the
+  MIT License, Debian's packages under their own free licences (tini: MIT;
+  their sources are at <https://sources.debian.org/>). Docling, llama.cpp,
+  the MCP package, ONNX Runtime and most of the others: MIT; RapidOCR,
+  transformers, accelerate and safetensors: Apache-2.0; PyTorch, numpy,
+  scipy and pandas: BSD licences; pypdfium2: BSD-3-Clause and Apache-2.0;
+  certifi: MPL-2.0. Inside packages: FFmpeg (opencv-python-headless) and
+  GEOS (shapely), LGPL-2.1, their sources at
+  <https://github.com/opencv/opencv-python> and <https://libgeos.org/>. The
+  models: Qwen3-Embedding-0.6B
+  (<https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF>), Docling's layout
+  model Heron (<https://huggingface.co/docling-project/docling-layout-heron>)
+  and PaddleOCR's models from RapidOCR
+  (<https://www.modelscope.cn/models/RapidAI/RapidOCR>): Apache-2.0; Docling's
+  TableFormer (<https://huggingface.co/docling-project/docling-models>):
+  CDLA-Permissive-2.0.
 - `mailbox-postgres-sync`: see `mailbox-postgres-sync/README.md`: GPL-3.0-or-later programs (isync, notmuch,
   goimapnotify), whose sources are Alpine's recipes at
   <https://gitlab.alpinelinux.org/alpine/aports>.

@@ -1,0 +1,44 @@
+# The Python packages of the document search (part A of the plan of 28 Dec
+# 2026): uv resolves them together, and uv.lock holds each by version and
+# hash, for Linux on amd64 and on arm64. A new version: change this file,
+# then `uv lock` (uv as in the Dockerfile).
+[project]
+name = "kingo-pod-document-search"
+version = "1"
+requires-python = "==3.14.*"
+dependencies = [
+    # Docling reads the documents. Only the kinds it is asked to read, and
+    # RapidOCR for scans: its package "docling" would bring speech, video and
+    # remote services too.
+    "docling-slim[convert-core,format-pdf,format-office,format-html,models-local]==2.159.0",
+    "rapidocr==3.10.1",
+    "onnxruntime==1.32.0",
+    "pandas",
+    # the server for the agents
+    "mcp==2.3.0",
+    # the vectors
+    "numpy",
+    # without CUDA
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+]
+
+[tool.uv]
+package = false
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
