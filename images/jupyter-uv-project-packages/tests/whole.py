@@ -126,15 +126,16 @@ def notebook(name, *cells):
         cells = json.loads(r.stdout)["cells"]
     except ValueError:
         return r.stderr[-3000:]
-    said = []
+    said = ""
     for o in (o for c in cells for o in c["outputs"]):
         if o["output_type"] == "stream":
-            said.append("".join(o["text"]))
+            # as printed: one print may come in two outputs ("tabulate", then " 0.10.0")
+            said += "".join(o["text"])
         elif o["output_type"] == "error":
-            said.append(f"{o['ename']}: {o['evalue']}")
+            said += f"{o['ename']}: {o['evalue']}\n"
         elif "image/png" in o["data"]:
-            said.append("<picture>")
-    return "\n".join(said)
+            said += "<picture>\n"
+    return said
 
 
 def size(folder):
