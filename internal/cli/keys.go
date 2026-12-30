@@ -395,7 +395,16 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		a.compactNote(tokens)
 		a.retentionNote(ctx, model)
 	case existed: // a key that replaces one keeps its model, and its provider
-		if km := ms.of(k, nil); km.From == fromChoice || km.From == fromAddress {
+		km := ms.of(k, nil)
+		if km.From == fromChoice && km.Answered != "" {
+			// but not the model that a preset took with the key that is gone,
+			// also when kp cannot try the preset now; tryKeysPreset writes
+			// down what it takes with this key
+			a.keepTook(k, km.ID, "")
+			km.Answered = ""
+			ms.chosen[k.ID()] = km.Model
+		}
+		if km.From == fromChoice || km.From == fromAddress {
 			fmt.Fprintf(a.Out, "  It keeps its model, %s.\n", km.which())
 		}
 	}
@@ -525,6 +534,7 @@ func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys
 		}
 	case !existed:
 		a.forgetModel(k)
+		delete(ms.chosen, k.ID()) // or tryKeysPreset would try it, and write it down again
 	}
 	fmt.Fprintf(a.Out, "✓ kingo-pod saved your %s key %q (%s).\n", who, k.Name, keys.Mask(k.Value))
 	switch {

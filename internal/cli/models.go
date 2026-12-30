@@ -712,14 +712,14 @@ func (a *App) tryPreset(ctx context.Context, value, id string) (took []string, e
 	names, errs := a.askTools(ctx, value, provider.OpenRouter, id)
 	if slices.Contains(errs, nil) {
 		a.sayTools(errs)
-		for i, name := range names {
+		for _, name := range names {
 			// a stranger's text: only what can be a model's ID
-			if errs[i] == nil && !keys.IsPreset(name) && keys.CheckModel(name) == nil && !slices.Contains(took, name) {
+			if !keys.IsPreset(name) && keys.CheckModel(name) == nil {
 				took = append(took, name)
 			}
 		}
 		slices.Sort(took)
-		return took, nil
+		return slices.Compact(took), nil
 	}
 	i := slices.IndexFunc(errs, func(err error) bool { return errors.Is(err, keys.ErrNoTool) })
 	if i >= 0 {
@@ -751,6 +751,24 @@ func (a *App) sayTook(took []string) string {
 	return answered
 }
 
+// keepTook writes down which models answered when the key k tried the
+// preset that the student chose for it (answered, of sayTook); "" for a key
+// that replaces one, as the name kp kept came from the key that is gone. It
+// changes that alone, and only while models.toml names this preset for the
+// key: another terminal may have chosen a model meanwhile (review of 30 Dec
+// 2026).
+func (a *App) keepTook(k keys.Key, preset, answered string) {
+	err := keys.ChangeChoices(a.Places.ModelsFile(), a.Places.ModelsLock(), func(c keys.Choices) {
+		if m, ok := c[k.ID()]; ok && m.ID == preset {
+			m.Answered = answered
+			c[k.ID()] = m
+		}
+	})
+	if err != nil {
+		fmt.Fprintf(a.Out, "! kingo-pod could not write down which model the preset %s took: %v. kp keys may name another.\n", preset, err)
+	}
+}
+
 // tryKeysPreset tries the preset that the key k, one of f's, takes without a
 // word of the student: the course's, or the one chosen for the key it
 // replaces (km). kp tells at once, not at the agent's start, that the key
@@ -758,8 +776,7 @@ func (a *App) sayTook(took []string) string {
 // OpenRouter's: the model of a key at another address may have such a name
 // too, and no key goes to a server that is not its own (code review, 30 Dec
 // 2026). For the student's own preset, kp keys names from now on what this
-// key's try took, and nothing when the try failed: the name kp kept came
-// from the key that this one replaces (code review, 30 Dec 2026).
+// key's try took (code review, 30 Dec 2026).
 func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km keyModel) {
 	if k.Kind != provider.OpenRouter.Kind || !keys.IsPreset(km.ID) {
 		return
@@ -771,14 +788,8 @@ func (a *App) tryKeysPreset(ctx context.Context, f *keys.File, k keys.Key, km ke
 	}
 	took, err := a.tryPreset(ctx, value, km.ID)
 	if km.From == fromChoice {
-		m := km.Model
-		if m.Answered = ""; err == nil {
-			m.Answered = a.sayTook(took)
-		}
-		if m != km.Model {
-			if werr := a.changeModel(k.ID(), m); werr != nil {
-				fmt.Fprintf(a.Out, "! kingo-pod could not write down which model the preset took: %v. kp keys may name another.\n", werr)
-			}
+		if answered := a.sayTook(took); answered != "" {
+			a.keepTook(k, km.ID, answered)
 		}
 	}
 	if err == nil {
@@ -1012,12 +1023,12 @@ func (a *App) keysModel(ctx context.Context, name, id string, tokens int) error 
 // providers (Entscheidungen, 2 Nov 2026). Only a note: kp course build no
 // longer checks it either (Frank, 12 Dec 2026: "Auch bei OpenRouter weg").
 func (a *App) retentionNote(ctx context.Context, chosen keys.Model) {
-	switch {
-	case keys.IsPreset(chosen.ID) && chosen.Answered != "":
-		fmt.Fprintln(a.Out, "  kingo-pod cannot read the preset itself: it may take another model the next time, and kingo-pod does not know whether its providers keep what your agent sends.")
-		return
-	case keys.IsPreset(chosen.ID):
-		fmt.Fprintln(a.Out, "  kingo-pod cannot see which models and providers the preset takes, so it does not know whether they keep what your agent sends.")
+	if keys.IsPreset(chosen.ID) {
+		note := "  kingo-pod cannot see which models and providers the preset takes, so it does not know whether they keep what your agent sends."
+		if chosen.Answered != "" { // kp said which model answered its try
+			note = "  kingo-pod cannot read the preset itself: it may take another model the next time, and kingo-pod does not know whether its providers keep what your agent sends."
+		}
+		fmt.Fprintln(a.Out, note)
 		return
 	}
 	m := keyModel{Model: chosen, From: fromChoice}

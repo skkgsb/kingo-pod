@@ -101,12 +101,14 @@ func TestTryTool(t *testing.T) {
 		return err
 	}
 	for api, good := range map[provider.API]string{
-		provider.Messages:  `{"type":"message","content":[{"type":"thinking","thinking":"x"},{"type":"tool_use","name":"weather","input":{"city":"Seoul"}}],"stop_reason":"tool_use"}`,
-		provider.Chat:      `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"1","type":"function"}]},"finish_reason":"tool_calls"}]}`,
-		provider.Responses: `{"output":[{"type":"reasoning"},{"type":"function_call","name":"weather"}]}`,
+		provider.Messages:  `{"type":"message","model":"maker/took","content":[{"type":"thinking","thinking":"x"},{"type":"tool_use","name":"weather","input":{"city":"Seoul"}}],"stop_reason":"tool_use"}`,
+		provider.Chat:      `{"model":"maker/took","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"1","type":"function"}]},"finish_reason":"tool_calls"}]}`,
+		provider.Responses: `{"model":"maker/took","output":[{"type":"reasoning"},{"type":"function_call","name":"weather"}]}`,
 	} {
-		if answer = good; try(api) != nil {
-			t.Errorf("%s: %v", api, try(api))
+		// with the model that the answer names: for a preset, the one it took
+		answer = good
+		if answered, err := TryTool(context.Background(), srv.Client(), api, srv.URL, "good", "qwen"); answered != "maker/took" || err != nil {
+			t.Errorf("%s: the answer's model %q, %v", api, answered, err)
 		}
 		if tools, _ := asked["tools"].([]any); asked["model"] != "qwen" || len(tools) != 1 {
 			t.Errorf("%s asked %v", api, asked)
@@ -118,17 +120,6 @@ func TestTryTool(t *testing.T) {
 	}
 	if TryTool(context.Background(), srv.Client(), provider.Messages, srv.URL, "good", "claude-haiku-4-5"); asked["output_config"] != nil {
 		t.Errorf("an effort for a model of Anthropic's: %v", asked)
-	}
-	// the model that the answer names: for a preset, the one it took
-	for api, good := range map[provider.API]string{
-		provider.Messages:  `{"model":"maker/took","content":[{"type":"tool_use","name":"weather"}]}`,
-		provider.Chat:      `{"model":"maker/took","choices":[{"message":{"tool_calls":[{"id":"1"}]}}]}`,
-		provider.Responses: `{"model":"maker/took","output":[{"type":"function_call"}]}`,
-	} {
-		answer = good
-		if answered, err := TryTool(context.Background(), srv.Client(), api, srv.URL, "good", "@preset/my-class"); answered != "maker/took" || err != nil {
-			t.Errorf("%s: the answer's model %q, %v", api, answered, err)
-		}
 	}
 	answer = `{"model":"maker/took","choices":[{"message":{"content":"Sunny."}}]}`
 	if answered, err := TryTool(context.Background(), srv.Client(), provider.Chat, srv.URL, "good", "qwen"); answered != "" || !errors.Is(err, ErrNoTool) {
