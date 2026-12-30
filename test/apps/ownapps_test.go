@@ -35,12 +35,7 @@ func TestOwnAppsInPodman(t *testing.T) {
 		t.Errorf("up: %s", out)
 	}
 	own := func() *project.Project {
-		t.Helper()
-		l, err := project.Load(w.places.ProjectsFile())
-		if err != nil {
-			t.Fatal(err)
-		}
-		p, _ := l.Find(dir, w.home)
+		_, p := w.project(dir)
 		return p
 	}
 	p := own()

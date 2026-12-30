@@ -59,6 +59,8 @@ var formerImages = []string{
 	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:222886d4ef1d41a8935007127bccd076af3e3e7dbcee32d48f0d4b538392b131",              // 2.47.7-kingo2
 	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:f9b3116e749e2cb87ab54dd62bbd40215818f44b3e3a4148bcffda40ad7b62a5",              // 2.47.7-kingo1
 	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:46d968288f3aeaae8b550ad6479e98a6ea3ee7f8132de46b37f91ee107524bde", // 2026-12-06-kingo5
+	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:959c7a0d3c53c0453f247c8b005dd55bf0815e2741729fbd6d4fb1467b121716", // 2026-12-08-kingo6
+	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:170a3bc679716f45941da224c5510ee643c4a3af260bac43b502714b68500c97",        // 2026-12-08-tf2.22.0-kingo6
 	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:89669f76af38cb0e7b25624b89d2293bba9a2d5baa0ba23af001729831f7b530",        // 2026-12-06-tf2.22.0-kingo5
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a",    // 9.14.0-kingo2
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465",    // 9.14.0-kingo1

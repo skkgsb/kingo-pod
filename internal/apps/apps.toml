@@ -40,12 +40,17 @@ digest = "sha256:a5a7db2e9c0b7c657a148d97af1db8391f741124759278d8602f8ba4f4b636a
 ["2.0.0".jupyter]
 repo = "ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt"
 tag = "2026-12-08-kingo6"
-digest = "sha256:959c7a0d3c53c0453f247c8b005dd55bf0815e2741729fbd6d4fb1467b121716"
+digest = "sha256:521170a5edf25a25cb386cf49a3c52a55e6982ade741fb6c830ff804ce1ba980"
 
 ["2.0.0"."jupyter:ml"]
 repo = "ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist"
 tag = "2026-12-08-tf2.22.0-kingo6"
-digest = "sha256:170a3bc679716f45941da224c5510ee643c4a3af260bac43b502714b68500c97"
+digest = "sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc7"
+
+["2.0.0"."jupyter:project-packages"]
+repo = "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages"
+tag = "2026-12-30-kingo1"
+digest = "sha256:e59f57f8462d61d9ae526b8d35936865d14cc8263ff55f0982ee6ade8c43749c"
 
 ["2.0.0".mail]
 repo = "ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync"

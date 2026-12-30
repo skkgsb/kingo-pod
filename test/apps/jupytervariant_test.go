@@ -3,11 +3,15 @@
 package apps_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 )
 
 // mnist is a first neural network as a course's notebook builds it (part
@@ -76,4 +80,129 @@ func TestJupyterVariantInPodman(t *testing.T) {
 	}
 	// it waits for a kernel that is starting (parts 7e, 7f), as in Jupyter
 	mcpPatched(t, w, jup)
+	// the path that AGENTS.md teaches the agents (project/files.go): Jupyter
+	// begins one folder above notebooks/, in both images without the
+	// project's packages
+	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('from the student')")), 0o644)
+	agentInNotebook(t, w, c, "http://127.0.0.1:10928", "work/week-1.ipynb", "from the student")
+}
+
+// agentInNotebook opens the notebook at path in the Jupyter of c at url, as
+// the agent does over jupyter-mcp, and runs its first cell, which prints
+// want.
+func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
+	t.Helper()
+	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := sec.Get("jupyter", "token")
+	session := mcpSession(t, url, token)
+	var out string
+	for i, call := range []string{
+		fmt.Sprintf(`{"name":"use_notebook","arguments":{"notebook_path":%q,"notebook_name":"agents"}}`, path),
+		`{"name":"execute_cell","arguments":{"cell_index":0,"timeout":60}}`,
+	} {
+		var code int
+		code, _, out = mcpCallAt(url, token, session, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, 2+i, call))
+		if code != 200 || strings.Contains(out, `"isError":true`) {
+			t.Errorf("%s: %d %.1000s", call, code, out)
+		}
+	}
+	if !strings.Contains(out, want) {
+		t.Errorf("the cell in %s: %.1000s", path, out)
+	}
+}
+
+// Jupyter in a project of the student's own (part J2 of the plan of 30 Dec
+// 2026): kp up gets the packages of the project's list before a notebook
+// asks for them, a notebook reads the project by the agent's paths and
+// writes only in notebooks/, a package that the agent adds is there at the
+// next start of a kernel, and a list that cannot be had stops nothing. The
+// image's own test (images/jupyter-uv-project-packages/tests) does the
+// rest, with the agent's jupyter-mcp.
+func TestJupyterProjectPackagesInPodman(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.home, "projects", "marketing")
+	if code, _, errOut := w.kingo(w.home, "projects", "new", dir); code != 0 {
+		t.Fatal(errOut)
+	}
+	w.giveKey(dir)
+	list := func(packages string) {
+		t.Helper()
+		text := "[project]\nname = \"marketing\"\nversion = \"0\"\nrequires-python = \">=3.12\"\ndependencies = [" + packages + "]\n"
+		if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list(`"humanize"`)
+	os.MkdirAll(filepath.Join(dir, "data"), 0o755)
+	os.WriteFile(filepath.Join(dir, "data", "sales.csv"), []byte("1234567\n"), 0o644)
+	if code, out, errOut := w.kingo(dir, "projects", "apps", "add", "jupyter"); code != 0 || !strings.Contains(out, "✓ The project marketing has these apps now: Jupyter, with PostgreSQL.") {
+		t.Fatalf("add: %d %s %s", code, out, errOut)
+	}
+	_, errOut := w.up(t, dir)
+	if !strings.Contains(errOut, "kingo-pod is downloading Jupyter 2026-12-30-kingo1 …") || strings.Contains(errOut, "! Jupyter") {
+		t.Errorf("up: %s", errOut)
+	}
+	_, p := w.project(dir)
+	c := p.AppsName()
+	jup := box(c, "jupyter")
+	if out, err := w.podman("", "exec", jup, "/home/jovyan/.venv/bin/python", "-c", "import humanize"); err != nil {
+		t.Errorf("kp up did not get the packages: %v %s", err, out)
+	}
+
+	// run runs code in a notebook, from its folder as Jupyter does
+	run := func(code string) string {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "notebooks", "sales.ipynb"), []byte(notebook("python3", "python", code)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := w.podman("", "exec", "-w", "/home/jovyan/project/notebooks", jup, "/opt/venv/bin/jupyter", "nbconvert", "--to", "notebook",
+			"--execute", "--ExecutePreprocessor.startup_timeout=300", "--stdout", "sales.ipynb")
+		if err != nil {
+			t.Errorf("the notebook: %v %.3000s", err, out)
+		}
+		return out
+	}
+	out := run(`import humanize
+n = humanize.intcomma(open('../data/sales.csv').read().strip())
+open('result.txt', 'w').write(n)
+try:
+    open('../data/new.csv', 'w')
+except OSError as e:
+    print('the project is', e.strerror)`)
+	if !strings.Contains(out, "the project is Read-only file system") {
+		t.Errorf("outside notebooks/: %.2000s", out)
+	}
+	result := filepath.Join(dir, "notebooks", "result.txt")
+	if data, err := os.ReadFile(result); err != nil || string(data) != "1,234,567" {
+		t.Errorf("the notebook's file: %v %q", err, data)
+	}
+	if err := os.WriteFile(result, nil, 0o644); err != nil {
+		t.Errorf("the student cannot change a file that a notebook made: %v", err)
+	}
+
+	// the agent over jupyter-mcp, by the notebook's path in the project
+	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "import humanize; print(humanize.intcomma(98765))")), 0o644)
+	agentInNotebook(t, w, c, fmt.Sprintf("http://127.0.0.1:%d", 8888+p.Apps.Offset), "notebooks/week-1.ipynb", "98,765")
+
+	list(`"humanize", "tabulate"`)
+	if out := run("import tabulate; print('tabulate', tabulate.__version__)"); !strings.Contains(out, "tabulate 0.") {
+		t.Errorf("a package added since: %.2000s", out)
+	}
+	if peak, err := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.peak"); err == nil {
+		t.Logf("memory of Jupyter: peak %s bytes", strings.TrimSpace(peak))
+	}
+
+	// a list that nobody can get: kp up says so, and the apps run
+	w.down(t, dir)
+	list(`"kingo-pod-has-no-such-package"`)
+	code, _, errOut := w.kingo(dir, "up")
+	if code != 0 || !strings.Contains(errOut, "! Jupyter did not get the packages of pyproject.toml.") {
+		t.Errorf("up with a wrong list: %d %s", code, errOut)
+	}
+	if up := strings.Fields(w.podmanOut(t, "ps", "--format", "{{.Names}}")); !slices.Contains(up, jup) {
+		t.Errorf("running: %v", up)
+	}
 }

@@ -48,6 +48,9 @@ type Apps struct {
 	// the student's kp projects metabase-ai), and with it Metabase's Agent
 	// API, which AGENTS.md then names (Frank, 21 Dec 2026).
 	MetabaseAI bool
+	// ProjectPackages: Jupyter's notebooks have the packages of the
+	// project (apps.ProjectPackages), which AGENTS.md then explains.
+	ProjectPackages bool
 }
 
 // OutOfGit are the lines a commit keeps out of git for the course c,

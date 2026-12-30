@@ -111,6 +111,10 @@ type OwnApps struct {
 	On     []string `toml:"on"`
 	From   string   `toml:"from"`        // the set of app versions
 	Offset int      `toml:"port-offset"` // moves the apps' ports, as a course's
+	// Variants are the variants of the apps, as a course's (apps.App.Own
+	// when the student names none). An app without one that was chosen by
+	// an earlier kingo-pod stays as it is.
+	Variants map[string]string `toml:"variants,omitempty"`
 	// Hermes is the name of Hermes' folder in ~/hermes, which no course and
 	// no other project had when the student chose Hermes; "" without it.
 	Hermes string `toml:"hermes,omitempty"`

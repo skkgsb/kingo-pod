@@ -57,6 +57,9 @@ type App struct {
 	// app sees it: "notebooks:/home/jovyan/work"; files-for-apps/ for n8n
 	// and Langflow; "": none.
 	Folder string
+	// Project is where the app sees the whole project, read-only, with
+	// Folder writable in it; "": it does not.
+	Project string
 	// CourseFolder is a folder of the course the app reads, read-only, and
 	// where it sees it: "mail-case:/opt/case"; "": none. A course holds it
 	// as one of its parts (course.Parts).
@@ -112,13 +115,18 @@ type App struct {
 	// as "app:variant". The app stays the same app: its name, port, secrets
 	// and hooks.
 	Variants map[string]Variant
+	// Own is the variant that a project of the student's own gets; "": the
+	// app without one. Plain is what the student calls the app without a
+	// variant where they choose one of their own ("jupyter:julia").
+	Own, Plain string
 }
 
 // Variant is what a variant of an app changes: what it brings, its memory
-// and its disk (see App).
+// and its disk, and what it sees where that differs (see App).
 type Variant struct {
-	About        string // as a teacher reads it: "Python with TensorFlow …"
-	Memory, Disk int
+	About                 string // as a teacher reads it: "Python with TensorFlow …"
+	Memory, Disk          int
+	Folder, Project, Data string
 }
 
 // Secret is one of an app's own passwords or keys.
@@ -196,8 +204,16 @@ var table = []App{
 		// CI run 47497641160: 3.4 GB on the disk; at most 1.22 GB in memory
 		// while MNIST trained three epochs, so 2 GB leave room for a second
 		// notebook
-		Variants: map[string]Variant{"ml": {About: "Python with TensorFlow and MNIST, without Julia and Ipopt",
-			Memory: 2048, Disk: 3400}}},
+		// project-packages: the notebooks have the packages of the project's
+		// pyproject.toml and uv.lock, the agent's list (jupyter.go;
+		// images/jupyter-uv-project-packages). Its home folder is its volume,
+		// for the packages. CI run 52677814461: 0.5 GB on the disk without
+		// them; TensorFlow from the list trained MNIST in 2 GB.
+		Variants: map[string]Variant{
+			"ml": {About: "Python with TensorFlow and MNIST, without Julia and Ipopt", Memory: 2048, Disk: 3400},
+			ProjectPackages: {About: "Python with the packages of the project, from its pyproject.toml", Memory: 2048, Disk: 502,
+				Folder: "notebooks:/home/jovyan/project/notebooks", Project: "/home/jovyan/project", Data: "/home/jovyan"}},
+		Own: ProjectPackages, Plain: "julia"},
 	// the mailbox of the mail assistant (part 6g; mail.go): no port, no web
 	// page, kp mailbox; its volume holds the account, which no backup takes:
 	// the mailbox at the provider is the source. Its roles in PostgreSQL
@@ -515,7 +531,8 @@ func (c Course) Apps() []App {
 			continue
 		}
 		if v, ok := a.Variants[c.Variants[a.Name]]; ok {
-			a.Memory, a.Disk = v.Memory, v.Disk
+			a.Memory, a.Disk, a.Project = v.Memory, v.Disk, v.Project
+			a.Folder, a.Data = cmp.Or(v.Folder, a.Folder), cmp.Or(v.Data, a.Data)
 		}
 		out = append(out, a)
 	}

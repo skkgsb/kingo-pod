@@ -22,6 +22,10 @@ import (
 // which kingo-pod applies at each start.
 func init() {
 	appHooks["mail"] = hooks{
+		ready: func(ctx context.Context, m *Manager, c Course, started time.Time) error {
+			m.mailSynced(ctx, c, started)
+			return nil
+		},
 		// libpq's variables, which the service's psycopg reads (db.py)
 		env: func(r runCtx) map[string]string {
 			return classroomEnv("n8n_workshop_mail_container", r.sec.Get("mail", "container"))

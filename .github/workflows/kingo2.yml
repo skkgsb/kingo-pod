@@ -233,7 +233,8 @@ jobs:
   # cannot run Podman's machine (no nested virtualization). One test per
   # job, at the same time: every app with its data (apps), stopped,
   # started, made anew and found again (apps-lifecycle), a variant of an
-  # app (apps-variants, Jupyter's ml), the apps the last release started,
+  # app (apps-variants, Jupyter's ml), Jupyter in a project of one's own,
+  # with the project's packages (apps-packages), the apps the last release started,
   # which stay as they are when this kingo-pod starts them (apps-upgrade,
   # test/apps/upgrade_test.go; plan of step 6, part 6-0), Metabase in
   # a course of its own (apps-metabase, part 7b), and an old image that
@@ -253,6 +254,7 @@ jobs:
           - {name: apps (ubuntu-26.04), test: TestAppsInPodman, timeout: 30, os: ubuntu-26.04}
           - {name: apps-lifecycle, test: TestAppsLifecycleInPodman, timeout: 30}
           - {name: apps-variants, test: TestJupyterVariantInPodman, timeout: 20}
+          - {name: apps-packages, test: TestJupyterProjectPackagesInPodman, timeout: 20}
           - {name: apps-upgrade, test: TestUpAfterTheLastRelease, timeout: 30}
           - {name: apps-metabase, test: TestMetabaseInPodman, timeout: 25}
           - {name: apps-images, test: TestOldImagesGoInPodman, timeout: 15}

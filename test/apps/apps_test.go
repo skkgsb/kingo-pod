@@ -274,6 +274,17 @@ func (w *world) giveKey(dir string) {
 	w.giveKeys(dir, keys.Key{Name: "course key", Kind: "openrouter", Value: fakeKey, Added: time.Now()})
 }
 
+// project is the project in dir in kingo-pod's list l; nil: not there.
+func (w *world) project(dir string) (l *project.List, p *project.Project) {
+	w.t.Helper()
+	l, err := project.Load(w.places.ProjectsFile())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	p, _ = l.Find(dir, w.home)
+	return l, p
+}
+
 // giveKeys puts ks into keys.toml and gives each to the project in dir as
 // its key of that kind.
 func (w *world) giveKeys(dir string, ks ...keys.Key) {
@@ -289,11 +300,7 @@ func (w *world) giveKeys(dir string, ks ...keys.Key) {
 	if err := f.Save(w.places.KeysFile()); err != nil {
 		w.t.Fatal(err)
 	}
-	l, err := project.Load(w.places.ProjectsFile())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	p, _ := l.Find(dir, w.home)
+	l, p := w.project(dir)
 	if p == nil {
 		w.t.Fatalf("no project in %s", dir)
 	}
@@ -495,7 +502,12 @@ const n8nURL, langflowURL, qdrantURL, jupyterURL = "http://127.0.0.1:7706", "htt
 // none) and the session; it returns the status, the session the server
 // named, and the answer, JSON or a stream of events.
 func mcpCall(token, session, body string) (int, string, string) {
-	req, _ := http.NewRequest("POST", jupyterURL+"/mcp", strings.NewReader(body))
+	return mcpCallAt(jupyterURL, token, session, body)
+}
+
+// mcpCallAt is mcpCall to the Jupyter at url.
+func mcpCallAt(url, token, session, body string) (int, string, string) {
+	req, _ := http.NewRequest("POST", url+"/mcp", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if token != "" {
@@ -516,15 +528,16 @@ func mcpCall(token, session, body string) (int, string, string) {
 // mcpInit is the first message of a session with jupyter-mcp.
 const mcpInit = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kingo-test","version":"1"}}}`
 
-// mcpSession opens a session with jupyter-mcp with the token; it fails
-// the test when jupyter-mcp does not answer as a server.
-func mcpSession(t *testing.T, token string) string {
+// mcpSession opens a session with jupyter-mcp in the Jupyter at url with
+// the token; it fails the test when jupyter-mcp does not answer as a
+// server.
+func mcpSession(t *testing.T, url, token string) string {
 	t.Helper()
-	code, session, out := mcpCall(token, "", mcpInit)
+	code, session, out := mcpCallAt(url, token, "", mcpInit)
 	if code != 200 || !strings.Contains(out, "serverInfo") {
 		t.Fatalf("jupyter-mcp: %d %.500s", code, out)
 	}
-	mcpCall(token, session, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	mcpCallAt(url, token, session, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
 	return session
 }
 
@@ -1268,7 +1281,7 @@ func TestAppsInPodman(t *testing.T) {
 		if code, _, out := mcpCall("", "", mcpInit); code != 401 && code != 403 {
 			t.Errorf("jupyter-mcp without the token: %d %.300s", code, out)
 		}
-		session := mcpSession(t, token)
+		session := mcpSession(t, jupyterURL, token)
 		code, _, out := mcpCall(token, session, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 		if code != 200 || !strings.Contains(out, "execute_code") || !strings.Contains(out, "list_notebooks") {
 			t.Errorf("jupyter-mcp's tools: %d %.800s", code, out)
@@ -1335,7 +1348,7 @@ func TestAppsInPodman(t *testing.T) {
 		sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
 		token := sec.Get("jupyter", "token")
 		mcpPatched(t, w, box(c, "jupyter"))
-		session := mcpSession(t, token)
+		session := mcpSession(t, jupyterURL, token)
 		for i := range 10 {
 			code, out := call(http.DefaultClient, "POST", jupyterURL+"/api/kernels", `{"name":"python3"}`, "Authorization", "token "+token)
 			var k struct {

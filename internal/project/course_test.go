@@ -513,6 +513,15 @@ func TestCourseWithApps(t *testing.T) {
 	if strings.Contains(agents, "Agent API") {
 		t.Errorf("AGENTS.md names the Agent API with Metabase's AI off:\n%s", agents)
 	}
+	// Jupyter with packages of its own, and with the project's (part J2)
+	if !strings.Contains(agents, "`work/week-1.ipynb`") || strings.Contains(agents, "`uv add <package>`") {
+		t.Errorf("AGENTS.md on a Jupyter with its own packages:\n%s", agents)
+	}
+	ap.ProjectPackages = true
+	ensureApps(t, dir, id, c, ap)
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "`notebooks/week-1.ipynb`") || !strings.Contains(agents, "then `restart_notebook`") || strings.Contains(agents, "`work/") {
+		t.Errorf("AGENTS.md on a Jupyter with the project's packages:\n%s", agents)
+	}
 	// with Metabase's AI on: its Agent API (Frank, 21 Dec 2026)
 	ap.MetabaseAI = true
 	ensureApps(t, dir, id, c, ap)

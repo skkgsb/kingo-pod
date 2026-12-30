@@ -73,6 +73,9 @@ type Manager struct {
 	// Shown is what the student reads for the name of a course or of a
 	// project's own apps (Course.Shown). nil: the name.
 	Shown func(name string) string
+	// PackagesLater: Up does not wait for Jupyter's packages
+	// (projectPackages): kpc opens the agent, which does not need them.
+	PackagesLater bool
 }
 
 // shown is what the student reads for name.
@@ -339,7 +342,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	// in the table; forPG: the apps stopped for a new PostgreSQL; started:
 	// one of them started, maybe from a newer image than before
 	began, forPG := map[string]bool{}, map[string]bool{}
-	var mailAt time.Time // when Mail's container started now: its first sync counts
+	startedAt := map[string]time.Time{} // of those in began (hooks.ready)
 	started := false
 	// what to wait for: not an app without an address that ran on as it
 	// was, beside an app that ran on too; containers saw it run, and it
@@ -398,8 +401,8 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			}
 			began[a.Name] = true
 		}
-		if began[a.Name] && a.Name == "mail" {
-			mailAt = time.Now()
+		if began[a.Name] {
+			startedAt[a.Name] = time.Now()
 		}
 		if began[a.Name] || began[a.With] || a.Health != "" || a.Port != 0 {
 			wait = append(wait, a)
@@ -414,8 +417,12 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 	if err := m.setUp(ctx, c, sec); err != nil {
 		return err
 	}
-	if c.Runs("mail") {
-		m.mailSynced(ctx, c, mailAt)
+	for _, a := range c.Apps() {
+		if ready := appHooks[a.Name].ready; ready != nil {
+			if err := ready(ctx, m, c, startedAt[a.Name]); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -748,6 +755,9 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 				args = append(args, "--add-host", name+":"+ips[other.Name])
 			}
 		}
+	}
+	if a.Project != "" {
+		args = append(args, "-v", c.Dir+":"+a.Project+":ro")
 	}
 	if name, inside, ok := strings.Cut(a.Folder, ":"); ok {
 		args = append(args, "-v", filepath.Join(c.Dir, name)+":"+inside)

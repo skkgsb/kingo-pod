@@ -1,11 +1,17 @@
 package apps
 
 import (
+	"context"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
 func TestJupyterHooks(t *testing.T) {
@@ -83,7 +89,7 @@ func TestJupyterForN8n(t *testing.T) {
 func TestJupyterVariant(t *testing.T) {
 	c := Course{Name: "ml-2027", Offset: 2040, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
 		Variants: map[string]string{"jupyter": "ml"}}
-	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{"ml"}) {
+	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{"ml", ProjectPackages}) {
 		t.Errorf("variants of jupyter: %v", got)
 	}
 	if got := VariantsOf("2.0.0", "n8n"); got != nil {
@@ -121,6 +127,59 @@ func TestJupyterVariant(t *testing.T) {
 	}
 }
 
+// The variant project-packages sees the project read-only, with notebooks/
+// writable in it, and keeps the packages in a volume; the others see only
+// notebooks/ and have none. kp up gets the packages before a notebook asks
+// for them, and a failure stops nothing.
+func TestJupyterProjectPackages(t *testing.T) {
+	c := Course{Name: "py-2027", Offset: 2041, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
+		Variants: map[string]string{"jupyter": ProjectPackages}}
+	mounts := func(c Course) (out []string) {
+		args, _ := (&Manager{}).runArgs(c, c.Apps()[1], Secrets{}, true, map[string]string{"jupyter": "10.89.3.16"})
+		for i, arg := range args {
+			if arg == "-v" {
+				out = append(out, strings.ReplaceAll(args[i+1], c.Dir, "DIR"))
+			}
+		}
+		return out
+	}
+	if got := mounts(c); !slices.Equal(got, []string{"kingo-pod-py-2027-jupyter:/home/jovyan", "DIR:/home/jovyan/project:ro", "DIR/notebooks:/home/jovyan/project/notebooks"}) {
+		t.Errorf("mounts: %q", got)
+	}
+	plain := c
+	plain.Variants = nil
+	if got := mounts(plain); !slices.Equal(got, []string{"DIR/notebooks:/home/jovyan/work"}) {
+		t.Errorf("mounts without the variant: %q", got)
+	}
+
+	f := &fake{}
+	m := newManager(t, f)
+	var said []string
+	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	now := time.Now()
+	if err := m.projectPackages(t.Context(), plain, now); err != nil || len(f.calls) != 0 {
+		t.Errorf("without the variant: %v %q", err, f.calls)
+	}
+	if err := m.projectPackages(t.Context(), c, now); err != nil || len(f.called("exec", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages")) != 1 || said != nil {
+		t.Errorf("the packages: %v %q %q", err, f.calls, said)
+	}
+	m.PackagesLater = true
+	if err := m.projectPackages(t.Context(), c, now); err != nil || len(f.called("exec", "-d", "kingo-pod-py-2027-jupyter", "/opt/kingo/packages")) != 1 {
+		t.Errorf("in the background: %v %q", err, f.calls)
+	}
+	m.PackagesLater = false
+	f.execFail = []string{"/opt/kingo/packages"}
+	os.WriteFile(filepath.Join(c.Dir, "pyproject.toml"), nil, 0o644)
+	if err := m.projectPackages(t.Context(), c, now); err != nil || !slices.Equal(said, []string{"! Jupyter did not get the packages of pyproject.toml. A notebook starts all the same, and its first cell says why."}) {
+		t.Errorf("a failure: %v %q", err, said)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := m.projectPackages(ctx, c, now); err == nil || len(said) != 1 {
+		t.Errorf("Ctrl-C: %v %q", err, said)
+	}
+}
+
 // notebooks/ is a real folder before each start, as files-for-apps/ is: a
 // link the agent put there does not hand Jupyter what it points to.
 func TestNotebooksFolder(t *testing.T) {
@@ -139,5 +198,24 @@ func TestNotebooksFolder(t *testing.T) {
 	}
 	if len(said) == 0 {
 		t.Error("nothing said of the link")
+	}
+}
+
+// Up gets the packages once Jupyter answers, and leaves a Jupyter that ran
+// on alone: a notebook may be at work there (code review of J2).
+func TestUpGetsPackagesOnlyAtAStart(t *testing.T) {
+	c := postgresOnly(t)
+	c.On, c.Variants = []string{"jupyter"}, map[string]string{"jupyter": ProjectPackages}
+	jupyter, _ := Lookup("jupyter")
+	f := &fake{live: true, apps: map[string]func() func(){c.Container("jupyter"): func() func() {
+		return fakeapps.Serve(t, c.HostPort(jupyter), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	}}}
+	m := newManager(t, f)
+	got := func() int { return len(f.called("exec", c.Container("jupyter"), "/opt/kingo/packages")) }
+	if err := m.Up(t.Context(), c); err != nil || got() != 1 {
+		t.Fatalf("the first start: %v, %d times", err, got())
+	}
+	if err := m.Up(t.Context(), c); err != nil || got() != 1 {
+		t.Errorf("a Jupyter that ran on: %v, %d times", err, got())
 	}
 }
