@@ -315,10 +315,7 @@ func partsTable(t *testing.T, folder string) string {
 		return fmt.Sprintf("[`%s`](%sblob/main/images/%s/%s)", file, repoURL, folder, file)
 	}
 	dockerfile := read("Dockerfile")
-	steps := stages(dockerfile)
-	if len(steps) == 0 {
-		t.Fatalf("images/%s/Dockerfile has no FROM", folder)
-	}
+	steps := stages(t, folder, dockerfile)
 	last := instructions(steps[len(steps)-1].body)
 
 	// Between the change to an image and the commit that enters its digest
@@ -332,10 +329,10 @@ func partsTable(t *testing.T, folder string) string {
 	rows := [][]string{{"this image", version,
 		fmt.Sprintf("kingo-pod builds it from its %s; [its page on GitHub](%spkgs/container/kingo-pod-%s)", in("Dockerfile"), repoURL, folder)}}
 	rows = append(rows, fromRows(t, folder, steps, last)...)
-	rows = append(rows, systemRows(last)...)
+	rows = append(rows, systemRows(steps)...)
 	rows = append(rows, pythonRows(t, folder, read, in)...)
 	rows = append(rows, juliaRows(t, folder, dockerfile, read, in)...)
-	rows = append(rows, downloadRows(dockerfile)...)
+	rows = append(rows, downloadRows(t, folder, dockerfile)...)
 	return markdown("| What | Version | Where it comes from |", rows)
 }
 
@@ -343,9 +340,14 @@ func partsTable(t *testing.T, folder string) string {
 // its name (AS), and the lines up to the next FROM.
 type stage struct{ from, name, body string }
 
-func stages(dockerfile string) []stage {
+// stages are the steps of a Dockerfile. A FROM line that this cannot read
+// stops the test: its image would be missing from the guide without a word.
+func stages(t *testing.T, folder, dockerfile string) []stage {
 	var all []stage
-	found := regexp.MustCompile(`(?m)^FROM\s+(\S+)(?:\s+AS\s+(\S+))?\s*$`).FindAllStringSubmatchIndex(dockerfile, -1)
+	found := regexp.MustCompile(`(?mi)^FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?[ \t]*$`).FindAllStringSubmatchIndex(dockerfile, -1)
+	if lines := regexp.MustCompile(`(?mi)^[ \t]*FROM\b`).FindAllString(dockerfile, -1); len(found) == 0 || len(found) != len(lines) {
+		t.Fatalf("images/%s/Dockerfile has %d FROM lines, of which this test can read %d", folder, len(lines), len(found))
+	}
 	for i, m := range found {
 		end := len(dockerfile)
 		if i+1 < len(found) {
@@ -384,11 +386,18 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 	names := map[string]bool{"scratch": true}
 	for _, s := range steps {
 		final = image{}
-		if !names[s.from] && !strings.Contains(s.from, "$") { // not an earlier step of this build
+		// "llama-${TARGETARCH}" is one of the earlier steps llama-amd64 and
+		// llama-arm64; any other name with a variable could be any image
+		if before, _, variable := strings.Cut(s.from, "$"); variable {
+			if before == "" || !slices.ContainsFunc(steps, func(e stage) bool { return names[e.name] && strings.HasPrefix(e.name, before) }) {
+				t.Errorf("images/%s/Dockerfile: FROM %s names no earlier step, and no image by tag and digest", folder, s.from)
+			}
+		} else if !names[s.from] { // not an earlier step of this build: an image
 			ref, _, pinned := strings.Cut(s.from, "@sha256:")
 			i := strings.LastIndex(ref, ":")
 			if !pinned || i < 0 {
 				t.Errorf("images/%s/Dockerfile: FROM %s names no tag with a digest", folder, s.from)
+				names[s.name] = true
 				continue
 			}
 			if final = (image{ref[:i], ref[i+1:]}); !slices.Contains(all, final) {
@@ -402,6 +411,15 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 	}
 	if final == (image{}) {
 		t.Errorf("images/%s/Dockerfile: its last FROM names no image", folder)
+	}
+	// files come from a step, or from the build context "shared"
+	// (images/shared): an image named only here would have no row
+	for _, s := range steps {
+		for _, m := range regexp.MustCompile(`(?:--|,)from=([^\s,]+)`).FindAllStringSubmatch(instructions(s.body), -1) {
+			if !names[m[1]] && m[1] != "shared" {
+				t.Errorf("images/%s/Dockerfile takes files from %s, which is no step of it: give the image a FROM line with its digest", folder, m[1])
+			}
+		}
 	}
 	var rows [][]string
 	for _, img := range all {
@@ -440,25 +458,37 @@ func fromRows(t *testing.T, folder string, steps []stage, last string) [][]strin
 	return rows
 }
 
-// systemRows are the packages the image's last step installs from its
-// system: by name only, so the build takes the newest of that day.
-func systemRows(last string) [][]string {
-	var rows [][]string
-	for _, system := range []struct{ install, whose string }{
+// systemRows are the packages a Dockerfile installs from the system of its
+// image, by name only, so the build takes the newest of that day: first
+// those of the last step, which are in the image, then those of the earlier
+// steps, which compile what goes into it.
+func systemRows(steps []stage) [][]string {
+	systems := []struct{ install, whose string }{
 		{"apt-get install", "Debian's packages, with `apt-get`"},
 		{"apk add", "Alpine's packages, with `apk`"},
 		{"microdnf install", "Red Hat's packages, with `microdnf`"},
-	} {
-		var names []string
-		for _, m := range regexp.MustCompile(regexp.QuoteMeta(system.install)+`((?:\s+[^\s&]+)+)`).FindAllStringSubmatch(last, -1) {
-			for _, word := range strings.Fields(m[1]) {
-				if !strings.HasPrefix(word, "-") {
-					names = append(names, "`"+word+"`")
+	}
+	var rows [][]string
+	for _, part := range []struct {
+		steps []stage
+		what  string
+	}{{steps[len(steps)-1:], ""}, {steps[:len(steps)-1], ", for a step of the build"}} {
+		for _, system := range systems {
+			var names []string
+			// the words of one instruction up to its next command
+			install := regexp.MustCompile(regexp.QuoteMeta(system.install) + `((?:[ \t]+[^\s&;|]+)+)`)
+			for _, s := range part.steps {
+				for _, m := range install.FindAllStringSubmatch(instructions(s.body), -1) {
+					for _, word := range strings.Fields(m[1]) {
+						if name := "`" + word + "`"; !strings.HasPrefix(word, "-") && !slices.Contains(names, name) {
+							names = append(names, name)
+						}
+					}
 				}
 			}
-		}
-		if len(names) > 0 {
-			rows = append(rows, []string{strings.Join(names, ", "), "the newest on the day of the build", system.whose})
+			if len(names) > 0 {
+				rows = append(rows, []string{strings.Join(names, ", ") + part.what, "the newest on the day of the build", system.whose})
+			}
 		}
 	}
 	return rows
@@ -595,13 +625,31 @@ func juliaRows(t *testing.T, folder, dockerfile string, read func(string) string
 
 // downloadRows are the files a Dockerfile downloads with ADD, each by its
 // checksum: models, data, a program as its makers build it, a package's
-// source. One row for the files of one place in one version.
-func downloadRows(dockerfile string) [][]string {
+// source. One row for the files of one place in one version. A download
+// without a checksum, or one in a RUN line that this test does not know
+// (it knows Julia's, see juliaRows), stops the test.
+func downloadRows(t *testing.T, folder, dockerfile string) [][]string {
 	type place struct{ what, version, from string }
 	var places []place
 	files := map[place][]string{}
-	for _, m := range regexp.MustCompile(`(?m)^ADD (?:--\S+ )*--checksum=sha256:[0-9a-f]{64} (?:--\S+ )*\\\n\s+https://(\S+)`).FindAllStringSubmatch(dockerfile, -1) {
-		at, file := strings.TrimPrefix(m[1], "www."), path.Base(m[1])
+	for line := range strings.SplitSeq(instructions(dockerfile), "\n") {
+		words := strings.Fields(line)
+		at, ok := "", false
+		for _, w := range words[1:] {
+			if rest, web := strings.CutPrefix(w, "https://"); web || strings.HasPrefix(w, "http://") {
+				at, ok = strings.TrimPrefix(rest, "www."), web
+			}
+		}
+		switch {
+		case !strings.Contains(line, "://"):
+			continue
+		case strings.EqualFold(words[0], "RUN") && strings.Contains(line, "julialang.org/") && strings.Contains(line, "sha256sum -c"):
+			continue
+		case !strings.EqualFold(words[0], "ADD") || !ok || !regexp.MustCompile(` --checksum=sha256:[0-9a-f]{64} `).MatchString(line):
+			t.Errorf("images/%s/Dockerfile downloads in a way this test does not know, or without a checksum: %.120s", folder, line)
+			continue
+		}
+		file := path.Base(at)
 		p := place{from: "`" + path.Dir(at) + "`"}
 		if strings.HasPrefix(at, "files.pythonhosted.org/") { // a package's source: cyipopt-1.7.0.tar.gz
 			name := strings.TrimSuffix(file, ".tar.gz")

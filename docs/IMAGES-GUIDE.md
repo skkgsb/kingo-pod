@@ -44,7 +44,9 @@ lacks what a course needs, or where there is none.
 [The next chapter](#the-images-kingo-pod-builds) says what is in each of
 them. In the version of such an image, the part before `kingo` is the
 version of the program in it, or a date where the image holds several
-programs. The number after `kingo` counts kingo-pod's own builds.
+programs, and the number after `kingo` is kingo-pod's own count. A version
+is only a name: after a small change, kingo-pod has built an image anew
+under the version it had. Only the digest names one image exactly.
 
 **kingo-pod downloads each image by its digest, never by its version
 alone.** A digest is a checksum over the whole image, a long number after
@@ -66,6 +68,11 @@ keep these versions until its teacher changes that line, as
 
 Each part below says what the image is for and what kingo-pod puts in it,
 and has a table of its parts with their versions.
+
+**The tables show the files as they are on the branch `main` now.** An
+image on your laptop may be a build of earlier files: its label names the
+commit it was built from, and
+[the last chapter](#check-an-image-on-your-laptop) shows how to read it.
 
 **Read a table from the top.** The first row is the image itself, with its
 Dockerfile: the file that says step by step how the image is made. Then
@@ -91,6 +98,7 @@ source. What Langflow's own image holds is in
 | this image | `1.13.2-kingo2` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/langflow-ragas-guardrails-qdrant/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-langflow-ragas-guardrails-qdrant) |
 | the image `langflowai/langflow`, which this one starts from | `1.13.2` | Docker Hub, by its digest |
 | `libgomp` | the newest on the day of the build | Red Hat's packages, with `microdnf` |
+| `gcc-c++`, `python3.14-devel`, for a step of the build | the newest on the day of the build | Red Hat's packages, with `microdnf` |
 | `ragas` | 0.4.4 | PyPI |
 | `statsmodels` | 0.15.0 | PyPI |
 | `nemoguardrails` | 0.24.1 | PyPI |
@@ -100,12 +108,11 @@ source. What Langflow's own image holds is in
 
 ### The code runner of n8n
 
-**For the app `n8n`, beside n8n's own image.** The Code node of n8n does
-not run its code inside n8n: it runs in a container of its own, which n8n
-calls a task runner. kingo-pod takes n8n's image of the runners, in the
-version of n8n itself, and adds Python packages for optimization and for
-data. The Code node may import these packages and a few modules
-of Python itself, as
+**For the app `n8n`, beside n8n's own image.** The Code node of n8n runs
+its code in a container of its own, which n8n calls a task runner.
+kingo-pod takes n8n's image of the runners, in the version of n8n itself,
+and adds Python packages for optimization and for data. The Code node may
+import these packages and a few modules of Python itself, as
 [`n8n-task-runners.json`](https://github.com/skkgsb/kingo-pod/blob/main/images/n8n-runners-highs-pyomo-pulp/n8n-task-runners.json)
 lists them.
 
@@ -137,6 +144,7 @@ says where and why.
 | the image `python`, which this one starts from | `3.14-slim-trixie` | Docker Hub, by its digest |
 | the image `ghcr.io/astral-sh/uv`, for a step of the build | `0.13.13` | GitHub's registry, by its digest |
 | `tini`, `tzdata`, `coinor-ipopt`, `git`, `less`, `nano`, `unzip`, `pandoc`, `texlive-xetex`, `texlive-fonts-recommended`, `texlive-plain-generic` | the newest on the day of the build | Debian's packages, with `apt-get` |
+| `gcc`, `pkg-config`, `coinor-libipopt-dev`, for a step of the build | the newest on the day of the build | Debian's packages, with `apt-get` |
 | `jupyterlab` | 4.6.6 | PyPI |
 | `notebook` | 7.6.5 | PyPI |
 | `ipykernel` | 7.4.0 | PyPI |
@@ -346,7 +354,8 @@ takes the one for your laptop.
 **One thing is not fixed before the build: the packages of the image's
 operating system.** These are Debian's, Alpine's or Red Hat's packages, in
 the rows that say "the newest on the day of the build". The build takes
-them by name. Once the image is built, its digest fixes them too.
+them by name, for the image itself and for a step that compiles a package
+from its source. Once the image is built, its digest fixes them too.
 
 **A build checks what it made.** Most Dockerfiles end with a check inside
 the new image: a solver solves a small problem, every chosen package
