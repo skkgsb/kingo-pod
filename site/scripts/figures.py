@@ -294,8 +294,8 @@ def password(narrow):
 # The course folder: what goes where -------------------------------------------
 
 GROUPS = [
-    (["course-material/", "ai-briefing/", "ai-skills/"],
-     ("folder-open", "Each student's project", ["`course-material/` read only", "`ai-briefing/from-kingo-pod/`", "`ai-skills/from-kingo-pod/`"])),
+    (["course-material/", "notebooks/", "ai-briefing/", "ai-skills/"],
+     ("folder-open", "Each student's project", ["`course-material/` read only", "`notebooks/` theirs to change", "`ai-briefing/from-kingo-pod/`", "`ai-skills/from-kingo-pod/`"])),
     (["course-data/", "app-templates/", "mail-case/"],
      ("boxes", "The course's apps", ["tables in the database `classroom`", "workflows in n8n, flows in Langflow", "the mailbox of the mail app"])),
     (["kingo-pod-course.toml", "commands/"],

@@ -551,3 +551,63 @@ func TestQdrantIsAPart(t *testing.T) {
 		t.Errorf("covers: %v", err)
 	}
 }
+
+// kp undo to a moment before a new version of the course brings its
+// notebooks back to that version too: the next start brings the newest
+// again, beside the one the student ran (code review of part J3).
+func TestUndoBeforeNewNotebooks(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	at := func(name string) string { return filepath.Join(dir, "notebooks", name) }
+	start := func() string {
+		t.Helper()
+		r := l.run("", "kpc", dir)
+		if r.code != 0 {
+			t.Fatalf("kpc: %d %s", r.code, r.err)
+		}
+		return r.err
+	}
+	installCourse(t, l, dir, "ai-mba-2027", "1.0.0", "First version.", map[string]string{"notebooks/ran.ipynb": "ran 1", "notebooks/new.ipynb": "new 1"})
+	start()
+	os.WriteFile(at("ran.ipynb"), []byte("ran 1, with results"), 0o644)
+	packages := filepath.Join(dir, "pyproject.toml")
+	os.WriteFile(packages, []byte("mine"), 0o644)
+	if r := l.run("", "undo", dir, "--to", "now"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	list := momentsOf(t, l, dir)
+	i := slices.IndexFunc(list, func(b backup.About) bool { return b.Why == backup.Saved })
+	if i < 0 {
+		t.Fatalf("moments: %+v", list)
+	}
+	saved := filepath.Base(list[i].Dir)
+
+	installCourse(t, l, dir, "ai-mba-2027", "1.1.0", "Better notebooks.", map[string]string{"notebooks/ran.ipynb": "ran 2", "notebooks/new.ipynb": "new 2", "pyproject.toml": "[project]\n"})
+	copied := at("ran (course v1.1.0).ipynb")
+	arrived := func(when string) {
+		t.Helper()
+		contains(t, when, start(), "✓ kingo-pod installed version 1.1.0 of the course ai-mba-2027. You had version 1.0.0.\n  What is new: Better notebooks.\n",
+			"yours stay as they are: notebooks/ran.ipynb.")
+		if read(t, copied) != "ran 2" || read(t, at("new.ipynb")) != "new 2" || read(t, at("ran.ipynb")) != "ran 1, with results" {
+			t.Errorf("%s: the notebooks", when)
+		}
+	}
+	arrived("the new version")
+	later := time.Date(2027, 3, 2, 11, 41, 0, 0, time.Local) // made after the moment
+	os.Chtimes(copied, later, later)
+
+	if r := l.run("", "undo", dir, "--to", saved, "--what", "files"); r.code != 0 {
+		t.Fatalf("undo: %s %s", r.out, r.err)
+	}
+	if _, err := os.Stat(copied); err == nil || read(t, at("new.ipynb")) != "new 1" || read(t, at("ran.ipynb")) != "ran 1, with results" || courseVersion(t, l, dir) != "1.0.0" {
+		t.Errorf("after the undo: %v, version %s", err, courseVersion(t, l, dir))
+	}
+	arrived("after the undo")
+	if text := read(t, packages); text != "mine" { // a package file stays as the undo brought it back
+		t.Errorf("pyproject.toml after the undo: %q", text)
+	}
+	if strings.Contains(start(), "ran.ipynb") {
+		t.Error("the next start says it again")
+	}
+}

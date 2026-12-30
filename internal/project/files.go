@@ -326,6 +326,9 @@ func agentsMD(id string, briefing []string, c *Course, ap *Apps) string {
 	if c != nil {
 		b.WriteString("- `course-material/`: what the course brings, such as workbooks, data and slides. Read it, but do not change it: kingo-pod puts in each new version of the course. To change a file, copy it to another folder first.\n")
 	}
+	if c.notebooks() {
+		b.WriteString("- `notebooks/`: the notebooks, the course's and the student's own. You may change them all. When a new version of the course changes a notebook that the student changed too, the student's stays and the course's comes beside it, with the version in its name, such as `lesson-3 (course v1.1.0).ipynb`.\n")
+	}
 	b.WriteString(`- ` + "`ai-briefing/`" + `: what you should know about this project. Read its files before you start.
 - ` + "`ai-skills/`" + `: skills for this project. For questions about kingo-pod itself, use the skill /kingo-pod-help.
 - ` + "`ai-memory/`" + `: what you keep from session to session.

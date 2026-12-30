@@ -452,3 +452,36 @@ func TestCollectCommands(t *testing.T) {
 		t.Errorf("%v %v", err, c.Warnings)
 	}
 }
+
+// A course's notebooks go into the file, without what Jupyter and Python
+// leave beside them; kp says it when no app opens them (part J3).
+func TestCollectNotebooks(t *testing.T) {
+	dir := newCourse(t)
+	write(t, dir, "notebooks/week-1.ipynb", "{}")
+	write(t, dir, "notebooks/helpers/plots.py", "x = 1\n")
+	write(t, dir, "notebooks/.ipynb_checkpoints/week-1-checkpoint.ipynb", "{}")
+	write(t, dir, "notebooks/helpers/__pycache__/plots.cpython-313.pyc", "x")
+	c, err := Collect(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Files["notebooks/week-1.ipynb"] == "" || c.Files["notebooks/helpers/plots.py"] == "" || len(c.Files) != 6 || len(c.Left) != 0 {
+		t.Errorf("files %v, left %v", c.Files, c.Left)
+	}
+	if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], `notebooks/ holds files, but on in [apps] of kingo-pod-course.toml does not name "jupyter"`) {
+		t.Errorf("warnings %v", c.Warnings)
+	}
+
+	withApps(t, dir, "")
+	spec, _ := os.ReadFile(filepath.Join(dir, SpecFile))
+	write(t, dir, SpecFile, strings.Replace(string(spec), `on = ["n8n", "langflow"]`, `on = ["jupyter"]`, 1))
+	if c, err = Collect(dir); err != nil || len(c.Warnings) != 0 {
+		t.Errorf("with Jupyter: %v %+v", err, c)
+	}
+
+	// a name must leave room for "(course v1.1.0)"
+	write(t, dir, "notebooks/"+strings.Repeat("n", 185)+".ipynb", "{}")
+	if _, err := Collect(dir); err == nil || !strings.Contains(err.Error(), "has a name longer than 190 bytes") {
+		t.Errorf("a long name: %v", err)
+	}
+}

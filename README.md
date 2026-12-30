@@ -334,6 +334,14 @@ add jupyter:ml`, or `jupyter:julia` for the first Jupyter in the table.
   version of the course replaces a copy the student did not change; next to
   one the student changed it puts the new one, as "… (course v2.0.0)"; one
   the student deleted stays gone. "the beginning" brings them back.
+- `notebooks/` in the course holds notebooks for Jupyter and what they
+  need beside them. kingo-pod puts it into `notebooks/` of each student's
+  project, writable and in git, when an agent starts. A new version of the
+  course replaces a file there that the student did not change; next to one
+  the student changed or ran it puts the new one, as
+  "week-3 (course v2.0.0).ipynb". One that is gone comes back at the next
+  start. A package with notebooks has the format 2, for which an older kp
+  says that it needs a newer one.
 
 ## Backups
 

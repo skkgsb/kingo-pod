@@ -62,7 +62,7 @@ Your students never get that page.
 
 ## Fill the course folder
 
-**Put your material into four places** of the course folder. The notes in
+**Put your material into these places** of the course folder. The notes in
 `kingo-pod-course.toml` explain each of its lines.
 
 | In the course folder | What you put there | What your students get |
@@ -71,6 +71,7 @@ Your students never get that page.
 | `course-material/` | what your students read and use: workbooks, data, slides | the folder `course-material/` in their project, with its files read only. Claude Code reads them. |
 | `ai-briefing/` | what Claude Code should know: the goal of the course, the tools the class uses, your rules for the AI | `ai-briefing/from-kingo-pod/`, which Claude Code reads at the start of each session |
 | `ai-skills/` | skills: one folder per task, each with a `SKILL.md` that says how to do the task, step by step | `ai-skills/from-kingo-pod/` |
+| `notebooks/` | notebooks for Jupyter, if the course has it | the folder `notebooks/` in their project, which Jupyter opens. The notebooks are theirs to run and change. |
 
 **Keep `ai-briefing/` short,** because Claude Code reads all of it in each
 session; put the rest into `course-material/`. `kp course build` warns
@@ -121,6 +122,28 @@ writable, where the agents' uv and pnpm find them. A new version of the
 course that changes one of them replaces it; a copy that the student
 changed goes to `kingo-saved/` first. `.venv/` and `node_modules/` stay out of the package.
 
+**Give the course its notebooks** when it has Jupyter (see [Apps](#apps)):
+make the folder `notebooks/` in the course folder and put them there. With
+the variant `project-packages`, a notebook reads your data as
+`../course-material/sales.csv`. The other two variants see only
+`notebooks/`, so put the data there too, for example into
+`notebooks/data/`. Keep it small, because kingo-pod saves this folder with
+the student's work, in git and in each backup for `kp undo`, which can be
+more than 20. It leaves out a file over 50 MB, and saves nothing at all when
+the student's files have more than 500 MB together. `kp course build` warns
+you when the folder has more than 10 MB.
+
+**kingo-pod publishes nothing.** It keeps the notebooks in git on the
+student's laptop, with the student's work. But a student who puts the
+project into a public repository on GitHub publishes your notebooks with
+it.
+
+**A new version never overwrites a student's notebook.** One that the
+student changed stays as it is, and yours comes beside it, for example as
+`week-3 (course v1.1.0).ipynb`. Running a notebook changes it too. One that
+the student did not touch is replaced. All other files in `notebooks/`
+follow the same rule.
+
 **To give your students Anthropic's office skills**, put their folders,
 each with its `LICENSE.txt`, into `ai-skills/`: `docx`, `pptx`, `xlsx` and
 `pdf` from <https://github.com/anthropics/skills>, under the Apache License
@@ -134,8 +157,8 @@ shrink in the package.
 **See what goes where,** with the folders that [Apps](#apps) and
 [Commands for your students](#commands-for-your-students) add:
 
-![What goes where: course-material, ai-briefing and ai-skills go into each
-student's project; course-data, app-templates and mail-case into the
+![What goes where: course-material, notebooks, ai-briefing and ai-skills go
+into each student's project; course-data, app-templates and mail-case into the
 course's apps; kingo-pod-course.toml and commands into kingo-pod itself;
 other files and hidden files stay out.](img/teacher-course-folder.svg)
 
@@ -588,7 +611,8 @@ update.](img/teacher-new-version.svg)
 Each time a student starts Claude Code, kingo-pod looks at the address for
 a new version and puts it in first. If the student changed a file of
 `course-material/`, kingo-pod keeps that file in `kingo-saved/` before it
-replaces it. A new version waits for `kp update` when it needs a newer
+replaces it. A changed notebook stays where it is, with yours beside it. A
+new version waits for `kp update` when it needs a newer
 kingo-pod, a new key or a new password, or when it changes the apps, the
 course data or a command. `kp update` then shows what changes, and asks
 before it loads new course data. kingo-pod never goes back to a lower

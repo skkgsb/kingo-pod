@@ -27,7 +27,12 @@ import (
 const SpecFile = "kingo-pod-course.toml"
 
 // Folders are what a course brings into each student's project.
-var Folders = []string{"course-material", "ai-briefing", "ai-skills"}
+var Folders = []string{"course-material", "ai-briefing", "ai-skills", NotebooksFolder}
+
+// NotebooksFolder holds the course's notebooks, for Jupyter, which opens
+// the project's folder of that name (apps.App.Folder). There they are the
+// student's to run and change (project.areas).
+const NotebooksFolder = "notebooks"
 
 // DataFolder holds the course's data for the database classroom, which
 // stays out of the project: .sql files kingo runs and .csv files it loads
@@ -381,17 +386,6 @@ func Load(dir string) (*Course, error) {
 		}
 	}
 	return &Course{Name: name, Dir: dir, Spec: s}, nil
-}
-
-// format is the format that a package of the course needs. 2 is for a preset
-// without a context: a kingo-pod before that would tell the student what the
-// teacher has to write; with a format it does not know, it says that the
-// course needs a newer kingo-pod (NewerError).
-func (s *Spec) format() int {
-	if s.Keys[provider.OpenRouter.Kind].barePreset() {
-		return 2
-	}
-	return 1
 }
 
 // barePreset reports whether u names a preset of OpenRouter's without a

@@ -56,6 +56,7 @@ func (a *App) undoCmd() *cobra.Command {
 // undoing is what kingo undo works on: a project and its course's apps.
 type undoing struct {
 	p        *project.Project
+	l        *project.List // with p, for restoreFiles
 	outOfGit []string
 	spec     *course.Spec // nil while the course is not on this laptop; without a course, of p's own apps (ownSpec)
 	c        *apps.Course // nil: no apps, or they cannot run here (appsErr)
@@ -97,7 +98,7 @@ func (u *undoing) backUp(why string, executions bool) toBackUp {
 }
 
 func (a *App) undo(ctx context.Context, want, to, what string, executions bool) error {
-	_, p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
+	l, p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -106,6 +107,7 @@ func (a *App) undo(ctx context.Context, want, to, what string, executions bool) 
 		return err
 	}
 	u := a.undoingFor(p)
+	u.l = l
 	switch {
 	case to == "now":
 		return a.saveMoment(ctx, u, executions)
@@ -634,7 +636,7 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		}
 		switch {
 		case p == partFiles:
-			_, err = project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...)
+			err = a.restoreFiles(u, b)
 		case apps.HasSnapshots(p):
 			err = a.restoreSnapshots(ctx, u, b, p)
 		case p == partN8n && gone:
@@ -670,6 +672,27 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		fmt.Fprintln(a.Out, "! "+n)
 	}
 	return nil
+}
+
+// restoreFiles brings the project's files back as b has them, and with
+// them the version of the course: the next start brings the newest
+// notebooks again (project.Undone).
+func (a *App) restoreFiles(u *undoing, b backup.About) error {
+	if _, err := project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...); err != nil {
+		return err
+	}
+	v, books := b.Version, b.Notebooks
+	if b.Course != u.p.Course { // from before the project got this course
+		v, books = "", nil
+	}
+	if v == u.p.CourseVersion {
+		return nil
+	}
+	if err := project.Undone(a.Places.Written(u.p.ID), v, books); err != nil {
+		return err
+	}
+	u.p.CourseVersion = v
+	return a.saveProjects(u.l)
 }
 
 // restoreDatabase puts the database db of b back: n8n with its executions,

@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
 // testCourse unpacks a course as kingo keeps it, in share/courses/<name>/<version>.
@@ -657,5 +659,130 @@ func TestCoursePackageFiles(t *testing.T) {
 	res = ensureCourse(t, dir, id, tc.version("1.1.0", false, v2))
 	if len(res.Placed.Changed) != 0 || !strings.Contains(read(t, filepath.Join(dir, "package.json")), "is-number") {
 		t.Errorf("next start: %+v", res.Placed)
+	}
+}
+
+// A course's notebooks go into notebooks/, writable and in git, and are the
+// student's there: a new version replaces only what the student did not
+// change, and comes beside what they did (part J3).
+func TestCourseNotebooks(t *testing.T) {
+	tc := newTestCourse(t)
+	dir := filepath.Join(home(t), "abp")
+	id, _ := newProject(t, dir)
+	at := func(name string) string { return filepath.Join(dir, "notebooks", name) }
+	change := func(name, body string) {
+		t.Helper()
+		put(t, dir, map[string]string{"notebooks/" + name: body})
+	}
+	holds := func(want map[string]string) {
+		t.Helper()
+		got, err := fsx.HashTree(dir, "notebooks")
+		if err != nil || len(got) != len(want) {
+			t.Errorf("notebooks/ holds %q, %v", slices.Sorted(maps.Keys(got)), err)
+		}
+		for name, body := range want {
+			if s := text(t, dir, "notebooks/"+name); s != body {
+				t.Errorf("%s holds %q, want %q", name, s, body)
+			}
+		}
+	}
+	with := func(texts ...string) map[string]string {
+		out := maps.Clone(v1)
+		for i := 0; i < len(texts); i += 2 {
+			out["notebooks/"+texts[i]] = texts[i+1]
+		}
+		return out
+	}
+
+	// the first time: a notebook of the student's own with a name of the
+	// course's stays
+	change("mine.ipynb", "my own")
+	one := with("ran.ipynb", "ran 1", "new.ipynb", "new 1", "same.ipynb", "same 1", "gone.ipynb", "gone 1", "mine.ipynb", "course's", "data/sales.csv", "1")
+	res := ensureCourse(t, dir, id, tc.version("1.0.0", true, one))
+	holds(map[string]string{"ran.ipynb": "ran 1", "new.ipynb": "new 1", "same.ipynb": "same 1", "gone.ipynb": "gone 1", "data/sales.csv": "1",
+		"mine.ipynb": "my own", "mine (course v1.0.0).ipynb": "course's"})
+	want := "The course has a new version of these files, and yours stay as they are: notebooks/mine.ipynb. The new ones are beside them, with \"(course v1.0.0)\" in their names."
+	if !slices.Contains(res.Notes, want) || len(res.Placed.Saved) != 0 || !slices.Contains(res.Placed.Changed, "notebooks/mine (course v1.0.0).ipynb") {
+		t.Errorf("first time: %+v", res)
+	}
+	if fi, err := os.Stat(at("ran.ipynb")); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("ran.ipynb is %v", fi)
+	}
+	c := tc.version("1.0.0", false, one)
+	if slices.ContainsFunc(c.OutOfGit(), func(l string) bool { return strings.Contains(l, "notebooks") }) {
+		t.Errorf("out of git: %v", c.OutOfGit())
+	}
+	if agents := read(t, filepath.Join(dir, "AGENTS.md")); !strings.Contains(agents, "- `notebooks/`: the notebooks, the course's and the student's own.") {
+		t.Errorf("AGENTS.md lacks notebooks/:\n%s", agents)
+	}
+
+	// the same version: what the student has stays, one that is gone comes
+	// anew, but not the course's beside the student's
+	change("ran.ipynb", "ran 1, with results")
+	change("same.ipynb", "same 1, with results")
+	os.Remove(at("new.ipynb"))
+	os.Remove(at("mine (course v1.0.0).ipynb"))
+	res = ensureCourse(t, dir, id, c)
+	if !slices.Equal(res.Placed.Changed, []string{"notebooks/new.ipynb"}) || len(res.Notes) != 0 {
+		t.Errorf("same version: %+v", res)
+	}
+
+	// a new version: beside the one the student ran, in place of the one
+	// they did not, and nothing for the one it left as it was
+	two := with("ran.ipynb", "ran 2", "new.ipynb", "new 2", "same.ipynb", "same 1", "mine.ipynb", "course's", "data/sales.csv", "1")
+	res = ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
+	after := map[string]string{"ran.ipynb": "ran 1, with results", "ran (course v1.1.0).ipynb": "ran 2", "new.ipynb": "new 2",
+		"same.ipynb": "same 1, with results", "mine.ipynb": "my own", "data/sales.csv": "1"}
+	holds(after)
+	if len(res.Placed.Saved) != 0 || !slices.Equal(res.Placed.Changed, []string{"notebooks/gone.ipynb", "notebooks/new.ipynb", "notebooks/ran (course v1.1.0).ipynb"}) {
+		t.Errorf("new version: %+v", res.Placed)
+	}
+	// a start that stopped before kingo noted the version: the same again
+	res = ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
+	holds(after)
+	if len(res.Placed.Changed) != 0 || len(res.Notes) != 0 {
+		t.Errorf("the same version again: %+v", res)
+	}
+
+	// a version that leaves the notebook as it was brings nothing, and the
+	// next that changes it comes beside both
+	ensureCourse(t, dir, id, tc.version("1.2.0", true, two))
+	holds(after)
+	three := maps.Clone(two)
+	three["notebooks/ran.ipynb"] = "ran 3"
+	ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3"
+	holds(after)
+
+	// kp course preview: the same version with another text replaces the
+	// one beside, unless the teacher worked in it
+	copied := "notebooks/ran (course v1.3.0).ipynb"
+	three["notebooks/ran.ipynb"] = "ran 3b"
+	ensureCourse(t, dir, id, tc.version("1.3.0", false, three)) // a start in between
+	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3b"
+	holds(after)
+	if len(res.Placed.Saved) != 0 || !slices.Equal(res.Placed.Changed, []string{copied}) {
+		t.Errorf("preview: %+v", res.Placed)
+	}
+	change("ran (course v1.3.0).ipynb", "ran 3b, with work")
+	three["notebooks/ran.ipynb"] = "ran 3c"
+	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3c"
+	holds(after)
+	if !slices.Equal(res.Placed.Saved, []string{copied}) {
+		t.Errorf("preview after work in the copy: %+v", res.Placed)
+	}
+
+	// the project removed from kp and added again: kingo knows no more what
+	// it wrote, and leaves a copy that the student worked in
+	change("ran (course v1.3.0).ipynb", "ran 3c, with work")
+	os.Remove(tc.written)
+	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3c, with work"
+	after["same (course v1.3.0).ipynb"], after["mine (course v1.3.0).ipynb"] = "same 1", "course's"
+	holds(after)
+	if len(res.Placed.Saved) != 0 {
+		t.Errorf("without the list: %+v", res.Placed)
 	}
 }

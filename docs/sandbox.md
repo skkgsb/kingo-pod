@@ -284,7 +284,7 @@ project's `AGENTS.md`: a project folder that moved keeps them.
 
 kingo-pod runs outside the sandbox. At each start it writes its files into the
 project (`AGENTS.md`, `.gitignore`, the `from-kingo-pod/` folders, the links in
-`.claude/skills/`; with a course, `course-material/` too) and into the
+`.claude/skills/`; with a course, `course-material/` and `notebooks/` too) and into the
 agent's own folders, and it commits before and after each session. In between, the agent can change everything there,
 and put links there too. So kingo-pod:
 
@@ -293,7 +293,8 @@ and put links there too. So kingo-pod:
 - keeps the list of the course files it wrote into a project, with their
   SHA-256, outside the project (`~/.local/share/kingo-pod/written/<ID>.toml`).
   It deletes a course file only if it is as kingo-pod wrote it, and moves one
-  that changed into `kingo-saved/` before it replaces it: no agent can make
+  that changed into `kingo-saved/` before it replaces it; one in `notebooks/`
+  stays, and the course's new one comes beside it: no agent can make
   kingo-pod delete or overwrite a student's file
 - never reads one of its own files through a link. Where it writes a file
   or makes a folder and finds a link, it replaces the link and says so

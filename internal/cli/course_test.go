@@ -164,7 +164,7 @@ func TestCourseBuild(t *testing.T) {
 	for _, want := range []string{
 		"You are about to build version 1.0.0 of the course ai-mba-2027.\nIt is the first version, and it has these 4 files:\n  ai-briefing/about-the-course.md\n",
 		"Your students do not get these files: README.md, course-material/.env.\n" +
-			"They get only kingo-pod-course.toml and the folders course-material/, ai-briefing/, ai-skills/, course-data/, app-templates/, commands/ and mail-case/. Hidden files always stay out.\n",
+			"They get only kingo-pod-course.toml and the folders course-material/, ai-briefing/, ai-skills/, notebooks/, course-data/, app-templates/, commands/ and mail-case/. Hidden files always stay out.\n",
 		"✓ kingo-pod built the course package ai-mba-2027.kp\n  Version:      1.0.0\n  Folder:       ~/courses/ai-mba-2027\n  Files:        4 (",
 		" KB)\n  Password:     none\n  Signed:       with your signing key, ~/.config/kingo-pod/course-keys/ai-mba-2027.key\n" +
 			"                You need this key to make a legitimate change to this course.\n                Don't share it with others.\n" +
@@ -315,6 +315,21 @@ func TestCourseBuildRefuses(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(l.places.Home, "courses", "ai-mba-2027", "ai-mba-2027.kp")); err == nil {
 		t.Error("a file anyway")
 	}
+}
+
+// Large notebooks go into every backup of every student (part J3).
+func TestCourseBuildLargeNotebooks(t *testing.T) {
+	l := newLaptop(t)
+	dir := filepath.Join(l.places.Home, "py-2027")
+	if r := l.run("", "course", "new", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	data := filepath.Join(dir, "notebooks", "sales.csv")
+	os.MkdirAll(filepath.Dir(data), 0o755)
+	os.WriteFile(data, make([]byte, 11<<20), 0o644)
+	r := l.run("", "course", "build", dir)
+	contains(t, "build", r.out, "! notebooks/ has 11 MB. kingo-pod saves it with each student's work, in git and in each backup for kp undo, which can be more than 20. "+
+		"It leaves out a file over 50 MB, and saves none of the student's files when they have more than 500 MB together.\n")
 }
 
 // A long list shows 20 names and how many more.
