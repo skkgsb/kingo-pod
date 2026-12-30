@@ -16,13 +16,11 @@ not answer in time, the call ends with upstream's "[TIMEOUT ERROR: ...]" and
 the code is not sent. A busy kernel gets one request in its queue, behind
 which the code would wait anyway. It replaces upstream's sleep of 0.1 s.
 
-Both Jupyter images run it as jovyan, who owns /opt/venv, in a late layer of
-their last stage, so that a change here costs a laptop that layer only. It
-is mounted from images/shared (the build context "shared"). Any other
-version, or a source that has moved, stops the build, so that a new pin
-checks again whether the race is still there. The checks in the images and
-in kingo-pod's tests look for the helper _kingo_ready among the names that
-execute_code_local itself uses.
+The Jupyter images run it in a late layer of their last stage, so that a
+change here costs a laptop that layer only. It is mounted from images/shared (the build context "shared"). Any other version, or a source that has moved,
+stops the build, so that a new pin checks again whether the race is still
+there. The checks in the images and in kingo-pod's tests look for the helper
+_kingo_ready among the names that execute_code_local itself uses.
 
 A second patch (8 Dec 2026, for Codex, part 8a): jupyter-mcp answers a
 notification (a message without an id, such as notifications/initialized
@@ -33,7 +31,20 @@ Claude Code and OpenCode take the 200; Codex's client (rmcp) stops there,
 "expect accepted or json, got Sse(None)", and Codex gets none of Jupyter's
 tools. Patched: 202, without that header. The checks look for
 clear_header among the names that the loaded MCPSSEHandler.post uses (not
-for 202: Python 3.14 loads a small number without a constant)."""
+for 202: Python 3.14 loads a small number without a constant).
+
+A third patch (30 Dec 2026): a cell that the agent runs right after
+restart_notebook got no answer, only "[ERROR: Execution timed out ...]" (8
+of 8 times on a Mac, CI run 52675992378). Cells of a notebook go through
+jupyter-server-nbmodel, whose client for the kernel stays from before the
+restart: its shell channel may find the new kernel before its IOPub channel
+does, and then the kernel's answer is lost. Patched: restart_notebook drops
+that client, and the next cell makes a new one, which waits until the kernel
+answers on both channels.
+
+jupyter-mcp 2.2.6 reaches nbmodel by the private name
+_Extension__execution_stack, which jupyter-server-nbmodel 1.0.0 no longer
+has: with it no cell of a notebook runs. The last check stops such a build."""
 
 import importlib
 import importlib.metadata
@@ -140,3 +151,35 @@ handlers = importlib.reload(handlers)
 if "clear_header" not in handlers.MCPSSEHandler.post.__code__.co_names:
     sys.exit("patch-mcp: the loaded MCPSSEHandler.post does not answer 202")
 print("patch-mcp: a notification gets 202 Accepted")
+
+# the third patch: a restart drops the client from before it
+import jupyter_mcp_server.tools.restart_notebook_tool as restart
+
+path = pathlib.Path(restart.__file__)
+text = path.read_text()
+call = "                await kernel_manager.restart_kernel(kernel_id)\n"
+helper = '''async def _kingo_new_client(kernel_manager: Any, kernel_id: str) -> None:
+    """Drop nbmodel's client of the kernel from before its restart
+    (kingo-pod's patch, its images/shared/patch-mcp.py says why)."""
+    apps = kernel_manager.parent.extension_manager.extension_apps
+    for app in apps.get("jupyter_server_nbmodel", ()):
+        await app._Extension__execution_stack.cancel(kernel_id, timeout=3)
+
+
+class RestartNotebookTool(BaseTool):
+'''
+for anchor in (call, "class RestartNotebookTool(BaseTool):\n"):
+    if text.count(anchor) != 1:
+        sys.exit(f"patch-mcp: restart_notebook is not as in 2.2.6 ({anchor.strip()!r})")
+text = text.replace(call, call + "                await _kingo_new_client(kernel_manager, kernel_id)\n")
+path.write_text(text.replace("class RestartNotebookTool(BaseTool):\n", helper))
+py_compile.compile(str(path), doraise=True)
+restart = importlib.reload(restart)
+if "_kingo_new_client" not in restart.RestartNotebookTool.execute.__code__.co_names:
+    sys.exit("patch-mcp: the loaded restart_notebook keeps the old client")
+
+import jupyter_server_nbmodel.extension as nbmodel
+
+if "_Extension__execution_stack" not in nbmodel.Extension.initialize_handlers.__code__.co_names:
+    sys.exit("patch-mcp: this jupyter-server-nbmodel has no Extension.__execution_stack, through which jupyter-mcp 2.2.6 runs a notebook's cells: pin it below 1")
+print("patch-mcp: restart_notebook drops the kernel's old client")

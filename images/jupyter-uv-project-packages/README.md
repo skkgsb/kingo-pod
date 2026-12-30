@@ -13,7 +13,7 @@ of its own.
   the kernel. Other notebooks that are open need a restart then too: they
   hold the old packages in memory, and the new ones are in the same folder.
 - `startup.py` speaks in the notebook: when the packages did not come, and
-  after `%pip install`, which still works but changes only this Jupyter.
+  after a cell with `%pip install`, which works but changes only this Jupyter.
 - uv works in `~/.cache/kingo-pod/list`, a folder of links to the project's
   files: it writes its uv.lock there when the project has none, or an old one.
 - `/opt/venv` holds Jupyter itself and jupyter-mcp, the agent's way in. A

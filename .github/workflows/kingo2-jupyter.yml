@@ -11,7 +11,7 @@ name: kingo 2.0 jupyter packages
 on:
   push:
     branches: ["feature/kingo-2.0-*"]
-    paths: ["images/jupyter-uv-project-packages/**", "images/shared/**", "!**/README.md", ".github/workflows/kingo2-jupyter.yml"]
+    paths: ["images/jupyter-uv-project-packages/**", "images/shared/**", "!**/README.md", "internal/versions/versions.toml", "test/apps/*.sh", ".github/workflows/kingo2-jupyter.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -32,21 +32,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
-      IMAGE: images/jupyter-uv-project-packages
-      BUILDKIT: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c # as in kingo2-images.yml
+      IMAGE: jupyter-uv-project-packages
     steps:
       - uses: actions/checkout@v7
       # as in the job "apps": Podman without root, as on a student's Ubuntu
       - run: test/apps/podman-setup.sh
       - name: build the image, with its quick checks
-        run: |
-          docker buildx create --use --name kingo --driver-opt "image=$BUILDKIT"
-          docker buildx build "$IMAGE" --build-context shared=images/shared --provenance=false --output type=oci,dest=/tmp/image.tar
-          docker buildx rm kingo
-          podman load -q -i /tmp/image.tar | sed 's/.*: //' > /tmp/loaded
-          podman tag "$(tail -1 /tmp/loaded)" localhost/jupyter-packages:ci
-          ls -l /tmp/image.tar && rm /tmp/image.tar
+        run: test/apps/build-image.sh "$IMAGE"
       - name: the whole container
         run: |
-          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install uv==0.13.15 # the agent's
-          PATH="/tmp/venv/bin:$PATH" python3 "$IMAGE/tests/whole.py" localhost/jupyter-packages:ci ${{ matrix.part }}
+          # the agent's uv, in the version kingo-pod gives it
+          uv=$(sed -n '/^\[uv\]/,/^version/s/^version = "\(.*\)"/\1/p' internal/versions/versions.toml)
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install "uv==$uv"
+          PATH="/tmp/venv/bin:$PATH" python3 "images/$IMAGE/tests/whole.py" "localhost/$IMAGE:ci" ${{ matrix.part }}

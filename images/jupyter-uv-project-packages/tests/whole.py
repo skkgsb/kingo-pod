@@ -79,7 +79,19 @@ def start(*more, packages=True):
     if packages:
         began = time.time()
         r = run("podman", "exec", NAME, "/opt/kingo/packages", check=False)
-        return r, time.time() - began
+        note(f"it took {time.time() - began:.0f} s; the packages {size('/home/jovyan/.venv')}, with uv's cache and Python {size('/home/jovyan')}")
+        return r
+
+
+def lists(pyproject=None, python=None, lock=False):
+    """The project's list from now on, and nothing of the one before it."""
+    for name, text in {"pyproject.toml": pyproject, ".python-version": python, "uv.lock": None}.items():
+        (project / name).unlink(missing_ok=True)
+        if text:
+            (project / name).write_text(text)
+    if lock:
+        uv("lock", "-q")
+    run("podman", "exec", NAME, "rm", "-rf", "/home/jovyan/.cache/kingo-pod")
 
 
 # ---- the agent, over jupyter-mcp
@@ -125,9 +137,16 @@ def notebook(name, *cells):
     return "\n".join(said)
 
 
-def size(*what):
-    return run("podman", "exec", NAME, "sh", "-c", "du -smc " + " ".join(what) + " 2>/dev/null | tail -1 | cut -f1", check=False).stdout.strip() + " MB"
+def size(folder):
+    return run("podman", "exec", NAME, "du", "-sm", folder, check=False).stdout.split("\t")[0] + " MB"
 
+
+LIST = """[project]
+name = "marketing"
+version = "1"
+requires-python = "==3.13.*"
+dependencies = [%s]
+"""
 
 with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
     project = Path(folder) / "marketing"
@@ -139,12 +158,10 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
 
     if PART == "packages":
         # a course's list, as a teacher makes it with uv
-        uv("init", "--bare", "--python", "3.13")
-        (project / "pyproject.toml").write_text(re.sub(r'requires-python = .*', 'requires-python = "==3.13.*"', (project / "pyproject.toml").read_text()))
+        (project / "pyproject.toml").write_text(LIST % "")
         uv("add", "-q", "pandas", "seaborn", "statsmodels", "scikit-learn", "lightgbm")
-        r, took = start()
+        r = start()
         ok("the packages of the list come", r.returncode == 0, r.stderr[-2000:])
-        note(f"it took {took:.0f} s; the packages {size('/home/jovyan/.venv')}, with uv's cache and Python {size('/home/jovyan')}")
         r = run("podman", "exec", NAME, "/opt/kingo/packages", check=False)
         ok("a second time there is nothing to do", r.returncode == 0 and "Installed" not in r.stderr, r.stderr)
 
@@ -179,56 +196,61 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         ok("after uv add and a restart of the kernel it is there", "humanize 4" in said and "/home/jovyan/.venv" in said, said)
         said = tool("execute_code", code="print('the same kernel:', humanize.__name__)")
         ok("execute_code runs in the notebook's kernel then", "the same kernel: humanize" in said, said)
+        answers = []
+        for n in range(8):
+            tool("restart_notebook", notebook_name="campaigns")
+            answers.append(tool("insert_execute_code_cell", cell_index=-1, cell_source=f"print('round', {n})", timeout=20))
+        ok("a cell right after a restart gets its answer, each time", all(f"round {n}" in a for n, a in enumerate(answers)), "\n".join(answers))
 
         uv("add", "-q", "ipympl")
         run("podman", "exec", NAME, "/opt/kingo/packages")
         ok("a package's own part for the browser is in JupyterLab", '"jupyter-matplotlib"' in http("GET", f"/lab?token={TOKEN}")[1])
 
         # what a student does by hand
-        said = notebook("by-hand", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__, 'os' in dir())")
-        ok("%pip install works, and says what it means", "tabulate 0" in said and "ask your agent" in said, said)
+        said = notebook("by-hand", "%pip install -q tabulate", "print('and a plain cell')", "import tabulate; print('tabulate', tabulate.__version__, 'os' in dir())")
+        ok("%pip install works, and says once what it means", "tabulate 0" in said and said.count("ask your agent") == 1, said)
         ok("a notebook has no names of kingo-pod's", said.strip().endswith("False"), said)
-        r, took = start("--network", "none")
-        said = notebook("offline", "import tabulate, humanize, pandas; print('all there')")
+        said = notebook("by-hand-uv", "!uv pip install -q roman", "import roman; print(roman.toRoman(7))")
+        ok("so does !uv pip install", "VII" in said and said.count("ask your agent") == 1, said)
+        r = start("--network", "none")
+        said = notebook("offline", "import tabulate, roman, humanize, pandas; print('all there')")
         ok("a new container without the internet has them all", r.returncode == 0 and "all there" in said, r.stderr + said)
 
-        # what can go wrong with the list
+        # what can go wrong with the list, from a new volume on
+        away()
         start(packages=False)
-        good = (project / "pyproject.toml").read_text(), (project / "uv.lock").read_text()
-        (project / "uv.lock").unlink()
-        (project / "pyproject.toml").write_text(good[0].replace('"humanize', '"kingo-no-such-package",\n    "humanize'))
-        said = notebook("broken", "import pandas; print('it runs')")
-        ok("a broken list: the notebook runs, and its first cell says why", "it runs" in said and "did not get the packages" in said and "kingo-no-such-package" in said, said)
-        (project / "pyproject.toml").write_text(good[0])
-        said = notebook("no-lock", "import pandas; print('it runs')")
+        lists(LIST % '"kingo-no-such-package", "humanize"')
+        said = notebook("broken", "import sys; print('it runs', sys.version[:4])", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__)")
+        ok("a broken list: the notebook runs, and its first cell says why", "it runs 3.13" in said and "did not get the packages" in said and "kingo-no-such-package" in said, said)
+        ok("and %pip install works there", "tabulate 0" in said, said)
+        lists("[project]\nname = oops\n")
+        said = notebook("no-toml", "print('it runs')")
+        ok("a list that uv cannot read", "it runs" in said and "did not get the packages" in said and "oops" in said, said)
+        lists(LIST % '"humanize"')
+        said = notebook("no-lock", "import humanize; print('it runs')")
         ok("a list without uv.lock works, and nothing is written beside it", said.strip() == "it runs" and not (project / "uv.lock").exists(), said)
-        (project / "uv.lock").write_text(good[1])
-        (project / "pyproject.toml").write_text(good[0].replace('"humanize', '"inflect",\n    "humanize'))
+        lists(LIST % '"humanize"', lock=True)
+        lock = (project / "uv.lock").read_text()
+        (project / "pyproject.toml").write_text(LIST % '"humanize", "inflect"')
         said = notebook("by-hand-in-the-list", "import inflect; print('it runs')")
-        ok("a package written into pyproject.toml without uv lock comes too", said.strip() == "it runs" and (project / "uv.lock").read_text() == good[1], said)
+        ok("a package written into pyproject.toml without uv lock comes too", said.strip() == "it runs" and (project / "uv.lock").read_text() == lock, said)
+        start("--network", "none", packages=False)
+        said = notebook("by-hand-offline", "import inflect; print('it runs')")
+        ok("and the next time it needs no internet", said.strip() == "it runs", said)
 
-        # a project with code of its own, and another Python
-        (project / "uv.lock").unlink()
-        (project / ".python-version").write_text("3.12\n")
-        (project / "pyproject.toml").write_text("""[project]
-name = "marketing"
-version = "1"
-requires-python = ">=3.12"
-dependencies = ["humanize"]
-[build-system]
-requires = ["uv_build"]
-build-backend = "uv_build"
-""")
+        # a project with code of its own, another Python, and no list
+        start(packages=False)
         (project / "src/marketing").mkdir(parents=True)
         (project / "src/marketing/__init__.py").write_text("name = 'our own code'\n")
+        lists((LIST % '"humanize"').replace("==3.13.*", ">=3.12") + '[build-system]\nrequires = ["uv_build"]\nbuild-backend = "uv_build"\n', python="3.12\n")
         said = notebook("own-code", "import sys, marketing; print(sys.version.split()[0], marketing.name)")
         ok("the project's own code, in the Python of .python-version", said.startswith("3.12.") and "our own code" in said, said)
-        (project / "pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n")
+        lists("[tool.ruff]\nline-length = 100\n")
         said = notebook("no-list-in-it", "print('it runs')")
         ok("a pyproject.toml that is no list", said.strip() == "it runs", said)
-        (project / "pyproject.toml").unlink()
+        lists()
         away()
-        r, took = start()
+        r = start()
         said = notebook("no-list", "print('it runs')")
         ok("a project without a list has a notebook too", r.returncode == 0 and said.strip() == "it runs", r.stderr + said)
         away()
@@ -252,9 +274,8 @@ dependencies = [
 ]
 ''')
         uv("lock", "-q")
-        r, took = start("--memory", "2g")
+        r = start("--memory", "2g")
         ok("TensorFlow comes from the list", r.returncode == 0, r.stderr[-2000:])
-        note(f"it took {took:.0f} s; the packages {size('/home/jovyan/.venv')}, with uv's cache and Python {size('/home/jovyan')}")
         began = time.time()
         said = notebook("mnist", """import tensorflow as tf
 from tensorflow.keras import layers, models

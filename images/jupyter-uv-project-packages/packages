@@ -6,30 +6,34 @@
 # list's version. It fails when the list's packages did not come.
 set -eu
 PATH=/usr/local/bin:$PATH # the image's uv, also when the project has one
-project=${KINGO_PROJECT:-$HOME/project}
+project=$HOME/project
 python=$UV_PROJECT_ENVIRONMENT/bin/python
 list=$HOME/.cache/kingo-pod/list
 mkdir -p "$list"
+cd "$list"
 exec 9>"$list.lock" && flock 9 # kingo-pod and the kernels, one after the other
 
 # The project is read only here, and uv writes a uv.lock when the project
 # has none or changed its pyproject.toml since: so uv works in a folder of
-# links to the project's files, beside its own copy of uv.lock.
+# links to the project's files, beside its own copy of uv.lock, which stays
+# until the project's two files change.
 find "$list" -mindepth 1 ! -name uv.lock -delete
+failed=0
 if grep -q '^ *\[ *project *\]' "$project/pyproject.toml" 2>/dev/null; then
   for file in "$project"/* "$project/.python-version"; do
-    if [ -e "$file" ] && [ "$file" != "$project/uv.lock" ]; then ln -s "$file" "$list/"; fi
+    if [ -e "$file" ] && [ "$file" != "$project/uv.lock" ]; then ln -s "$file" .; fi
   done
-  if [ -f "$project/uv.lock" ]; then cp -f "$project/uv.lock" "$list/uv.lock"; fi
-else # no list: a Python, for %pip install
-  printf '[project]\nname = "notebooks"\nversion = "1"\nrequires-python = ">=3.11"\n' >"$list/pyproject.toml"
+  if [ -f "$project/uv.lock" ] && ! cat "$project/pyproject.toml" "$project/uv.lock" | cmp -s - "$list.from"; then
+    cp -f "$project/uv.lock" uv.lock
+    cat "$project/pyproject.toml" "$project/uv.lock" >"$list.from"
+  fi
+  uv sync --inexact || failed=1
 fi
-failed=0
-uv sync --inexact --project "$list" || failed=1
 
-# also when the list is broken: what the kernel needs, and pip. ipykernel as
-# in Jupyter, an older one for an older Python, or the project's own.
-[ -x "$python" ] || uv venv --clear "$UV_PROJECT_ENVIRONMENT"
+# Without a list, or with a broken one, a Python all the same, for %pip
+# install; and what the kernel needs, no newer than Jupyter's own packages
+# (Dockerfile), so that this image gives the same kernel next year.
+[ -x "$python" ] || uv venv -q --clear "$UV_PROJECT_ENVIRONMENT" || uv venv -q --clear --no-project --no-config "$UV_PROJECT_ENVIRONMENT"
 "$python" -c 'import ipykernel, pip' 2>/dev/null ||
-  uv pip install --python "$python" "ipykernel<=$(/opt/venv/bin/python -c 'import ipykernel; print(ipykernel.__version__)')" pip
+  uv pip install -q --python "$python" --exclude-newer "$(cat /opt/venv/newest)" ipykernel pip
 exit $failed

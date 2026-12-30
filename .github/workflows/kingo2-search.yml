@@ -10,7 +10,7 @@ name: kingo 2.0 document search
 on:
   push:
     branches: ["feature/kingo-2.0-*"]
-    paths: ["images/document-search-docling-qwen/**", "!**/README.md", ".github/workflows/kingo2-search.yml"]
+    paths: ["images/document-search-docling-qwen/**", "!**/README.md", "test/apps/*.sh", ".github/workflows/kingo2-search.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -30,24 +30,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      IMAGE: images/document-search-docling-qwen
-      BUILDKIT: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c # as in kingo2-images.yml
+      IMAGE: document-search-docling-qwen
     steps:
       - uses: actions/checkout@v7
       # as in the job "apps": Podman without root, as on a student's Ubuntu
       - run: test/apps/podman-setup.sh && sudo apt-get install -y -q fonts-nanum
       - name: build the image, with its quick checks
-        run: |
-          docker buildx create --use --name kingo --driver-opt "image=$BUILDKIT"
-          docker buildx build "$IMAGE" --provenance=false --output type=oci,dest=/tmp/image.tar
-          docker buildx rm kingo
-          podman load -q -i /tmp/image.tar | sed 's/.*: //' > /tmp/loaded
-          podman tag "$(tail -1 /tmp/loaded)" localhost/document-search:ci
-          rm /tmp/image.tar
-          podman image ls && df -h / | tail -1
+        run: test/apps/build-image.sh "$IMAGE"
       - name: made-up documents
         run: |
           python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx python-pptx openpyxl pillow
-          /tmp/venv/bin/python "$IMAGE/tests/samples.py" /tmp/chair /tmp/course
+          /tmp/venv/bin/python "images/$IMAGE/tests/samples.py" /tmp/chair /tmp/course
       - name: the whole container
-        run: python3 "$IMAGE/tests/whole.py" localhost/document-search:ci /tmp/chair /tmp/course
+        run: python3 "images/$IMAGE/tests/whole.py" "localhost/$IMAGE:ci" /tmp/chair /tmp/course

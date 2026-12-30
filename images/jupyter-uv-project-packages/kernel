@@ -4,14 +4,11 @@
 # as without the internet, the notebook starts all the same, with those from
 # before or with none, and its first cell says why (startup.py).
 set -eu
-mkdir -p "$HOME/.cache/kingo-pod"
-said=$(mktemp "$HOME/.cache/kingo-pod/packages-XXXXXX")
-if /opt/kingo/packages 2>"$said"; then
-  rm -f "$said"
-else
-  cat "$said" >&2
-  export KINGO_PACKAGES_PROBLEM="$said"
-fi
 python=$UV_PROJECT_ENVIRONMENT/bin/python
-"$python" -c 'import ipykernel' 2>/dev/null || python=/opt/venv/bin/python
+if ! said=$(/opt/kingo/packages 2>&1); then
+  printf '%s\n' "$said" >&2
+  KINGO_PACKAGES_PROBLEM=$(printf '%s\n' "$said" | tail -n 15)
+  export KINGO_PACKAGES_PROBLEM
+  "$python" -c 'import ipykernel' 2>/dev/null || python=/opt/venv/bin/python
+fi
 exec "$python" -m ipykernel_launcher -f "$1"

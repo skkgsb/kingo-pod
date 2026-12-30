@@ -11,9 +11,9 @@ a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's
 page on GitHub shows; the workflow stops before any build without it. Every Python package is
 pinned by version and hash; one carries a patch of kingo-pod's:
-jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, and
-`shared/patch-mcp.py` (which says why) makes it wait until the kernel
-answers. `shared` holds what several images use. The workflow passes it as
+jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
+all right after a restart, and `shared/patch-mcp.py` (which says why) makes
+it wait until the kernel answers. `shared` holds what several images use. The workflow passes it as
 the build context `shared`, and a change there builds every image that
 mounts it; to build such an image by hand:
 `docker buildx build --build-context shared=images/shared images/jupyter-python-julia-jump-ipopt`.

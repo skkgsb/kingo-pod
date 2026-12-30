@@ -21,6 +21,8 @@ dependencies = [
 ]
 
 [tool.uv]
+# 0.2 needs pyarrow (150 MB), which jupyter-mcp does not use
+constraint-dependencies = ["jupyter-mimetypes>=0.3"]
 package = false
 environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
