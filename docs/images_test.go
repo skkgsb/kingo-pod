@@ -85,6 +85,8 @@ var said = []struct{ guide, file, words string }{
 	{"org.opencontainers.image.revision", ".github/workflows/kingo2-images.yml", `--label "org.opencontainers.image.revision=$rev"`},
 	{"org.opencontainers.image.source", ".github/workflows/kingo2-images.yml", `--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"`},
 	{"`amd64`", ".github/workflows/kingo2-images.yml", `"$name@$(cat digests/amd64)" "$name@$(cat digests/arm64)"`},
+	{"change to an image raises this number", ".github/workflows/kingo2-images.yml", `this push changes what images/$d is built from, but not its version`},
+	{"the build stops before a version", ".github/workflows/kingo2-images.yml", `the version $tag names another image already`},
 }
 
 // systems are the programs that install an operating system's packages, as

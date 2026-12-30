@@ -84,6 +84,15 @@ jobs:
               echo "::error title=$d::images/$d/Dockerfile needs one line LABEL org.opencontainers.image.description=\"…\""
               bad=1
             fi
+            # A version names one image (Frank, 30 Dec 2026: "Ja, einbauen"):
+            # a push that changes what an image is built from changes its
+            # tag too. Twice an image was built anew under the version it
+            # had (858cb90). A build by hand, or after a change to this
+            # file, changes no folder: there the merge asks the registry.
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && changed $(inputs "$d") | grep -q . && ! changed "images/$d/tag" | grep -q .; then
+              echo "::error title=$d::this push changes what images/$d is built from, but not its version: raise the number in images/$d/tag"
+              bad=1
+            fi
           done
           [ "$bad" = 0 ]
           abouts=$(for d in $all; do jq -n --arg d "$d" --arg a "$(about "$d")" '{($d): $a}'; done | jq -cs add)
@@ -197,6 +206,19 @@ jobs:
           owner=${GITHUB_REPOSITORY_OWNER,,}
           name="ghcr.io/$owner/kingo-pod-$IMAGE"
           tag=$(cat "images/$IMAGE/tag")
+          # A version names one image: the tag is new, or it names these two
+          # already, as after a build of the same files from the cache.
+          # Else the build stops here and no tag moves; the two images are
+          # in the registry by their digests, under no name.
+          if was=$(docker buildx imagetools inspect --raw "$name:$tag" 2>/dev/null); then
+            for arch in amd64 arm64; do
+              had=$(jq -r --arg a "$arch" '.manifests[]? | select(.platform.architecture == $a) | .digest' <<< "$was")
+              if [ "$had" != "$(cat "digests/$arch")" ]; then
+                echo "::error title=$IMAGE::the version $tag names another image already ($arch: ${had:-none}, built now: $(cat "digests/$arch")): raise the number in images/$IMAGE/tag"
+                exit 1
+              fi
+            done
+          fi
           docker buildx imagetools create -t "$name:$tag" \
             --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --annotation "index:org.opencontainers.image.description=$ABOUT" \

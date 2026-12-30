@@ -44,9 +44,12 @@ lacks what a course needs, or where there is none.
 [The next chapter](#the-images-kingo-pod-builds) says what is in each of
 them. In the version of such an image, the part before `kingo` is the
 version of the program in it, or a date where the image holds several
-programs, and the number after `kingo` is kingo-pod's own count. A version
-is only a name: after a small change, kingo-pod has built an image anew
-under the version it had. Only the digest names one image exactly.
+programs, and the number after `kingo` is kingo-pod's own count. Every
+change to an image raises this number: the build stops before a version
+names a second image. Two versions are older than this rule,
+`2026-12-08-kingo6` and `2026-12-08-tf2.22.0-kingo6` of the first two
+Jupyter images: each was built a second time after a small change. For
+them, only the digest names one image exactly.
 
 **kingo-pod downloads each image by its digest, never by its version
 alone.** A digest is a checksum over the whole image, a long number after
