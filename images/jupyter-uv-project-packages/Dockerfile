@@ -52,11 +52,11 @@ COPY jupyter_server_config.json /opt/venv/etc/jupyter/jupyter_server_config.json
 
 # UV_PROJECT_ENVIRONMENT: the project's own .venv is the laptop's, for
 # another system. VIRTUAL_ENV and PATH: %pip, !uv pip and Jupyter's terminal
-# take the notebooks' Python too. JUPYTER_PATH: Jupyter's kernel, also when
-# the project has a Jupyter of its own.
+# take the notebooks' Python too. JUPYTER_PATH: Jupyter's kernel first, then
+# what packages of the project bring for the browser (ipympl's charts).
 ENV HOME=/home/jovyan SHELL=/bin/bash \
     UV_PROJECT_ENVIRONMENT=/home/jovyan/.venv VIRTUAL_ENV=/home/jovyan/.venv \
-    PATH=/home/jovyan/.venv/bin:/opt/venv/bin:$PATH JUPYTER_PATH=/opt/venv/share/jupyter
+    PATH=/home/jovyan/.venv/bin:/opt/venv/bin:$PATH JUPYTER_PATH=/opt/venv/share/jupyter:/home/jovyan/.venv/share/jupyter
 USER 1000:100
 WORKDIR /home/jovyan
 

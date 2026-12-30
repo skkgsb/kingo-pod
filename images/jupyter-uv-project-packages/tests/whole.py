@@ -180,9 +180,14 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         said = tool("execute_code", code="print('the same kernel:', humanize.__name__)")
         ok("execute_code runs in the notebook's kernel then", "the same kernel: humanize" in said, said)
 
+        uv("add", "-q", "ipympl")
+        run("podman", "exec", NAME, "/opt/kingo/packages")
+        ok("a package's own part for the browser is in JupyterLab", '"jupyter-matplotlib"' in http("GET", f"/lab?token={TOKEN}")[1])
+
         # what a student does by hand
-        said = notebook("by-hand", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__)")
+        said = notebook("by-hand", "%pip install -q tabulate", "import tabulate; print('tabulate', tabulate.__version__, 'os' in dir())")
         ok("%pip install works, and says what it means", "tabulate 0" in said and "ask your agent" in said, said)
+        ok("a notebook has no names of kingo-pod's", said.strip().endswith("False"), said)
         r, took = start("--network", "none")
         said = notebook("offline", "import tabulate, humanize, pandas; print('all there')")
         ok("a new container without the internet has them all", r.returncode == 0 and "all there" in said, r.stderr + said)
@@ -197,9 +202,30 @@ with tempfile.TemporaryDirectory(delete="KEEP" not in os.environ) as folder:
         (project / "pyproject.toml").write_text(good[0])
         said = notebook("no-lock", "import pandas; print('it runs')")
         ok("a list without uv.lock works, and nothing is written beside it", said.strip() == "it runs" and not (project / "uv.lock").exists(), said)
-        (project / "pyproject.toml").write_text('[project]\nname = "marketing"\nversion = "1"\nrequires-python = "==3.12.*"\ndependencies = ["humanize"]\n')
-        said = notebook("another-python", "import sys, humanize; print(sys.version.split()[0])")
-        ok("another Python in the list is the notebook's", said.startswith("3.12."), said)
+        (project / "uv.lock").write_text(good[1])
+        (project / "pyproject.toml").write_text(good[0].replace('"humanize', '"inflect",\n    "humanize'))
+        said = notebook("by-hand-in-the-list", "import inflect; print('it runs')")
+        ok("a package written into pyproject.toml without uv lock comes too", said.strip() == "it runs" and (project / "uv.lock").read_text() == good[1], said)
+
+        # a project with code of its own, and another Python
+        (project / "uv.lock").unlink()
+        (project / ".python-version").write_text("3.12\n")
+        (project / "pyproject.toml").write_text("""[project]
+name = "marketing"
+version = "1"
+requires-python = ">=3.12"
+dependencies = ["humanize"]
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+""")
+        (project / "src/marketing").mkdir(parents=True)
+        (project / "src/marketing/__init__.py").write_text("name = 'our own code'\n")
+        said = notebook("own-code", "import sys, marketing; print(sys.version.split()[0], marketing.name)")
+        ok("the project's own code, in the Python of .python-version", said.startswith("3.12.") and "our own code" in said, said)
+        (project / "pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n")
+        said = notebook("no-list-in-it", "print('it runs')")
+        ok("a pyproject.toml that is no list", said.strip() == "it runs", said)
         (project / "pyproject.toml").unlink()
         away()
         r, took = start()

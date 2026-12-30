@@ -1,15 +1,14 @@
 """Runs at the start of each kernel (IPython's startup folder). It says in
 the first cell why the packages of the project did not come (kernel), and
-after %pip install that the project's list does not have the package."""
-
-import os
-import pathlib
-
-from IPython import get_ipython
+after %pip install what the project's list means for it."""
 
 
 def _kingo():
-    shell = get_ipython()
+    # in here: the notebook would have each name of this file
+    import os
+    import pathlib
+
+    shell = get_ipython()  # noqa: F821: IPython's, there in each kernel
     problem = os.environ.pop("KINGO_PACKAGES_PROBLEM", "")
     if problem:
         path = pathlib.Path(problem)
@@ -33,8 +32,9 @@ def _kingo():
         pip(line)
         if line.split()[:1] == ["install"] and shell.user_ns.get("_exit_code") == 0:
             print(
-                "kingo-pod: %pip installs only into this Jupyter. To put a package into the project's list, so that\n"
-                "your agent and other laptops have it too, ask your agent: \"Add <package> to the project.\""
+                "kingo-pod: %pip changes only this Jupyter. A package that is in the project's list goes back to\n"
+                "the list's version when the kernel starts again. To change the list, so that your agent and other\n"
+                "laptops have the package too, ask your agent: \"Add <package> to the project.\""
             )
 
     if pip:
