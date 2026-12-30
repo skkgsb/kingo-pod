@@ -113,3 +113,40 @@ func TestRelativeWithoutCwd(t *testing.T) {
 		t.Error("relative folder without cwd allowed")
 	}
 }
+
+// A Mac takes ~/library/launchagents for ~/Library/LaunchAgents: the
+// rules ask the folders themselves, so a folder typed with other capitals
+// gets the same answer (31 Dec 2026: such a path passed the rules for a
+// place with keys, for LaunchAgents and for a folder of commands).
+func TestOtherCapitals(t *testing.T) {
+	f := newFixture(t)
+	if _, err := os.Stat(filepath.Join(f.home, "PROJECTS")); err != nil {
+		t.Skip("this disk tells PROJECTS from projects")
+	}
+	os.MkdirAll(filepath.Join(f.home, "dotfiles", "config", "gh"), 0o755)
+	os.MkdirAll(filepath.Join(f.home, "Library", "LaunchAgents", "mine"), 0o755)
+	os.MkdirAll(filepath.Join(f.home, "bin", "tools"), 0o755)
+	f.env.Path = append(f.env.Path, filepath.Join(f.home, "bin"))
+	for want, said := range map[string]string{
+		"~/Dotfiles/Config/gh":        "keeps its keys and settings",
+		"~/DOTFILES":                  "keeps its keys and settings", // it holds such a place
+		"~/library/launchagents/mine": "LaunchAgents",
+		"~/BIN":                       "", // a folder of commands itself
+		"~/.CONFIG/kingo-pod":         "hidden folder",
+		"~/desktop":                   "holds too much",
+	} {
+		if _, err := Check(want, f.env); err == nil || !strings.Contains(err.Error(), said) {
+			t.Errorf("Check(%s) = %v, want a refusal with %q", want, err, said)
+		}
+	}
+	// what is fine by its own name is fine by another
+	for _, want := range []string{"~/PROJECTS/Thesis", "~/Desktop/Notes", "~/Bin/tools", filepath.Join(filepath.Dir(f.home), "HOME", "projects", "thesis")} {
+		if _, err := Check(want, f.env); err != nil {
+			t.Errorf("Check(%s): %v", want, err)
+		}
+	}
+	if !Within(filepath.Join(f.home, "Projects", "THESIS"), filepath.Join(f.home, "projects", "thesis")) ||
+		Within(filepath.Join(f.home, "Projects"), filepath.Join(f.home, "projects", "thesis")) {
+		t.Error("Within, by other capitals")
+	}
+}

@@ -117,16 +117,34 @@ func check(want string, env Env, write bool) (Result, error) {
 
 func isWindows(p string) bool { return p == "/mnt" || strings.HasPrefix(p, "/mnt/") }
 
-// below reports whether p is top or inside top, and the path from top to p.
+// below reports whether p is top or inside top, and the path from top to
+// p. Where the paths do not say so, the folders themselves are asked: a
+// Mac takes ~/library/launchagents for ~/Library/LaunchAgents, and a rule
+// for the one holds for the other (kingo 1.4, claude_below: "it compares
+// folders, not names"; found again on 31 Dec 2026, when a folder typed
+// with other capitals passed the rules for a place with keys).
 func below(p, top string) (string, bool) {
-	rel, err := filepath.Rel(top, p)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+	if rel, err := filepath.Rel(top, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		if rel == "." {
+			rel = ""
+		}
+		return rel, true
+	}
+	want, err := os.Stat(top)
+	if err != nil {
 		return "", false
 	}
-	if rel == "." {
-		rel = ""
+	rel := ""
+	for at := p; ; {
+		if fi, err := os.Stat(at); err == nil && os.SameFile(fi, want) {
+			return rel, true
+		}
+		up := filepath.Dir(at)
+		if up == at {
+			return "", false
+		}
+		rel, at = filepath.Join(filepath.Base(at), rel), up
 	}
-	return rel, true
 }
 
 func same(a, b string) bool {
