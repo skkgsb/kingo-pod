@@ -143,7 +143,7 @@ func TestJupyterProjectPackagesInPodman(t *testing.T) {
 		t.Fatalf("add: %d %s %s", code, out, errOut)
 	}
 	_, errOut := w.up(t, dir)
-	if !strings.Contains(errOut, "kingo-pod is downloading Jupyter 2026-12-30-kingo1 …") || strings.Contains(errOut, "! Jupyter") {
+	if !strings.Contains(errOut, "kingo-pod is downloading Jupyter 2026-12-30-kingo2 …") || strings.Contains(errOut, "! Jupyter") {
 		t.Errorf("up: %s", errOut)
 	}
 	_, p := w.project(dir)

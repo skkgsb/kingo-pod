@@ -49,8 +49,8 @@ digest = "sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc
 
 ["2.0.0"."jupyter:project-packages"]
 repo = "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages"
-tag = "2026-12-30-kingo1"
-digest = "sha256:e59f57f8462d61d9ae526b8d35936865d14cc8263ff55f0982ee6ade8c43749c"
+tag = "2026-12-30-kingo2"
+digest = "sha256:97f8fc72645835bf1e00b58adbfe0d57b18c793e04ef0628f464af0007e3a5a6"
 
 ["2.0.0".mail]
 repo = "ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync"
