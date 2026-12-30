@@ -79,14 +79,35 @@ jobs:
           fi
           json=$(for d in $list; do if [ -f "images/$d/Dockerfile" ]; then echo "$d"; fi; done | sort -u | jq -R . | jq -cs .)
           ins=$(for d in $all; do jq -n --arg d "$d" --arg i "$(inputs "$d")" '{($d): $i}'; done | jq -cs add)
-          # what the registry has under a version of an image: the answer's
-          # code, 200 with an index or 404 for a version that is new
           owner=${GITHUB_REPOSITORY_OWNER,,}
-          published() {
-            local t
-            t=$(curl -s --max-time 30 -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/kingo-pod-$1:pull" | jq -r '.token // empty' || true)
-            curl -s --max-time 30 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $t" \
-              -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/kingo-pod-$1/manifests/$2" || true
+          # what the registry answers for $2 of an image, manifests/<version
+          # or digest> or blobs/<digest>: the code, 200 when it is there and
+          # 404 when it is not, and the answer itself in the file $3. What
+          # follows goes to curl for the token: a login, or nothing, to ask
+          # as a student's podman pull does. Every kind of manifest is
+          # accepted: for a kind that is not, the registry would call a
+          # version that is there unknown
+          kinds="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+          ask() {
+            local repo="$owner/kingo-pod-$1" path=$2 out=$3 t
+            shift 3
+            t=$(curl -s --max-time 30 "$@" "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull" | jq -r '.token // empty' || true)
+            if [ -z "$t" ]; then echo 000; return; fi
+            curl -sL --max-time 30 -o "$out" -w '%{http_code}' -H "Authorization: Bearer $t" -H "Accept: $kinds" "https://ghcr.io/v2/$repo/$path" || true
+          }
+          # the commit that a published version of an image was built from,
+          # as the revision label of its first platform says; "new" for a
+          # version that is not published, nothing when the registry does
+          # not say
+          built_from() {
+            local code login="$GITHUB_ACTOR:$TOKEN" got
+            got=$(mktemp -d)
+            code=$(ask "$1" "manifests/$2" "$got/index" -u "$login")
+            if [ "$code" = 404 ]; then echo new; fi
+            if [ "$code" != 200 ]; then return; fi
+            ask "$1" "manifests/$(jq -r '.manifests[0].digest // empty' "$got/index")" "$got/manifest" -u "$login" > /dev/null
+            ask "$1" "blobs/$(jq -r '.config.digest // empty' "$got/manifest")" "$got/config" -u "$login" > /dev/null
+            jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' "$got/config"
           }
           # Before any build, not after hours of it. An image that fails a
           # check is left out and the others are built: the push that
@@ -101,21 +122,27 @@ jobs:
               ok=0
             fi
             # A version names one image (Frank, 30 Dec 2026: "Ja, einbauen"):
-            # a push that changes what an image is built from needs a
-            # version that is not published yet. Twice an image was built
-            # anew under the version it had (858cb90). The registry is
-            # asked, not git: after a build that failed, the version is
-            # still free. A build by hand, or after a change to this file,
-            # changes no folder: there the merge alone asks.
-            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && changed $(inputs "$d") | grep -q .; then
+            # a change to what an image is built from needs a version that
+            # is not published yet. Twice an image was built anew under
+            # the version it had (858cb90). The registry says from which
+            # commit a published version was built: the same commit gives
+            # the same image again, as in a rerun, a build by hand or
+            # after a change to this file; another one would be a second
+            # image under this version. After a build that failed, the
+            # version is still free.
+            if [ ! -s "images/$d/tag" ]; then
+              echo "::error title=$d::images/$d/tag is missing: one line with the image's version"
+              ok=0
+            else
               tag=$(cat "images/$d/tag")
-              case "$(published "$d" "$tag")" in
-                200)
-                  echo "::error title=$d::this push changes what images/$d is built from, and its version $tag is published already: raise the number in images/$d/tag"
+              was=$(built_from "$d" "$tag" 2> /dev/null || true)
+              case "$was" in
+                new | "$(git log -1 --format=%H -- $(inputs "$d"))") ;;
+                "") echo "::warning title=$d::the registry did not say from which files the version $tag was built. The merge asks again after the build" ;;
+                *)
+                  echo "::error title=$d::the version $tag of images/$d is published already, built from other files (commit ${was:0:9}): raise the number in images/$d/tag"
                   ok=0
                   ;;
-                404) ;;
-                *) echo "::warning title=$d::the registry did not say whether the version $tag is published already. The merge asks again after the build" ;;
               esac
             fi
             if [ "$ok" = 0 ]; then left="$left $d"; fi
@@ -129,8 +156,7 @@ jobs:
           echo "about=$abouts" >> "$GITHUB_OUTPUT"
           echo "left=$left" >> "$GITHUB_OUTPUT"
 
-  # An image that failed a check before the build: the job which says why,
-  # the other images are built, and this makes the run red.
+  # red when the job which left an image out; it says why
   left-out:
     needs: which
     if: needs.which.outputs.left != ''
@@ -249,41 +275,59 @@ jobs:
           owner=${GITHUB_REPOSITORY_OWNER,,}
           name="ghcr.io/$owner/kingo-pod-$IMAGE"
           tag=$(cat "images/$IMAGE/tag")
+          # what the registry answers for $2 of an image, manifests/<version
+          # or digest> or blobs/<digest>: the code, 200 when it is there and
+          # 404 when it is not, and the answer itself in the file $3. What
+          # follows goes to curl for the token: a login, or nothing, to ask
+          # as a student's podman pull does. Every kind of manifest is
+          # accepted: for a kind that is not, the registry would call a
+          # version that is there unknown
+          kinds="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+          ask() {
+            local repo="$owner/kingo-pod-$1" path=$2 out=$3 t
+            shift 3
+            t=$(curl -s --max-time 30 "$@" "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull" | jq -r '.token // empty' || true)
+            if [ -z "$t" ]; then echo 000; return; fi
+            curl -sL --max-time 30 -o "$out" -w '%{http_code}' -H "Authorization: Bearer $t" -H "Accept: $kinds" "https://ghcr.io/v2/$repo/$path" || true
+          }
           for arch in amd64 arm64; do
             if [ ! -s "digests/$arch" ]; then
               echo "::error title=$IMAGE::the build for $arch gave no image. See its job, then rerun the failed jobs"
               exit 1
             fi
           done
-          # A version names one image: the tag is new (404), or it names
-          # these two already, as after a build of the same files from the
-          # cache. Else the build stops here and no tag moves; the two
-          # images are in the registry by their digests, under no name. An
-          # answer that is neither stops it too: a registry that could not
-          # be asked would let a tag move.
-          t=$(curl -s --max-time 30 -u "$GITHUB_ACTOR:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$owner/kingo-pod-$IMAGE:pull" | jq -r '.token // empty' || true)
-          code=$(curl -s --max-time 30 -o was.json -w '%{http_code}' -H "Authorization: Bearer $t" \
-            -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/kingo-pod-$IMAGE/manifests/$tag" || true)
+          # A version names one image: the tag is written only when it is
+          # new (404). When it names these two already, as after a build
+          # of the same files from the cache, it stays as it is, so that
+          # the digest of its index, which kingo-pod pins, never changes.
+          # Else the build stops here; the two images are in the registry
+          # by their digests, under no name. An answer that is neither
+          # stops it too: a registry that could not be asked would let a
+          # tag move.
+          code=$(ask "$IMAGE" "manifests/$tag" was.json -u "$GITHUB_ACTOR:$TOKEN")
           case "$code" in
             200)
               for arch in amd64 arm64; do
+                now=$(cat "digests/$arch")
                 had=$(jq -r --arg a "$arch" '.manifests[]? | select(.platform.architecture == $a) | .digest' was.json)
-                if [ "$had" != "$(cat "digests/$arch")" ]; then
-                  echo "::error title=$IMAGE::the version $tag names another image already ($arch: ${had:-none}, built now: $(cat "digests/$arch")): raise the number in images/$IMAGE/tag"
+                if [ "$had" != "$now" ]; then
+                  echo "::error title=$IMAGE::the version $tag names another image already ($arch: ${had:-none}, built now: $now): raise the number in images/$IMAGE/tag"
                   exit 1
                 fi
               done
+              echo "the version $tag names these two images already: it stays as it is"
               ;;
-            404) ;;
+            404)
+              docker buildx imagetools create -t "$name:$tag" \
+                --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                --annotation "index:org.opencontainers.image.description=$ABOUT" \
+                "$name@$(cat digests/amd64)" "$name@$(cat digests/arm64)"
+              ;;
             *)
               echo "::error title=$IMAGE::the registry did not say whether the version $tag names an image already (answer $code), so no tag moves. Rerun the failed jobs"
               exit 1
               ;;
           esac
-          docker buildx imagetools create -t "$name:$tag" \
-            --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --annotation "index:org.opencontainers.image.description=$ABOUT" \
-            "$name@$(cat digests/amd64)" "$name@$(cat digests/arm64)"
           digest=$(docker buildx imagetools inspect "$name:$tag" --format '{{json .Manifest}}' | jq -r .digest)
           {
             echo "### $IMAGE"
@@ -296,9 +340,7 @@ jobs:
           echo "::notice title=$IMAGE::$name:$tag@$digest"
           # students pull without a login: a new package on ghcr.io starts
           # private, and its owner makes it public once
-          token=$(curl -s "https://ghcr.io/token?scope=repository:$owner/kingo-pod-$IMAGE:pull" | jq -r '.token // empty')
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-            -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$owner/kingo-pod-$IMAGE/manifests/$digest")
+          code=$(ask "$IMAGE" "manifests/$digest" /dev/null)
           if [ "$code" != 200 ]; then
             echo "::warning title=$IMAGE is private::Make the package public once, in its settings on GitHub, or podman pull fails without a login (answer $code)"
           fi

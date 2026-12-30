@@ -15,15 +15,15 @@ kingo-pod's own container images. The CI builds each folder here
 (`.github/workflows/kingo2-images.yml`) and pushes it to
 `ghcr.io/<owner>/kingo-pod-<folder>`; the digest of its index then goes
 into `internal/apps/apps.toml` (plan of step 6, part 6a). A folder holds
-its `Dockerfile`, the image's `tag` (only to show; the digest decides), and
-the files the build needs. A push that changes a file of the folder, or
+its `Dockerfile`, the image's `tag` (kingo-pod only shows it; the digest
+decides what it downloads), and the files the build needs. A push that changes a file of the folder, or
 of `shared` for an image that mounts it, needs a `tag` that is not
 published yet: else the workflow leaves that image out, builds the others
 and ends red. It never moves a tag to another image. Its name, and so the
 package's, says what the image holds beyond the app (Frank, 8 Dec 2026);
 a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's
-page on GitHub shows; the workflow stops before any build without it. One
+page on GitHub shows; without it the workflow leaves that image out too. One
 Python package carries a patch of kingo-pod's: jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
 all right after a restart, and `shared/patch-mcp.py` (which says why) makes
 it wait until the kernel answers. `shared` holds what several images use. The workflow passes it as
