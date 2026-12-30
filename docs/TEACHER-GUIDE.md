@@ -19,6 +19,7 @@ address.](img/teacher-overview.svg)
 > [Make a course](#make-a-course) ·
 > [Fill the course folder](#fill-the-course-folder) ·
 > [Keys and the model](#keys-and-the-model) · [Apps](#apps) ·
+> [A course with Python notebooks](#a-course-with-python-notebooks) ·
 > [Commands for your students](#commands-for-your-students) ·
 > [See the course as your students will](#see-the-course-as-your-students-will) ·
 > [Build and publish](#build-and-publish) ·
@@ -127,7 +128,9 @@ make the folder `notebooks/` in the course folder and put them there. With
 the variant `project-packages`, a notebook reads your data as
 `../course-material/sales.csv`. The other two variants see only
 `notebooks/`, so put the data there too, for example into
-`notebooks/data/`. Keep it small, because kingo-pod saves this folder with
+`notebooks/data/`.
+[A course with Python notebooks](#a-course-with-python-notebooks) has the
+steps for such a course in order. Keep the folder small, because kingo-pod saves this folder with
 the student's work, in git and in each backup for `kp undo`, which can be
 more than 20. It leaves out a file over 50 MB, and saves nothing at all when
 the student's files have more than 500 MB together. `kp course build` warns
@@ -482,6 +485,117 @@ stops while your students work in the other course.
 in its storage, runs commands and reaches the internet, so a web page or a
 message can make it send the key away. Give it a key with a small limit,
 as for n8n. Its web search sends what it searches to other companies.
+
+## A course with Python notebooks
+
+A course that runs in Google Colab today can run in kingo-pod. Its notebooks
+open in Jupyter on each student's laptop, and the agent works in them too.
+The course brings one list of packages, and the agent and the notebooks
+both take their packages from it, in the same versions. These steps make
+such a course, `marketing-2027`.
+
+1. **Make the list of packages.** Put a file `pyproject.toml` with these
+   lines at the top of the course folder:
+
+   ```toml
+   [project]
+   name = "marketing-2027"
+   version = "0.1.0"
+   requires-python = "==3.13.*"
+   dependencies = []
+   ```
+
+   Then add your packages with [uv](https://docs.astral.sh/uv/), in the
+   course folder:
+
+   ```sh
+   uv add pandas seaborn statsmodels scikit-learn
+   ```
+
+   uv writes the packages into `pyproject.toml`, and the version of each
+   into `uv.lock`. The line `requires-python` names one Python for the
+   agent and for Jupyter. Without it, the two may take different Pythons,
+   and a package may have no file yet for the newer one.
+
+2. **Turn on Jupyter with the packages of your list.** In
+   `kingo-pod-course.toml`, take out the `#` in front of `port-offset`, and
+   write these lines for `[apps]`:
+
+   ```toml
+   [apps]
+   on = ["jupyter"]
+   from = "2.0.0"
+   variants = { jupyter = "project-packages" }
+   ```
+
+3. **Put your notebooks into `notebooks/` and your data into
+   `course-material/`.** A notebook reads the data as
+   `../course-material/sales.csv`. A notebook from Colab opens as it is. If
+   it has a cell with `%pip install`, put that package into your list: the
+   cell still works, but what it installs is only in Jupyter, and the agent
+   does not have it. [Fill the course folder](#fill-the-course-folder) says
+   how large the folders may be, and what a new version does with a
+   notebook that a student changed.
+
+4. **Run each notebook once, as a student would.** Put the course into its
+   preview project and start the apps:
+
+   ```sh
+   kp course preview && kp up ~/kingo-pod-preview/marketing-2027
+   ```
+
+   `kp up` gets Jupyter and the packages, which takes a while the first
+   time. Then run `kp apps ~/kingo-pod-preview/marketing-2027`, pick
+   Jupyter, open it in the browser, and run each notebook from its first
+   cell to its last. If a notebook fails with
+   the version of a package, name another in the course folder, such as
+   `uv add "numpy<2.6"`. Then run `kp course preview` again and restart the
+   notebook's kernel in Jupyter. What ran here runs for your students,
+   because `uv.lock` gives each of them these versions.
+
+5. **Build and publish the course** as any other: see
+   [Build and publish](#build-and-publish).
+
+**Ask your students to run `kp up` once before the first class,** at a
+place with good internet. `kp install` downloads Jupyter, and the first
+start gets Python and the packages. Later starts need no internet.
+
+**In class, your students work with the agent or in Jupyter itself.**
+`kpc ~/marketing-2027` starts the apps and the agent, and `kp apps` opens
+Jupyter. A student who needs another package asks the agent for it;
+[the guide for students](STUDENT-GUIDE.md#notebooks-in-jupyter) has the
+rest. For a package that the whole class needs, run `uv add` in the course
+folder and publish [a new version](#a-new-version).
+
+**This Jupyter has no compiler, no Julia and no LaTeX.** A package with
+compiled code must come ready-made, as a wheel; the common packages for
+data do. For Julia with JuMP and Ipopt, take the first Jupyter of the
+table in [Apps](#apps). For a PDF, print the notebook from the browser.
+
+**Code in a notebook can read every file of the student's project,** also
+a `.env` with passwords, and the agent can run code there.
+[The notes on the sandbox](sandbox.md) say what else Jupyter can reach.
+
+**To keep a notebook running in Google Colab too,** make this its first
+cell:
+
+```python
+import sys
+
+if "google.colab" in sys.modules:
+    %pip install -q lifetimes
+    DATA = "https://example.org/marketing-2027/"
+else:
+    DATA = "../course-material/"
+```
+
+In Colab, the cell installs what Colab does not bring, and takes the data
+from a web address where you put a copy of it. In kingo-pod it installs
+nothing and takes the data from the project. The notebook then reads a
+file with `pd.read_csv(DATA + "sales.csv")`. Leave out what only Colab
+has, such as `google.colab.drive` and paths under `/content/`. Colab has
+its own Python and its own versions of the packages: there the notebook
+runs with the same packages, in other versions.
 
 ## Commands for your students
 
