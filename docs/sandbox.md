@@ -698,10 +698,11 @@ sandbox, as LibreOffice does, and here is how it is held in.
   (tried on a Mac, 31 Dec 2026: Podman mounted the other folder). So the
   search's container answers nobody before kingo-pod has looked at it.
   Before a container starts, a new one or the one that `kp down`
-  stopped, kingo-pod takes the list of who opens what away. Then it asks the container which folder it holds for each
-  folder in a project, and a second container, which has no network,
-  mounts the project's folder to read, follows no link and ends at once,
-  which folder lies at that place. Only when the two agree does
+  stopped, kingo-pod takes the list of who opens what away. Then it asks
+  the container which folder it holds for each folder in a project, and
+  a second container, which has no network, mounts the project's folder
+  to read, follows no link and ends at once, which folder lies at that
+  place. Only when the two agree does
   kingo-pod write the list. When they differ, it removes the search's
   container, deletes what it may have noted under that folder's ID, says
   so, and the agent starts without the search. A kingo-pod that ends in
@@ -744,7 +745,13 @@ sandbox, as LibreOffice does, and here is how it is held in.
   the open laptop) is not looked at this way, and `search add` follows a
   link there. The CI
   tries the look under Linux only, as GitHub's Mac runners have no
-  Podman; on a Mac it was tried by hand (31 Dec 2026). On a Mac,
+  Podman; on a Mac the look was tried by hand, without kingo-pod
+  (31 Dec 2026): the same folder got the same number in both containers,
+  and a link at the mount gave another. Podman's machine there sees a
+  change to a folder a moment late. That cannot make the two agree: the
+  container's number is that of the folder it holds, and the look names
+  only a folder that lay at that place in the project. But a folder
+  that was renamed a moment before may fail the look once. On a Mac,
   Podman's machine does not grow for the search: beside a course's apps,
   up to 3 GB more may be too much for a machine of 4 GB. And the
   documents in `documents` are files of the project: kingo-pod commits
