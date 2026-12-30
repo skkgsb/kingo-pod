@@ -633,7 +633,8 @@ func appsSection(ap *Apps) string {
 		b.WriteString("- PostgreSQL: run `psql`; you are the role `agent` in the database `classroom`. Read " + data + " in the schema `public`; make your own tables only in the schema `project`.")
 	}
 	b.WriteString(" When `psql --version` names kingo-pod, it is kingo-pod's small psql: SQL, and of the backslash commands only those `psql --help` names.\n")
-	b.WriteString("- The apps' pages are for the student, in the browser; look and clickthrough do not open them.\n")
+	// GLM 5.3 Flash told a student "You can see it at $N8N_BASE_URL" (hand test, 30 Dec 2026)
+	b.WriteString("- The apps' pages are for the student, in the browser; look and clickthrough do not open them. The student opens them with `kp apps`. When you tell the student an app's address, write the address itself, not the name of the variable that holds it: the student does not have your variables.\n")
 	b.WriteString("- If a variable such as `$PGPORT` is empty, the apps were not set up when you started: ask the student to run `kp up` and then to start you again. If an app does not answer, ask the student to run `kp apps`.\n")
 	b.WriteString("- Recipes: the skill /use-the-apps.\n")
 	return b.String()
