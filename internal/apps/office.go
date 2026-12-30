@@ -96,7 +96,7 @@ func officeRun() []string {
 // enough for the course's apps beside it. It returns once Gotenberg
 // answers, or after officeWait.
 func (m *Manager) OfficeUp(ctx context.Context) error {
-	return m.sideUp(ctx, officeSide, fixed(officeRun(), officeCommand), nil)
+	return m.sideUp(ctx, officeSide, officeRun(), officeCommand)
 }
 
 // OfficeStop stops LibreOffice's container, when it runs: at kp down,
@@ -104,5 +104,6 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 func (m *Manager) OfficeStop(ctx context.Context) error { return m.sideStop(ctx, officeSide) }
 
 // OfficeRemove deletes LibreOffice's container and network, at kp
-// uninstall; they hold no data. Its image goes with RemoveImages.
+// uninstall; they hold no data. Its image goes with RemoveImages. While
+// Podman's machine stands still, they stay: ErrMachineStopped.
 func (m *Manager) OfficeRemove(ctx context.Context) error { return m.sideRemove(ctx, officeSide) }

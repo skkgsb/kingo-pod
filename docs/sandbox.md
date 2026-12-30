@@ -667,12 +667,13 @@ sandbox, as LibreOffice does, and here is how it is held in.
   derives it from a secret in `~/.config/kingo-pod/search-secret`, which
   no sandbox can read, and writes the list of who opens what
   (`~/.local/state/kingo-pod/search/access/`, with the SHA-256 of each
-  token, never the token) anew before each start and after each change.
-  No sandbox can write or read that list either. The search reads the
-  list at every request, so a folder that left it is closed within
-  seconds. An agent of another project, which knows the port but not the
-  token, gets nothing. `kp projects search off`, then `on`, gives the
-  project a new token, and the one of before opens nothing any more.
+  token, never the token) anew after each change and at each start. No
+  sandbox can write or read that list either. The search reads the list
+  at every request, so a folder that left it is closed within seconds.
+  Without the list the search answers nobody and reads nothing. An agent
+  of another project, which knows the port but not the token, gets
+  nothing. `kp projects search off`, then `on`, gives the project a new
+  token, and the one of before opens nothing any more.
 - Both tools only read, so the agents call them without a question:
   Claude Code by `permissions.allow`, Codex by the server's approval mode,
   pi by kingo-pod's extension; OpenCode asks for no MCP tool, and gets
@@ -684,20 +685,27 @@ sandbox, as LibreOffice does, and here is how it is held in.
   read that folder for it. kingo-pod looks at each step of the path before
   each start, leaves out a folder that is a link or lies behind one, and
   says so. For a folder outside the project, the path must be the real
-  one. `kp projects search add` refuses a link in a project too: an agent
-  may have put it there for the student to add.
+  one. `kp projects search add` refuses a link in a project too, on any
+  step of the way to the folder: an agent may have put it there for the
+  student to add. Whether a folder lies in a project, kingo-pod asks the
+  folders themselves, not how their paths are written: a Mac takes
+  `~/projects/Practice` for `~/projects/practice`.
 - Podman follows a link when it mounts a folder, a moment after
   kingo-pod looked at the path. An agent that runs in the project at that
   moment could put its link there just then and take it away again
-  (tried on a Mac, 31 Dec 2026: Podman mounted the other folder). So
-  after each start kingo-pod asks the container which folder it holds for
-  each folder in a project, and a second container, which has no
-  network, mounts the project's folder to read, follows no link and ends
-  at once, which folder lies at that place. When the two differ,
-  kingo-pod removes the search's container before it answers anyone,
-  deletes what it may have noted under that folder's ID, says so, and
-  the agent starts without the search. An agent cannot replace its
-  project's folder itself: it cannot write beside it.
+  (tried on a Mac, 31 Dec 2026: Podman mounted the other folder). So the
+  search's container answers nobody before kingo-pod has looked at it.
+  Before the container starts, kingo-pod takes the list of who opens
+  what away. Then it asks the container which folder it holds for each
+  folder in a project, and a second container, which has no network,
+  mounts the project's folder to read, follows no link and ends at once,
+  which folder lies at that place. Only when the two agree does
+  kingo-pod write the list. When they differ, it removes the search's
+  container, deletes what it may have noted under that folder's ID, says
+  so, and the agent starts without the search. A kingo-pod that ends in
+  between, as with Ctrl-C, leaves a search without the list, and the next
+  start looks again. An agent cannot replace its project's folder
+  itself: it cannot write beside it.
 - What stands in a document reaches the agent as text. A document may
   hold a sentence that reads like an order. The server's own instructions
   and kingo-pod's note at the start both tell the agent that this is
@@ -707,11 +715,12 @@ sandbox, as LibreOffice does, and here is how it is held in.
 - The indexes, which hold the text of the documents, lie in the Podman
   volume `kingo-pod-document-search`, one per folder. Two projects with
   the same folder share its index. A folder that no project searches any
-  more loses its index, when the search runs next. When the last project
-  turns the search off, kingo-pod deletes the container and the volume.
-  `kp uninstall` removes the container; the volume goes only when the
-  student also deletes kingo-pod's data, and kingo-pod says so when it
-  cannot delete it because Podman's machine does not run.
+  more loses its index, when the search runs next. Once no project
+  searches any more (the last one turned it off, or was removed),
+  kingo-pod deletes the container and the volume. `kp uninstall` removes
+  the container; the volume goes only when the student also deletes
+  kingo-pod's data, and kingo-pod says so when it cannot delete it
+  because Podman's machine does not run.
 - The CI tries it with a real Podman and the real agents
   (`test/sandbox/search_test.go`): two projects, each with a document of
   its own. Claude Code, not in its bypass mode, asks the search and gets
@@ -720,13 +729,17 @@ sandbox, as LibreOffice does, and here is how it is held in.
   the port answers only with the project's token (DS1 to DS5), and the
   agent can neither read kingo-pod's secret (DS6) nor write or read its
   list (DS7, DS8). Then the test swaps `documents` for a link to a folder
-  outside the project at the moment Podman mounts it: kingo-pod removes
-  the container, and nothing of that folder is found.
+  outside the project at the moment Podman mounts it, and asks that
+  container with the project's own token, which the search answered a
+  moment before: the answer is 401. kingo-pod removes the container, and
+  nothing of that folder is found.
 - What stays open: every project with the search shares one container, so
   a flaw in the search's server could show one project's documents to the
   agent of another. The look after each start covers the folders in a
   project; a folder outside every project that an agent may write
-  (`--write`, or the open laptop) is not looked at this way. On a Mac,
+  (`--write`, or the open laptop) is not looked at this way. The CI
+  tries the look under Linux only, as GitHub's Mac runners have no
+  Podman; on a Mac it was tried by hand (31 Dec 2026). On a Mac,
   Podman's machine does not grow for the search: beside a course's apps,
   up to 3 GB more may be too much for a machine of 4 GB. And the
   documents in `documents` are files of the project: kingo-pod commits

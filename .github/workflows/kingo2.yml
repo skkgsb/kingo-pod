@@ -191,8 +191,9 @@ jobs:
   # gets the passage with its file; in the second project the same
   # question does not find it; OpenCode, Codex and pi ask too. The test
   # also swaps documents for a link to another folder at the moment Podman
-  # mounts it, and kp must remove the container. From outside, the test
-  # looks at the container's network, port and folders.
+  # mounts it: that container must answer the project's own token with
+  # 401, and kp must remove it. From outside, the test looks at the
+  # container's network, port and folders.
   # Linux only: GitHub's Mac runners have no Podman. Also for arm64, since
   # the image is one per processor type.
   sandbox-search:

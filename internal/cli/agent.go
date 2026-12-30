@@ -237,8 +237,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		officeSide = officeStart()
 	}
 	// the document search, when the project's agents have it (plan 3,
-	// part B): kingo-pod's list for it is written anew before its start
-	docs := a.searchFor(p)
+	// part B)
+	docs := a.searchFor(ctx, p)
 	started := a.startApps(ctx, p, officeSide, docs.start())
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()

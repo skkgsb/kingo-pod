@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -33,14 +34,17 @@ const (
 func (s searchLaptop) note(n string) bool { return strings.Contains(strings.Join(s.exec, " "), n) }
 
 // token is the token the agent got at the last start; "" for none.
-func (s searchLaptop) token() string {
-	for _, e := range s.execEnv {
-		if v, ok := strings.CutPrefix(e, search.TokenVar+"="); ok {
-			return v
-		}
-	}
-	return ""
+func (s searchLaptop) token() string { return envOf(s.execEnv)(search.TokenVar) }
+
+// lookLine is the podman run line, up to what it mounts, of the container
+// that kingo-pod starts for one look alone (apps.searchOnce).
+func lookLine(more ...string) []string {
+	return append([]string{"run", "--rm", "--pull", "never", "--label", "io.kp.search=1", "--network", "none", "--read-only", "--cap-drop", "all",
+		"--security-opt", "no-new-privileges", "--entrypoint", "python"}, more...)
 }
+
+// asked is what a look asks for: the pairs after its script.
+func asked(call []string) []string { return call[slices.Index(call, "-c")+2:] }
 
 // access is kingo-pod's list for the search: for each token's SHA-256,
 // the folders by their names; nil when there is no list.
@@ -150,8 +154,10 @@ func TestProjectsSearch(t *testing.T) {
 	if fi, err := os.Stat(l.places.SearchSecret()); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the secret: %v", err)
 	}
-	if list := s.access(); len(list) != 1 {
-		t.Errorf("the list after on: %v", list)
+	// the list of who may search what comes with the first start of the
+	// search, once kingo-pod looked at its container
+	if list := s.access(); list != nil || isDir(l.places.SearchAccess()) {
+		t.Errorf("a list before any start: %v", list)
 	}
 	if r := l.run("", "projects", "search", "on", dir); !strings.Contains(r.out, "The agents of practice search your documents already, in ~/projects/practice/documents.") {
 		t.Errorf("on again: %q", r.out)
@@ -169,7 +175,7 @@ func TestProjectsSearch(t *testing.T) {
 	f := serveSearch(t)
 	l.podman = f
 	l.env["KINGO_DRY_RUN"] = "1"
-	if r := l.run("", "kpc", dir); r.code != 0 || f.called("run") != 0 || len(s.access()) != 1 {
+	if r := l.run("", "kpc", dir); r.code != 0 || f.called("run") != 0 || s.access() != nil {
 		t.Errorf("a dry run: %d %q %v", r.code, r.err, f.calls)
 	}
 	delete(l.env, "KINGO_DRY_RUN")
@@ -190,17 +196,21 @@ func TestProjectsSearch(t *testing.T) {
 		t.Errorf("its network and container: %v", f.calls)
 	}
 	// then kp asks the container which folder it got, and a container for
-	// this look alone which one is at that place in the project
-	look := []string{"run", "--rm", "--label", "io.kp.search=1", "--network", "none", "--read-only", "--cap-drop", "all",
-		"--security-opt", "no-new-privileges", "--entrypoint", "python", "-v", dir + ":/projects/0:ro"}
-	if f.called(look...) != 1 || f.called("exec", apps.SearchContainer, "python", "-c") != 1 {
+	// this look alone which one is at that place in the project, and
+	// which the project's own folder is. The list of who may search what
+	// was not there when the container started: it answered nobody before
+	// that look
+	if f.called(lookLine("-v", dir+":/projects/0:ro")...) != 1 || f.called("exec", apps.SearchContainer, "python", "-c") != 1 {
 		t.Errorf("the look at its folders: %v", f.calls)
 	}
 	for _, c := range f.calls {
-		if tail := c[max(len(c)-2, 0):]; c[0] == "run" && slices.Contains(c, "--rm") && !slices.Equal(tail, []string{"/projects/0", "documents"}) ||
-			c[0] == "exec" && slices.Contains(c, "-c") && !slices.Equal(tail, []string{"/folders/" + id, "."}) {
-			t.Errorf("the look asks for %q", tail)
+		if c[0] == "run" && slices.Contains(c, "--rm") && !slices.Equal(asked(c), []string{"/projects/0", "documents", "/projects/0", "."}) ||
+			c[0] == "exec" && slices.Contains(c, "-c") && !slices.Equal(asked(c), []string{"/folders/" + id, "."}) {
+			t.Errorf("the look asks for %q", asked(c))
 		}
+	}
+	if !slices.Equal(f.openAtRun, []bool{false}) {
+		t.Errorf("the list was there when the search's container started: %v", f.openAtRun)
 	}
 	first := s.token()
 	if len(first) != 64 || !opensOnly(s.opens(first), "documents", id) || len(s.access()) != 1 {
@@ -349,7 +359,7 @@ func TestProjectsSearch(t *testing.T) {
 		f.called("volume", "rm", apps.SearchContainer) != 1 {
 		t.Fatalf("off: %d %q %q %v", r.code, r.out, r.err, f.calls)
 	}
-	if list := s.access(); list == nil || len(list) != 0 {
+	if list := s.access(); list != nil || isDir(l.places.SearchAccess()) {
 		t.Errorf("the list after off: %v", list)
 	}
 	if r := l.run("", "kpc", dir); r.code != 0 || port() || s.note(searchUpNote) || s.note(searchDownNote) || s.token() != "" || strings.Contains(r.err, "document search") {
@@ -436,6 +446,12 @@ func TestSearchOfTwoProjects(t *testing.T) {
 	if list := s.access(); len(list) != 1 || !opensOnly(s.opens(two), "shared papers", search.ID(shared)) || s.opens(one) != nil {
 		t.Errorf("the list after a project went: %v", list)
 	}
+	// the last project with the search goes: so do the container and what
+	// it noted of the documents
+	if r := l.run("", "projects", "remove", admin, "--yes"); r.code != 0 || f.called("volume", "rm", apps.SearchContainer) != 1 ||
+		s.access() != nil || isDir(l.places.SearchAccess()) || strings.Contains(r.err, "document search") {
+		t.Errorf("forget the last project that searched: %d %q %q", r.code, r.out, r.err)
+	}
 }
 
 // A course lets its agents search documents with [agents] search = true
@@ -477,17 +493,19 @@ func TestCourseGivesSearch(t *testing.T) {
 	if r := l.run("", "kpc", dir); r.code != 0 || s.note(searchDownNote) || strings.Contains(r.err, "document search") {
 		t.Errorf("off, and the agent still gets it: %d %q", r.code, r.err)
 	}
-	if list := s.access(); list == nil || len(list) != 0 {
-		t.Errorf("the list after off: %v", list)
+	if list := s.access(); list != nil {
+		t.Errorf("a list, though the search never started: %v", list)
 	}
 }
 
 // Podman follows a link when it mounts a folder, some time after kp looked
 // at the path. So kp asks the container which folders it got, at every
-// start (apps.searchSame): one that got another folder is removed before
-// it answers, and the agent starts without the search. A folder that was
-// replaced since an earlier start gets the container made anew. (Code
-// review of part B, 31 Dec 2026.)
+// start (apps.searchSame), and the container answers nobody before: the
+// list of who may search what is away while it starts, and comes only
+// after that look. One that got another folder is removed, and the agent
+// starts without the search. A folder that was replaced since an earlier
+// start gets the container made anew. (Code reviews of part B, 31 Dec
+// 2026.)
 func TestSearchGetsItsOwnFolders(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
@@ -512,18 +530,20 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 	}
 
 	// an agent's link was in the folder's place while Podman mounted it
-	f.swapNext = 1
+	f.swapNext = true
 	r := l.run("", "kpc", dir)
 	if r.code != 0 || !s.note(searchDownNote) || s.note(searchUpNote) || s.token() != "" || there() || f.called("rm", "-f", "-t", "0", apps.SearchContainer) != 1 ||
 		!strings.Contains(r.err, "! The document search for the agents did not start: the search's container got another folder in the place of "+docs+": the folder changed while the container started") ||
 		!strings.Contains(r.err, "kingo-pod removed the container. Start the agent again. The agent starts without it.") {
 		t.Fatalf("another folder in the container: %d %q %v", r.code, r.err, f.calls)
 	}
+	// it answered nobody: there was no list while it was there
+	if s.access() != nil {
+		t.Errorf("the list is there, though the container did not pass: %v", s.access())
+	}
 	// only the folder in the project is asked for: no agent writes on the
 	// way to the one outside. And what the container may have noted under
 	// that folder's ID goes
-	once := []string{"run", "--rm", "--label", "io.kp.search=1", "--network", "none", "--read-only", "--cap-drop", "all",
-		"--security-opt", "no-new-privileges", "--entrypoint", "python"}
 	for _, c := range f.calls {
 		switch {
 		case c[0] != "run" || !slices.Contains(c, "--rm"):
@@ -531,16 +551,17 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 			if c[len(c)-1] != search.ID(docs) || slices.Contains(c, search.ID(outside)) {
 				t.Errorf("the indexes that go: %q", c[len(c)-2:])
 			}
-		case slices.ContainsFunc(c, func(a string) bool { return strings.Contains(a, outside) }) || c[len(c)-1] != "documents":
+		case slices.ContainsFunc(c, func(a string) bool { return strings.Contains(a, outside) }) ||
+			!slices.Equal(asked(c), []string{"/projects/0", "documents", "/projects/0", "."}):
 			t.Errorf("the look: %q", c)
 		}
 	}
-	if f.called(append(once, "-v", apps.SearchContainer+":/data")...) != 1 {
+	if f.called(lookLine("-v", apps.SearchContainer+":/data")...) != 1 {
 		t.Errorf("what it noted under the folder's ID stays: %v", f.calls)
 	}
-	// the next start finds the right folders
-	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || !there() || made() != 2 {
-		t.Fatalf("the start after it: %d %q", r.code, r.err)
+	// the next start finds the right folders, and opens the list
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || !there() || made() != 2 || len(s.opens(s.token())) != 2 {
+		t.Fatalf("the start after it: %d %q %v", r.code, r.err, s.access())
 	}
 	// the folder was replaced by another while the container ran: anew, once
 	f.searchWrong = true
@@ -548,26 +569,61 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 		t.Errorf("a folder replaced since: %d %q, made %d times", r.code, r.err, made())
 	}
 	// and when the new one is wrong again, it goes
-	f.searchWrong, f.swapNext = true, 1
+	f.searchWrong, f.swapNext = true, true
 	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || there() || made() != 4 {
 		t.Errorf("wrong again: %d %q, made %d times", r.code, r.err, made())
 	}
+	// no container ever started with the list there
+	if slices.Contains(f.openAtRun, true) || len(f.openAtRun) != 4 {
+		t.Errorf("the list while the containers started: %v", f.openAtRun)
+	}
 
-	// a project whose search went off without kp writing its list (here:
-	// the list could not be written) loses its token at its next start
-	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) {
+	// Podman fails at the look: the container goes all the same, and the
+	// list stays away
+	f.lookFails = errors.New("exit status 125")
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || there() || made() != 5 || s.access() != nil ||
+		!strings.Contains(r.err, "kingo-pod could not make sure that the search's container holds the right folders: podman exec "+apps.SearchContainer+" failed: exit status 125. kingo-pod removed the container. The agent starts without it.") {
+		t.Errorf("a look that fails: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	f.lookFails = nil
+
+	// a kingo-pod that ended between the container's start and the look
+	// (Ctrl-C, a closed terminal) leaves a container without the list. A
+	// change to a project does not bring the list back; the next start
+	// looks first, and then does
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || made() != 6 {
 		t.Fatalf("up again: %d %q", r.code, r.err)
 	}
+	if err := search.Shut(l.places.SearchAccess()); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(l.places.Home, "more")
+	os.MkdirAll(other, 0o755)
+	if r := l.run("", "projects", "search", "add", other, dir); r.code != 0 || s.access() != nil {
+		t.Errorf("add, while the list is away: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	if r := l.run("", "projects", "search", "remove", other, dir); r.code != 0 || s.access() != nil {
+		t.Errorf("remove, while the list is away: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	looks := f.called("exec", apps.SearchContainer, "python", "-c")
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || made() != 6 || len(s.opens(s.token())) != 2 ||
+		f.called("exec", apps.SearchContainer, "python", "-c") != looks+1 {
+		t.Errorf("the start after a kingo-pod that ended early: %d %q, the list %v", r.code, r.err, s.access())
+	}
+
+	// a project whose search went off without kp writing its list (here:
+	// the list could not be written) loses its token at its next start;
+	// it was the last, so the container and what it noted go then too
 	token := s.token()
 	os.Chmod(l.places.SearchAccess(), 0o555)
 	if r := l.run("", "projects", "search", "off", dir); r.code == 0 || projects(t, l).Projects[0].Search != "off" || s.opens(token) == nil {
 		t.Fatalf("off with a list that cannot be written: %d %q %q", r.code, r.out, r.err)
 	}
 	os.Chmod(l.places.SearchAccess(), 0o755)
-	if r := l.run("", "kpc", dir); r.code != 0 || s.opens(token) != nil || len(s.access()) != 0 {
-		t.Errorf("the token of a project without the search stays on the list: %d %q %v", r.code, r.err, s.access())
+	if r := l.run("", "kpc", dir); r.code != 0 || s.access() != nil || isDir(l.places.SearchAccess()) || there() ||
+		f.called("volume", "rm", apps.SearchContainer) != 1 || strings.Contains(r.err, "document search") {
+		t.Errorf("the start of a project whose search went off: %d %q %v", r.code, r.err, s.access())
 	}
-	// and the off that could not finish is finished by a second one
 	if r := l.run("", "projects", "search", "off", dir); r.code != 0 || f.called("volume", "rm", apps.SearchContainer) != 1 ||
 		!strings.Contains(r.out, "The agents of practice search no documents. Nothing changed.") {
 		t.Errorf("off again: %d %q %q", r.code, r.out, r.err)
@@ -593,15 +649,20 @@ func TestUninstallSaysWhenSearchNotesStay(t *testing.T) {
 	if r := l.run("", "uninstall", "--yes", "--keys-and-data"); r.code != 0 || strings.Contains(r.err, "document search") {
 		t.Errorf("no search ever: %d %q", r.code, r.err)
 	}
-	setup()
-	if r := l.run("", "projects", "search", "on", newProject(t, l, "admin")); r.code != 0 {
-		t.Fatalf("on: %q", r.err)
+	// a search that started once leaves kingo-pod's folder for its list
+	started := func() {
+		t.Helper()
+		setup()
+		if err := search.Shut(l.places.SearchAccess()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// without data, the notes stay by design
+	started()
 	if r := l.run("", "uninstall", "--yes"); r.code != 0 || strings.Contains(r.err, "document search") {
 		t.Errorf("without data: %d %q", r.code, r.err)
 	}
-	setup()
+	started()
 	if r := l.run("", "uninstall", "--yes", "--keys-and-data"); r.code != 0 || !strings.Contains(r.err, stays) {
 		t.Errorf("with data: %d %q %q", r.code, r.out, r.err)
 	}

@@ -35,90 +35,101 @@ func (s side) runLine(flags ...string) []string {
 		"--network", s.name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", s.port, s.app.Port)}, flags)
 }
 
-// sideUp starts a side container, making what is missing: the network, the
-// image and the container, anew when it was made another way (its run
-// line and command, with the image). how gives the run line up to the
-// image and the command, asked once kp holds the lock of the apps: two kp
-// that start it at once then make it the same way. Podman must answer: on
-// a Mac, ReadyFor makes and starts its machine first. It returns once the
-// container answers, or after its wait.
-//
-// same, if given, looks at the container once it runs, at every start,
-// and learns whether this start made or started it (fresh): a container
-// that same does not pass is removed before it answers anyone.
-func (m *Manager) sideUp(ctx context.Context, s side, how func() (run, command []string, err error), same func(ctx context.Context, fresh bool) error) error {
+// sideUp starts a side container, making what is missing: the network,
+// the image and the container, anew when it was made another way (its
+// run line up to the image, the image and its command). Podman must
+// answer: on a Mac, ReadyFor makes and starts its machine first. It
+// returns once the container answers, or after its wait. Its three steps
+// are apart for the document search, which looks at its container
+// between the start and the answer (SearchUp).
+func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	now, err := m.sideRow(ctx, s)
+	is, err := m.sideLook(ctx, s, run, command)
 	if err != nil {
 		return err
 	}
-	run, command, err := how()
+	if !is.runs {
+		if err := m.sideMake(ctx, s, is); err != nil {
+			return err
+		}
+	}
+	return m.sideWait(ctx, s, is)
+}
+
+// sideIs is how a side container stands against how it should be made.
+type sideIs struct {
+	runs     bool     // it runs, made this way
+	there    bool     // a container of its name is there
+	replaced bool     // made another way: it goes, and one is made anew
+	line     []string // its whole podman run line
+}
+
+// sideLook says how the side container s stands against run, its run line
+// up to the image, and its command.
+func (m *Manager) sideLook(ctx context.Context, s side, run, command []string) (sideIs, error) {
+	now, err := m.sideRow(ctx, s)
 	if err != nil {
-		return err
+		return sideIs{}, err
 	}
 	tail := slices.Concat([]string{s.image.Ref()}, command)
 	sum := configSum(slices.Concat(run, tail))
-	replaced := now != nil && now.Labels[labelConfig] != sum
-	ran := now != nil && !replaced && now.State == "running"
-	switch {
-	case ran:
-	case now != nil && !replaced:
+	is := sideIs{line: slices.Concat(run, []string{"--label", labelConfig + "=" + sum}, tail)}
+	if now != nil {
+		is.there, is.replaced = true, now.Labels[labelConfig] != sum
+		is.runs = !is.replaced && now.State == "running"
+	}
+	return is, nil
+}
+
+// sideMake starts a side container that does not run (sideLook): the one
+// that is there, or a new one, with its image and its network.
+func (m *Manager) sideMake(ctx context.Context, s side, is sideIs) error {
+	if is.there && !is.replaced {
 		if err := m.freePort(ctx, s.app, s.port); err != nil {
 			return err
 		}
-		if _, err := output(ctx, m.Podman, nil, "start", s.name); err != nil {
-			return err
-		}
-	default:
-		if err := m.sideImage(ctx, s); err != nil {
-			return err
-		}
-		if replaced {
-			if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name); err != nil {
-				return err
-			}
-		}
-		if err := m.freePort(ctx, s.app, s.port); err != nil {
-			return err
-		}
-		if err := m.sideNetwork(ctx, s); err != nil {
-			return err
-		}
-		line := slices.Concat(run, []string{"--label", labelConfig + "=" + sum}, tail)
-		if _, err := output(ctx, m.Podman, nil, line...); err != nil {
-			healed, herr := m.healGhost(ctx, s.name)
-			if herr != nil || !healed {
-				return cmp.Or(herr, err)
-			}
-			if _, err := output(ctx, m.Podman, nil, line...); err != nil {
-				return err
-			}
-		}
+		_, err := output(ctx, m.Podman, nil, "start", s.name)
+		return err
 	}
-	if same != nil {
-		if err := same(ctx, !ran); err != nil {
-			// it must go, also when the student pressed Ctrl-C meanwhile
-			output(context.WithoutCancel(ctx), m.Podman, nil, "rm", "-f", "-t", "0", s.name)
+	if err := m.sideImage(ctx, s); err != nil {
+		return err
+	}
+	if is.replaced {
+		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name); err != nil {
 			return err
 		}
 	}
-	wait := min(m.Wait, s.wait)
-	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, s.port, s.app.Health) }) {
-		return fmt.Errorf("%s did not answer within %s. See what it does with: podman logs %s", s.app.Label, wait, s.name)
+	if err := m.freePort(ctx, s.app, s.port); err != nil {
+		return err
 	}
-	if replaced {
-		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
+	if err := m.sideNetwork(ctx, s); err != nil {
+		return err
+	}
+	if _, err := output(ctx, m.Podman, nil, is.line...); err != nil {
+		healed, herr := m.healGhost(ctx, s.name)
+		if herr != nil || !healed {
+			return cmp.Or(herr, err)
+		}
+		_, err = output(ctx, m.Podman, nil, is.line...)
+		return err
 	}
 	return nil
 }
 
-// fixed is how a side container is made that is the same at every start.
-func fixed(run, command []string) func() ([]string, []string, error) {
-	return func() ([]string, []string, error) { return run, command, nil }
+// sideWait waits until a side container answers, for its wait at most.
+func (m *Manager) sideWait(ctx context.Context, s side, is sideIs) error {
+	wait := min(m.Wait, s.wait)
+	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, s.port, s.app.Health) }) {
+		return fmt.Errorf("%s did not answer within %s. See what it does with: podman logs %s", s.app.Label, wait, s.name)
+	}
+	if is.replaced {
+		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
+	}
+	return nil
 }
 
 // sideRow is a side container as podman ps shows it; nil when there is
@@ -176,21 +187,26 @@ func (m *Manager) sideStop(ctx context.Context, s side) error {
 		return err
 	}
 	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return err // without the machine nothing runs
-	}
-	k, err := m.sideRow(ctx, s)
-	if err != nil || k == nil || k.State != "running" {
+	if runs, err := m.sideRuns(ctx, s); err != nil || !runs {
 		return err
 	}
 	_, err = output(ctx, m.Podman, nil, "stop", "-t", s.app.wait(), s.name)
 	return err
 }
 
-// sideRemove deletes a side container, its network and the volumes named,
-// at kp uninstall. Its image goes with RemoveImages. While Podman's
-// machine stands still on a Mac, nothing can go: with volumes, which hold
-// data, that is ErrMachineStopped, so that kp does not say they went.
+// sideRuns reports whether a side container runs; without Podman's
+// machine nothing does.
+func (m *Manager) sideRuns(ctx context.Context, s side) (bool, error) {
+	if down, err := m.machineState(ctx); err != nil || down != "" {
+		return false, err
+	}
+	k, err := m.sideRow(ctx, s)
+	return err == nil && k != nil && k.State == "running", err
+}
+
+// sideRemove deletes a side container, its network and the volumes named.
+// Its image goes with RemoveImages. While Podman's machine stands still
+// on a Mac, nothing can go: ErrMachineStopped.
 func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -200,10 +216,10 @@ func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) err
 	switch down, err := m.machineState(ctx); {
 	case err != nil:
 		return err
-	case down == "stopped" && len(volumes) > 0:
+	case down == "stopped":
 		return ErrMachineStopped
 	case down != "":
-		return nil // no machine, nothing in it; or only a container without data
+		return nil // no machine, nothing in it
 	}
 	k, err := m.sideRow(ctx, s)
 	if err != nil {

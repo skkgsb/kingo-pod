@@ -22,6 +22,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
@@ -64,12 +65,17 @@ type fakePodman struct {
 	mail string
 	// docs: what the document search says of its indexes (search.status)
 	docs string
-	// swapNext: so many of the next containers made for the document
-	// search get another folder than the one at its place, as when an
-	// agent put a link there while Podman mounted it; searchWrong: the
-	// one that is there now has
-	swapNext    int
+	// swapNext: the next container made for the document search gets
+	// another folder than the one at its place, as when an agent put a
+	// link there while Podman mounted it; searchWrong: the one that is
+	// there now has. lookFails: Podman fails when kingo-pod asks the
+	// container for its folders. openAtRun: for each container made for
+	// the search, whether kingo-pod's list of who may search what was
+	// there then
+	swapNext    bool
 	searchWrong bool
+	lookFails   error
+	openAtRun   []bool
 }
 
 // sameLines answers the search's look at its folders (apps.searchSame):
@@ -126,6 +132,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			io.WriteString(out, cmp.Or(f.docs, "{}"))
 		}
 		if slices.Contains(args, "python") && slices.Contains(args, "-c") {
+			if f.lookFails != nil {
+				return f.lookFails
+			}
 			f.sameLines(out, args)
 		}
 	case "network":
@@ -184,8 +193,12 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			return f.runFails
 		}
 		if slices.Contains(args, apps.SearchContainer) {
-			f.searchWrong = f.swapNext > 0
-			f.swapNext = max(f.swapNext-1, 0)
+			f.searchWrong, f.swapNext = f.swapNext, false
+			for _, a := range args {
+				if access, ok := strings.CutSuffix(a, ":/access:ro"); ok {
+					f.openAtRun = append(f.openAtRun, search.IsOpen(access))
+				}
+			}
 		}
 		if f.onRun != nil {
 			f.onRun(args)

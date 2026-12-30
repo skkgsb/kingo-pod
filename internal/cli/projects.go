@@ -329,20 +329,6 @@ func (a *App) full(want string) string {
 	return filepath.Clean(want)
 }
 
-// typed is want as a full path, as the student typed it: not cleaned, so
-// that the way it names can be walked step by step (search.LinkIn).
-func (a *App) typed(want string) string {
-	switch {
-	case want == "~":
-		return a.Places.Home
-	case strings.HasPrefix(want, "~/"):
-		return a.Places.Home + "/" + want[2:]
-	case !filepath.IsAbs(want) && a.cwd() != "":
-		return a.cwd() + "/" + want
-	}
-	return want
-}
-
 // short writes a folder the way the student types it: ~/projects/practice.
 func (a *App) short(dir string) string {
 	homes := []string{a.Places.Home}
@@ -1032,8 +1018,10 @@ func (a *App) forget(l *project.List, id string) error {
 		a.writeUsed(without(u, id))
 	}
 	a.Log.Info("removed project", "id", id)
-	if err := a.writeSearchList(); err != nil { // its token opens nothing any more
-		fmt.Fprintf(a.Err, "! kingo-pod could not write its list for the document search: %v\n", err)
+	// its token opens nothing any more, and what the search noted goes
+	// with the last project that searched
+	if err := a.syncSearch(context.Background()); err != nil {
+		fmt.Fprintf(a.Err, "! %v\n", err)
 	}
 	if !project.ValidID(id) {
 		// an ID kingo-pod does not make (projects.toml changed by hand):

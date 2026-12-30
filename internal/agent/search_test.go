@@ -22,7 +22,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	e.Apps = &Apps{Env: map[string]string{"JUPYTER_TOKEN": "jupyter-secret", search.TokenVar: "search-secret"}, Ports: []int{10916, 3301},
 		MCP: map[string]MCP{
 			"jupyter":     {URL: "http://127.0.0.1:10916/mcp", TokenVar: "JUPYTER_TOKEN"},
-			search.Server: {URL: "http://127.0.0.1:3301/mcp", TokenVar: search.TokenVar, OnlyReads: true},
+			search.Server: {URL: "http://127.0.0.1:3301/mcp", TokenVar: search.TokenVar, OnlyReads: true, Direct: true},
 		}}
 	dir := filepath.Join(e.Places.Home, "practice")
 	build := func(agent string, e Env) Plan {

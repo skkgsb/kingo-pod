@@ -1107,16 +1107,18 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 	if err != nil {
 		return
 	}
-	// LibreOffice's container holds no data (part P)
-	if err := m.OfficeRemove(ctx); err != nil {
+	// LibreOffice's container holds no data (part P): in a machine that
+	// stands still it stays without a word
+	if err := m.OfficeRemove(ctx); err != nil && !errors.Is(err, apps.ErrMachineStopped) {
 		fmt.Fprintf(a.Err, "! LibreOffice's container for the agents stays in Podman: %v\n", err)
 	}
 	switch err := m.SearchRemove(ctx, all); {
-	case errors.Is(err, apps.ErrMachineStopped) && !isDir(a.Places.SearchAccess()):
-		// no project ever searched here
 	case errors.Is(err, apps.ErrMachineStopped):
-		// it promised that they go (dataGoes)
-		fmt.Fprintf(a.Err, "! What the document search noted of your documents stays in Podman, whose machine does not run. To delete it: podman machine start && podman rm -f %[1]s && podman volume rm %[1]s\n", apps.SearchContainer)
+		// with all, kingo-pod promised that the search's notes go
+		// (dataGoes); its folder for the list is there while there are any
+		if all && isDir(a.Places.SearchAccess()) {
+			fmt.Fprintf(a.Err, "! What the document search noted of your documents stays in Podman, whose machine does not run. To delete it: podman machine start && podman rm -f %[1]s && podman volume rm %[1]s\n", apps.SearchContainer)
+		}
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The document search's container for the agents stays in Podman: %v\n", err)
 	}

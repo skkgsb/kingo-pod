@@ -272,10 +272,14 @@ type Apps struct {
 // never the token. OnlyReads: none of its tools changes anything, so the
 // agents call them without asking, as they read a file (the document
 // search; plan 3, part B). The tools of the others ask, as they run code
-// or change workflows.
+// or change workflows. Direct: its tools are few, and OpenCode offers
+// each as a tool of its own; without it OpenCode puts a server's tools
+// behind Code Mode's tool execute, for which the model writes code (the
+// CI of part B: OpenCode offered no tool of the search).
 type MCP struct {
 	URL, TokenVar string
 	OnlyReads     bool
+	Direct        bool
 }
 
 // mcp are the apps' MCP servers, by name; none without apps.
@@ -1199,11 +1203,7 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 		for name, m := range e.Apps.MCP {
 			server := map[string]any{"type": "remote", "url": m.URL, "oauth": false,
 				"headers": map[string]string{"Authorization": "Bearer {env:" + m.TokenVar + "}"}}
-			if m.OnlyReads {
-				// the document search's tools as tools of their own: a
-				// question to the documents is one call then, not code the
-				// model writes for Code Mode's tool execute (the CI of
-				// part B: OpenCode offered no tool of the search)
+			if m.Direct {
 				server["codemode"] = false
 			}
 			servers[name] = server

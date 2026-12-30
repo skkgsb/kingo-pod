@@ -8,6 +8,7 @@
 package search
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -22,6 +23,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
@@ -86,15 +88,16 @@ func ID(dir string) string {
 
 // Keep is the folder dir, a full path with links resolved, as the list of
 // a project in project keeps it: by its path from the project when it
-// lies there. The project itself is no folder for the search, and nothing
-// hidden in it is: its agents' logins, git's files and kingo-pod's own lie
-// there.
+// lies there (folder.Inside: also when its path is written with other
+// capitals than the project's). The project itself is no folder for the
+// search, and nothing hidden in it is: its agents' logins, git's files and
+// kingo-pod's own lie there.
 func Keep(project, dir string) (string, error) {
-	rel, err := filepath.Rel(project, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, in := folder.Inside(dir, project)
+	if !in {
 		return dir, nil
 	}
-	if rel == "." {
+	if rel == "" {
 		return "", errors.New("it is the project's own folder. Choose a folder in it, such as " + Default)
 	}
 	for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
@@ -109,47 +112,52 @@ func Keep(project, dir string) (string, error) {
 // one.
 var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder. Give the folder it leads to instead")
 
-// LinkIn is the first link on the way to dir that lies in one of
-// projects, the folders of the projects, where agents write; "" when
-// there is none. dir is a full path as the student typed it, not cleaned:
-// the way is walked as the system walks it, each link outside the
-// projects followed (a cloud folder in the home folder is often one), and
-// ".." taken from where the way is by then.
-func LinkIn(dir string, projects []string) string {
-	var real []string
-	for _, p := range projects {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			real = append(real, r)
-		}
-	}
-	at := string(filepath.Separator)
-	for part := range strings.SplitSeq(filepath.ToSlash(dir), "/") {
-		switch part {
-		case "", ".":
-			continue
-		case "..":
+// LinkIn walks the full path as the system opens it, one step at a time
+// (folder.Full gives the path that kingo-pod's rules open). link is the
+// first link on the way that lies in one of projects, the folders of the
+// projects, where agents write: an agent may have put it there for the
+// student to add. Without one, end is the folder the path leads to, with
+// no link left in its path: a link outside the projects is followed (a
+// cloud folder in the home folder is often one), one step of its own path
+// at a time, since it may lead to a link in a project; ".." is taken from
+// where the way is by then. Both are "" when a step is missing.
+func LinkIn(path string, projects []string) (link, end string) {
+	at, rest := string(filepath.Separator), steps(path)
+	for links := 0; len(rest) > 0; {
+		name := rest[0]
+		rest = rest[1:]
+		if name == ".." {
 			at = filepath.Dir(at)
 			continue
 		}
-		next := filepath.Join(at, part)
+		next := filepath.Join(at, name)
 		fi, err := os.Lstat(next)
 		if err != nil {
-			return "" // not there: the caller's own look says so
+			return "", "" // not there: the caller's own look says so
 		}
 		if fi.Mode()&fs.ModeSymlink == 0 {
 			at = next
 			continue
 		}
-		for _, p := range real {
-			if rel, err := filepath.Rel(p, next); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				return next
-			}
+		// at has no link in its path, so it is a project's folder or not
+		if slices.ContainsFunc(projects, func(p string) bool { _, in := folder.Inside(at, p); return in }) {
+			return next, ""
 		}
-		if at, err = filepath.EvalSymlinks(next); err != nil {
-			return ""
+		target, err := os.Readlink(next)
+		if links++; err != nil || links > 40 { // as the system: a link that leads to itself
+			return "", ""
 		}
+		if filepath.IsAbs(target) {
+			at = string(filepath.Separator)
+		}
+		rest = append(steps(target), rest...)
 	}
-	return ""
+	return "", at
+}
+
+// steps are the steps of a path, without the empty ones and ".".
+func steps(path string) []string {
+	return slices.DeleteFunc(strings.Split(filepath.ToSlash(path), "/"), func(s string) bool { return s == "" || s == "." })
 }
 
 // ErrGone is the error of Real for a folder that is not there.
@@ -218,7 +226,8 @@ func isDir(fi fs.FileInfo, err error) error {
 
 // Secret is the secret at file, which the projects' tokens are made of;
 // the first call makes it. Two kingo-pods that make it at once agree on
-// one: the file is linked into place whole, and never replaced.
+// one: the file comes into place whole, and is never replaced
+// (fsx.WriteNew).
 func Secret(file string) ([]byte, error) {
 	for range 2 {
 		data, err := os.ReadFile(file)
@@ -231,28 +240,10 @@ func Secret(file string) ([]byte, error) {
 		if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-			return nil, err
-		}
-		tmp, err := os.CreateTemp(filepath.Dir(file), ".search-secret-*")
-		if err != nil {
-			return nil, err
-		}
 		secret := make([]byte, 32)
 		rand.Read(secret) // never fails (crypto/rand)
-		_, err = tmp.WriteString(hex.EncodeToString(secret) + "\n")
-		if cerr := tmp.Close(); err == nil {
-			err = cerr
-		}
-		if err == nil {
-			// CreateTemp made it 0600; a link fails when another kingo-pod
-			// was first, and the next round reads that one's
-			if err = os.Link(tmp.Name(), file); errors.Is(err, fs.ErrExist) {
-				err = nil
-			}
-		}
-		os.Remove(tmp.Name())
-		if err != nil {
+		// another kingo-pod may have been first: the next round reads its secret
+		if err := fsx.WriteNew(file, []byte(hex.EncodeToString(secret)+"\n"), 0o600, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
 	}
@@ -270,12 +261,39 @@ func Token(secret []byte, id string, round int) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// accessFile is the list of who may search what, in the folder that the
+// search's container reads.
+const accessFile = "access.json"
+
+// IsOpen reports whether the list of who may search what is in the folder
+// dir. A search that starts without it answers nobody and reads nothing
+// (search/access.py in the image), and so kingo-pod writes it only once
+// it has looked at the folders the search's container got
+// (apps.SearchUp): until then a change to a project leaves it away.
+func IsOpen(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, accessFile))
+	return err == nil
+}
+
+// Shut takes the list away, before the search's container starts, and
+// makes the folder dir, which the container mounts.
+func Shut(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, accessFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // WriteAccess writes the list of who may search what into the folder dir,
 // as access.json: for each token the folders it opens, by their names for
 // the agent. The file holds each token's SHA-256, not the token: the
 // container that reads it learns no token from it. A new file takes the
 // place of the old one at once, and the search reads it again within
-// seconds; an index whose folder no token opens any more, it deletes.
+// seconds; an index whose folder no token opens any more, it deletes. A
+// list that says the same as the file is not written again.
 func WriteAccess(dir string, byToken map[string][]Folder) error {
 	tokens := map[string]map[string]string{}
 	for token, folders := range byToken {
@@ -290,7 +308,12 @@ func WriteAccess(dir string, byToken map[string][]Folder) error {
 	if err != nil {
 		return err
 	}
+	data = append(data, '\n')
+	file := filepath.Join(dir, accessFile)
+	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
 	// 0755 and 0644: whoever the container's user is on the laptop must
 	// read it, and it holds no token
-	return fsx.WriteFile(filepath.Join(dir, "access.json"), append(data, '\n'), 0o644, 0o755)
+	return fsx.WriteFile(file, data, 0o644, 0o755)
 }

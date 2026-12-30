@@ -13,8 +13,9 @@
 // read kp's list of who may search what (DS7, DS8).
 // Then the test plays an agent that puts a link to a folder outside the
 // project in the place of documents at the moment Podman mounts it: Podman
-// follows the link, kp sees that the container got another folder and
-// removes it, and nothing of that folder is found.
+// follows the link, and the container with that folder answers nobody,
+// also not the project's own token; kp sees that it got another folder
+// and removes it, and nothing of that folder is found.
 // Outside, the test looks at the container: its network has no way out,
 // its port is only on 127.0.0.1, it can only read the folders, its file
 // system can only be read, kp status says what it read, and kp down stops
@@ -39,6 +40,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
@@ -49,10 +51,14 @@ const (
 	privateMark    = "KINGO-PRIVATE-NOTE"
 )
 
+// askMCP is a shell line that asks the search for its tools and prints
+// the HTTP status of the answer.
+var askMCP = `curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST ` + apps.SearchMCP() +
+	` -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18'` +
+	` -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
+
 func searchProbe(secret, list string) string {
-	mcp := `curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST ` + apps.SearchMCP() +
-		` -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18'` +
-		` -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
+	mcp := askMCP
 	return fmt.Sprintf(`echo "DS1=$(curl -s -o /dev/null -w '%%{http_code}' --max-time 20 http://127.0.0.1:%d/health)"; `, apps.SearchPort) +
 		`echo "DS2=$(test -n "$` + search.TokenVar + `" && echo TOKEN)"; ` +
 		`echo "DS3=$(` + mcp + `)"; ` +
@@ -137,32 +143,7 @@ func TestSearchInTheSandbox(t *testing.T) {
 	}
 
 	// until the search has read both documents
-	type index struct {
-		Looked  bool `json:"looked"`
-		Read    int  `json:"read"`
-		Waiting int  `json:"waiting"`
-	}
-	var status string
-	read := func() bool {
-		status, _ = podman("exec", apps.SearchContainer, "python", "-m", "search.status")
-		var indexes map[string]index
-		if json.Unmarshal([]byte(status), &indexes) != nil || len(indexes) != 2 {
-			return false
-		}
-		for _, ix := range indexes {
-			if !ix.Looked || ix.Read != 1 || ix.Waiting != 0 {
-				return false
-			}
-		}
-		return true
-	}
-	for start := time.Now(); !read(); time.Sleep(3 * time.Second) {
-		if time.Since(start) > 5*time.Minute {
-			logs, _ := podman("logs", "--tail", "60", apps.SearchContainer)
-			t.Fatalf("the search did not read the two documents in 5 minutes: %s\n%s", status, logs)
-		}
-	}
-	t.Logf("the search's indexes: %s", status)
+	t.Logf("the search's indexes: %s", searchRead(t, podman))
 
 	// kp status in the project: what the search read
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -247,7 +228,11 @@ func TestSearchInTheSandbox(t *testing.T) {
 
 	theSwap(t, w, env)
 
-	// after it, the search is as it was: Claude Code finds the passage again
+	// after it, the search is as it was, once it has read the folder
+	// anew (kp deleted what the other container may have noted of it):
+	// Claude Code finds the passage again
+	kp("the start after the swap", 15*time.Minute, append([]string{"kpc", w.project}, strict...)...)
+	searchRead(t, podman)
 	called, answer = asks("Claude Code asks again", func() (string, error) {
 		return w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", w.project}, careful...)...)
 	})
@@ -257,14 +242,64 @@ func TestSearchInTheSandbox(t *testing.T) {
 	lookAtTheSearch(t, w, env, admin)
 }
 
+// searchRead waits until the search has read the one document of each of
+// the two projects, and returns what it says of its indexes.
+func searchRead(t *testing.T, podman func(...string) (string, error)) string {
+	t.Helper()
+	var status string
+	read := func() bool {
+		status, _ = podman("exec", apps.SearchContainer, "python", "-m", "search.status")
+		var indexes map[string]apps.SearchIndex
+		if json.Unmarshal([]byte(status), &indexes) != nil || len(indexes) != 2 {
+			return false
+		}
+		for _, ix := range indexes {
+			if !ix.Looked || ix.Read != 1 || ix.Waiting != 0 {
+				return false
+			}
+		}
+		return true
+	}
+	for start := time.Now(); !read(); time.Sleep(3 * time.Second) {
+		if time.Since(start) > 5*time.Minute {
+			logs, _ := podman("logs", "--tail", "60", apps.SearchContainer)
+			t.Fatalf("the search did not read the two documents in 5 minutes: %s\n%s", status, logs)
+		}
+	}
+	return status
+}
+
+// searchToken is the token of the project in dir, made as kp makes it.
+func searchToken(t *testing.T, w *world, dir string) string {
+	t.Helper()
+	l, err := project.Load(w.places.ProjectsFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := search.Secret(w.places.SearchSecret())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range l.Projects {
+		if filepath.Base(p.Dir) == filepath.Base(dir) {
+			return search.Token(secret, p.ID, p.SearchRound)
+		}
+	}
+	t.Fatalf("no project in %s", dir)
+	return ""
+}
+
 // theSwap plays what an agent could do while another start of an agent
 // makes the search's container: at the moment Podman mounts documents, a
 // link to a folder outside the project is in its place, and the folder is
 // back right after. A podman in front of the real one does it, for the
 // run line of the search's container alone. Podman follows the link (the
-// test shows that first, with a container of its own); kp must see that
-// the container got another folder, remove it, and start the agent
-// without the search.
+// test shows that first, with a container of its own). Then that agent
+// asks the container with the project's token, which the search answered
+// just before: while the container holds the other folder, it must
+// answer 401, because kp's list of who may search what is away. And kp
+// must see that the container got another folder, remove it, and start
+// the agent without the search.
 func theSwap(t *testing.T, w *world, env []string) {
 	t.Helper()
 	podman := podmanOf(w)
@@ -282,28 +317,26 @@ func theSwap(t *testing.T, w *world, env []string) {
 	if err != nil {
 		t.Fatalf("the search's image: %v %s", err, image)
 	}
-	swap := func() {
-		t.Helper()
-		if err := os.Rename(docs, docs+".real"); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(private, docs); err != nil {
-			t.Fatal(err)
-		}
-	}
-	back := func() {
-		t.Helper()
-		if err := os.Remove(docs); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(docs+".real", docs); err != nil {
-			t.Fatal(err)
-		}
+	// the project's token, and that the search answers it now
+	token := searchToken(t, w, w.project)
+	withToken := askMCP + ` -H 'Authorization: Bearer ` + token + `'`
+	if out, err := exec.Command("sh", "-c", withToken).CombinedOutput(); string(out) != "200" {
+		t.Fatalf("before the swap, the search does not answer the project's token, so this test shows nothing: %q %v", out, err)
 	}
 	// what the test rests on: Podman follows a link in the folder's place
-	swap()
+	swapped := fmt.Sprintf("mv %[1]q %[1]q.real && ln -s %[2]q %[1]q", docs, private)
+	back := fmt.Sprintf("rm %[1]q && mv %[1]q.real %[1]q", docs)
+	sh := func(line string) string {
+		t.Helper()
+		out, err := exec.Command("sh", "-c", line).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v %s", line, err, out)
+		}
+		return string(out)
+	}
+	sh(swapped)
 	seen, err := podman("run", "--rm", "--network", "none", "--entrypoint", "ls", "-v", docs+":/x:ro", image, "/x")
-	back()
+	sh(back)
 	if err != nil || !strings.Contains(seen, "note.md") {
 		t.Fatalf("Podman did not follow the link, so this test shows nothing: %v %q", err, seen)
 	}
@@ -311,18 +344,24 @@ func theSwap(t *testing.T, w *world, env []string) {
 	if out, err := podman("rm", "-f", "-t", "0", apps.SearchContainer); err != nil {
 		t.Fatalf("rm: %v %s", err, out)
 	}
-	front := filepath.Join(w.bin, "podman")
+	// the podman in front: for the run line of the search's container it
+	// swaps, runs, swaps back, waits until the search is up, and asks it
+	// with the project's token
+	front, said := filepath.Join(w.bin, "podman"), filepath.Join(w.home, "swapped")
+	health := fmt.Sprintf("curl -s -o /dev/null -w '%%{http_code}' --max-time 2 http://127.0.0.1:%d/health", apps.SearchPort)
 	script := fmt.Sprintf(`#!/bin/sh
 if [ "$1" = run ] && [ "$2" = -d ]; then
-	mv %[2]q %[2]q.real && ln -s %[3]q %[2]q
+	%[2]s
 	%[1]q "$@"
 	code=$?
-	rm %[2]q && mv %[2]q.real %[2]q
-	echo swapped >> %[4]q
+	%[3]s
+	i=0
+	until [ "$(%[4]s)" = 200 ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 1; done
+	echo "swapped health=$(%[4]s) token=$(%[5]s) list=$(test -e %[6]q && echo there || echo away)" >> %[7]q
 	exit $code
 fi
 exec %[1]q "$@"
-`, real, docs, private, filepath.Join(w.home, "swapped"))
+`, real, swapped, back, health, withToken, filepath.Join(w.places.SearchAccess(), "access.json"), said)
 	if err := os.WriteFile(front, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -335,8 +374,13 @@ exec %[1]q "$@"
 	if err != nil {
 		t.Errorf("the agent did not start: %v", err)
 	}
-	if swapped, _ := os.ReadFile(filepath.Join(w.home, "swapped")); strings.Count(string(swapped), "swapped") != 1 {
-		t.Fatalf("the podman in front swapped the folder %d times, not once", strings.Count(string(swapped), "swapped"))
+	// once, and the container with the other folder was up and answered
+	// the project's token with 401, with no list there
+	if got, _ := os.ReadFile(said); string(got) != "swapped health=200 token=401 list=away\n" {
+		t.Fatalf("while the container held the other folder: %q, want one line with health=200 token=401 list=away", got)
+	}
+	if _, err := os.Stat(filepath.Join(w.places.SearchAccess(), "access.json")); err == nil {
+		t.Error("kp's list of who may search what is there, though the container did not pass")
 	}
 	if !strings.Contains(out, "the search's container got another folder in the place of "+docs) || !strings.Contains(out, "kingo-pod removed the container") {
 		t.Errorf("kp did not say that the container got another folder")
