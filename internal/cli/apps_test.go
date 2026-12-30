@@ -31,6 +31,7 @@ type fakePodman struct {
 	calls [][]string
 	ps    string
 	onRun func(args []string) // podman run made a container
+	onRm  func(name string)   // podman rm took one away
 	// runFails: podman run fails, as when an image cannot be pulled
 	runFails error
 	// importFails: n8n's import of workflows fails
@@ -60,6 +61,8 @@ type fakePodman struct {
 	inputs []string
 	// mail: what mailctl status --json answers in the mail service
 	mail string
+	// docs: what the document search says of its indexes (search.status)
+	docs string
 }
 
 func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, args ...string) error {
@@ -81,6 +84,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		if slices.Contains(args, "mailctl") && slices.Contains(args, "--json") {
 			io.WriteString(out, cmp.Or(f.mail, "{}"))
 		}
+		if slices.Contains(args, "search.status") {
+			io.WriteString(out, cmp.Or(f.docs, "{}"))
+		}
 	case "network":
 		if args[1] == "inspect" {
 			io.WriteString(out, "10.89.3.0/24 \n")
@@ -96,6 +102,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		io.WriteString(out, ps)
 	case "rm":
 		f.made = slices.DeleteFunc(f.made, func(run []string) bool { return slices.Contains(run, args[len(args)-1]) })
+		if f.onRm != nil {
+			f.onRm(args[len(args)-1])
+		}
 	case "--version":
 		io.WriteString(out, "podman version "+cmp.Or(f.version, "4.9.3")+"\n")
 	case "machine":

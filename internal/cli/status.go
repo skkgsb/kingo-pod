@@ -141,6 +141,8 @@ type looked struct {
 	login    bool     // a Claude login for kcl
 
 	apps *appsLook // the apps of appsOf; nil for none
+	// search: the document search of p; nil when its agents search none
+	search *searchLook
 
 	wait func() // until the answer from GitHub (and the size) is in
 }
@@ -233,6 +235,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 		lk.askKey = a.askFirst(lk.models, lk.projects, lk.p, lk.key)
 	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.appsOf, wait) })
+	wg.Go(func() { lk.search = a.lookAtSearch(ctx, lk.p, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if lk.rcErr == nil {
@@ -484,6 +487,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		}
 		if len(lk.p.Folders) > 0 {
 			row("Folders", a.foldersLine(*lk.p))
+		}
+		if lk.search != nil {
+			row("Documents", a.searchText(lk.search))
 		}
 	} else {
 		row("kpc opens", makesPlayground)

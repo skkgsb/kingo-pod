@@ -53,6 +53,13 @@ func TestParseAgents(t *testing.T) {
 	if _, err := Parse([]byte(head + "\n[agents]\nlibreoffice = \"yes\"\n")); err == nil || !strings.Contains(err.Error(), "the value of agents.libreoffice has the wrong kind") {
 		t.Errorf("a word for a switch: %v", err)
 	}
+	// and the document search (plan 3, part B)
+	if s, err := Parse([]byte(head)); err != nil || s.Agents.Search {
+		t.Errorf("without [agents]: %+v %v", s.Agents, err)
+	}
+	if s, err := Parse([]byte(head + "\n[agents]\nsearch = true\n")); err != nil || !s.Agents.Search || s.Agents.LibreOffice {
+		t.Errorf("with search: %+v %v", s.Agents, err)
+	}
 }
 
 // The course's key may name the model of its agents (part 7q).

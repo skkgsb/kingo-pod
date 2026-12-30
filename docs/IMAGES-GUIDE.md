@@ -32,6 +32,7 @@ for and how much room it takes on a laptop.
 | `mail` | `1.0.0-kingo6` | kingo-pod: [The mail service](#the-mail-service) |
 | `hermes` | `v1.0.4` | Nous Research: [`nousresearch/hermes-agent`](https://hub.docker.com/r/nousresearch/hermes-agent) on Docker Hub |
 | LibreOffice for the agents | `9.14.0-kingo3` | kingo-pod: [LibreOffice for the agents](#libreoffice-for-the-agents) |
+| The document search for the agents | `1.0.0` | kingo-pod: [The document search](#the-document-search) |
 
 **Where the last column names the app's maker, the image comes
 unchanged.** kingo-pod takes it as its maker publishes it on Docker Hub.
@@ -53,8 +54,10 @@ alone.** A digest is a checksum over the whole image, a long number after
 `sha256:`. An image with one byte changed has another digest. The digests
 are part of kingo-pod itself, in
 [`internal/apps/apps.toml`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/apps.toml),
-and LibreOffice's in
-[`internal/apps/office.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/office.go).
+LibreOffice's in
+[`internal/apps/office.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/office.go)
+and the document search's in
+[`internal/apps/search.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/search.go).
 So every laptop with the same kingo-pod runs the same images, and neither
 kingo-pod nor the app's maker can put another image under a version's name
 later.
@@ -300,11 +303,12 @@ image, and only the finished program goes into the image.
 
 ### The document search
 
-**kingo-pod does not download this image yet.** It is built and published,
-and the part of kingo-pod that will use it is not built yet. Docling with
-RapidOCR reads the documents of a folder, the model Qwen3-Embedding with
-llama.cpp and SQLite find the page that answers a question, and a small
-server of kingo-pod's own,
+**The agents of a project search your documents with it,** once you turn
+the search on with `kp projects search on`, or a course does for its
+project. One container searches for every project on the laptop. Docling
+with RapidOCR reads the documents of a folder, the model Qwen3-Embedding
+with llama.cpp and SQLite find the page that answers a question, and a
+small server of kingo-pod's own,
 [`search`](https://github.com/skkgsb/kingo-pod/tree/main/images/document-search-docling-qwen/search),
 lets an agent search and read. Every model is in the image, so the
 container needs no way to the internet.
@@ -411,6 +415,7 @@ ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages@sha256:97f8fc72645835bf1e00
 ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:84419ecb1af0001cc2a2dde4e19d717b27afdc44a88e3fa27ed0f9b9845aa604
 docker.io/nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
 ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:3d19ce7e202df698414cd086e0e2d5970c8c0a008c0bdb48ec1ea13c2447a565
+ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen@sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c
 ```
 
 **An image of kingo-pod's on your laptop that is not in this list** comes

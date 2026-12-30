@@ -1,11 +1,8 @@
 package apps
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -78,6 +75,10 @@ const officeWait = time.Minute
 // OfficeURL is where the agents reach it: KINGO_LIBREOFFICE_URL.
 func OfficeURL() string { return fmt.Sprintf("http://127.0.0.1:%d", OfficePort) }
 
+// officeSide is LibreOffice as a side container.
+var officeSide = side{app: Office, name: OfficeContainer, label: labelOffice, port: OfficePort, image: officeImage,
+	download: "LibreOffice for the agents (%s, about 390 MB)", wait: officeWait}
+
 // officeRun is its podman run line up to the image: no capabilities, no
 // new privileges, and at most 2 GB of memory, so that a huge file does not
 // stall the laptop. Its file system can only be read (part S): Podman puts
@@ -85,164 +86,23 @@ func OfficeURL() string { return fmt.Sprintf("http://127.0.0.1:%d", OfficePort) 
 // on a few others (--read-only-tmpfs, on by default); the home folder,
 // where LibreOffice keeps a cache of fonts, gets one too.
 func officeRun() []string {
-	return []string{"run", "-d", "--name", OfficeContainer, "--label", labelOffice + "=1",
-		"--network", OfficeContainer, "-p", fmt.Sprintf("127.0.0.1:%d:%d", OfficePort, Office.Port),
-		"--memory", "2g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
+	return officeSide.runLine("--memory", "2g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--tmpfs", "/home/gotenberg:rw,mode=1777",
-		"--stop-timeout", Office.wait()}
+		"--stop-timeout", Office.wait())
 }
 
-// OfficeUp starts LibreOffice's container, making what is missing: the
-// network, the image and the container, anew when it was made another
-// way. Podman must answer: on a Mac, ReadyFor makes and starts its machine
-// first, big enough for the course's apps beside it. It returns once
-// Gotenberg answers, or after officeWait.
+// OfficeUp starts LibreOffice's container, making what is missing
+// (sideUp). On a Mac, ReadyFor makes and starts Podman's machine first, big
+// enough for the course's apps beside it. It returns once Gotenberg
+// answers, or after officeWait.
 func (m *Manager) OfficeUp(ctx context.Context) error {
-	release, err := m.Hold()
-	if err != nil {
-		return err
-	}
-	defer release()
-	now, err := m.office(ctx)
-	if err != nil {
-		return err
-	}
-	args, tail := officeRun(), slices.Concat([]string{officeImage.Ref()}, officeCommand)
-	sum := configSum(slices.Concat(args, tail))
-	replaced := now != nil && now.Labels[labelConfig] != sum
-	if now != nil && !replaced {
-		if now.State != "running" {
-			if err := m.freePort(ctx, Office, OfficePort); err != nil {
-				return err
-			}
-			if _, err := output(ctx, m.Podman, nil, "start", OfficeContainer); err != nil {
-				return err
-			}
-		}
-	} else {
-		if err := m.officeImage(ctx); err != nil {
-			return err
-		}
-		if replaced {
-			if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", Office.wait(), OfficeContainer); err != nil {
-				return err
-			}
-		}
-		if err := m.freePort(ctx, Office, OfficePort); err != nil {
-			return err
-		}
-		if err := m.officeNetwork(ctx); err != nil {
-			return err
-		}
-		run := slices.Concat(args, []string{"--label", labelConfig + "=" + sum}, tail)
-		if _, err := output(ctx, m.Podman, nil, run...); err != nil {
-			healed, herr := m.healGhost(ctx, OfficeContainer)
-			if herr != nil || !healed {
-				return cmp.Or(herr, err)
-			}
-			if _, err := output(ctx, m.Podman, nil, run...); err != nil {
-				return err
-			}
-		}
-	}
-	wait := min(m.Wait, officeWait)
-	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, OfficePort, Office.Health) }) {
-		return fmt.Errorf("LibreOffice did not answer within %s. See what it does with: podman logs %s", wait, OfficeContainer)
-	}
-	if replaced {
-		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
-	}
-	return nil
-}
-
-// office is LibreOffice's container as podman ps shows it; nil when there
-// is none.
-func (m *Manager) office(ctx context.Context) (*psRow, error) {
-	rows, err := ps(ctx, m.Podman, "-a", "--filter", "label="+labelOffice)
-	if err != nil {
-		return nil, err
-	}
-	if i := slices.IndexFunc(rows, func(r psRow) bool { return r.Names[0] == OfficeContainer }); i >= 0 {
-		return &rows[i], nil
-	}
-	return nil, nil
-}
-
-// officeImage downloads LibreOffice's image, unless it is here, once there
-// is room.
-func (m *Manager) officeImage(ctx context.Context) error {
-	ok, err := exists(ctx, m.Podman, "image", officeImage.Ref())
-	if err != nil || ok {
-		return err
-	}
-	if m.Room != nil {
-		if err := m.Room(ctx, Office.Label, uint64(Office.Disk)<<20); err != nil {
-			return err
-		}
-	}
-	m.say("kingo-pod is downloading LibreOffice for the agents (%s, about 390 MB) …", officeImage.Tag)
-	_, err = output(ctx, m.Podman, nil, "pull", "-q", officeImage.Ref())
-	return err
-}
-
-// officeNetwork makes LibreOffice's network with no way out, or makes it
-// anew when one of its name has a way out: the container is gone by now.
-func (m *Manager) officeNetwork(ctx context.Context) error {
-	out, err := output(ctx, m.Podman, nil, "network", "inspect", "--format", "{{.Internal}}", OfficeContainer)
-	switch {
-	case err == nil && strings.TrimSpace(string(out)) == "true":
-		return nil
-	case err == nil:
-		if _, err := output(ctx, m.Podman, nil, "network", "rm", OfficeContainer); err != nil {
-			return err
-		}
-	}
-	_, err = output(ctx, m.Podman, nil, "network", "create", "--internal", "--label", labelOffice+"=1", OfficeContainer)
-	return err
+	return m.sideUp(ctx, officeSide, officeRun(), officeCommand)
 }
 
 // OfficeStop stops LibreOffice's container, when it runs: at kp down,
 // beside StopAll.
-func (m *Manager) OfficeStop(ctx context.Context) error {
-	release, err := m.Hold()
-	if err != nil {
-		return err
-	}
-	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return err // without the machine nothing runs
-	}
-	k, err := m.office(ctx)
-	if err != nil || k == nil || k.State != "running" {
-		return err
-	}
-	_, err = output(ctx, m.Podman, nil, "stop", "-t", Office.wait(), OfficeContainer)
-	return err
-}
+func (m *Manager) OfficeStop(ctx context.Context) error { return m.sideStop(ctx, officeSide) }
 
 // OfficeRemove deletes LibreOffice's container and network, at kp
 // uninstall; they hold no data. Its image goes with RemoveImages.
-func (m *Manager) OfficeRemove(ctx context.Context) error {
-	release, err := m.Hold()
-	if err != nil {
-		return err
-	}
-	defer release()
-	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return err // without the machine there is nothing to delete now
-	}
-	k, err := m.office(ctx)
-	if err != nil {
-		return err
-	}
-	if k != nil {
-		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", Office.wait(), OfficeContainer); err != nil {
-			return err
-		}
-	}
-	if ok, err := exists(ctx, m.Podman, "network", OfficeContainer); err != nil || !ok {
-		return err
-	}
-	_, err = output(ctx, m.Podman, nil, "network", "rm", OfficeContainer)
-	return err
-}
+func (m *Manager) OfficeRemove(ctx context.Context) error { return m.sideRemove(ctx, officeSide) }

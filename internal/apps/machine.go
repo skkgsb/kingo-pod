@@ -204,7 +204,7 @@ func (m *Manager) Foreign(ctx context.Context) ([]string, error) {
 	}
 	var names []string
 	for _, k := range rows {
-		if _, ours := k.Labels[labelCourse]; !ours && k.Labels[labelOffice] == "" {
+		if _, ours := k.Labels[labelCourse]; !ours && k.Labels[labelOffice] == "" && k.Labels[labelSearch] == "" {
 			names = append(names, k.Names[0])
 		}
 	}

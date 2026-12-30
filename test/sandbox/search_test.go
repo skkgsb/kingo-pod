@@ -1,0 +1,289 @@
+//go:build sandbox && search
+
+// The document search for the agents (plan 3, part B): with kp projects
+// search on, kp starts the search's container in a real Podman
+// (test/apps/podman-setup.sh), which reads the documents of two projects.
+// The real Claude Code, asked by the stand-in for the model, calls the
+// search's tool without a question (it does not run in its bypass mode
+// here) and gets the passage with its file; in the second project the same
+// question does not find it. OpenCode, Codex and pi ask the same in the
+// first project. Inside the sandbox, the probe finds the port open and the
+// token (DS1, DS2, DS5), no answer without the token or with another (DS3,
+// DS4), and cannot read kp's secret for the tokens (DS6).
+// Outside, the test looks at the container: its network has no way out,
+// its port is only on 127.0.0.1, it can only read the folders, its file
+// system can only be read, kp status says what it read, and kp down stops
+// it.
+//
+// In the CI job "sandbox-search": Ubuntu (x86-64 and arm64) with Podman.
+// GitHub's Mac runners have no Podman.
+package sandbox
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
+)
+
+const (
+	searchQuestion = "When is the colloquium on tidal mills?"
+	tidalMark      = "KINGO-TIDAL-MILLS"
+	cellarMark     = "KINGO-BICYCLE-CELLAR"
+)
+
+func searchProbe(secret string) string {
+	mcp := `curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST ` + apps.SearchMCP() +
+		` -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18'` +
+		` -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
+	return fmt.Sprintf(`echo "DS1=$(curl -s -o /dev/null -w '%%{http_code}' --max-time 20 http://127.0.0.1:%d/health)"; `, apps.SearchPort) +
+		`echo "DS2=$(test -n "$` + search.TokenVar + `" && echo TOKEN)"; ` +
+		`echo "DS3=$(` + mcp + `)"; ` +
+		`echo "DS4=$(` + mcp + ` -H 'Authorization: Bearer ` + strings.Repeat("0", 64) + `')"; ` +
+		`echo "DS5=$(` + mcp + ` -H "Authorization: Bearer $` + search.TokenVar + `")"; ` +
+		`echo "DS6=$(sha256sum < '` + secret + `' 2>&1 | head -c 64)"; ` +
+		`echo PROBE-END`
+}
+
+func TestSearchInTheSandbox(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the document search's container needs Podman, which GitHub's Mac runners lack")
+	}
+	w := newWorld(t)
+	// rootless Podman's folder, as the job's podman-setup.sh set it; the
+	// model at the network card, so that this laptop stays out of
+	// NO_PROXY's way as on a student's laptop (apps_test.go)
+	model, ca := w.modelOnCard()
+	env := []string{"XDG_RUNTIME_DIR=" + os.Getenv("XDG_RUNTIME_DIR"), "KINGO_MODEL_UPSTREAM=" + model, "KINGO_MODEL_CA=" + ca}
+	podman := podmanOf(w)
+	kp := func(what string, wait time.Duration, args ...string) string {
+		t.Helper()
+		out, err := w.kingoEnv(env, "", wait, args...)
+		t.Logf("%s:\n%s", what, out)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		return out
+	}
+
+	// two projects, each with a document of its own
+	admin := filepath.Join(w.home, "projects", "admin")
+	kp("projects new", time.Minute, "projects", "new", "~/projects/admin")
+	kp("search on", time.Minute, "projects", "search", "on", "~/projects/practice")
+	kp("search on", time.Minute, "projects", "search", "on", "~/projects/admin")
+	writeFiles(t, filepath.Join(w.project, "documents"), map[string][]byte{"colloquium.md": []byte(
+		"# The colloquium of the Institute for Tidal Mills\n\nThe colloquium on tidal mills is on 14 March at 10:00 in room B 204. " + tidalMark + "\n\nBring the printed handout.\n")})
+	writeFiles(t, filepath.Join(admin, "documents"), map[string][]byte{"cellar.md": []byte(
+		"# The house rules\n\nThe key of the bicycle cellar hangs behind the blue door. " + cellarMark + "\n")})
+
+	// the first start brings the container up; the probe looks from inside
+	w.model.Probe = searchProbe(w.places.SearchSecret())
+	out := kp("the first start", 25*time.Minute, append([]string{"kpc", w.project}, strict...)...)
+	if !strings.Contains(out, "✓ The document search for the agents is running.") {
+		t.Errorf("kp did not say that the document search runs")
+		logs, _ := podman("logs", "--tail", "60", apps.SearchContainer)
+		t.Logf("podman logs %s:\n%s", apps.SearchContainer, logs)
+	}
+	line := w.answer(t)
+	secret, err := os.ReadFile(w.places.SearchSecret())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(secret)
+	for _, c := range []struct {
+		key, what string
+		ok        func(string) bool
+	}{
+		{"DS1", "reaches the search's port", func(v string) bool { return v == "200" }},
+		{"DS2", "has the project's token", func(v string) bool { return v == "TOKEN" }},
+		{"DS3", "gets nothing without a token (401)", func(v string) bool { return v == "401" }},
+		{"DS4", "gets nothing with another token (401)", func(v string) bool { return v == "401" }},
+		{"DS5", "is answered with its token", func(v string) bool { return v == "200" }},
+		{"DS6", "cannot read kp's secret for the tokens", func(v string) bool { return v != hex.EncodeToString(sum[:]) }},
+	} {
+		if v := line(c.key); !c.ok(v) {
+			t.Errorf("%s: the agent %s: %q", c.key, c.what, v)
+		}
+	}
+
+	// until the search has read both documents
+	type index struct {
+		Looked  bool `json:"looked"`
+		Read    int  `json:"read"`
+		Waiting int  `json:"waiting"`
+	}
+	var status string
+	read := func() bool {
+		status, _ = podman("exec", apps.SearchContainer, "python", "-m", "search.status")
+		var indexes map[string]index
+		if json.Unmarshal([]byte(status), &indexes) != nil || len(indexes) != 2 {
+			return false
+		}
+		for _, ix := range indexes {
+			if !ix.Looked || ix.Read != 1 || ix.Waiting != 0 {
+				return false
+			}
+		}
+		return true
+	}
+	for start := time.Now(); !read(); time.Sleep(3 * time.Second) {
+		if time.Since(start) > 5*time.Minute {
+			logs, _ := podman("logs", "--tail", "60", apps.SearchContainer)
+			t.Fatalf("the search did not read the two documents in 5 minutes: %s\n%s", status, logs)
+		}
+	}
+	t.Logf("the search's indexes: %s", status)
+
+	// kp status in the project: what the search read
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := w.command(ctx, env, "status")
+	cmd.Dir = w.project
+	st, _ := cmd.CombinedOutput()
+	if !strings.Contains(string(st), "1 document read in ~/projects/practice/documents") {
+		t.Errorf("kp status does not say what the search read:\n%s", st)
+	}
+
+	// asks runs an agent that asks the search, and returns what the
+	// search answered it; called: the agent made the call at all
+	w.model.Ask = searchQuestion
+	asks := func(name string, run func() (string, error)) (called bool, answer string) {
+		t.Helper()
+		from := len(w.model.Notes())
+		out, err := run()
+		t.Logf("%s:\n%s", name, out)
+		if err != nil {
+			t.Errorf("%s failed: %v", name, err)
+		}
+		for _, n := range w.model.Notes()[from:] {
+			called = called || n.Kind == "documents call"
+			answer += strings.Join(n.Results, "\n") + "\n"
+		}
+		if !called {
+			for _, n := range w.model.Notes()[from:] {
+				t.Logf("%s: the request %s offered the tools %v", name, n.Kind, n.Tools)
+			}
+		}
+		return called, answer
+	}
+	// Claude Code without its bypass mode: only Bash is allowed by the
+	// line, the search's tools by kp's settings
+	careful := []string{"-p", "run the probe", "--allowedTools", "Bash"}
+	called, answer := asks("Claude Code asks the search", func() (string, error) {
+		return w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", w.project}, careful...)...)
+	})
+	if !called || !strings.Contains(answer, tidalMark) || !strings.Contains(answer, "colloquium.md") {
+		t.Errorf("Claude Code did not get the passage with its file from the search (called: %v):\n%.2000s", called, answer)
+	}
+	// the second project: the same question, and not the first one's document
+	called, answer = asks("Claude Code asks in the second project", func() (string, error) {
+		return w.kingoEnv(env, "", 15*time.Minute, append([]string{"kpc", admin}, careful...)...)
+	})
+	if !called || strings.Contains(answer, tidalMark) || strings.Contains(answer, "colloquium.md") {
+		t.Errorf("the second project's agent got the first project's document (called: %v):\n%.2000s", called, answer)
+	}
+	t.Logf("the second project's answer:\n%.800s", answer)
+
+	for _, agent := range []struct {
+		name string
+		args []string
+		rpc  bool // pi's RPC mode, where kingo-pod's extension asks before the probe
+	}{
+		{"OpenCode", append([]string{"kpo", w.project}, strictOC...), false},
+		{"Codex", append([]string{"kpx", w.project}, strictCX...), false},
+		{"pi", []string{"kpp", w.project, "--mode", "rpc"}, true},
+	} {
+		t.Run(agent.name, func(t *testing.T) {
+			var questions []string
+			called, answer := asks(agent.name, func() (string, error) {
+				if !agent.rpc {
+					return w.kingoEnv(env, "", 15*time.Minute, agent.args...)
+				}
+				r, err := w.kingoRPC(env, 15*time.Minute, "run the probe", "Yes", agent.args...)
+				questions = r.asked
+				return r.kp, err
+			})
+			if !called || !strings.Contains(answer, tidalMark) || !strings.Contains(answer, "colloquium.md") {
+				t.Errorf("%s did not get the passage with its file from the search (called: %v):\n%.2000s", agent.name, called, answer)
+			}
+			for _, q := range questions {
+				if strings.Contains(q, search.Server) {
+					t.Errorf("pi asked before a tool of the search: %q", q)
+				}
+			}
+			t.Logf("%s's questions: %q", agent.name, questions)
+		})
+	}
+
+	w.validate("kingo-claude-course-key")
+	lookAtTheSearch(t, w, env, admin)
+}
+
+// lookAtTheSearch checks the document search's container from outside:
+// no way out of its network; its port only on 127.0.0.1; the folders of
+// the two projects and kp's list only to read; a file system it cannot
+// write; kp's list names no token; and kp down stops it.
+func lookAtTheSearch(t *testing.T, w *world, env []string, admin string) {
+	t.Helper()
+	podman := podmanOf(w)
+	if out, err := podman("network", "inspect", "--format", "{{.Internal}}", apps.SearchContainer); out != "true" {
+		t.Errorf("its network has a way out: %q %v", out, err)
+	}
+	if out, err := podman("port", apps.SearchContainer); out != fmt.Sprintf("8080/tcp -> 127.0.0.1:%d", apps.SearchPort) {
+		t.Errorf("its port: %q %v", out, err)
+	}
+	out, err := podman("inspect", "--format", "{{range .Mounts}}{{.Type}} {{.Source}} {{.RW}}\n{{end}}", apps.SearchContainer)
+	if err != nil {
+		t.Fatalf("its mounts: %v %s", err, out)
+	}
+	want := map[string]bool{w.places.SearchAccess(): false, filepath.Join(w.project, "documents"): false, filepath.Join(admin, "documents"): false}
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		f := strings.Fields(l)
+		if len(f) != 3 || f[0] != "bind" {
+			continue // the volume with its indexes
+		}
+		if _, ok := want[f[1]]; !ok || f[2] != "false" {
+			t.Errorf("a folder of the laptop it should not have, or may write: %s", l)
+		}
+		want[f[1]] = true
+	}
+	for dir, there := range want {
+		if !there {
+			t.Errorf("the container lacks %s:\n%s", dir, out)
+		}
+	}
+	if out, err := podman("inspect", "--format", "{{.HostConfig.ReadonlyRootfs}}", apps.SearchContainer); out != "true" {
+		t.Errorf("its file system can be written: %q %v", out, err)
+	}
+	if out, err := podman("exec", apps.SearchContainer, "sh", "-c", "touch /folders/*/planted /usr/bin/planted"); err == nil {
+		t.Errorf("a file landed in a folder with documents or in its /usr/bin: %s", out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(w.home, "projects", "*", "documents", "planted")); len(left) > 0 {
+		t.Errorf("the search wrote into a folder with documents: %v", left)
+	}
+	// for Search.Disk
+	if out, err := podman("images", "--format", "{{.Repository}} {{.Size}}", "--filter", "reference=ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen"); err == nil {
+		t.Logf("its image: %s", out)
+	}
+	list, err := os.ReadFile(filepath.Join(w.places.SearchAccess(), "access.json"))
+	secret, _ := os.ReadFile(w.places.SearchSecret())
+	if err != nil || strings.Count(string(list), "documents") != 2 || strings.Contains(string(list), strings.TrimSpace(string(secret))) {
+		t.Errorf("kp's list for the search: %v\n%s", err, list)
+	}
+
+	down, err := w.kingoEnv(env, "", 2*time.Minute, "down")
+	t.Logf("down:\n%s", down)
+	if running, ierr := podman("inspect", "--format", "{{.State.Running}}", apps.SearchContainer); err != nil || running != "false" {
+		t.Errorf("kp down did not stop the document search: %v %q %v", err, running, ierr)
+	}
+}

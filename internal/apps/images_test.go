@@ -52,6 +52,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 		held,                        // a container holds it (4)
 		row("theirs", "docker.io/library/alpine@sha256:"+strings.Repeat("a", 64)), // not kingo-pod's (1)
 		row("office", officeImage.Ref()),                                          // LibreOffice's of now
+		row("search", searchImage.Ref()),                                          // the document search's of now
 		row("busy", formerImages[3]),                                              // rmi fails: taken since
 		other,                                                                     // someone else's name too (1)
 		two,                                                                       // goes
@@ -88,16 +89,17 @@ func TestPruneImagesWhenUnsure(t *testing.T) {
 }
 
 // kp uninstall --keys-and-data deletes every image of kingo-pod that no
-// container holds, LibreOffice's too; without it only the old ones.
+// container holds, LibreOffice's and the document search's too; without it
+// only the old ones.
 func TestRemoveImages(t *testing.T) {
 	postgres := sets["2.0.0"]["postgres"].Ref()
 	held := row("held", sets["2.0.0"]["n8n"].Ref())
 	held.Containers = 2
-	rows := []imageRow{row("old", formerImages[0]), row("postgres", postgres), row("office", officeImage.Ref()), held}
+	rows := []imageRow{row("old", formerImages[0]), row("postgres", postgres), row("office", officeImage.Ref()), row("search", searchImage.Ref()), held}
 	for _, tc := range []struct {
 		all  bool
 		gone []string
-	}{{false, []string{"old"}}, {true, []string{"old", "postgres", "office"}}} {
+	}{{false, []string{"old"}}, {true, []string{"old", "postgres", "office", "search"}}} {
 		f := &fake{images: imagesJSON(t, rows...)}
 		m := newManager(t, f)
 		var said []string
@@ -135,7 +137,10 @@ func TestTagged(t *testing.T) {
 	}
 }
 
-// pinned are the images a version of apps.toml and office.go pins.
+// pinFiles are the files of this package that pin images.
+var pinFiles = []string{"apps.toml", "office.go", "search.go"}
+
+// pinned are the images a version of pinFiles pins.
 var pinned = []*regexp.Regexp{
 	regexp.MustCompile(`repo = "([^"]+)"\s*\ntag = "[^"]+"\s*\ndigest = "(sha256:[0-9a-f]{64})"`),
 	regexp.MustCompile(`Repo: "([^"]+)", Tag: "[^"]+",\s*Digest: "(sha256:[0-9a-f]{64})"`),
@@ -160,7 +165,7 @@ func TestFormerImagesKept(t *testing.T) {
 	// the patterns read today's files as they are, or this test would
 	// pass on a change of their form
 	var now string
-	for _, name := range []string{"apps.toml", "office.go"} {
+	for _, name := range pinFiles {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -181,7 +186,7 @@ func TestFormerImagesKept(t *testing.T) {
 	}
 	own, found := ownImages(), 0
 	for _, tag := range tags {
-		for _, name := range []string{"apps.toml", "office.go"} {
+		for _, name := range pinFiles {
 			data, err := exec.Command("git", "show", tag+":internal/apps/"+name).Output()
 			if err != nil {
 				continue // the release had no such file yet

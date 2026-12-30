@@ -2,6 +2,7 @@ package fakemodel
 
 import (
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,29 @@ func TestResponsesBrowse(t *testing.T) {
 	}
 	if kinds := s.Notes(); kinds[0].Kind != "browse call" || kinds[1].Kind != "tool call" || kinds[2].Kind != "last words" {
 		t.Errorf("notes %+v", kinds)
+	}
+}
+
+// With Ask: the document search's tool first, by its server's namespace
+// and not another server's tool of the same name, then the probe.
+func TestResponsesAsk(t *testing.T) {
+	s := &Server{Probe: "echo hi", Ask: "When is the report due?"}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	post := func(body string) string { return post(t, srv.URL+"/api/v1/responses", body) }
+	tools := `"tools":[{"type":"function","name":"exec_command"},{"type":"function","name":"search"},{"type":"namespace","name":"mcp__documents__","tools":[{"type":"function","name":"search"},{"type":"function","name":"read"}]}]`
+	first := post(`{` + tools + `,"input":[]}`)
+	if !strings.Contains(first, `"name":"search"`) || !strings.Contains(first, `"namespace":"mcp__documents__"`) || !strings.Contains(first, `When is the report due?`) {
+		t.Errorf("first answer:\n%s", first)
+	}
+	// Codex names the namespace of the call, or leaves it out
+	for _, call := range []string{`{"type":"function_call","name":"search","namespace":"mcp__documents__"}`, `{"type":"function_call","name":"search"}`} {
+		second := post(`{` + tools + `,"input":[` + call + `,{"type":"function_call_output","output":"report.pdf, page 2"}]}`)
+		if !strings.Contains(second, `"name":"exec_command"`) {
+			t.Errorf("after %s:\n%s", call, second)
+		}
+	}
+	if n := s.Notes(); n[0].Kind != "documents call" || n[1].Kind != "tool call" || !slices.Contains(n[1].Results, "report.pdf, page 2") {
+		t.Errorf("notes %+v", n)
 	}
 }

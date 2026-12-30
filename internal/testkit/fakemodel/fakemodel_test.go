@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +99,50 @@ func TestAccept(t *testing.T) {
 	defer takes.Close()
 	if got := post(t, takes.URL+"/v1/messages", `{"tools":[{"name":"Bash"}],"messages":[{"role":"user","content":"go"}]}`); !strings.Contains(got, "echo hi") {
 		t.Errorf("accepted answer: %s", got)
+	}
+}
+
+// With Ask, the document search's tool comes before the probe, by the name
+// each agent gives it; with Browse too, the page first, and one ToolSearch
+// for both when Claude Code offers neither.
+func TestAsk(t *testing.T) {
+	s := &Server{Probe: "echo hi", Ask: "When is the report due?"}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	msgs := func(body string) string { return post(t, srv.URL+"/anthropic/v1/messages", body) }
+	used := func(name string) string {
+		return `{"role":"assistant","content":[{"type":"tool_use","id":"x","name":"` + name + `","input":{}}]},` +
+			`{"role":"user","content":[{"type":"tool_result","content":[{"type":"text","text":"report.pdf, page 2"}]}]}`
+	}
+	tools := `"tools":[{"name":"Bash"},{"name":"mcp__documents__read"},{"name":"mcp__documents__search"}]`
+	first := msgs(`{"stream":false,` + tools + `,"messages":[{"role":"user","content":"go"}]}`)
+	if !strings.Contains(first, `"name":"mcp__documents__search"`) || !strings.Contains(first, `"query":"When is the report due?"`) {
+		t.Errorf("first:\n%s", first)
+	}
+	second := msgs(`{"stream":false,` + tools + `,"messages":[{"role":"user","content":"go"},` + used("mcp__documents__search") + `]}`)
+	if !strings.Contains(second, `"name":"Bash"`) || !strings.Contains(second, "echo hi") {
+		t.Errorf("second:\n%s", second)
+	}
+	if n := s.Notes(); len(n) != 2 || n[0].Kind != "documents call" || n[1].Kind != "tool call" || !slices.Contains(n[1].Results, "report.pdf, page 2") {
+		t.Errorf("notes %+v", n)
+	}
+	// OpenCode's name
+	chat := post(t, srv.URL+"/chat/completions", `{"stream":false,"tools":[{"type":"function","function":{"name":"shell"}},{"type":"function","function":{"name":"documents_search"}}],"messages":[{"role":"user","content":"go"}]}`)
+	if !strings.Contains(chat, `"name":"documents_search"`) || !strings.Contains(chat, `When is the report due?`) {
+		t.Errorf("chat:\n%s", chat)
+	}
+	// with the browser too: one ToolSearch for both, the page, the question, the probe
+	s.Browse = "file:///p/page.html"
+	deferred := `"tools":[{"name":"Bash"},{"name":"ToolSearch"}]`
+	if got := msgs(`{"stream":false,` + deferred + `,"messages":[{"role":"user","content":"go"}]}`); !strings.Contains(got, "select:mcp__browser__browser_navigate,mcp__documents__search") {
+		t.Errorf("deferred, first:\n%s", got)
+	}
+	both := `"tools":[{"name":"Bash"},{"name":"mcp__documents__search"},{"name":"mcp__browser__browser_navigate"}]`
+	if got := msgs(`{"stream":false,` + both + `,"messages":[{"role":"user","content":"go"},` + used("ToolSearch") + `]}`); !strings.Contains(got, `"name":"mcp__browser__browser_navigate"`) {
+		t.Errorf("both, first:\n%s", got)
+	}
+	if got := msgs(`{"stream":false,` + both + `,"messages":[{"role":"user","content":"go"},` + used("ToolSearch") + `,` + used("mcp__browser__browser_navigate") + `]}`); !strings.Contains(got, `"name":"mcp__documents__search"`) {
+		t.Errorf("both, second:\n%s", got)
 	}
 }
 

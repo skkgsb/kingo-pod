@@ -137,16 +137,6 @@ func officeFiles(t *testing.T, project string) {
 	fetchSkills(t, project)
 }
 
-// writeFiles writes the files, by name, into dir.
-func writeFiles(t *testing.T, dir string, files map[string][]byte) {
-	t.Helper()
-	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 // fetchSkills puts scripts/ of the xlsx and the docx skill at
 // skillsCommit into the project's skills/.
 func fetchSkills(t *testing.T, project string) {

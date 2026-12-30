@@ -4,8 +4,8 @@
 check it** is in the guide to the images,
 [docs/IMAGES-GUIDE.md](../docs/IMAGES-GUIDE.md), whose tables a test makes
 from the folders here (`docs/images_test.go`). After a change to a folder
-here, to `internal/apps/apps.toml` or to LibreOffice's image in
-`internal/apps/office.go`, write them anew:
+here, to `internal/apps/apps.toml` or to an image in
+`internal/apps/office.go` or `internal/apps/search.go`, write them anew:
 `go test ./docs -run TestImagesGuide -update`. The test stops at a
 Dockerfile that installs or downloads in a way it does not know. This file
 is for the one who changes an image: what a folder holds, what the
@@ -45,7 +45,7 @@ downloads after `kp update`.
 | `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | [Jupyter with the packages of the project](../docs/IMAGES-GUIDE.md#jupyter-with-the-packages-of-the-project) |
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
-| `document-search-docling-qwen` | none: a project gets it, as with LibreOffice (part B of the plan of 28 Dec 2026) | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
+| `document-search-docling-qwen` | none: `kp projects search on`, or a course's `[agents] search = true` | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
 
 
 ## Licences

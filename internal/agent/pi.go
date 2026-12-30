@@ -54,7 +54,8 @@ var piCommands = []string{"install", "remove", "uninstall", "list", "update", "c
 // listen-check, as Claude Code's hook and OpenCode's plugin do. As for
 // Claude Code, the browser's tools go without asking, but for the one that
 // runs code; the tools of the apps' MCP servers ask, as they run code or
-// change workflows (code review of part W). A tool call that an extension
+// change workflows (code review of part W), but those of a server that
+// only reads (the document search). A tool call that an extension
 // blocks does not run (extensions.md, tool_call); without a window to ask
 // in (pi -p) it blocks, and so does a command kingo-pod could not check.
 // pi() writes the lines of piConsts between piAsk and piAskBody.
@@ -65,18 +66,21 @@ import { spawnSync } from "node:child_process"
 
 `
 
-// piConsts are kingo-pod's path, the beginning of the browser's tools and
-// its tool that runs code, each as JSON.
+// piConsts are kingo-pod's path, the beginning of the browser's tools,
+// its tool that runs code, and the beginnings of the tools of the MCP
+// servers that only read, each as JSON.
 const piConsts = `// kingo-pod's path, and the browser's tools (mcp__<server>__<tool>, docs/mcp.md) and the one of them that runs code
 const KINGO = %s
 const BROWSER = %s
 const RUN_CODE = BROWSER + %s
+// the tools of the MCP servers that only read, such as the document search
+const ONLY_READ = %s
 `
 
 const piAskBody = `const ASK = process.env.KINGO_ASK !== "0"
-// pi's tools that only read (docs/cli.md), and the browser's but the one that runs code
+// pi's tools that only read (docs/cli.md), the browser's but the one that runs code, and those of ONLY_READ
 const READING = ["read", "grep", "find", "ls"]
-const quiet = (name) => READING.includes(name) || name.startsWith(BROWSER) && name !== RUN_CODE
+const quiet = (name) => READING.includes(name) || name.startsWith(BROWSER) && name !== RUN_CODE || ONLY_READ.some((server) => name.startsWith(server))
 const YES = "Yes"
 const ALL = "Yes, and do not ask again in this session"
 const NO = "No"
@@ -132,8 +136,13 @@ func pi(r Request, e Env, f folders, p *Plan, set, inside map[string]string) ([]
 	kingo, _ := json.Marshal(e.Kingo)
 	browser, _ := json.Marshal("mcp__" + tools.MCPServer + "__")
 	runCode, _ := json.Marshal(tools.RunCode)
+	quiet := []string{} // [] in the file, not null
+	for _, name := range e.quietServers() {
+		quiet = append(quiet, "mcp__"+name+"__")
+	}
+	onlyRead, _ := json.Marshal(quiet)
 	ext := filepath.Join(own, "kingo-pod.ts")
-	p.Files[ext] = []byte(piAsk + fmt.Sprintf(piConsts, kingo, browser, runCode) + "\n" + piAskBody)
+	p.Files[ext] = []byte(piAsk + fmt.Sprintf(piConsts, kingo, browser, runCode, onlyRead) + "\n" + piAskBody)
 	// pi follows no @ in AGENTS.md: kingo-pod gives it the briefing's text,
 	// as for Codex, with what holds for this start, and pi looks for no
 	// AGENTS.md or CLAUDE.md of its own (--no-context-files)

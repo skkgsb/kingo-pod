@@ -325,7 +325,10 @@ func TestSetMemory(t *testing.T) {
 }
 
 func TestForeign(t *testing.T) {
-	f := &mac{exists: true, running: true, others: `[{"Names":["kingo-pod-abp-2027-n8n"],"Labels":{"io.kp.course":"abp-2027"}},{"Names":["my-redis"],"Labels":null}]`}
+	// kingo-pod's own containers beside the apps are not a stranger's either
+	f := &mac{exists: true, running: true, others: `[{"Names":["kingo-pod-abp-2027-n8n"],"Labels":{"io.kp.course":"abp-2027"}},` +
+		`{"Names":["kingo-pod-libreoffice"],"Labels":{"io.kp.office":"1"}},{"Names":["kingo-pod-document-search"],"Labels":{"io.kp.search":"1"}},` +
+		`{"Names":["my-redis"],"Labels":null}]`}
 	m, _ := macManager(f, 16<<30)
 	if got, err := m.Foreign(context.Background()); err != nil || fmt.Sprint(got) != "[my-redis]" {
 		t.Errorf("%v %v", got, err)

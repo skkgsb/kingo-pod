@@ -1140,3 +1140,24 @@ func TestCodexInTheSandbox(t *testing.T) {
 	w.commits()
 	w.checkAgentsBrowser()
 }
+
+// podmanOf is podman as kp sees it in w: rootless Podman keeps its
+// containers in the home folder.
+func podmanOf(w *world) func(args ...string) (string, error) {
+	return func(args ...string) (string, error) {
+		cmd := exec.Command("podman", args...)
+		cmd.Env = append(os.Environ(), "HOME="+w.home)
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+}
+
+// writeFiles writes the files, by name, into dir.
+func writeFiles(t *testing.T, dir string, files map[string][]byte) {
+	t.Helper()
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
