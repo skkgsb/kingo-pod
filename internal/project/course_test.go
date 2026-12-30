@@ -760,13 +760,96 @@ func TestCourseNotebooks(t *testing.T) {
 	after["ran (course v1.3.0).ipynb"] = "ran 3"
 	holds(after)
 
-	// kp course preview: the same version with another text. The one beside
-	// the teacher's goes to kingo-saved/, as they may have worked in it
+	// kp course preview: the same version with another text replaces the
+	// one beside, unless the teacher worked in it
+	copied := "notebooks/ran (course v1.3.0).ipynb"
 	three["notebooks/ran.ipynb"] = "ran 3b"
+	ensureCourse(t, dir, id, tc.version("1.3.0", false, three)) // a start in between
 	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
 	after["ran (course v1.3.0).ipynb"] = "ran 3b"
 	holds(after)
-	if !slices.Equal(res.Placed.Saved, []string{"notebooks/ran (course v1.3.0).ipynb"}) {
+	if len(res.Placed.Saved) != 0 || !slices.Equal(res.Placed.Changed, []string{copied}) {
 		t.Errorf("preview: %+v", res.Placed)
+	}
+	put("ran (course v1.3.0).ipynb", "ran 3b, with work")
+	three["notebooks/ran.ipynb"] = "ran 3c"
+	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3c"
+	holds(after)
+	if !slices.Equal(res.Placed.Saved, []string{copied}) {
+		t.Errorf("preview after work in the copy: %+v", res.Placed)
+	}
+
+	// the project removed from kp and added again: kingo knows no more what
+	// it wrote, and leaves a copy that the student worked in
+	put("ran (course v1.3.0).ipynb", "ran 3c, with work")
+	os.Remove(tc.written)
+	res = ensureCourse(t, dir, id, tc.version("1.3.0", true, three))
+	after["ran (course v1.3.0).ipynb"] = "ran 3c, with work"
+	after["same (course v1.3.0).ipynb"], after["mine (course v1.3.0).ipynb"] = "same 1", "course's"
+	holds(after)
+	if len(res.Placed.Saved) != 0 {
+		t.Errorf("without the list: %+v", res.Placed)
+	}
+}
+
+// kp undo brings the notebooks back to an older version of the course: the
+// next start brings the newest again, as at any new version (Undone).
+func TestCourseNotebooksAfterUndo(t *testing.T) {
+	tc := newTestCourse(t)
+	dir := filepath.Join(home(t), "abp")
+	id, _ := newProject(t, dir)
+	at := func(name string) string { return filepath.Join(dir, "notebooks", name) }
+	put := func(name, text string) { os.WriteFile(at(name), []byte(text), 0o644) }
+	one := mapsWith(mapsWith(v1, "notebooks/ran.ipynb", "ran 1"), "notebooks/new.ipynb", "new 1")
+	ensureCourse(t, dir, id, tc.version("1.0.0", true, one))
+	put("ran.ipynb", "ran 1, with results")
+	two := mapsWith(mapsWith(v1, "notebooks/ran.ipynb", "ran 2"), "notebooks/new.ipynb", "new 2")
+	two["pyproject.toml"] = "[project]\n"
+	ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
+
+	// as project.Back leaves it, with a package file from before the course's
+	os.Remove(at("ran (course v1.1.0).ipynb"))
+	put("new.ipynb", "new 1")
+	os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("mine"), 0o644)
+	if err := Undone(tc.written, "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	res := ensureCourse(t, dir, id, tc.version("1.1.0", true, two))
+	if want := []string{"notebooks/new.ipynb", "notebooks/ran (course v1.1.0).ipynb"}; !slices.Equal(res.Placed.Changed, want) || len(res.Placed.Saved) != 0 {
+		t.Errorf("after the undo: %+v", res.Placed)
+	}
+	if read(t, at("new.ipynb")) != "new 2" || read(t, at("ran.ipynb")) != "ran 1, with results" || read(t, filepath.Join(dir, "pyproject.toml")) != "mine" {
+		t.Error("the files after the undo")
+	}
+	// and from before the course: the notebooks are the student's then
+	if err := Undone(tc.written, ""); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := loadWritten(tc.written); len(notebooksOf(list.Files)) != 0 || list.Files["course-material/welcome.md"] == "" || len(list.Notebooks) != 2 {
+		t.Errorf("before the course: %+v", list)
+	}
+}
+
+// kp course build warns of large notebooks with the limits of git and the
+// backups.
+func TestLargeNotebooks(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "py-2027")
+	if err := course.New(dir, 2027); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(dir, "notebooks"), 0o755)
+	for name, size := range map[string]int64{"week-1.ipynb": 2, "sales.csv": MaxFile} {
+		p := filepath.Join(dir, "notebooks", name)
+		os.WriteFile(p, []byte("{}"), 0o644)
+		os.Truncate(p, size)
+	}
+	c, err := course.Collect(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("They leave out a file over %d MB, and save none of the student's files when these have more than %d MB together.", MaxFile>>20, MaxCommit>>20)
+	if !slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, want) }) {
+		t.Errorf("warnings: %q", c.Warnings)
 	}
 }

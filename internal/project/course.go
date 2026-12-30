@@ -106,6 +106,13 @@ type writtenList struct {
 	// them out of git also while the course is missing on this laptop
 	// (code review of step 3).
 	Lines []string `toml:"lines,omitempty"`
+	// Beside are the copies of notebooks that this version put beside the
+	// student's (beside), with their SHA-256: kp course preview, which puts
+	// the same version in again, replaces one that nobody changed.
+	Beside map[string]string `toml:"beside,omitempty"`
+	// Notebooks are the files of notebooks/ in Files at each version the
+	// project had, for kp undo (Undone).
+	Notebooks map[string]map[string]string `toml:"notebooks,omitempty"`
 }
 
 const writtenHeader = `# The files kingo-pod wrote into the project from its course, with their
@@ -129,6 +136,43 @@ func loadWritten(file string) (writtenList, error) {
 		return empty, nil
 	}
 	return w, nil
+}
+
+// save writes the list to file.
+func (w writtenList) save(file string) error {
+	body, err := toml.Marshal(w)
+	if err != nil {
+		return err
+	}
+	return fsx.WriteFile(file, append([]byte(writtenHeader), body...), 0o600, 0o700)
+}
+
+// notebooksOf are the files of notebooks/ in files.
+func notebooksOf(files map[string]string) map[string]string {
+	out := maps.Clone(files)
+	maps.DeleteFunc(out, func(p, _ string) bool { return area(p) != course.NotebooksFolder })
+	return out
+}
+
+// Undone sets the list in file back to the version v of the course ("" for
+// none), as far as notebooks/ goes, after kp undo brought the project's
+// files back to it: git holds the course's notebooks, so they went back
+// too, and the copies beside the student's went. With v as the project's
+// version, the next start then puts the newest in as at any new version
+// (code review of part J3). The other files need nothing: course-material/
+// and the from-kingo-pod/ folders stayed as they were, and the package
+// files are the student's once they came.
+func Undone(file, v string) error {
+	list, err := loadWritten(file)
+	if err != nil {
+		return err
+	}
+	for p := range notebooksOf(list.Files) {
+		delete(list.Files, p)
+	}
+	maps.Copy(list.Files, list.Notebooks[v])
+	list.Version = v
+	return list.save(file)
 }
 
 // inPlace reports whether the course's folder top is the project's folder
@@ -255,6 +299,10 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 	next := map[string]string{}
 	real := map[string]bool{}
 	var kept []string // the student's in notebooks/, with the course's beside it
+	copies := map[string]string{}
+	if list.Version == c.Version {
+		maps.Copy(copies, list.Beside)
+	}
 	for _, p := range slices.Sorted(maps.Keys(want)) {
 		a := area(p)
 		material := a == "course-material"
@@ -338,15 +386,20 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 				// beside it: a version that leaves it as it is brings nothing
 				next[p] = sum
 				b := beside(p, c.Version)
-				if there, _, err := fsx.HashIn(root, b); err == nil && there == sum {
-					continue // a start that stopped wrote it
-				}
-				if _, err := root.Lstat(b); err == nil { // kp course preview, the same version again
-					if err := save(b); err != nil {
-						return out, notes, err
+				if _, err := root.Lstat(b); err == nil {
+					there, _, _ := fsx.HashIn(root, b)
+					was, known := copies[b]
+					switch {
+					case there == sum || !known:
+						// it came before, and may be the student's by now
+						continue
+					case there != was: // kp course preview, with another text
+						if err := save(b); err != nil {
+							return out, notes, err
+						}
 					}
 				}
-				if _, err := fsx.CopyIn(src, want[p], root, b, perm, 0o755); err != nil {
+				if copies[b], err = fsx.CopyIn(src, want[p], root, b, perm, 0o755); err != nil {
 					return out, notes, err
 				}
 				kept = append(kept, p)
@@ -369,12 +422,18 @@ func placeCourse(root *os.Root, c *Course, now time.Time) (out Placed, notes []s
 
 	slices.Sort(out.Changed)
 
-	if !maps.Equal(had, next) || !slices.Equal(list.Lines, c.Lines) {
-		body, err := toml.Marshal(writtenList{Course: c.Name, Version: c.Version, Files: next, Lines: c.Lines})
-		if err != nil {
-			return out, notes, err
+	books := notebooksOf(next)
+	if !maps.Equal(had, next) || !slices.Equal(list.Lines, c.Lines) || !maps.Equal(list.Beside, copies) || !maps.Equal(list.Notebooks[c.Version], books) {
+		now := writtenList{Course: c.Name, Version: c.Version, Files: next, Lines: c.Lines, Beside: copies, Notebooks: maps.Clone(list.Notebooks)}
+		if len(books) > 0 {
+			if now.Notebooks == nil {
+				now.Notebooks = map[string]map[string]string{}
+			}
+			now.Notebooks[c.Version] = books
+		} else {
+			delete(now.Notebooks, c.Version)
 		}
-		if err := fsx.WriteFile(c.Written, append([]byte(writtenHeader), body...), 0o600, 0o700); err != nil {
+		if err := now.save(c.Written); err != nil {
 			return out, notes, err
 		}
 	}

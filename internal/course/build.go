@@ -35,6 +35,11 @@ const (
 	briefBytes = 200 << 10
 )
 
+// notebookBytes is the limit for notebooks/, which each student's git and
+// backups hold: the most that one file may have there, and a tenth of what
+// they take in all (project.MaxFile, project.MaxCommit).
+const notebookBytes = 50 << 20
+
 // Contents is what kingo course build puts into a course file: the course,
 // its folders and its files with their SHA-256.
 type Contents struct {
@@ -70,7 +75,7 @@ func Collect(dir string) (*Contents, error) {
 	out := &Contents{Course: c, Files: map[string]string{}}
 	seen := map[string]string{}
 	var brief int
-	var briefSize int64
+	var briefSize, bookSize int64
 	add := func(name string, d fs.DirEntry) error {
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
@@ -104,6 +109,9 @@ func Collect(dir string) (*Contents, error) {
 		if strings.HasPrefix(name, "ai-briefing/") {
 			brief++
 			briefSize += n
+		}
+		if strings.HasPrefix(name, NotebooksFolder+"/") {
+			bookSize += n
 		}
 		return nil
 	}
@@ -164,6 +172,9 @@ func Collect(dir string) (*Contents, error) {
 	}
 	if !c.HasApp("jupyter") && out.has(NotebooksFolder) {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ holds files, but on in [apps] of %s does not name \"jupyter\", so your students need a program of their own to open them.", NotebooksFolder, SpecFile))
+	}
+	if bookSize > notebookBytes {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("%s/ has %d MB. Each student's git and kp undo hold a copy of it. They leave out a file over 50 MB, and save none of the student's files when these have more than 500 MB together. Put large data into course-material/.", NotebooksFolder, bookSize>>20))
 	}
 	switch {
 	case hasData && !c.HasApps():

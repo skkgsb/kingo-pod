@@ -635,6 +635,9 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		switch {
 		case p == partFiles:
 			_, err = project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...)
+			if err == nil {
+				err = a.courseBack(u, b)
+			}
 		case apps.HasSnapshots(p):
 			err = a.restoreSnapshots(ctx, u, b, p)
 		case p == partN8n && gone:
@@ -670,6 +673,30 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		fmt.Fprintln(a.Out, "! "+n)
 	}
 	return nil
+}
+
+// courseBack notes that the files of the project went back to the version
+// of the course that b has, so that the next start brings the newest
+// notebooks again (project.Undone).
+func (a *App) courseBack(u *undoing, b backup.About) error {
+	v := b.Version
+	if b.Course != u.p.Course {
+		v = "" // from before the project got this course
+	}
+	if u.p.Course == "" || v == u.p.CourseVersion {
+		return nil
+	}
+	if err := project.Undone(a.Places.Written(u.p.ID), v); err != nil {
+		return err
+	}
+	l, err := a.loadProjects()
+	if err != nil {
+		return err
+	}
+	if p := l.ByID(u.p.ID); p != nil {
+		p.CourseVersion = v
+	}
+	return a.saveProjects(l)
 }
 
 // restoreDatabase puts the database db of b back: n8n with its executions,

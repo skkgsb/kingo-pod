@@ -783,7 +783,9 @@ brings new apps waits for `kp update`, which saves your project first.
 **Your notebooks stay as they are.** If you changed or ran a notebook of
 the course, the new one comes beside it in `notebooks/`, for example as
 `week-3 (course v1.1.0).ipynb`. To start a notebook from the beginning,
-give yours another name: the next `kpc` brings the course's again.
+give yours another name: the next `kpc` brings the course's again. After a
+`kp undo` to a moment before a new version, the next `kpc` brings that
+version's notebooks again.
 
 **Old versions of the apps go by themselves.** Once the apps run in their
 new versions, kingo-pod deletes the old ones from Podman and says so. It
