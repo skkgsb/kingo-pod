@@ -1,17 +1,27 @@
 # Images of kingo-pod
 
-kingo-pod's own container images. The CI builds each folder here for amd64
-and arm64 (`.github/workflows/kingo2-images.yml`) and pushes it to
-`ghcr.io/<owner>/kingo-pod-<folder>`; kingo-pod loads it by the digest
-of its index, which goes into `internal/apps/apps.toml` (plan of step 6,
-part 6a). A folder holds its `Dockerfile`, the image's `tag` (only to show;
-the digest decides), and the files the build needs. Its name, and so the
+**What is in each image, in which version, how it is built and how to
+check it** is in the guide to the images,
+[docs/IMAGES-GUIDE.md](../docs/IMAGES-GUIDE.md), whose tables a test makes
+from the folders here (`docs/images_test.go`). After a change to a folder
+here, to `internal/apps/apps.toml` or to LibreOffice's image in
+`internal/apps/office.go`, write them anew:
+`go test ./docs -run TestImagesGuide -update`. The test stops at a
+Dockerfile that installs or downloads in a way it does not know. This file
+is for the one who changes an image: what a folder holds, what the
+workflow needs, and under which licences the parts are.
+
+kingo-pod's own container images. The CI builds each folder here
+(`.github/workflows/kingo2-images.yml`) and pushes it to
+`ghcr.io/<owner>/kingo-pod-<folder>`; the digest of its index then goes
+into `internal/apps/apps.toml` (plan of step 6, part 6a). A folder holds
+its `Dockerfile`, the image's `tag` (only to show; the digest decides), and
+the files the build needs. Its name, and so the
 package's, says what the image holds beyond the app (Frank, 8 Dec 2026);
 a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's
-page on GitHub shows; the workflow stops before any build without it. Every Python package is
-pinned by version and hash; one carries a patch of kingo-pod's:
-jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
+page on GitHub shows; the workflow stops before any build without it. One
+Python package carries a patch of kingo-pod's: jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
 all right after a restart, and `shared/patch-mcp.py` (which says why) makes
 it wait until the kernel answers. `shared` holds what several images use. The workflow passes it as
 the build context `shared`, and a change there builds every image that
@@ -26,16 +36,16 @@ says, per image and platform, how many layers differ from the image
 `internal/apps/apps.toml` pins and how many MB they are: what a laptop
 downloads after `kp update`.
 
-| Folder | The app a course names | What it is |
+| Folder | The app a course names | What it is, in the guide |
 |---|---|---|
-| `n8n-runners-highs-pyomo-pulp` | `n8n` (its code runner, `n8n-runners`) | n8n's task runners (`n8nio/runners`), for the Code node in its own container, with HiGHS, Pyomo, PuLP, numpy, pandas and scipy |
-| `langflow-ragas-guardrails-qdrant` | `langflow` | Langflow (`langflowai/langflow`) with ragas, statsmodels, NeMo Guardrails and the component Qdrant (`lfx-bundles[qdrant]`); scikit-network, which ragas needs for test sets, built from its source for Python 3.14 |
-| `jupyter-python-julia-jump-ipopt` | `jupyter` | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): those of Jupyter's scipy-notebook, Pyomo, HiGHS, PuLP and cyipopt for Python with Ipopt from Debian, Julia with JuMP, HiGHS.jl and Ipopt.jl (precompiled in a stage of their own), and jupyter-mcp as an extension of Jupyter, patched (`shared/patch-mcp.py`) |
-| `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | Jupyter on Python's official image (`python:3.14-slim-trixie`), its packages by uv (`uv.lock`): TensorFlow (`tensorflow-cpu` on amd64) with Keras and the MNIST data, which `mnist.load_data()` then finds without the internet, numpy, pandas, matplotlib (its font cache made in the image), seaborn, scikit-learn, HiGHS, PuLP, Pyomo and jupyter-mcp, patched (`shared/patch-mcp.py`); no Julia, no Ipopt |
-| `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | Jupyter on Python's official image (`python:3.14-slim-trixie`) with jupyter-mcp, patched (`shared/patch-mcp.py`), and uv, and no packages for data: the kernel takes those of the project's `pyproject.toml` and `uv.lock`; its README says how |
-| `mailbox-postgres-sync` | `mail` | the mail service (Alpine with mbsync, notmuch, goimapnotify and Python), from kingo 1.x; a course's mailbox or a person's own |
-| `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | LibreOffice for the agents (parts P and S): Gotenberg's LibreOffice image (`gotenberg/gotenberg:9.14.0-libreoffice`), and in front of it kingo-office (`server/`, Go), which runs the two macros of Anthropic's office skills (recalculate a workbook, accept tracked changes) and turns files into docx, pptx and xlsx; kingo-pod pins it in `internal/apps/office.go`, not in `apps.toml` |
-| `document-search-docling-qwen` | none: a project gets it, as with LibreOffice (part B of the plan of 28 Dec 2026) | the document search for the agents: Docling with RapidOCR reads the documents of a folder, Qwen3-Embedding (llama.cpp) and SQLite find the page, and a small server of kingo-pod's (`search/`, Python) lets an agent search and read over MCP; its README says how |
+| `n8n-runners-highs-pyomo-pulp` | `n8n` (its code runner, `n8n-runners`) | [The code runner of n8n](../docs/IMAGES-GUIDE.md#the-code-runner-of-n8n) |
+| `langflow-ragas-guardrails-qdrant` | `langflow` | [Langflow](../docs/IMAGES-GUIDE.md#langflow) |
+| `jupyter-python-julia-jump-ipopt` | `jupyter` | [Jupyter with Python and Julia](../docs/IMAGES-GUIDE.md#jupyter-with-python-and-julia) |
+| `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | [Jupyter with TensorFlow](../docs/IMAGES-GUIDE.md#jupyter-with-tensorflow) |
+| `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | [Jupyter with the packages of the project](../docs/IMAGES-GUIDE.md#jupyter-with-the-packages-of-the-project) |
+| `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
+| `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
+| `document-search-docling-qwen` | none: a project gets it, as with LibreOffice (part B of the plan of 28 Dec 2026) | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
 
 
 ## Licences

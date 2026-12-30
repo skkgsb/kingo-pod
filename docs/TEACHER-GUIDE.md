@@ -348,6 +348,11 @@ need Podman for apps; kingo-pod tells them how to get it.
 
 PostgreSQL takes 0.5 GB.
 
+**What is in each app, and in which version,** is in
+[the guide to the images](IMAGES-GUIDE.md): who makes each image, the
+packages of Python in Jupyter, Langflow and n8n's Code node, and how to
+check an image on a laptop.
+
 **Name only the apps the course needs.** In `kingo-pod-course.toml`, take
 out the `#` in front of `port-offset` and of the three lines of `[apps]`:
 

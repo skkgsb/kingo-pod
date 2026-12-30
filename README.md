@@ -15,6 +15,10 @@ to your first session on one page.
 and [docs/TEACHER-QUICKSTART.md](docs/TEACHER-QUICKSTART.md) has the steps
 to your first course on one page.
 
+**What kingo-pod puts on a laptop:** [docs/IMAGES-GUIDE.md](docs/IMAGES-GUIDE.md)
+names every image of the apps, who makes it, what is in it in which
+version, and how to check it.
+
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:
 

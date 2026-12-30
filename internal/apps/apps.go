@@ -245,14 +245,17 @@ var table = []App{
 		// 47540007407): the browser's logins and when one was last, its
 		// scheduler and its locks, the notes of its own start, how often
 		// and when a question, a dashboard or a table was opened, and what
-		// a question's last run gave (CI run 47545168756); those columns
+		// a question's last run gave (CI run 47545168756), and how many rows
+		// its sync estimates a table of the data to have, which is
+		// PostgreSQL's own estimate and moves when PostgreSQL counts anew
+		// (CI run 52758147828); those columns
 		// and rows only, so that a change the student makes still counts
 		Noise: []string{"core_session", "qrtz_*", "metabase_cluster_lock", "databasechangelog_version",
 			"auth_identity.last_used_at", "auth_identity.updated_at", "core_user.last_login", "core_user.updated_at",
 			"setting.key=startup-time-millis", "setting.key=settings-last-updated",
 			"report_card.last_used_at", "report_card.view_count", "report_card.result_metadata",
 			"report_dashboard.last_viewed_at", "report_dashboard.view_count",
-			"metabase_table.view_count"},
+			"metabase_table.view_count", "metabase_table.estimated_row_count", "metabase_table.updated_at"},
 		// its search index: a table with a new name at each rebuild, which
 		// pg_dump may find dropped while it dumps; Metabase builds it again
 		Skip: []string{"search_index__*"}},
