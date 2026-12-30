@@ -182,8 +182,12 @@ func navigate(names []string) string {
 
 // commandTools are the agents' tools for a command in the Messages and
 // the Chat Completions API: Claude Code's Bash, OpenCode's shell, pi's
-// bash (Codex's: shellTools).
-var commandTools = []string{"Bash", "shell", "bash"}
+// bash (Codex's: shellTools); and the tool of kp's own trial.
+var commandTools = []string{"Bash", "shell", "bash", trialTool}
+
+// trialTool is the tool that kp has a model use before it takes a preset
+// (keys.TryTool); the call names the probe, which nobody runs then.
+const trialTool = "weather"
 
 // step says what the stand-in does next, by the tools offered and those the
 // conversation called: open Browse with the browser's tool (after

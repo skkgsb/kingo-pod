@@ -178,6 +178,15 @@ holds (its context there):
 openrouter = { for = ["agents"], model = "openai/gpt-oss-20b", context = 131072 }
 ```
 
+**To name a preset instead**, write it in place of the ID, with the smallest
+context of its models: `model = "@preset/my-class", context = 200000`. You
+make presets in the course's OpenRouter account, on
+[openrouter.ai/settings/presets](https://openrouter.ai/settings/presets),
+and the students' keys must come from the same account. You can then change
+the model there without a new version of the course. `kp course build` has no
+key, so it does not check a preset. Try it first with a key of your own from
+that account: `kp keys model <name> @preset/my-class --context 200000`.
+
 **Turn on zero data retention** in the
 [privacy settings](https://openrouter.ai/settings/privacy) of the course's
 OpenRouter account. Each group of models has its own switch there: choose

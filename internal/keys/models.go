@@ -161,6 +161,13 @@ func CheckModel(id string) error {
 	return fmt.Errorf("%q is not the ID of a model. Copy it from openrouter.ai/models, with its maker first, such as anthropic/claude-sonnet-5.5", id)
 }
 
+// IsPreset reports whether id is a preset at OpenRouter, such as
+// @preset/my-class: a name for a choice of models, providers and settings
+// that an account keeps there, in place of a model's ID
+// (openrouter.ai/docs/guides/features/presets). Only that account sees it,
+// so OpenRouter's public list, which LookUpModel asks, has none.
+func IsPreset(id string) bool { return strings.HasPrefix(id, "@preset/") }
+
 // CheckModelAt says whether id can be the ID of a model at the provider
 // named (one a course names by its address): its own IDs need no maker in
 // front (DeepSeek's deepseek-chat), but the same characters, as the ID

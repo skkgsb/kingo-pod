@@ -129,8 +129,9 @@ func newLaptop(t *testing.T) *laptop {
 		}
 		// a provider that a course or the student names, in place of its
 		// server (KINGO_PROVIDER_URL): its list of models takes the keys
-		// that begin with sk-kt-
-		if host, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); strings.HasSuffix(host, ".example.com") {
+		// that begin with sk-kt-; and OpenRouter with a key, for a preset
+		host, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		if openRouter := host == "openrouter.ai"; openRouter || strings.HasSuffix(host, ".example.com") {
 			lap.mu.Lock()
 			lap.asked = append(lap.asked, r.URL.Path)
 			status := lap.status[r.URL.Path]
@@ -145,7 +146,7 @@ func newLaptop(t *testing.T) *laptop {
 				w.WriteHeader(c)
 				return
 			}
-			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer sk-kt-") {
+			if key := r.Header.Get("Authorization"); openRouter && key != "Bearer "+goodKey || !openRouter && !strings.HasPrefix(key, "Bearer sk-kt-") {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}

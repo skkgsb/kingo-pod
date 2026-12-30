@@ -314,6 +314,12 @@ func labels(cs []choice) string {
 // them it did not: a model server may list a model and offer an API, and
 // yet refuse tools (keys.TryTool). The key stays either way.
 func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, model string) {
+	a.sayTools(a.askTools(ctx, value, p, model))
+}
+
+// askTools is the question of tryTools: an error for each of
+// provider.APIs, nil where the model used the tool or p has no such API.
+func (a *App) askTools(ctx context.Context, value string, p provider.Provider, model string) []error {
 	fmt.Fprintf(a.Out, "kingo-pod asks %s to use a tool, as the agents do. This may take a minute …\n", model)
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -327,6 +333,16 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 		}
 	}
 	wg.Wait()
+	for i, err := range errs {
+		if errors.Is(err, keys.ErrOffline) {
+			errs[i] = errors.New("no answer came within a minute")
+		}
+	}
+	return errs
+}
+
+// sayTools says for which APIs the model did not use the tool (askTools).
+func (a *App) sayTools(errs []error) {
 	failed := false
 	for i, api := range provider.APIs {
 		err := errs[i]
@@ -334,9 +350,6 @@ func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, m
 			continue
 		}
 		failed = true
-		if errors.Is(err, keys.ErrOffline) {
-			err = errors.New("no answer came within a minute")
-		}
 		fmt.Fprintf(a.Out, "! It did not work in %s: %v. The agents ask like this all the time, so %s may not work with this key.\n", api.Title(), err, agentShortcut(api))
 	}
 	if !failed {

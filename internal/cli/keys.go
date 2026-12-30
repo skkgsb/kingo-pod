@@ -67,7 +67,8 @@ func (a *App) keysCmd() *cobra.Command {
 		Short: "show or choose the model the agents take with a key",
 		Long: "Shows or chooses the model the agents take with a key.\n" +
 			"For an OpenRouter key, copy the model's ID from openrouter.ai/models,\n" +
-			"such as anthropic/claude-sonnet-5.5.\n" +
+			"such as anthropic/claude-sonnet-5.5, or give a preset of the key's\n" +
+			"account there, such as @preset/my-class.\n" +
 			"default goes back to kingo-pod's model, " + keys.KingoModelName + ".\n" +
 			"For a key at an address you gave, and for a model on this laptop,\n" +
 			"kingo-pod shows the models that are there now.\n" +
@@ -290,7 +291,7 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		return a.addLocal(ctx, ms, f, name, kind, "", 0, nil, "", true, added)
 	}
 	var model keys.Model
-	if modelID != "" {
+	if modelID != "" && !keys.IsPreset(modelID) { // a preset needs the key first
 		if model, err = a.lookUpForKey(ctx, modelID, tokens); err != nil {
 			return err
 		}
@@ -365,6 +366,8 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		if own, err = a.ownProvider(ctx, k, at, all, there, tokens); err == nil && own == nil {
 			err = fmt.Errorf("kingo-pod knows no address for the key %q. Nothing changed", name)
 		}
+	case keys.IsPreset(modelID):
+		model, err = a.lookUpPreset(ctx, k, modelID, tokens, notAccepted(provider.OpenRouter.Name))
 	case !existed && a.interactive():
 		own, err = a.askProvider(ctx, ms, k)
 	}

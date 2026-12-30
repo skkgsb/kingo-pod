@@ -822,6 +822,15 @@ the one you added without a course:
 kp keys add "my own OpenRouter key" --model anthropic/claude-sonnet-5.5
 ```
 
+**A preset works in the same place** if you made one in your account on
+<https://openrouter.ai/settings/presets>, or your organization has one. Its
+name begins with `@preset/`. Give it with the number of tokens that its
+models hold:
+`kp keys model "my own OpenRouter key" @preset/my-class --context 200000`.
+If its models differ, take the smallest number. The key must come from the
+account or the organization that keeps the preset. kingo-pod has the preset
+use a tool before it takes it, which costs a little.
+
 kingo-pod checks that the agents can work with the model, and asks which of
 your projects should use the new key. For the course's project, run
 `kp projects`, pick it and choose **Choose its keys**.

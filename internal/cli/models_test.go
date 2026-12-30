@@ -307,6 +307,88 @@ func TestKeysModelRefuses(t *testing.T) {
 	}
 }
 
+// A preset of OpenRouter's (Yanbo, 30 Dec 2026: "the current kp does not
+// accept preset models from openrouters"): only its account sees it, so kp
+// asks with the key, and has it use a tool before it keeps anything.
+func TestPreset(t *testing.T) {
+	const preset, all = "@preset/my-class", "/openrouter.ai/api/v1"
+	works := func() map[string]string {
+		return map[string]string{all + "/messages": usedMessages, all + "/chat/completions": usedChat, all + "/responses": usedResponses}
+	}
+	l := newLaptop(t)
+	dir := newProject(t, l, "practice")
+	l.offers = works()
+	l.listed = `{"data":[{"id":"openai/gpt-oss-20b","context_length":131072},{"id":"` + preset + `","context_length":262144}]}`
+	l.models = "http://127.0.0.1:1/none" // the public list does not have it
+	r := l.run(goodKey+"\n", "keys", "add", "my own", "--model", preset)
+	if r.code != 0 || !strings.Contains(r.out, "kingo-pod asks "+preset+" to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") ||
+		!strings.Contains(r.out, "  With it, the agents take the model "+preset+", in every project.\n") ||
+		!strings.Contains(r.out, "kingo-pod cannot see which models and providers the preset takes") || strings.Contains(r.out, "none of them promises") {
+		t.Fatalf("add: %d %s %s", r.code, r.out, r.err)
+	}
+	if c := choices(t, l)["my-own"]; c != (keys.Model{ID: preset, Context: 262144}) {
+		t.Errorf("chosen %+v", c)
+	}
+	installed(t, l, "nono", "claude", "opencode")
+	if env, _ := startEnv(t, l, dir); !strings.Contains(env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144\n") {
+		t.Errorf("Claude Code's context:\n%s", env)
+	}
+	if c := openCodeContext(openCode(t, l, dir), preset); c != 262144.0 {
+		t.Errorf("OpenCode's context: %v", c)
+	}
+
+	// OpenRouter's list does not name it, or not its context: the student does
+	l.listed = ""
+	if r := l.run("", "keys", "model", "my own", preset); r.code != 2 || !strings.Contains(r.out, "OpenRouter does not say how many tokens the preset holds.") || !strings.Contains(r.err, "--context <tokens>") {
+		t.Errorf("no context: %d %s %s", r.code, r.out, r.err)
+	}
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 || strings.Contains(r.out, "does not say") ||
+		!strings.Contains(r.out, "✓ With your key \"my own\", the agents take the model "+preset+" now, in every project.\n  They compact a session at 120000 tokens.\n") {
+		t.Errorf("--context: %d %s %s", r.code, r.out, r.err)
+	}
+	was := choices(t, l)["my-own"]
+	if was.Context != 120000 {
+		t.Errorf("chosen %+v", was)
+	}
+
+	// an API where it does not work: kp says which agents need it
+	l.offers[all+"/responses"] = `{"error":{"message":"No endpoints found"}}`
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
+		!strings.Contains(r.out, "! It did not work in OpenAI's Responses API: the provider answered with the error 400: No endpoints found. The agents ask like this all the time, so kpx may not work with this key.\n") {
+		t.Errorf("two APIs: %d %s %s", r.code, r.out, r.err)
+	}
+
+	// what kp refuses, and then keeps nothing
+	for _, c := range []struct {
+		what, key, want string
+		change          func()
+	}{
+		{"no such preset", goodKey, "the agents cannot work with @preset/other and this key: the provider answered with the error 404", func() { l.offers = nil }},
+		{"no tool", goodKey, "the model answered without the tool", func() {
+			l.offers = map[string]string{all + "/messages": `{}`, all + "/chat/completions": `{}`, all + "/responses": `{}`}
+		}},
+		{"a small one", goodKey, "must be between 100000 and 10000000 tokens, not 8192", func() { l.offers, l.listed = works(), `{"data":[{"id":"@preset/other","context_length":8192}]}` }},
+		{"another key", "sk-or-v1-another-0123456789abcdef", "OpenRouter does not accept this key. Nothing changed", func() {}},
+		{"offline", goodKey, "could not reach OpenRouter to look up the preset @preset/other", func() { l.env["KINGO_PROVIDER_URL"] = "http://127.0.0.1:1" }},
+	} {
+		c.change()
+		if r := l.run(c.key+"\n", "keys", "add", "second", "--model", "@preset/other"); r.code != 1 || !strings.Contains(r.err, c.want) || !strings.Contains(r.err, "Nothing changed") {
+			t.Errorf("%s: %d %s %s", c.what, r.code, r.out, r.err)
+		}
+		if r := l.run("", "keys"); strings.Contains(r.out, "second") {
+			t.Errorf("%s: kp kept the key\n%s", c.what, r.out)
+		}
+		if c.key == goodKey {
+			if r := l.run("", "keys", "model", "my own", "@preset/other"); r.code != 1 || !strings.Contains(r.err, c.want) || choices(t, l)["my-own"] != was {
+				t.Errorf("%s, kp keys model: %d %s", c.what, r.code, r.err)
+			}
+		}
+	}
+	if r := l.run("", "keys", "model", "my own", "@preset/"); r.code != 2 {
+		t.Errorf("no name: %d %s", r.code, r.err)
+	}
+}
+
 // startEnv starts Claude Code in dir and returns its environment and
 // settings.
 func startEnv(t *testing.T, l *laptop, dir string) (string, map[string]any) {
@@ -702,6 +784,16 @@ func TestCourseBuildChecksTheModel(t *testing.T) {
 	if r := l.run("", "course", "build", dir); r.code != 1 || !strings.Contains(r.err, "which did not answer") {
 		t.Errorf("changed, offline: %d %q", r.code, r.err)
 	}
+	// a preset, which only a key of its account sees (TestPreset)
+	l.models = "http://127.0.0.1:1/none"
+	preset := `openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }`
+	setKeyLine(t, dir, strings.Replace(gptLine, "131072", "100000", 1), preset)
+	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "! kp course build cannot look up the preset @preset/my-class without a key.") ||
+		!strings.Contains(r.out, "kp keys model <name> @preset/my-class --context 200000\n") {
+		t.Errorf("a preset: %d %q %q", r.code, r.out, r.err)
+	}
+	setKeyLine(t, dir, preset, strings.Replace(gptLine, "131072", "100000", 1))
+	setVersion(t, dir, "1.3.0", "Back.")
 	// whether a provider keeps what it gets is no longer the build's
 	// (Frank, 12 Dec 2026: "Auch bei OpenRouter weg")
 	l.models = ""

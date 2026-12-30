@@ -466,6 +466,10 @@ func (a *App) checkCourseModel(ctx context.Context, want keys.Model, last *cours
 	if want.ID == "" || last != nil && last.Model == want.ID && last.Context == want.Context {
 		return nil
 	}
+	if keys.IsPreset(want.ID) { // only a key of its account sees it, and the build has none
+		fmt.Fprintf(a.Out, "! kp course build cannot look up the preset %s without a key. To try it, give it to a key of your own from the same account: kp keys model <name> %s --context %d\n", want.ID, want.ID, want.Context)
+		return nil
+	}
 	m, err := a.lookUpModel(ctx, want.ID, "kp course build looks it up at OpenRouter, which did not answer. Try again when this computer is online")
 	switch {
 	case err != nil:
