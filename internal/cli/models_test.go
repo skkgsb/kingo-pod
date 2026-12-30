@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -310,6 +311,32 @@ func TestKeysModelRefuses(t *testing.T) {
 	}
 }
 
+// naming is answer with the name of the model that took the request, as
+// OpenRouter's answers have it; for a preset, the model behind it.
+func naming(model, answer string) string {
+	return `{"model":` + strconv.Quote(model) + "," + answer[1:]
+}
+
+// A key that replaces one while OpenRouter is out of reach: kp cannot try
+// the preset with it, and no longer names the model that the preset took
+// with the key that is gone (review of 30 Dec 2026).
+func TestPresetWithAKeyReplacedOffline(t *testing.T) {
+	const preset = "@preset/my-class"
+	l := newLaptop(t)
+	if r := l.run(goodKey+"\n", "keys", "add", "my own"); r.code != 0 {
+		t.Fatalf("add: %d %s %s", r.code, r.out, r.err)
+	}
+	keys.ChangeChoices(l.places.ModelsFile(), l.places.ModelsLock(), func(c keys.Choices) {
+		c["my-own"] = keys.Model{ID: preset, Context: 120000, Answered: "z-ai/glm-5.3-flash"}
+	})
+	l.srv.Close()
+	r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace")
+	if r.code != 0 || !strings.Contains(r.out, "could not reach OpenRouter") || !strings.Contains(r.out, "  It keeps its model, "+preset+".\n") ||
+		strings.Contains(r.out, "kingo-pod asks") || choices(t, l)["my-own"] != (keys.Model{ID: preset, Context: 120000}) {
+		t.Errorf("%d %s %s %+v", r.code, r.out, r.err, choices(t, l)["my-own"])
+	}
+}
+
 // atOpenRouter is what OpenRouter's three APIs answer (l.offers, l.status).
 func atOpenRouter[T any](messages, chat, responses T) map[string]T {
 	const at = "/openrouter.ai/api/v1"
@@ -358,6 +385,41 @@ func TestPreset(t *testing.T) {
 		!strings.Contains(r.out, "✓ With your key \"my own\", the agents take the model "+preset+" now, in every project.\n  They compact a session at 120000 tokens.\n") {
 		t.Errorf("--context: %d %s %s", r.code, r.out, r.err)
 	}
+	// the model behind it (Frank's hand test, 30 Dec 2026: "ich kann aber
+	// nicht herausfinden, welches model verwendet wird"): OpenRouter names
+	// in each answer the one the preset took, and kp says it and keeps it
+	// for kp keys; an answer that only repeats the preset, or holds
+	// something that is no model's ID, says nothing
+	named := func(model string) map[string]string {
+		return atOpenRouter(naming(model, usedMessages), naming(model, usedChat), naming(preset, usedResponses))
+	}
+	l.offers = named("z-ai/glm-5.3-flash")
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
+		!strings.Contains(r.out, "✓ It did.\n  The preset took the model z-ai/glm-5.3-flash this time.\n") ||
+		!strings.Contains(r.out, "  kingo-pod cannot read the preset itself: it may take another model the next time, and kingo-pod does not know whether its providers keep what your agent sends.\n") ||
+		strings.Contains(r.out, "cannot see which models") {
+		t.Errorf("the model that answered: %d %s %s", r.code, r.out, r.err)
+	}
+	if c := choices(t, l)["my-own"]; c != (keys.Model{ID: preset, Context: 120000, Answered: "z-ai/glm-5.3-flash"}) {
+		t.Errorf("chosen %+v", c)
+	}
+	if r := l.run("", "keys"); !strings.Contains(r.out, "model "+preset+", z-ai/glm-5.3-flash when kingo-pod tried it · ") {
+		t.Errorf("kp keys:\n%s", r.out)
+	}
+	if label := keyActions(keyModel{Model: choices(t, l)["my-own"], From: fromChoice})[1].label; label != "Choose its model (now "+preset+", z-ai/glm-5.3-flash when kingo-pod tried it)" {
+		t.Errorf("the menu: %q", label)
+	}
+	l.offers["/openrouter.ai/api/v1/chat/completions"] = naming("openai/gpt-oss-20b", usedChat)
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 ||
+		!strings.Contains(r.out, "  The preset took the models openai/gpt-oss-20b and z-ai/glm-5.3-flash this time.\n") {
+		t.Errorf("two models: %d %s %s", r.code, r.out, r.err)
+	}
+	l.offers = named("\x1b[31mred\nand a line")
+	if r := l.run("", "keys", "model", "my own", preset, "--context", "120000"); r.code != 0 || strings.Contains(r.out, "The preset took") || strings.Contains(r.out, "red") ||
+		!strings.Contains(r.out, "cannot see which models and providers the preset takes") || choices(t, l)["my-own"].Answered != "" {
+		t.Errorf("an answer that names no model: %d %q %s", r.code, r.out, r.err)
+	}
+	l.offers = works()
 	was := choices(t, l)["my-own"]
 	if was.Context != 120000 {
 		t.Errorf("chosen %+v", was)
@@ -375,11 +437,34 @@ func TestPreset(t *testing.T) {
 	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "  It keeps its model, "+preset+".\nkingo-pod asks "+preset+" to use a tool") || strings.Contains(r.out, "Or choose another") {
 		t.Errorf("replace: %d %s %s", r.code, r.out, r.err)
 	}
+	// kp keys names what the new key's try took, and nothing once the try
+	// of a new key fails: the name of before came from the key that is gone
+	// (code review, 30 Dec 2026)
 	before := l.offers
+	l.offers = named("openai/gpt-oss-20b")
+	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "✓ It did.\n  The preset took the model openai/gpt-oss-20b this time.\n") ||
+		choices(t, l)["my-own"] != (keys.Model{ID: preset, Context: 120000, Answered: "openai/gpt-oss-20b"}) {
+		t.Errorf("replace, the model that answered: %d %s %+v", r.code, r.out, choices(t, l)["my-own"])
+	}
 	l.offers = nil
 	if r := l.run(goodKey+"\n", "keys", "add", "my own", "--replace"); r.code != 0 || !strings.Contains(r.out, "! The agents cannot work with "+preset+" and this key: ") ||
-		!strings.Contains(r.out, "that keeps the preset. Or choose another model: kp keys model \"my own\" <ID>\n") || strings.Contains(r.out, "Nothing changed") {
-		t.Errorf("replace with another account's: %d %s %s", r.code, r.out, r.err)
+		!strings.Contains(r.out, "that keeps the preset. Or choose another model: kp keys model \"my own\" <ID>\n") || strings.Contains(r.out, "Nothing changed") ||
+		strings.Contains(r.out, "when kingo-pod tried it") || choices(t, l)["my-own"] != was {
+		t.Errorf("replace with another account's: %d %s %s %+v", r.code, r.out, r.err, choices(t, l)["my-own"])
+	}
+	l.offers = before
+
+	// a preset left behind under a name without a key: a new key of that
+	// name has no model, so kp neither tries the preset nor writes it down
+	keys.ChangeChoices(l.places.ModelsFile(), l.places.ModelsLock(), func(c keys.Choices) {
+		c["left"] = keys.Model{ID: preset, Context: 120000}
+	})
+	l.offers = named("openai/gpt-oss-20b")
+	if r := l.run(goodKey+"\n", "keys", "add", "left"); r.code != 0 || strings.Contains(r.out, "kingo-pod asks") || choices(t, l)["left"] != (keys.Model{}) {
+		t.Errorf("a preset left behind: %d %s %+v", r.code, r.out, choices(t, l)["left"])
+	}
+	if r := l.run("", "keys", "remove", "left", "--yes"); r.code != 0 {
+		t.Errorf("remove: %d %s", r.code, r.err)
 	}
 	l.offers = before
 
@@ -702,8 +787,11 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 		}
 	}
 	l.status = nil
-	l.offers = atOpenRouter(usedMessages, usedChat, usedResponses)
-	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") {
+	// of the model that answered, kp says nothing for a course's preset: it
+	// keeps none, and kp keys shows the course's line (code review, 30 Dec 2026)
+	l.offers = atOpenRouter(naming("z-ai/glm-5.3-flash", usedMessages), usedChat, usedResponses)
+	if r := l.run(goodKey+"\n", "keys", "add", "OpenRouter ai-mba-2027 key", "--replace"); r.code != 0 || !strings.Contains(r.out, "kingo-pod asks @preset/my-class to use a tool, as the agents do. This may take a minute …\n✓ It did.\n") ||
+		strings.Contains(r.out, "The preset took") || len(choices(t, l)) != 0 {
 		t.Errorf("the course's: %d %s %s", r.code, r.out, r.err)
 	}
 
@@ -711,7 +799,8 @@ func TestCourseKeyTriesThePreset(t *testing.T) {
 	dir := filepath.Join(l.places.Home, "courses", "ai-mba-2027")
 	setKeyLine(t, dir, presetLine, `openrouter = { for = ["agents"], model = "@preset/my-class", context = 200000 }`)
 	setVersion(t, dir, "1.1.0", "A larger context.")
-	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod tries the course's preset with your key \"OpenRouter ai-mba-2027 key\".\n") || !strings.Contains(r.out, "✓ It did.\n") {
+	if r := l.run("", "course", "build", dir); r.code != 0 || !strings.Contains(r.out, "kingo-pod tries the course's preset with your key \"OpenRouter ai-mba-2027 key\".\n") || !strings.Contains(r.out, "✓ It did.\n") ||
+		strings.Contains(r.out, "The preset took") {
 		t.Errorf("build: %d %s %s", r.code, r.out, r.err)
 	}
 	l.offers = nil

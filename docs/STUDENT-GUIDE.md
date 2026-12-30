@@ -877,7 +877,9 @@ OpenRouter account, which says which model answers. You make one on
 `@preset/`: `kp keys model "my own OpenRouter key" @preset/my-class`.
 The key must come from the account or the organization that keeps the
 preset. kingo-pod tries the preset once before it takes it, which costs a
-little.
+little. It says which model answered, and `kp keys` shows that model beside
+the preset. The preset may take another model later:
+<https://openrouter.ai/activity> shows the model of each request.
 
 kingo-pod checks that the agents can work with the model, and asks which of
 your projects should use the new key. For the course's project, run

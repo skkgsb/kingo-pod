@@ -353,10 +353,10 @@ func TestLookUpModel(t *testing.T) {
 	look := func(path, id string) (Model, error) { return LookUpModel(ctx, srv.Client(), srv.URL+path, id) }
 
 	// the smaller context of the two; a name, else the ID; no endpoints named: no check
-	if m, err := look("/", "openai/gpt-oss-20b"); err != nil || m != (Model{"openai/gpt-oss-20b", "OpenAI: gpt-oss-20b", 120000}) {
+	if m, err := look("/", "openai/gpt-oss-20b"); err != nil || m != (Model{ID: "openai/gpt-oss-20b", Name: "OpenAI: gpt-oss-20b", Context: 120000}) {
 		t.Errorf("%+v %v", m, err)
 	}
-	if m, err := look("/", "openai/gpt-oss-120b"); err != nil || m != (Model{"openai/gpt-oss-120b", "openai/gpt-oss-120b", 131072}) {
+	if m, err := look("/", "openai/gpt-oss-120b"); err != nil || m != (Model{ID: "openai/gpt-oss-120b", Name: "openai/gpt-oss-120b", Context: 131072}) {
 		t.Errorf("%+v %v", m, err)
 	}
 	for id, want := range map[string]string{
@@ -402,7 +402,7 @@ func TestChoices(t *testing.T) {
 	if c, err := loadChoices(path); err != nil || len(c) != 0 {
 		t.Fatalf("no file: %v %v", c, err)
 	}
-	gpt := Model{"openai/gpt-oss-20b", "OpenAI: gpt-oss-20b", 131072}
+	gpt := Model{ID: "openai/gpt-oss-20b", Name: "OpenAI: gpt-oss-20b", Context: 131072}
 	if err := ChangeChoices(path, lock, func(c Choices) { c["my-own"] = gpt; c["other"] = gpt }); err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func loadChoices(path string) (Choices, error) {
 func TestOwnProviders(t *testing.T) {
 	dir := t.TempDir()
 	path, lock := filepath.Join(dir, "models.toml"), filepath.Join(dir, "models.lock")
-	gpt := Model{"openai/gpt-oss-20b", "OpenAI: gpt-oss-20b", 131072}
+	gpt := Model{ID: "openai/gpt-oss-20b", Name: "OpenAI: gpt-oss-20b", Context: 131072}
 	ds := OwnProvider{Model: "deepseek-chat", Context: 131072, Address: map[string]string{"anthropic": "https://api.deepseek.com/anthropic", "openai-chat": "https://api.deepseek.com/v1"}}
 	if err := ChangeModels(path, lock, func(f *ModelsFile) { f.Providers["my-deepseek-key"] = ds }); err != nil {
 		t.Fatal(err)

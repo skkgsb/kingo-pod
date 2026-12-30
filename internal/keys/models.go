@@ -93,6 +93,10 @@ type Model struct {
 	// Context is where the agents compact a session: what the model
 	// holds, or fewer, as the course or the student chose (part 8c)
 	Context int `toml:"context"`
+	// Answered is the model that answered when kp tried a preset
+	// (TryTool), as kp keys shows it beside the preset; "" for a model,
+	// and for a preset whose answers named none
+	Answered string `toml:"answered,omitempty"`
 }
 
 // Check says whether m can be a model of the agents: an ID as OpenRouter

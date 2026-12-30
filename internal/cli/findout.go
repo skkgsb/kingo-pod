@@ -314,7 +314,8 @@ func labels(cs []choice) string {
 // them it did not: a model server may list a model and offer an API, and
 // yet refuse tools (keys.TryTool). The key stays either way.
 func (a *App) tryTools(ctx context.Context, value string, p provider.Provider, model string) {
-	a.sayTools(a.askTools(ctx, value, p, model))
+	_, errs := a.askTools(ctx, value, p, model)
+	a.sayTools(errs)
 }
 
 // noAnswer is keys.ErrOffline in askTools' words.
@@ -324,17 +325,18 @@ func (noAnswer) Error() string { return "no answer came within a minute" }
 func (noAnswer) Unwrap() error { return keys.ErrOffline }
 
 // askTools is the question of tryTools: an error for each of
-// provider.APIs, nil where the model used the tool or p has no such API.
-func (a *App) askTools(ctx context.Context, value string, p provider.Provider, model string) []error {
+// provider.APIs, nil where the model used the tool or p has no such API,
+// and the model each answer names (keys.TryTool).
+func (a *App) askTools(ctx context.Context, value string, p provider.Provider, model string) (answered []string, errs []error) {
 	fmt.Fprintf(a.Out, "kingo-pod asks %s to use a tool, as the agents do. This may take a minute …\n", model)
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	errs := make([]error, len(provider.APIs))
+	answered, errs = make([]string, len(provider.APIs)), make([]error, len(provider.APIs))
 	var wg sync.WaitGroup
 	for i, api := range provider.APIs {
 		if p.Speaks(api) {
 			wg.Go(func() {
-				errs[i] = keys.TryTool(ctx, a.HTTP, api, a.providerURL(p.Base(api)+api.Path()), value, model)
+				answered[i], errs[i] = keys.TryTool(ctx, a.HTTP, api, a.providerURL(p.Base(api)+api.Path()), value, model)
 				if errors.Is(errs[i], keys.ErrOffline) {
 					errs[i] = noAnswer{}
 				}
@@ -342,7 +344,7 @@ func (a *App) askTools(ctx context.Context, value string, p provider.Provider, m
 		}
 	}
 	wg.Wait()
-	return errs
+	return answered, errs
 }
 
 // sayTools says for which APIs the model did not use the tool (askTools).

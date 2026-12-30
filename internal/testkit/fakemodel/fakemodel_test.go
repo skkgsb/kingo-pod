@@ -182,7 +182,7 @@ func TestTrial(t *testing.T) {
 	srv := httptest.NewServer(&Server{Probe: "echo hi"})
 	defer srv.Close()
 	for _, api := range provider.APIs {
-		if err := keys.TryTool(context.Background(), srv.Client(), api, srv.URL+api.Path(), "real-key", "@preset/my-class"); err != nil {
+		if _, err := keys.TryTool(context.Background(), srv.Client(), api, srv.URL+api.Path(), "real-key", "@preset/my-class"); err != nil {
 			t.Errorf("%s: %v", api, err)
 		}
 	}
