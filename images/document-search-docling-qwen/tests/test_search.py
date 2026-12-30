@@ -398,6 +398,31 @@ class Search(unittest.TestCase):
         self.settle()
         self.assertEqual(len(re.findall(r"^\[\d+\] ", self.ask("lamp", results=50), re.M)), 50)
 
+    def test_long_tables(self):
+        """Pages with hundreds of passages that fit do not take the place of
+        other documents."""
+        self.put("Stock.pdf", ["".join(f"lamp {k} of shelf {n}\n" for k in range(20000)) for n in range(3)])
+        for n in range(5):
+            self.put(f"Note {n}.md", f"In room {n} there is a lamp, " + "and it stays there until the end of the term, " * 9)
+        self.settle()
+        self.assertEqual(len(re.findall(r"^\[\d\] ", self.ask("lamp"), re.M)), 8)
+
+    def test_a_long_list_with_a_long_table(self):
+        """read cannot give all of such a page, so its passage comes along."""
+        self.put("Stock.pdf", ["".join("the lamp\n" if k == 9000 else f"chair {k} of the hall\n" for k in range(20000))])
+        self.put("Lamps.pdf", [f"lamp {n}" for n in range(29)])
+        self.settle()
+        answer = self.ask("lamp", results=30)
+        self.assertRegex(answer, r"\n\[30\] Chair / Stock.pdf, page 1\n(chair.*\n|…\n)*the lamp\n")
+        self.assertIn("More pages", answer)
+
+    def test_a_long_list_with_copies(self):
+        """Each page is there three times, and still 50 come."""
+        for copy in "abc":
+            self.put(f"Lamps {copy}.pdf", ["lamp" + " bulb" * n for n in range(60)])
+        self.settle()
+        self.assertEqual(len(re.findall(r"^\[\d+\] ", self.ask("lamp", results=50), re.M)), 50)
+
     def test_a_damaged_index(self):
         """It is made anew, and the other folders do not wait for it."""
         self.put("open.md", "The guests park in lot C")

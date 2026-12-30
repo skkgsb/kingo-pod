@@ -166,8 +166,9 @@ try:
     for file, page, heading in (("Lease.tif", 1, "Lease of the copy machine"), ("Lease.tif", 2, "Costs"), ("출장 안내.pdf", 2, "신청과 정산")):
         answer = call("chair-token", "read", file=file, pages=str(page))
         ok(f"the heading of a scan: {heading}", f"## {heading}\n" in answer, answer)
-    answer = call("chair-token", "read", file="Notice.pdf")
-    ok("a page with text and a picture of text: each once", all(answer.count(x) == 1 for x in ("Notice of the office", "letter of the repair company", "Repair of the elevator", "14 July")), answer)
+    for file, texts in (("Notice.pdf", ("Notice of the office", "letter of the repair company")), ("Notes.pdf", ("Our notes", "for the key", "third floor", "every door")), ("Poster.pdf", ("The house in numbers", "four floors"))):
+        answer = call("chair-token", "read", file=file)
+        ok(f"text and a picture of text in one page, each once: {file}", all(answer.count(x) == 1 for x in (*texts, "Repair of the elevator", "14 July from 9:00 to 12:00", "behind the office")), answer)
     ok("read takes a name as search writes it", "KTX" in call("both-token", "read", file="Chair / rules/Travel rules 2026.pdf"))
     answer = call("chair-token", "search", query="anything")
     ok("it says what is not in the index", all(x in answer for x in (".hwp 1", "broken.pdf (it is not a PDF", "Locked.pdf (it needs a password")), answer[-600:])

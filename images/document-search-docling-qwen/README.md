@@ -46,11 +46,9 @@ kp: `podman exec … python -m search.status`.
 - **`reader.py` runs Docling in a process of its own,** which ends after a
   minute without work. A document that breaks it, takes too long or takes too
   much memory costs that process, and the pages it could not read are named.
-  Its table `KINDS` says which kinds of documents there are. RapidOCR gets
-  the whole page as soon as a part of it has no text of its own: block by
-  block, as Docling does it, headings lost letters. In Korean scans the words
-  often run together (54 of 100 are apart as they should be); 97 of 100
-  letters are right.
+  Its table `KINDS` says which kinds of documents there are. In Korean scans
+  the words often run together (59 of 100 are apart as they should be); 97 of
+  100 letters are right.
 - **`store.py` puts each page into the index on its own,** cut into passages of
   at most 450 tokens. With whole documents the passage that was found began on
   the right page in only 55 of 100 questions.
@@ -62,7 +60,8 @@ kp: `podman exec … python -m search.status`.
   characters are words of their own in the index, so that 월세 is found in
   월세는.
 - **An agent chooses how many hits it gets:** 8 if it does not say, at most 50.
-  The first 20 come with their passage, the others as a file and a page: 20
+  The first 20 come with their passage, the others as a file and a page
+  (with the passage too, if the page is too long for `read`): 20
   passages are about 12,000 tokens, and Claude Code puts an answer of more than
   25,000 into a file.
 - **`server.py` says what is missing:** documents that wait, folders that cannot

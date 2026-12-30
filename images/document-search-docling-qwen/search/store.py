@@ -140,19 +140,20 @@ class Store:
             db.execute("DELETE FROM files WHERE live = 1 AND id != ? AND name = (SELECT name FROM files WHERE id = ?)", (file, file))
             db.execute("UPDATE files SET state = ?, note = ?, live = 1 WHERE id = ?", (state, note, file))
 
-    # ---- searching: (rank, page, start, stop) of passages, the best first
+    # ---- searching: (rank, page, start, stop) of passages, the best first,
+    # until so many pages have one
 
-    def by_meaning(self, db, question, limit):
+    def by_meaning(self, db, question, pages):
         places, all = self.vectors(db)
         if not places:
             return []
         close = np.concatenate([all[i : i + 4096].astype(np.float32) @ question for i in range(0, len(all), 4096)])
-        return [(-float(close[i]), *places[i]) for i in np.argsort(-close)[:limit]]
+        return until(pages, ((-float(close[i]), *places[i]) for i in np.argsort(-close)))
 
-    def by_word(self, db, word, limit):
+    def by_word(self, db, word, pages):
         query = T.match(word)
-        return db.execute(f"SELECT bm25(words, 2.0, 1.0) AS r, s.page, s.start, s.stop FROM words JOIN passages s ON s.id = words.rowid {SHOWN}"
-            " WHERE words MATCH ? ORDER BY r LIMIT ?", (query, limit)).fetchall() if query else []
+        return until(pages, db.execute(f"SELECT bm25(words, 2.0, 1.0) AS r, s.page, s.start, s.stop FROM words JOIN passages s ON s.id = words.rowid {SHOWN}"
+            " WHERE words MATCH ? ORDER BY r", (query,))) if query else []
 
     def vectors(self, db):
         """The passages that are searched: their places and vectors."""
@@ -170,6 +171,17 @@ class Store:
 
     def close(self):
         self.db.close()
+
+
+def until(pages, rows):
+    """The rows of searching up to so many pages. Not so many rows: a long
+    table has hundreds, and would take the place of other documents."""
+    seen = set()
+    for row in rows:
+        seen.add(row[1])
+        if len(seen) > pages:
+            return
+        yield row
 
 
 def passages(embedder, title, body):

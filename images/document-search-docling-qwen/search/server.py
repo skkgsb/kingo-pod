@@ -92,10 +92,15 @@ def find(chosen, query, results):
     hits = search(chosen, embedder, query, max(1, min(results, MOST)))
     if not hits:
         return "Nothing was found." + missing(chosen)
-    heads = [f"[{n}] {where(h.folder, h.file, h.unit, h.number)}" + (f"\n(the same page is in: {some(h.also)})" if h.also else "") for n, h in enumerate(hits, 1)]
-    out = ["The passages that come closest. They need not hold the answer.", *(f"{head}\n{h.text}" for head, h in zip(heads[:WHOLE], hits))]
-    if heads[WHOLE:]:
-        out.append("More pages, without their passages (read gives the text):\n" + "\n".join(heads[WHOLE:]))
+    out, more = ["The passages that come closest. They need not hold the answer."], []
+    for n, h in enumerate(hits, 1):
+        head = f"[{n}] {where(h.folder, h.file, h.unit, h.number)}" + (f"\n(the same page is in: {some(h.also)})" if h.also else "")
+        if n <= WHOLE or h.size > LONG:  # read does not give all of such a page
+            out.append(f"{head}\n{h.text}")
+        else:
+            more.append(head)
+    if more:
+        out.append("More pages, without their passages (read gives the text):\n" + "\n".join(more))
     return "\n\n".join(out) + missing(chosen)
 
 

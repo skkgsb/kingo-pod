@@ -28,14 +28,18 @@ course.mkdir(parents=True, exist_ok=True)
 pdfmetrics.registerFont(TTFont("Nanum", FONT))
 
 
-def pdf(name, pages, password=None):
-    c = canvas.Canvas(str(out / name), pagesize=A4, encrypt=password)
+def pdf(name, pages, password=None, size=A4, image=None, at=()):
+    """image: a picture in each page, at (x, y, width)."""
+    c = canvas.Canvas(str(out / name), pagesize=size, encrypt=password)
     for lines in pages:
         y = 780
         for i, line in enumerate(lines):
             c.setFont("Nanum", 18 if i == 0 else 11)
             c.drawString(60, y, line)
             y -= 34 if i == 0 else 19
+        if image:
+            x, y, width = at
+            c.drawImage(ImageReader(image), x, y, width, width * image.height / image.width)
         c.showPage()
     c.save()
 
@@ -83,15 +87,12 @@ pdf("Archive.pdf", [
     ["The archive of the school", "The archive is on the first floor behind the copy machine, and", "it is open on Tuesdays from nine to eleven. The keys are kept by the"],
     ["secretary of the dean, in the red cabinet next to the window, and", "a second pair is with the guard at the main gate."],
 ])
-# real text, and a picture of a letter in the same page
-c = canvas.Canvas(str(out / "Notice.pdf"), pagesize=A4)
-c.setFont("Nanum", 18)
-c.drawString(60, 780, "Notice of the office")
-c.setFont("Nanum", 11)
-c.drawString(60, 746, "The picture shows the letter of the repair company.")
+# real text and a picture of text in one page: below it, beside it, and small
+# in the page of a poster (A0)
 letter = picture(["Repair of the elevator", "The elevator stands still on 14 July from 9:00 to 12:00.", "Please take the stairs behind the office."]).crop((0, 100, 1654, 500))
-c.drawImage(ImageReader(letter), 60, 560, 475, 475 * 400 / 1654)
-c.save()
+pdf("Notice.pdf", [["Notice of the office", "The picture shows the letter of the repair company."]], image=letter, at=(60, 560, 475))
+pdf("Notes.pdf", [["Our notes", "Ask the porter for the key.", "Tell the third floor in time.", "Put a sign on every door."]], image=letter, at=(260, 700, 320))
+pdf("Poster.pdf", [["The house in numbers", "It has four floors and one elevator."]], size=(2384, 3370), image=letter, at=(1500, 2500, 500))
 pdf("Lab safety.pdf", [["Lab safety", "Wear glasses at all times.", "Food is not allowed in the lab.", "The next extinguisher hangs beside the door."]])
 pdf("장학금 규정.pdf", [["장학금 규정", "성적 장학금은 평점 3.8 이상인 학생에게 지급됩니다.", "신청 기간은 매년 2월과 8월입니다."]])
 

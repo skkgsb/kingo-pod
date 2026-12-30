@@ -7,8 +7,7 @@ from typing import NamedTuple
 
 from .text import words
 
-PAGES = 50  # of each list
-PASSAGES = 200  # that they come from, and more for a long list: a page has up to 16
+PAGES = 50  # of each list, and more for a long one: copies of a page count as one
 
 
 class Hit(NamedTuple):
@@ -17,6 +16,7 @@ class Hit(NamedTuple):
     unit: str
     number: int
     text: str
+    size: int  # of the page, in characters
     also: list  # other documents with the very same page
 
 
@@ -28,12 +28,12 @@ def search(places, embedder, question, limit):
     vector = embedder.question(question)
     asked = words(question)
     dbs = [store.open() for _, store in places]
-    most = max(PASSAGES, 20 * limit)
+    most = max(PAGES, 3 * limit)
 
     def ranked(rows):
         """The passages of all folders, the best first: (folder, page), place."""
         found = sorted((rank, i, page, *place) for i, (_, store) in enumerate(places) for rank, page, *place in rows(store, dbs[i]))
-        return [((i, page), tuple(place)) for _, i, page, *place in found[:most]]
+        return [((i, page), tuple(place)) for _, i, page, *place in found]
 
     try:
         meaning = {}  # page -> its best passage
@@ -46,9 +46,9 @@ def search(places, embedder, question, limit):
             passages = ranked(lambda store, db: store.by_word(db, word, most))
             for page, place in passages:
                 has[page][place] += 1
-            for n, page in enumerate(list(dict.fromkeys(page for page, _ in passages))[:PAGES]):
+            for n, page in enumerate(list(dict.fromkeys(page for page, _ in passages))[:most]):
                 points[page] += 1 / (61 + n)
-        lists = [list(meaning)[:PAGES], [page for page, _ in points.most_common()]]
+        lists = [list(meaning)[:most], [page for page, _ in points.most_common()]]
         if len(question.split()) == len(asked) <= 3:
             lists.reverse()
 
@@ -68,7 +68,7 @@ def search(places, embedder, question, limit):
             # apart in a long page: both are shown
             spans = [meaning[i, page]] if (i, page) in meaning else []
             spans += [place for place, _ in has[i, page].most_common(1)]
-            hits[same] = Hit(places[i][0], file, unit, number, shown(body, spans), [])
+            hits[same] = Hit(places[i][0], file, unit, number, shown(body, spans), len(body), [])
         return list(hits.values())
     finally:
         for db in dbs:
