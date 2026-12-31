@@ -43,46 +43,71 @@ func notReached(address string, err error) string {
 	return fmt.Sprintf("the document search at %s does not answer: %v. It may answer only in its own network, or over a VPN", address, err)
 }
 
-// searchAtKey is the key for the search at address: this project's, else
-// another project's of l, so that nobody pastes it twice.
-func searchAtKey(l *project.List, f *keys.File, p *project.Project, address string) (keys.Key, bool) {
-	of := func(p *project.Project) (keys.Key, bool) {
-		i := slices.IndexFunc(p.SearchAt, func(s project.SearchAt) bool { return s.Address == address })
-		if i < 0 {
-			return keys.Key{}, false
-		}
-		k, ok := f.Find(p.SearchAt[i].Key)
-		return k, ok && k.Kind == search.KeyKind
-	}
-	if k, ok := of(p); ok {
-		return k, true
-	}
-	for i := range l.Projects {
-		if k, ok := of(&l.Projects[i]); ok {
-			return k, true
-		}
-	}
-	return keys.Key{}, false
-}
-
 // searchKeyName is the name of a new key for the search at address:
 // "search at team", with a number when a key has it.
 func searchKeyName(f *keys.File, address string) string {
-	base := "search at " + search.Label(address)
-	name := base
-	for n := 2; ; n++ {
-		if _, taken := f.Find(name); !taken {
-			return name
-		}
-		name = fmt.Sprintf("%s %d", base, n)
+	return freeName(f, "search at "+search.Label(address))
+}
+
+// newSearchKey asks for the key of the search at address and keeps it
+// under name, once the search took it. A key that is for a provider, by its
+// beginning, never leaves the laptop: a slip of the paste.
+func (a *App) newSearchKey(ctx context.Context, address, name string, existed bool) error {
+	value, err := a.askSecret(fmt.Sprintf("Paste your search key for %s, then press Enter. The key stays hidden on the screen.", address))
+	if err != nil {
+		return err
 	}
+	k := keys.Key{Name: name, Kind: keys.SearchKind(address), Value: strings.TrimSpace(value), Added: a.Now()}
+	if k.Value == "" {
+		return errors.New("you gave no key. Nothing changed")
+	}
+	if err := (&keys.File{}).Accepts(k); err != nil {
+		return fmt.Errorf("%w. Nothing changed", err)
+	}
+	switch err := a.askSearchAt(ctx, address, k.Value, 2*searchAtWait); {
+	case errors.Is(err, search.ErrKey):
+		return fmt.Errorf("the search at %s does not take this key. Copy the whole key and try again, or ask the person who runs the search for a new one. Nothing changed", address)
+	case err != nil:
+		return fmt.Errorf("%s. Nothing changed", notReached(address, err))
+	}
+	f, checks, err := a.keysAgain(name, existed)
+	if err != nil {
+		return err
+	}
+	if err := f.Put(k); err != nil {
+		return err
+	}
+	if err := f.Save(a.Places.KeysFile()); err != nil {
+		return err
+	}
+	delete(checks, k.ID()) // of a key of this name before
+	checks.Save(a.checksFile())
+	if !existed {
+		a.forgetModel(k)
+	}
+	return nil
+}
+
+// replaceSearchKey is kp keys add for old, the key of a document search:
+// the search must take the new one.
+func (a *App) replaceSearchKey(ctx context.Context, old keys.Key, replace bool) error {
+	if !replace {
+		if yes, err := a.confirmReplace(old); err != nil || !yes {
+			return err
+		}
+	}
+	if err := a.newSearchKey(ctx, old.Search(), old.Name, true); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.Out, "✓ kingo-pod saved your key %q. The document search at %s accepts it.\n", old.Name, old.Search())
+	return nil
 }
 
 // addSearchAt lets p's agents ask the document search at want too. It
 // asks for the key once for all projects, and keeps nothing before the
 // search took the key: whether it is there at all, it looks first, so
 // that nobody pastes a key for nothing.
-func (a *App) addSearchAt(ctx context.Context, l *project.List, p *project.Project, want string) error {
+func (a *App) addSearchAt(ctx context.Context, p *project.Project, want string) error {
 	address, err := search.Address(want)
 	if err != nil {
 		return err
@@ -100,7 +125,8 @@ func (a *App) addSearchAt(ctx context.Context, l *project.List, p *project.Proje
 		}
 		return fmt.Errorf("%s. Nothing changed", notReached(address, err))
 	}
-	old, known := searchAtKey(l, f, p, address)
+	old, known := f.ForSearch(address)
+	name, fresh := old.Name, true
 	if known {
 		value, err := a.keyValue(ctx, f, old)
 		if err != nil {
@@ -108,65 +134,41 @@ func (a *App) addSearchAt(ctx context.Context, l *project.List, p *project.Proje
 		}
 		switch err := a.askSearchAt(ctx, address, value, 2*searchAtWait); {
 		case err == nil:
-			return a.keepSearchAt(l, p, address, old, false)
-		case !errors.Is(err, search.ErrKey):
+			fresh = false
+		case errors.Is(err, search.ErrKey):
+			fmt.Fprintf(a.Err, "! The search at %s does not take your key %q any more. Ask the person who runs it for a new one.\n", address, old.Name)
+		default:
 			return fmt.Errorf("%s. Nothing changed", notReached(address, err))
 		}
-		fmt.Fprintf(a.Err, "! The search at %s does not take your key %q any more. Ask the person who runs it for a new one.\n", address, old.Name)
+	} else {
+		name = searchKeyName(f, address)
 	}
-	value, err := a.askSecret(fmt.Sprintf("Paste your search key for %s, then press Enter. The key stays hidden on the screen.", address))
+	if fresh {
+		if err := a.newSearchKey(ctx, address, name, known); err != nil {
+			return err
+		}
+	}
+	// the projects as they are now: another terminal may have changed this
+	// one while the student looked for the key
+	l, err := a.loadProjects()
 	if err != nil {
 		return err
 	}
-	if value = strings.TrimSpace(value); value == "" {
-		return errors.New("you gave no key. Nothing changed")
+	if p = l.ByID(p.ID); p == nil {
+		return errors.New("another kingo-pod removed the project meanwhile. The key stays with your keys")
 	}
-	if err := keys.CheckValue(value); err != nil {
-		return fmt.Errorf("%w. Nothing changed", err)
-	}
-	if err := a.askSearchAt(ctx, address, value, 2*searchAtWait); err != nil {
-		if errors.Is(err, search.ErrKey) {
-			return fmt.Errorf("the search at %s does not take this key. Copy the whole key and try again, or ask the person who runs the search for a new one. Nothing changed", address)
-		}
-		return fmt.Errorf("%s. Nothing changed", notReached(address, err))
-	}
-	// the keys as they are now: the student may have changed one meanwhile
-	if f, _, err = a.loadKeys(); err != nil {
-		return err
-	}
-	k := keys.Key{Name: old.Name, Kind: search.KeyKind, Value: value, Added: a.Now()}
-	if !known {
-		k.Name = searchKeyName(f, address)
-	}
-	if err := f.Put(k); err != nil {
-		return err
-	}
-	if err := f.Save(a.Places.KeysFile()); err != nil {
-		return err
-	}
-	return a.keepSearchAt(l, p, address, k, true)
-}
-
-// keepSearchAt notes the search at address, which takes the key k, in p;
-// fresh: the student gave the key just now.
-func (a *App) keepSearchAt(l *project.List, p *project.Project, address string, k keys.Key, fresh bool) error {
-	s := project.SearchAt{Address: address, Key: k.ID()}
-	i := slices.IndexFunc(p.SearchAt, func(s project.SearchAt) bool { return s.Address == address })
-	if i >= 0 && p.SearchAt[i] == s && !fresh {
+	if there := slices.Contains(p.SearchAt, address); there && !fresh {
 		fmt.Fprintf(a.Out, "The agents of %s ask the document search at %s already.\n", p.Name, address)
 		return nil
-	}
-	if i >= 0 {
-		p.SearchAt[i] = s
-	} else {
-		p.SearchAt = append(p.SearchAt, s)
-	}
-	if err := a.saveProjects(l); err != nil {
-		return err
+	} else if !there {
+		p.SearchAt = append(p.SearchAt, address)
+		if err := a.saveProjects(l); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(a.Out, "✓ The agents of %s ask the document search at %s from their next start.\n", p.Name, address)
 	fmt.Fprintf(a.Out, "  It runs on another computer, so nothing starts for it here. The person who runs it can see what an agent asks. %s\n", searchGoes)
-	fmt.Fprintf(a.Out, "  Its key is with your other keys, as %q. To stop asking there: kp projects search remove %s\n", k.Name, address)
+	fmt.Fprintf(a.Out, "  Its key is with your other keys, as %q. To stop asking there: kp projects search remove %s\n", name, address)
 	return nil
 }
 
@@ -177,94 +179,51 @@ func (a *App) removeSearchAt(l *project.List, p *project.Project, want string) e
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(p.SearchAt, func(s project.SearchAt) bool { return s.Address == address })
+	i := slices.Index(p.SearchAt, address)
 	if i < 0 {
 		return fmt.Errorf("the agents of %s do not ask a document search at %s. Nothing changed", p.Name, address)
 	}
-	key := p.SearchAt[i].Key
 	p.SearchAt = slices.Delete(p.SearchAt, i, i+1)
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ The agents of %s no longer ask the document search at %s, from their next start.\n", p.Name, address)
-	if used := slices.ContainsFunc(l.Projects, func(p project.Project) bool {
-		return slices.ContainsFunc(p.SearchAt, func(s project.SearchAt) bool { return s.Key == key })
-	}); !used {
-		if f, _, err := a.loadKeys(); err == nil {
-			if k, ok := f.Find(key); ok {
-				fmt.Fprintf(a.Out, "  Its key stays with your keys. To remove it too: kp keys remove %q\n", k.Name)
-			}
+	if slices.ContainsFunc(l.Projects, func(p project.Project) bool { return slices.Contains(p.SearchAt, address) }) {
+		return nil
+	}
+	if f, _, err := a.loadKeys(); err == nil {
+		if k, ok := f.ForSearch(address); ok {
+			fmt.Fprintf(a.Out, "  Its key stays with your keys. To remove it too: kp keys remove %q\n", k.Name)
 		}
 	}
 	return nil
 }
 
-// modelKeys are the keys of f that open a model: all but those of
-// document searches, which only kp projects search gives to a project.
-func modelKeys(f *keys.File) []keys.Key {
-	return slices.DeleteFunc(slices.Clone(f.Keys), func(k keys.Key) bool { return k.Kind == search.KeyKind })
-}
-
-// opensAt are the searches that the projects of l ask with the key k.
-func opensAt(l *project.List, k keys.Key) []string {
-	var out []string
-	for _, p := range l.Projects {
-		for _, s := range p.SearchAt {
-			if s.Key == k.ID() && !slices.Contains(out, s.Address) {
-				out = append(out, s.Address)
-			}
-		}
-	}
-	return out
-}
-
-// checkSearchKey says whether the searches of k, a key of a document
-// search, take it; false when one does not.
+// checkSearchKey says whether the document search that k is for takes it;
+// false when it does not.
 func (a *App) checkSearchKey(ctx context.Context, f *keys.File, k keys.Key) bool {
-	l, err := a.loadProjects()
-	if err != nil {
-		fmt.Fprintf(a.Out, "✗ kingo-pod could not check your key %q. The error was: %v.\n", k.Name, err)
-		return false
-	}
-	at := opensAt(l, k)
-	if len(at) == 0 {
-		fmt.Fprintf(a.Out, "· No project uses your key %q for a document search. To remove it: kp keys remove %q\n", k.Name, k.Name)
-		return true
-	}
 	value, err := a.keyValue(ctx, f, k)
 	if err != nil {
 		fmt.Fprintf(a.Out, "✗ kingo-pod could not check your key %q. The error was: %v.\n", k.Name, err)
 		return false
 	}
-	fine := true
-	for _, address := range at {
-		switch err := a.askSearchAt(ctx, address, value, 2*searchAtWait); {
-		case err == nil:
-			fmt.Fprintf(a.Out, "✓ The document search at %s accepts your key %q.\n", address, k.Name)
-		case errors.Is(err, search.ErrKey):
-			fine = false
-			fmt.Fprintf(a.Out, "✗ The document search at %s does not accept your key %q. Ask the person who runs it for a new one, then: kp projects search add %s\n", address, k.Name, address)
-		default:
-			fmt.Fprintf(a.Out, "! %s.\n", upper(notReached(address, err)))
-		}
+	switch err := a.askSearchAt(ctx, k.Search(), value, 2*searchAtWait); {
+	case err == nil:
+		fmt.Fprintf(a.Out, "✓ The document search at %s accepts your key %q.\n", k.Search(), k.Name)
+	case errors.Is(err, search.ErrKey):
+		fmt.Fprintf(a.Out, "✗ The document search at %s does not accept your key %q. Ask the person who runs it for a new one, then: kp keys add %q --replace\n", k.Search(), k.Name, k.Name)
+		return false
+	default:
+		fmt.Fprintf(a.Out, "! %s.\n", upper(notReached(k.Search(), err)))
 	}
-	return fine
-}
-
-// addresses are the document searches elsewhere that p's agents ask.
-func addresses(p *project.Project) []string {
-	var out []string
-	for _, s := range p.SearchAt {
-		out = append(out, s.Address)
-	}
-	return out
+	return true
 }
 
 // saySearchAt says, after a change to the search on this laptop, that p's
 // agents ask others elsewhere all the same.
 func (a *App) saySearchAt(p *project.Project) {
-	if at := addresses(p); len(at) > 0 {
-		fmt.Fprintf(a.Out, "  They still ask the document search at %s. To stop that: kp projects search remove %s\n", andList(at), at[0])
+	if len(p.SearchAt) > 0 {
+		fmt.Fprintf(a.Out, "  They still ask the document search at %s. To stop that: kp projects search remove %s\n", andList(p.SearchAt), p.SearchAt[0])
 	}
 }
 
@@ -284,7 +243,7 @@ func (a *App) searchAtFor(ctx context.Context, p *project.Project) *searchesAt {
 	if len(p.SearchAt) == 0 {
 		return nil
 	}
-	at := addresses(p)
+	at := p.SearchAt
 	s := &searchesAt{tokens: make([]string, len(at)), errs: make([]error, len(at)), testCA: a.Getenv("KINGO_TEST_SEARCH_CA")}
 	for i, name := range search.Servers(at) {
 		s.list = append(s.list, agent.SearchAt{Server: name, Address: at[i]})
@@ -298,8 +257,8 @@ func (a *App) searchAtFor(ctx context.Context, p *project.Project) *searchesAt {
 			s.errs[i] = err
 			continue
 		}
-		k, ok := f.Find(p.SearchAt[i].Key)
-		if !ok || k.Kind != search.KeyKind {
+		k, ok := f.ForSearch(at[i])
+		if !ok {
 			s.errs[i] = fmt.Errorf("there is no key for the document search at %s any more. To give it one: kp projects search add %s %s", at[i], at[i], quoteArg(a.short(p.Dir)))
 			continue
 		}
@@ -309,7 +268,7 @@ func (a *App) searchAtFor(ctx context.Context, p *project.Project) *searchesAt {
 		s.asked.Go(func() {
 			switch err := a.askSearchAt(ctx, at[i], s.tokens[i], searchAtWait); {
 			case errors.Is(err, search.ErrKey):
-				s.errs[i] = fmt.Errorf("the document search at %s does not take your key %q any more. Ask the person who runs it for a new one, then: kp projects search add %s %s", at[i], k.Name, at[i], quoteArg(a.short(p.Dir)))
+				s.errs[i] = fmt.Errorf("the document search at %s does not take your key %q any more. Ask the person who runs it for a new one, then: kp keys add %q --replace", at[i], k.Name, k.Name)
 			case err != nil:
 				s.errs[i] = errors.New(notReached(at[i], err))
 			}
@@ -367,23 +326,25 @@ func (a *App) lookAtSearchAt(ctx context.Context, p *project.Project, wait time.
 	out := make([]string, len(p.SearchAt))
 	f, _, err := a.loadKeys()
 	var wg sync.WaitGroup
-	for i, s := range p.SearchAt {
+	for i, at := range p.SearchAt {
 		wg.Go(func() {
 			k, ok := keys.Key{}, false
 			if err == nil {
-				k, ok = f.Find(s.Key)
+				k, ok = f.ForSearch(at)
+			}
+			if !ok {
+				out[i] = at + " · there is no key for it. To give it one: kp projects search add " + at
+				return
 			}
 			said := "answers"
-			switch err := a.askSearchAt(ctx, s.Address, k.Value, wait); {
-			case !ok || k.Kind != search.KeyKind:
-				said = "its key is gone. To give it one: kp projects search add " + s.Address
+			switch err := a.askSearchAt(ctx, at, k.Value, wait); {
 			case errors.Is(err, search.ErrKey) && k.IsSealed():
 			case errors.Is(err, search.ErrKey):
-				said = "does not take your key any more. With a new one: kp projects search add " + s.Address
+				said = fmt.Sprintf("does not take your key any more. With a new one: kp keys add %q --replace", k.Name)
 			case err != nil:
 				said = "does not answer now. It may answer only in its own network, or over a VPN"
 			}
-			out[i] = s.Address + " · " + said
+			out[i] = at + " · " + said
 		})
 	}
 	wg.Wait()

@@ -510,7 +510,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	}
 	if lk.kcLogin {
 		row("AI", "Claude's models with your own Claude account: kpc takes your login here")
-	} else if len(modelKeys(lk.keys)) > 0 {
+	} else if len(lk.keys.ForModels()) > 0 {
 		switch k := lk.key; {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")

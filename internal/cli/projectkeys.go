@@ -334,7 +334,7 @@ func keyNameWidth(list []keys.Key) int {
 // kind, and, with keys of two kinds the agents can use, say which one they
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
-	mine := modelKeys(f)
+	mine := f.ForModels()
 	if len(mine) == 0 {
 		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil

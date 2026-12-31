@@ -68,7 +68,7 @@ func (a *App) searchCmd() *cobra.Command {
 				return err
 			}
 			if search.IsAddress(args[0]) {
-				return a.addSearchAt(c.Context(), l, p, args[0])
+				return a.addSearchAt(c.Context(), p, args[0])
 			}
 			return a.addSearchFolder(l, p, args[0])
 		},
@@ -471,7 +471,7 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 		folders = searchFolders(p)
 		in = append(in, "search your documents in "+a.searchNames(folders))
 	}
-	at := addresses(p)
+	at := p.SearchAt
 	if len(at) > 0 {
 		in = append(in, "ask the document search at "+andList(at))
 	}
@@ -499,7 +499,7 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 		if want == "" {
 			return errors.New("you gave no address. Nothing changed")
 		}
-		return a.addSearchAt(ctx, l, p, want)
+		return a.addSearchAt(ctx, p, want)
 	case "off":
 		return a.setSearch(ctx, l, p, false)
 	case "memory":

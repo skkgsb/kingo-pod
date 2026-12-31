@@ -787,8 +787,11 @@ there is not a part of kingo-pod yet.
   redirect. Before it asks for the key it looks whether the server
   refuses a request without one.
 - The key lies in `keys.toml` with the student's other keys, and Touch ID
-  guards it with them. `projects.toml` holds the address and the key's
-  name.
+  guards it with them. `keys.toml` names the search's address with the
+  key, and kingo-pod sends the key to that address only, whatever its
+  name is. `projects.toml` holds the address alone. A key that begins like
+  one of a provider, such as OpenRouter's, never leaves the laptop: it
+  was pasted in the wrong place.
 - The key reaches the agent as a variable
   (`KINGO_DOCUMENTS_TOKEN_1`), as the token of the search here does, and
   not as a placeholder like the key for the model. So **an agent can read

@@ -45,7 +45,7 @@ const (
 type teamSearch struct {
 	mu    sync.Mutex
 	calls int      // the questions with the key
-	other []string // requests without it
+	other []string // requests with another key
 }
 
 // questions are how often it was asked with the key.

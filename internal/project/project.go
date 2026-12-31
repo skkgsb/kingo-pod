@@ -28,13 +28,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
-// SearchAt is a document search on another computer: its address
-// (search.Address), and the ID of the key that opens it (keys.toml).
-type SearchAt struct {
-	Address string `toml:"address"`
-	Key     string `toml:"key"`
-}
-
 // Project is one project kingo knows.
 type Project struct {
 	Name  string    `toml:"name"`
@@ -104,10 +97,11 @@ type Project struct {
 	// project's token for the search is made of it (search.Token), so that
 	// off and on again gives a new token.
 	SearchRound int `toml:"search-round,omitempty"`
-	// SearchAt are document searches on other computers that the agents
-	// ask too (Frank, 31 Dec 2026), whether Search is on or off: that one
-	// is the search on this laptop.
-	SearchAt []SearchAt `toml:"search-at,omitempty"`
+	// SearchAt are the addresses of document searches on other computers
+	// that the agents ask too (Frank, 31 Dec 2026), whether Search is on
+	// or off: that one is the search on this laptop. The key for each lies
+	// with the student's keys, by the address (keys.File.ForSearch).
+	SearchAt []string `toml:"search-at,omitempty"`
 	// PermissionsInApps is what the agents may do in the course's apps:
 	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.

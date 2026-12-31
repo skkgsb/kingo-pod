@@ -17,12 +17,10 @@ import (
 // A document search on another computer (Frank, 31 Dec 2026: the search on
 // an office PC, for a team): the same image as the one on this laptop,
 // behind a server with https. A project names its address, and the key
-// that opens it lies with the student's other keys. kingo-pod starts
+// that opens it lies with the student's other keys, by that address
+// (keys.SearchKind). kingo-pod starts
 // nothing for it and mounts nothing: the agents ask it as one more MCP
 // server.
-
-// KeyKind is the kind of a key for a search elsewhere, in keys.toml.
-const KeyKind = "document-search"
 
 // IsAddress reports whether want, as the student typed it for kp projects
 // search add, is an address and not a folder.
@@ -110,7 +108,9 @@ func Ask(ctx context.Context, client *http.Client, url, key string) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Authorization", "Bearer "+key)
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := c.Do(req)
@@ -119,8 +119,10 @@ func Ask(ctx context.Context, client *http.Client, url, key string) error {
 	}
 	defer res.Body.Close()
 	switch {
-	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
+	case res.StatusCode == http.StatusUnauthorized:
 		return ErrKey
+	case res.StatusCode == http.StatusForbidden: // not the search: a server in front of it, for whom it is not open
+		return errors.New("its server refuses this laptop (HTTP 403)")
 	case res.StatusCode != http.StatusOK:
 		return fmt.Errorf("%w (HTTP %d)", ErrNoSearch, res.StatusCode)
 	}

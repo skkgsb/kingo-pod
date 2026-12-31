@@ -58,6 +58,8 @@ func TestAsk(t *testing.T) {
 		switch {
 		case r.URL.Path == "/moved/mcp":
 			http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+		case r.URL.Path == "/fence/mcp":
+			w.WriteHeader(http.StatusForbidden)
 		case r.URL.Path == "/page/mcp":
 			fmt.Fprint(w, "<html>welcome</html>")
 		case r.URL.Path != "/mcp" || r.Method != http.MethodPost:
@@ -84,6 +86,11 @@ func TestAsk(t *testing.T) {
 		if err := ask(path, "good"); !errors.Is(err, ErrNoSearch) {
 			t.Errorf("%s: %v", path, err)
 		}
+	}
+	// a server in front of the search that lets only some networks in says
+	// nothing of the key
+	if err := ask("/fence", "good"); err == nil || errors.Is(err, ErrKey) || !strings.Contains(err.Error(), "refuses this laptop") {
+		t.Errorf("403: %v", err)
 	}
 	if elsewhere != "" {
 		t.Errorf("another server got %q", elsewhere)

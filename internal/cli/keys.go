@@ -16,7 +16,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
-	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -238,6 +237,12 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		return err
 	}
 	old, existed := f.Find(name)
+	if at := old.Search(); at != "" { // the search looks at it, no provider
+		if kind != "" || modelID != "" || tokens != 0 || len(addresses) > 0 {
+			return usageError{fmt.Sprintf("your key %q is for the document search at %s. To replace it: kp keys add %q --replace", old.Name, at, old.Name)}
+		}
+		return a.replaceSearchKey(ctx, old, replace)
+	}
 	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
 	if local {
 		return a.addLocal(ctx, ms, f, name, kind, modelID, tokens, at, all, replace, added)
@@ -580,7 +585,7 @@ const keepKeys = "  Your projects keep their keys. To give a project this key, r
 // never use k (Frank, 13 Dec 2026: "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
-	if len(modelKeys(f)) < 2 || err != nil || len(l.Projects) == 0 {
+	if len(f.ForModels()) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
@@ -651,7 +656,7 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 			failed = !a.checkLocalKey(ctx, ms, k) || failed
 			continue
 		}
-		if k.Kind == search.KeyKind {
+		if k.Search() != "" {
 			failed = !a.checkSearchKey(ctx, f, k) || failed
 			continue
 		}
@@ -845,10 +850,10 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 }
 
 func (a *App) keyLine(k keys.Key, checks keys.Checks, ms *models) string {
-	s := k.Kind + " · " + k.Masked() + " · "
-	if k.Kind == search.KeyKind {
-		return s + "opens a document search on another computer"
+	if k.Search() != "" {
+		return "opens " + keys.KindName(k.Kind) + " · " + k.Masked()
 	}
+	s := k.Kind + " · " + k.Masked() + " · "
 	km := ms.of(k, nil)
 	switch {
 	case km.From == fromLost:
