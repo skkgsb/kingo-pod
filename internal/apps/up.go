@@ -530,7 +530,7 @@ func (m *Manager) setUpApp(ctx context.Context, c Course, a App, sec *Secrets) e
 }
 
 // filesForApps makes files-for-apps/ in the project a real folder, and
-// each folder of the project an app works in (App.Folder: notebooks/).
+// each folder of the project an app works in (App.Folders: notebooks/).
 // The agent can write in the project: a link there would hand the apps
 // whatever it points to, such as the student's home folder, since Podman
 // follows it when it mounts the folder, at each start of the apps: so
@@ -543,8 +543,10 @@ func (m *Manager) filesForApps(c Course) error {
 	defer root.Close()
 	folders := []string{FilesForApps}
 	for _, a := range c.Apps() {
-		if name, _, ok := strings.Cut(a.Folder, ":"); ok && !slices.Contains(folders, name) {
-			folders = append(folders, name)
+		for _, f := range a.Folders {
+			if name, _, _ := strings.Cut(f, ":"); !slices.Contains(folders, name) {
+				folders = append(folders, name)
+			}
 		}
 	}
 	for _, f := range folders {
@@ -759,8 +761,8 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 	if a.Project != "" {
 		args = append(args, "-v", c.Dir+":"+a.Project+":ro")
 	}
-	if name, inside, ok := strings.Cut(a.Folder, ":"); ok {
-		args = append(args, "-v", filepath.Join(c.Dir, name)+":"+inside)
+	for _, f := range a.Folders {
+		args = append(args, "-v", filepath.Join(c.Dir, f))
 	}
 	if h := appHooks[a.Name].files; h != nil {
 		for _, inside := range slices.Sorted(maps.Keys(h(runCtx{m: m, c: c, a: a, sec: sec}))) {

@@ -23,7 +23,7 @@ func TestJupyterHooks(t *testing.T) {
 	a, _ := Lookup("jupyter")
 	args, env := (&Manager{TZ: "Asia/Seoul"}).runArgs(c, a, sec, true, map[string]string{"jupyter": "10.89.3.16"})
 	line := strings.Join(args, " ")
-	if !strings.Contains(line, "-v "+filepath.Join(c.Dir, "notebooks")+":/home/jovyan/work") || !strings.Contains(line, "--userns keep-id:uid=1000,gid=100") || strings.Contains(line, "files-for-apps") {
+	if !strings.Contains(line, "-v "+filepath.Join(c.Dir, "notebooks")+":/home/jovyan/work -v "+filepath.Join(c.Dir, FilesForApps)+":/home/jovyan/files-for-apps ") || !strings.Contains(line, "--userns keep-id:uid=1000,gid=100") {
 		t.Errorf("args: %s", line)
 	}
 	for _, want := range []string{"JUPYTER_TOKEN=jt", "PGUSER=agent", "PGPASSWORD=agentpw", "PGHOST=postgres"} {
@@ -128,8 +128,9 @@ func TestJupyterVariant(t *testing.T) {
 }
 
 // The variant project-packages sees the project read-only, with notebooks/
-// writable in it, and keeps the packages in a volume; the others see only
-// notebooks/ and have none. kp up gets the packages before a notebook asks
+// and files-for-apps/ writable in it, and keeps the packages in a volume;
+// the others see only these two folders and have no volume. In each, a
+// notebook finds the files of n8n and Langflow at ../files-for-apps. kp up gets the packages before a notebook asks
 // for them, and a failure stops nothing.
 func TestJupyterProjectPackages(t *testing.T) {
 	c := Course{Name: "py-2027", Offset: 2041, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
@@ -143,12 +144,12 @@ func TestJupyterProjectPackages(t *testing.T) {
 		}
 		return out
 	}
-	if got := mounts(c); !slices.Equal(got, []string{"kingo-pod-py-2027-jupyter:/home/jovyan", "DIR:/home/jovyan/project:ro", "DIR/notebooks:/home/jovyan/project/notebooks"}) {
+	if got := mounts(c); !slices.Equal(got, []string{"kingo-pod-py-2027-jupyter:/home/jovyan", "DIR:/home/jovyan/project:ro", "DIR/notebooks:/home/jovyan/project/notebooks", "DIR/files-for-apps:/home/jovyan/project/files-for-apps"}) {
 		t.Errorf("mounts: %q", got)
 	}
 	plain := c
 	plain.Variants = nil
-	if got := mounts(plain); !slices.Equal(got, []string{"DIR/notebooks:/home/jovyan/work"}) {
+	if got := mounts(plain); !slices.Equal(got, []string{"DIR/notebooks:/home/jovyan/work", "DIR/files-for-apps:/home/jovyan/files-for-apps"}) {
 		t.Errorf("mounts without the variant: %q", got)
 	}
 

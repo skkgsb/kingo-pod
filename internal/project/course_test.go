@@ -481,7 +481,8 @@ func TestCourseWithApps(t *testing.T) {
 	ap := &Apps{On: []string{"n8n"}, Course: true}
 	ensureApps(t, dir, id, c, ap)
 	agents := read(t, filepath.Join(dir, "AGENTS.md"))
-	for _, want := range []string{"## The apps of this course", "PostgreSQL, n8n.", "`$N8N_BASE_URL/api/v1/`", "`X-N8N-API-KEY: $N8N_API_KEY`", "the schema `project`", "/use-the-apps"} {
+	for _, want := range []string{"## The apps of this course", "PostgreSQL, n8n.", "`$N8N_BASE_URL/api/v1/`", "`X-N8N-API-KEY: $N8N_API_KEY`", "the schema `project`", "/use-the-apps",
+		"- Files for the apps go into `files-for-apps/` of the project, which the apps read and write: it is `/files-for-apps/` in n8n.\n"} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md lacks %q:\n%s", want, agents)
 		}
@@ -507,7 +508,8 @@ func TestCourseWithApps(t *testing.T) {
 		// the names in the course's network, the way to Langflow and the
 		// second name of the OpenRouter key (part 7a)
 		"`postgres:5432`, `http://n8n:5678`, `http://langflow:7860`, `http://qdrant:6333`, `http://cloudbeaver:8978`, `http://jupyter:8888`, `http://metabase:3000`.",
-		"the credential `Langflow (run flows)`", "`OPEN_ROUTER_API_KEY`"} {
+		"the credential `Langflow (run flows)`", "`OPEN_ROUTER_API_KEY`",
+		"it is `/files-for-apps/` in n8n, `/files-for-apps/` in Langflow, `../files-for-apps/` in a notebook."} {
 		if !strings.Contains(agents, want) {
 			t.Errorf("AGENTS.md lacks %q:\n%s", want, agents)
 		}
