@@ -26,7 +26,8 @@ const chats = [
       <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener" data-copy={text}>Gemini ↗</a>
       <button class="btn plain" type="button" data-copy-file={`${HOME}llms-full.txt`}>Copy all guides</button>
     </div>
-    <p class="small" role="status" data-ask-note>For Gemini, the button copies the first message: paste it into the chat. For any other AI, copy all guides and paste them, or upload <a href={`${HOME}llms-full.txt`} download="kingo-pod-guides.txt">the file</a>.</p>
+    <p class="said" role="status" data-ask-status></p>
+    <p class="small">For Gemini, the button copies the first message: paste it into the chat. For any other AI, copy all guides and paste them, or upload <a href={`${HOME}llms-full.txt`} download="kingo-pod-guides.txt">the file</a>.</p>
     <p class="small">An AI can be wrong; the guides decide. Never paste a key into a chat.</p>
   </div>
 </section>

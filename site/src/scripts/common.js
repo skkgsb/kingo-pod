@@ -46,16 +46,24 @@ addEventListener("hashchange", follow);
 follow();
 
 // Ask an AI (src/components/AskAI.astro): Gemini's button copies the first
-// message, and the last one copies all guides. The text of the file goes to
-// the clipboard as a promise, since Safari lets a click write there only at
-// once.
-const note = document.querySelector("[data-ask-note]");
-document.querySelector("[data-copy]").addEventListener("click", (e) => {
-  navigator.clipboard.writeText(e.currentTarget.dataset.copy).then(
-    () => (note.textContent = "The first message is copied. Paste it into Gemini."),
-    () => (note.textContent = `Your browser did not copy the message. Type it into Gemini: ${e.target.dataset.copy}`),
-  );
+// message, and the last one copies all guides. Gemini opens only once the
+// message is copied, so that nobody pastes something else there. Its link
+// stays below the buttons, for a browser that stops the new tab.
+const said = document.querySelector("[data-ask-status]");
+const gemini = document.querySelector("[data-copy]");
+gemini.addEventListener("click", async (e) => {
+  e.preventDefault();
+  const link = Object.assign(document.createElement("a"), { href: gemini.href, target: "_blank", rel: "noopener", textContent: "Open Gemini" });
+  try {
+    await navigator.clipboard.writeText(gemini.dataset.copy);
+    said.replaceChildren("The first message is copied. Paste it into Gemini. ", link);
+    open(gemini.href, "_blank", "noopener");
+  } catch (err) {
+    said.replaceChildren(`Your browser did not copy the first message. Copy it from here: ${gemini.dataset.copy} `, link);
+  }
 });
+// The text of the file goes to the clipboard as a promise, since Safari lets
+// a click write there only at once. A browser that refuses opens the file.
 document.querySelector("[data-copy-file]").addEventListener("click", async (e) => {
   const file = new URL(e.currentTarget.dataset.copyFile).pathname;
   const text = fetch(file).then(async (r) => {
@@ -64,7 +72,7 @@ document.querySelector("[data-copy-file]").addEventListener("click", async (e) =
   });
   try {
     await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
-    note.textContent = "All guides are copied. Paste them into a chat with your AI, then ask your question.";
+    said.textContent = "All guides are copied. Paste them into a chat with your AI, then ask your question.";
   } catch (err) {
     location.href = file;
   }
