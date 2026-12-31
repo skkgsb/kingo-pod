@@ -21,6 +21,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -536,10 +537,25 @@ func (a *App) wantProject(want, none string, pick picker) (*project.List, *proje
 // lost its first line of AGENTS.md: only the start of an agent there makes
 // the copy the project.
 func (a *App) movedFrom(was, now string) bool {
-	if _, err := os.Lstat(was); errors.Is(err, fs.ErrNotExist) {
-		return strings.HasPrefix(was, a.Places.Home+string(filepath.Separator))
+	if _, err := os.Lstat(was); !errors.Is(err, fs.ErrNotExist) {
+		return project.SameFolder(was, now)
 	}
-	return project.SameFolder(was, now)
+	// the nearest folder around it that is there: a link to a drive that is
+	// away leads out of the home folder too
+	around := filepath.Dir(was)
+	for around != filepath.Dir(around) {
+		if _, err := os.Lstat(around); err == nil {
+			break
+		}
+		around = filepath.Dir(around)
+	}
+	real, err1 := filepath.EvalSymlinks(around)
+	home, err2 := filepath.EvalSymlinks(a.Places.Home)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	_, in := folder.Inside(real, home)
+	return in
 }
 
 // wantFolder is wantProject for a command that reads or writes the

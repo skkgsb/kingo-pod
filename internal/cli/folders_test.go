@@ -534,6 +534,21 @@ func TestCopyIsNotTheProject(t *testing.T) {
 	if got := projects(t, l).Projects[0].Dir; got != drive {
 		t.Errorf("the original is away, and the project is in %s", got)
 	}
+	// nor when the way to the drive is a link in the home folder
+	list.Projects[0].Dir = filepath.Join(l.places.Home, "papers", "thesis")
+	if err := errors.Join(list.Save(l.places.ProjectsFile()), os.Symlink(filepath.Dir(drive), filepath.Join(l.places.Home, "papers"))); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "backup", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if got := projects(t, l).Projects[0].Dir; got != list.Projects[0].Dir {
+		t.Errorf("the original is away behind a link, and the project is in %s", got)
+	}
+	list.Projects[0].Dir = drive
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
 	// nor when the original lost its first line of AGENTS.md
 	mkdirs(t, drive)
 	if r := l.run("", "backup", dir); r.code != 0 {
@@ -558,6 +573,17 @@ func TestProjectMoved(t *testing.T) {
 		t.Fatalf("%d %q", r.code, r.err)
 	}
 	if got := projects(t, l).Projects[0].Dir; got != now {
+		t.Errorf("the project is in %s", got)
+	}
+	// also where the way to the home folder leads through a link
+	home := filepath.Join(t.TempDir(), "home")
+	link(t, l.places.Home, home)
+	l.places.Home = home
+	if err := os.Rename(now, was); err != nil {
+		t.Fatal(err)
+	}
+	l.run("", "backup", was)
+	if got := projects(t, l).Projects[0].Dir; got != was {
 		t.Errorf("the project is in %s", got)
 	}
 }

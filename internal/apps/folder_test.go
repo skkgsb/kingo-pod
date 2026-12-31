@@ -17,6 +17,7 @@ type swapping struct {
 	mu      sync.Mutex // kingo-pod asks for the images in parallel
 	at, n   int
 	swapped bool
+	stopped bool     // an app
 	never   []string // the commands that must not come after it
 	late    []string // those that did
 }
@@ -26,6 +27,7 @@ func (s *swapping) Run(ctx context.Context, in io.Reader, out, errOut io.Writer,
 	if s.swapped && slices.Contains(s.never, args[0]) {
 		s.late = append(s.late, strings.Join(args, " "))
 	}
+	s.stopped = s.stopped || args[0] == "stop"
 	s.mu.Unlock()
 	err := s.Runner.Run(ctx, in, out, errOut, args...)
 	s.mu.Lock()
@@ -34,6 +36,16 @@ func (s *swapping) Run(ctx context.Context, in io.Reader, out, errOut io.Writer,
 		s.swapped = true
 	}
 	return err
+}
+
+// keeps reports whether sec says what kingo-pod put into app.
+func keeps(sec Secrets, app string) bool {
+	for slot := range sec.Sums {
+		if strings.HasPrefix(slot, app+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 // Whenever the project's folder is swapped, no container of the course
@@ -81,6 +93,9 @@ func TestNoStartInASwappedFolder(t *testing.T) {
 				}
 				if at == 0 && s.n > 0 {
 					t.Errorf("%d commands before kingo-pod looked", s.n)
+				}
+				if sec, _ := LoadSecrets(m.Secrets); name == "restore" && !s.stopped && !keeps(sec, "n8n") {
+					t.Errorf("swapped after command %d: n8n stays as it was, but kingo-pod forgot what it put there", at)
 				}
 				if !s.swapped { // it was through before
 					if err != nil {

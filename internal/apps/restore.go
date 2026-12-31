@@ -69,6 +69,10 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		}
 	}
 	if isApp {
+		if err := m.look(c); err != nil { // else the app would stop, and could not start again
+			m.dropDatabase(ctx, c, tmp)
+			return err
+		}
 		// what kingo put into the app is as the backup had it: all again,
 		// also if kingo stops before it set the app up (code review of 4g)
 		sec.forget(app.Name)
@@ -80,10 +84,6 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 	stopped, err := m.shield(ctx, func(ctx context.Context, m *Manager) error {
 		if isApp {
 			a, _ := Lookup(db)
-			if err := m.look(c); err != nil { // else the app could not start again
-				m.dropDatabase(ctx, c, tmp)
-				return err
-			}
 			if _, err := output(ctx, m.Podman, nil, "stop", "-t", a.wait(), c.Container(db)); err != nil {
 				m.dropDatabase(ctx, c, tmp)
 				return err
