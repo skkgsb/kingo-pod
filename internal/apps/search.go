@@ -338,8 +338,9 @@ type SearchIndex struct {
 	Waiting     int            `json:"waiting"`
 	Unsupported map[string]int `json:"unsupported"`
 	Errors      [][]string     `json:"errors"`
-	// Online are the files and folders that a Mac did not download from
-	// the cloud: a container cannot read them.
+	// Online are the files and folders, "" for the folder itself, that a
+	// Mac did not download from the cloud: a container cannot read them.
+	// The image names them since version 1.1.0.
 	Online []string `json:"online"`
 }
 

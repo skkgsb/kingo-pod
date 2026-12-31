@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -275,53 +276,64 @@ func (a *App) saySearchLeft(p *project.Project, f search.Folder, err error) {
 
 // searchFolder is the folder want, as the student typed it, for the
 // search of p: it must be there and pass the rules of a folder an agent
-// reads (folder.CheckRead), and may not hold the project. cloud is set
-// when it lies in a cloud folder: what the rules warn of there, sessions
-// that break, does not happen in a folder of documents. A link in a
+// reads (folder.CheckRead), and may not hold the project. What the rules
+// warn of in a cloud folder, sessions that break, does not happen in a
+// folder of documents (keepOnMac). A link in a
 // project of l on the way to it is refused (search.LinkIn): an agent may
 // have put it there, for the student to add. And the rules must have
 // opened the folder that walk ended at, or the way changed in between.
-func (a *App) searchFolder(l *project.List, p *project.Project, want string) (f search.Folder, cloud bool, err error) {
+func (a *App) searchFolder(l *project.List, p *project.Project, want string) (search.Folder, error) {
 	env := a.folderEnv(a.cwd())
 	full, err := folder.Full(want, env)
 	if err != nil {
-		return search.Folder{}, false, err
+		return search.Folder{}, err
 	}
 	link, end := search.LinkIn(full, agentsWrite(l))
 	if link != "" {
-		return search.Folder{}, false, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
 	}
 	res, err := folder.CheckRead(want, env)
 	if err != nil {
-		return search.Folder{}, false, err
+		return search.Folder{}, err
 	}
 	if res.Dir != end {
-		return search.Folder{}, false, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
+		return search.Folder{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
 	}
 	if rel, in := folder.Inside(p.Dir, res.Dir); in && rel != "" {
-		return search.Folder{}, false, fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(res.Dir), p.Name)
+		return search.Folder{}, fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(res.Dir), p.Name)
 	}
 	kept, err := search.Keep(p.Dir, res.Dir)
 	if err != nil {
-		return search.Folder{}, false, fmt.Errorf("the agents cannot search %s: %w", a.short(res.Dir), err)
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(res.Dir), err)
 	}
-	f = search.Folders(p.Dir, []string{kept})[0]
+	f := search.Folders(p.Dir, []string{kept})[0]
 	if err := search.Real(p.Dir, f, false); err != nil {
-		return search.Folder{}, false, fmt.Errorf("the agents cannot search %s: %w", a.short(f.Dir), err)
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(f.Dir), err)
 	}
-	return f, res.Cloud != "", nil
+	return f, nil
 }
 
-// keepOnMac says how a student gets the files of a cloud folder onto a
-// Mac: a container cannot read those that are only online (part C of the
-// document search). Under Linux a cloud folder holds the files themselves.
-const keepOnMac = "To keep a cloud folder on your Mac, right-click it in Finder and choose Always Keep on This Device (OneDrive) or Keep Downloaded (iCloud Drive)"
+// keepOnMac says how a student gets the files of the folder dir onto a
+// Mac, in the words of its cloud: a container cannot read those that are
+// only online (part C of the document search). Under Linux a cloud folder
+// holds the files themselves. Keep Downloaded came with macOS 15.
+func (a *App) keepOnMac(dir string) string {
+	choose := "Always Keep on This Device"
+	switch top := filepath.Base(folder.Cloud(dir, a.Places.Home)); {
+	case strings.HasPrefix(top, "OneDrive"):
+	case top == "com~apple~CloudDocs" || top == ".": // iCloud keeps Desktop and Documents too
+		choose = "Keep Downloaded (before macOS 15: Download Now)"
+	default:
+		choose = "the entry that keeps it on your Mac, or makes it available offline"
+	}
+	return "To keep the folder on your Mac, right-click it in Finder and choose " + choose
+}
 
 // addSearchFolder gives the search of p one more folder, and turns the
 // search on. The folder the search begins with stays only when the
 // student's list names it.
 func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) error {
-	f, cloud, err := a.searchFolder(l, p, want)
+	f, err := a.searchFolder(l, p, want)
 	if err != nil {
 		return err
 	}
@@ -348,8 +360,8 @@ func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) 
 		return err
 	}
 	a.saySearchOn(p, !had)
-	if cloud && a.GOOS == "darwin" {
-		fmt.Fprintf(a.Out, "  %s is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. %s.\n", a.short(f.Dir), keepOnMac)
+	if a.GOOS == "darwin" && folder.Cloud(f.Dir, a.Places.Home) != "" {
+		fmt.Fprintf(a.Out, "  %s is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. %s.\n", a.short(f.Dir), a.keepOnMac(f.Dir))
 	}
 	return nil
 }
@@ -757,7 +769,7 @@ func (a *App) searchText(sl *searchLook) string {
 	case !sl.running:
 		return in + " · the search starts with the agent"
 	}
-	looked, closed, read, waiting, kinds, problems, online := true, 0, 0, 0, 0, 0, 0
+	looked, closed, read, waiting, kinds, problems, online, keep := true, 0, 0, 0, 0, 0, 0, ""
 	for _, f := range sl.folders {
 		ix, ok := sl.indexes[f.ID]
 		looked = looked && ok && ix.Looked
@@ -765,6 +777,9 @@ func (a *App) searchText(sl *searchLook) string {
 			closed++
 		}
 		read, waiting, problems, online = read+ix.Read, waiting+ix.Waiting, problems+len(ix.Errors), online+len(ix.Online)
+		if len(ix.Online) > 0 && keep == "" && a.GOOS == "darwin" {
+			keep = " · " + a.keepOnMac(f.Dir)
+		}
 		for _, n := range ix.Unsupported {
 			kinds += n
 		}
@@ -789,8 +804,5 @@ func (a *App) searchText(sl *searchLook) string {
 	case !looked:
 		text += " · it is looking at them now"
 	}
-	if online > 0 && a.GOOS == "darwin" {
-		text += " · " + keepOnMac
-	}
-	return text
+	return text + keep
 }

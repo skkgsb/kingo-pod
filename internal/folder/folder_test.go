@@ -104,8 +104,11 @@ func TestCloudWarning(t *testing.T) {
 	if !strings.Contains(r.Warning, "cloud folder") {
 		t.Errorf("warning %q", r.Warning)
 	}
-	if filepath.Base(r.Cloud) != "OneDrive-SKKU" {
-		t.Errorf("the cloud folder %q", r.Cloud)
+	if c := Cloud(r.Dir, f.env.Home); filepath.Base(c) != "OneDrive-SKKU" {
+		t.Errorf("the cloud folder %q", c)
+	}
+	if c := Cloud(filepath.Join(f.env.Home, "projects"), f.env.Home); c != "" {
+		t.Errorf("not in the cloud: %q", c)
 	}
 }
 

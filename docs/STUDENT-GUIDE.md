@@ -505,8 +505,9 @@ takes it away again, and `kp down` stops it with the apps.
 
 **Keep the folder on your Mac first,** because the search cannot read files
 that are only online. Right-click the folder in Finder and choose **Always
-Keep on This Device** (OneDrive) or **Keep Downloaded** (iCloud Drive). Then
-add the folder, as above.
+Keep on This Device** (OneDrive) or **Keep Downloaded** (iCloud Drive; before
+macOS 15, **Download Now**). Google Drive and Dropbox have an entry that
+makes a folder available offline. Then add the folder, as above.
 
 #### Your documents on Windows
 

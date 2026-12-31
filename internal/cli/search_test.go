@@ -729,7 +729,7 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 // folder is added, by the link in the home folder too, and kp status counts
 // them. Under Linux the files are there.
 func TestSearchOfACloudFolder(t *testing.T) {
-	const keep = "To keep a cloud folder on your Mac, right-click it in Finder and choose Always Keep on This Device (OneDrive) or Keep Downloaded (iCloud Drive)"
+	const keep = "To keep the folder on your Mac, right-click it in Finder and choose Always Keep on This Device"
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
@@ -752,6 +752,19 @@ func TestSearchOfACloudFolder(t *testing.T) {
 	if r.code != 0 || r.err != "" || !strings.HasSuffix(r.out, "/Chair (교수) is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. "+keep+".\n") {
 		t.Errorf("on a Mac: %d %q %q", r.code, r.out, r.err)
 	}
+	for top, says := range map[string]string{
+		"Library/Mobile Documents/com~apple~CloudDocs": "choose Keep Downloaded (before macOS 15: Download Now).\n",
+		"Library/CloudStorage/GoogleDrive-me":          "choose the entry that keeps it on your Mac, or makes it available offline.\n",
+	} {
+		at := filepath.Join(l.places.Home, top, "Papers")
+		os.MkdirAll(at, 0o755)
+		if r := l.run("", "projects", "search", "add", at, dir); r.code != 0 || !strings.HasSuffix(r.out, says) {
+			t.Errorf("%s: %d %q %q", top, r.code, r.out, r.err)
+		}
+		if r := l.run("", "projects", "search", "remove", at, dir); r.code != 0 {
+			t.Errorf("%s, removed: %q", top, r.err)
+		}
+	}
 	if got := projects(t, l).Projects[0].SearchFolders; len(got) != 2 || filepath.Base(got[1]) != "Chair (교수)" || strings.Contains(got[1], "/OneDrive/") {
 		t.Errorf("the folders: %q", got)
 	}
@@ -771,6 +784,15 @@ func TestSearchOfACloudFolder(t *testing.T) {
 	l.goos = "darwin"
 	if r := l.run("", "status"); !strings.Contains(r.out, counts) || !strings.Contains(r.out, " · "+keep+"\n") {
 		t.Errorf("status on a Mac: %q %q", r.out, r.err)
+	}
+	// the folder itself; and version 1.0.0 of the image, which names none
+	f.docs = fmt.Sprintf(`{%q: {"looked": true, "closed": {}, "read": 0, "waiting": 0, "unsupported": {}, "errors": [], "online": [""], "pages": 0}}`, search.ID(chair))
+	if r := l.run("", "status"); !strings.Contains(r.out, "0 documents read, 1 only online in ") || !strings.Contains(r.out, " · "+keep+"\n") {
+		t.Errorf("status, a folder that is only online: %q %q", r.out, r.err)
+	}
+	f.docs = strings.Replace(f.docs, `"online": [""], `, "", 1)
+	if r := l.run("", "status"); !strings.Contains(r.out, "0 documents read in ") || strings.Contains(r.out, "Finder") {
+		t.Errorf("status with the older image: %q %q", r.out, r.err)
 	}
 }
 
