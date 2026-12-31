@@ -210,22 +210,10 @@ func (a *App) localModel(ctx context.Context, p provider.Provider, modelID strin
 // skip the question about replacing it, or would have asked it for
 // nothing.
 func (a *App) saveLocal(name string, existed bool, kind string, o keys.OwnProvider) (f *keys.File, k keys.Key, err error) {
-	f, checks, err := a.keysAgain(name, existed)
-	if err != nil {
-		return nil, k, err
-	}
-	if err := foreignSeal(f); err != nil {
-		return nil, k, err
-	}
 	k = keys.Key{Name: name, Kind: kind, Added: a.Now()}
-	if err := f.Put(k); err != nil {
+	if f, err = a.keepKey(k, existed); err != nil {
 		return nil, k, err
 	}
-	if err := f.Save(a.Places.KeysFile()); err != nil {
-		return nil, k, err
-	}
-	delete(checks, k.ID())
-	checks.Save(a.checksFile())
 	if err := a.setProvider(k, o); err != nil {
 		return nil, k, fmt.Errorf("kingo-pod saved %q, but not where its model is: %w. Add it again: kp keys add %q --replace %s", k.Name, err, k.Name, ownArgs(o))
 	}

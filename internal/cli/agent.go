@@ -266,7 +266,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
 	}
 	req.Search = docs.names()
-	req.SearchAt = elsewhere.wait(a)
+	req.SearchAt = p.SearchAt
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so
 	// that a version that came just now counts (simplify of 7q)
@@ -358,12 +358,13 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		}()
 		sessEnv = sess.Env()
 	}
+	elsewhere.wait(a)
 	appPorts := appPorts(onLaptop, l)
 	up, upCA := modelUpstream(a.Getenv)
 	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's
 	env := agent.Env{
 		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
-		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
+		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, SearchCA: a.Getenv("KINGO_TEST_SEARCH_CA"), Parent: a.Environ(), WSL: a.WSL,
 		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p, officeUp, docs, elsewhere),
 		KeyCache:   max(cache, 0),
 		BrowserMCP: browserMCP,

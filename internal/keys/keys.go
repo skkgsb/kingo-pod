@@ -78,11 +78,10 @@ func (k Key) Search() string {
 
 // ForSearch is the key for the document search at address.
 func (f *File) ForSearch(address string) (Key, bool) {
-	i := slices.IndexFunc(f.Keys, func(k Key) bool { return address != "" && k.Search() == address })
-	if i < 0 {
-		return Key{}, false
+	if l := f.OfKind(SearchKind(address)); len(l) > 0 {
+		return l[0], true
 	}
-	return f.Keys[i], true
+	return Key{}, false
 }
 
 // ForModels are the keys of f that open a model: all but those of document

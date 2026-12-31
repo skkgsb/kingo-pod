@@ -21,92 +21,78 @@ import (
 // on this laptop: no container starts for it, and on and off do not touch
 // it.
 
-// searchAtWait is how long a start, or kp status, waits for a search
-// elsewhere: outside of its network it never answers.
-const searchAtWait = 4 * time.Second
-
-// askSearchAt asks the search at address with key (search.Ask), for at
-// most wait.
-func (a *App) askSearchAt(ctx context.Context, address, key string, wait time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	err := search.Ask(ctx, a.HTTP, a.providerURL(search.MCP(address)), key)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("it did not answer in time")
+// askSearchAt asks the document search at address with key (search.Ask):
+// nil, search.ErrKey, or why no search answers there. An address from a file
+// changed by hand gets no key unless kingo-pod would have written it so
+// (search.Address: https, and no way to this laptop).
+func (a *App) askSearchAt(ctx context.Context, address, key string) error {
+	if at, err := search.Address(address); err != nil || at != address {
+		return fmt.Errorf("the address %q gets no key, because kingo-pod does not write the address of a document search like that. Remove it and add it again", address)
 	}
-	return err
+	err := search.Ask(ctx, a.HTTP, a.providerURL(search.MCP(address)), key)
+	if err == nil || errors.Is(err, search.ErrKey) {
+		return err
+	}
+	return fmt.Errorf("the document search at %s does not answer: %w. It may answer only in its own network, or over a VPN", address, err)
 }
 
-// notReached says that the search at address did not answer, and what the
-// student can look at.
-func notReached(address string, err error) string {
-	return fmt.Sprintf("the document search at %s does not answer: %v. It may answer only in its own network, or over a VPN", address, err)
+// searchAtSays is the answer err of k's search to key, for kp keys check,
+// kp status, kp doctor and a start. No key: Touch ID guards it, and kp only
+// looked whether the search is there.
+func searchAtSays(k keys.Key, key string, err error) finding {
+	switch who := upper(keys.KindName(k.Kind)); {
+	case err == nil:
+		return finding{good, fmt.Sprintf("%s accepts your key %q", who, k.Name)}
+	case errors.Is(err, search.ErrKey) && key == "":
+		return finding{good, who + " answers. Touch ID guards its key, so kingo-pod did not try the key"}
+	case errors.Is(err, search.ErrKey):
+		return finding{bad, fmt.Sprintf("%s does not accept your key %q. Ask the person who runs it for a new one, then: kp keys add %q --replace", who, k.Name, k.Name)}
+	}
+	return finding{warn, upper(err.Error())}
 }
 
-// searchKeyName is the name of a new key for the search at address:
-// "search at team", with a number when a key has it.
-func searchKeyName(f *keys.File, address string) string {
-	return freeName(f, "search at "+search.Label(address))
-}
-
-// newSearchKey asks for the key of the search at address and keeps it
-// under name, once the search took it. A key that is for a provider, by its
-// beginning, never leaves the laptop: a slip of the paste.
-func (a *App) newSearchKey(ctx context.Context, address, name string, existed bool) error {
-	value, err := a.askSecret(fmt.Sprintf("Paste your search key for %s, then press Enter. The key stays hidden on the screen.", address))
+// newSearchKey asks for the value of k, a key for a document search, and
+// keeps it once the search took it. A key that is for something else, by its
+// beginning or because it is one of f, never leaves the laptop: a slip of
+// the paste. existed: there is a key of this name, which it replaces.
+func (a *App) newSearchKey(ctx context.Context, f *keys.File, k keys.Key, existed bool) error {
+	value, err := a.askSecret(fmt.Sprintf("Paste your search key for %s, then press Enter. The key stays hidden on the screen.", k.Search()))
 	if err != nil {
 		return err
 	}
-	k := keys.Key{Name: name, Kind: keys.SearchKind(address), Value: strings.TrimSpace(value), Added: a.Now()}
+	k = keys.Key{Name: k.Name, Kind: k.Kind, Value: strings.TrimSpace(value), Added: a.Now()}
 	if k.Value == "" {
 		return errors.New("you gave no key. Nothing changed")
 	}
 	if err := (&keys.File{}).Accepts(k); err != nil {
 		return fmt.Errorf("%w. Nothing changed", err)
 	}
-	switch err := a.askSearchAt(ctx, address, k.Value, 2*searchAtWait); {
+	for _, other := range f.Keys {
+		if found, _ := f.FoundIn(other, []byte(k.Value)); found && other.Kind != k.Kind {
+			return fmt.Errorf("this is your key %q, which is for %s. Nothing changed", other.Name, keys.KindName(other.Kind))
+		}
+	}
+	switch err := a.askSearchAt(ctx, k.Search(), k.Value); {
 	case errors.Is(err, search.ErrKey):
-		return fmt.Errorf("the search at %s does not take this key. Copy the whole key and try again, or ask the person who runs the search for a new one. Nothing changed", address)
+		return fmt.Errorf("%w, or ask the person who runs the search for a new one", notAccepted(keys.KindName(k.Kind)))
 	case err != nil:
-		return fmt.Errorf("%s. Nothing changed", notReached(address, err))
+		return fmt.Errorf("%w. Nothing changed", err)
 	}
-	f, checks, err := a.keysAgain(name, existed)
-	if err != nil {
+	if _, err := a.keepKey(k, existed); err != nil {
 		return err
 	}
-	if err := f.Put(k); err != nil {
-		return err
-	}
-	if err := f.Save(a.Places.KeysFile()); err != nil {
-		return err
-	}
-	delete(checks, k.ID()) // of a key of this name before
-	checks.Save(a.checksFile())
 	if !existed {
 		a.forgetModel(k)
 	}
+	fmt.Fprintf(a.Out, "✓ kingo-pod saved your key %q. %s accepts it.\n", k.Name, upper(keys.KindName(k.Kind)))
+	a.diskNote(a.disk(ctx))
 	return nil
 }
 
-// replaceSearchKey is kp keys add for old, the key of a document search:
-// the search must take the new one.
-func (a *App) replaceSearchKey(ctx context.Context, old keys.Key, replace bool) error {
-	if !replace {
-		if yes, err := a.confirmReplace(old); err != nil || !yes {
-			return err
-		}
-	}
-	if err := a.newSearchKey(ctx, old.Search(), old.Name, true); err != nil {
-		return err
-	}
-	fmt.Fprintf(a.Out, "✓ kingo-pod saved your key %q. The document search at %s accepts it.\n", old.Name, old.Search())
-	return nil
-}
-
-// addSearchAt lets p's agents ask the document search at want too. It
-// asks for the key once for all projects, and keeps nothing before the
-// search took the key: whether it is there at all, it looks first, so
-// that nobody pastes a key for nothing.
+// addSearchAt lets p's agents ask the document search at want too. The key
+// is the same for all projects: kp asks the student for it only when there
+// is none yet that the search takes, and only after it saw a search there,
+// so that nobody pastes a key for nothing.
 func (a *App) addSearchAt(ctx context.Context, p *project.Project, want string) error {
 	address, err := search.Address(want)
 	if err != nil {
@@ -119,34 +105,25 @@ func (a *App) addSearchAt(ctx context.Context, p *project.Project, want string) 
 	if err := foreignSeal(f); err != nil {
 		return err
 	}
-	if err := a.askSearchAt(ctx, address, "", 2*searchAtWait); !errors.Is(err, search.ErrKey) {
-		if err == nil { // it opens without a key: not kingo-pod's
-			err = search.ErrNoSearch
-		}
-		return fmt.Errorf("%s. Nothing changed", notReached(address, err))
-	}
-	old, known := f.ForSearch(address)
-	name, fresh := old.Name, true
+	k, known := f.ForSearch(address)
+	key := ""
 	if known {
-		value, err := a.keyValue(ctx, f, old)
-		if err != nil {
+		if key, err = a.keyValue(ctx, f, k); err != nil {
 			return err
-		}
-		switch err := a.askSearchAt(ctx, address, value, 2*searchAtWait); {
-		case err == nil:
-			fresh = false
-		case errors.Is(err, search.ErrKey):
-			fmt.Fprintf(a.Err, "! The search at %s does not take your key %q any more. Ask the person who runs it for a new one.\n", address, old.Name)
-		default:
-			return fmt.Errorf("%s. Nothing changed", notReached(address, err))
 		}
 	} else {
-		name = searchKeyName(f, address)
+		k = keys.Key{Name: freeName(f, "search at "+search.Label(address)), Kind: keys.SearchKind(address)}
 	}
-	if fresh {
-		if err := a.newSearchKey(ctx, address, name, known); err != nil {
+	switch err := a.askSearchAt(ctx, address, key); {
+	case errors.Is(err, search.ErrKey):
+		if known {
+			fmt.Fprintf(a.Err, "! The document search at %s does not accept your key %q any more. Ask the person who runs it for a new one.\n", address, k.Name)
+		}
+		if err := a.newSearchKey(ctx, f, k, known); err != nil {
 			return err
 		}
+	case err != nil:
+		return fmt.Errorf("%w. Nothing changed", err)
 	}
 	// the projects as they are now: another terminal may have changed this
 	// one while the student looked for the key
@@ -157,29 +134,32 @@ func (a *App) addSearchAt(ctx context.Context, p *project.Project, want string) 
 	if p = l.ByID(p.ID); p == nil {
 		return errors.New("another kingo-pod removed the project meanwhile. The key stays with your keys")
 	}
-	if there := slices.Contains(p.SearchAt, address); there && !fresh {
+	if slices.Contains(p.SearchAt, address) {
 		fmt.Fprintf(a.Out, "The agents of %s ask the document search at %s already.\n", p.Name, address)
 		return nil
-	} else if !there {
-		p.SearchAt = append(p.SearchAt, address)
-		if err := a.saveProjects(l); err != nil {
-			return err
-		}
+	}
+	p.SearchAt = append(p.SearchAt, address)
+	if err := a.saveProjects(l); err != nil {
+		return err
 	}
 	fmt.Fprintf(a.Out, "✓ The agents of %s ask the document search at %s from their next start.\n", p.Name, address)
 	fmt.Fprintf(a.Out, "  It runs on another computer, so nothing starts for it here. The person who runs it can see what an agent asks. %s\n", searchGoes)
-	fmt.Fprintf(a.Out, "  Its key is with your other keys, as %q. To stop asking there: kp projects search remove %s\n", name, address)
+	fmt.Fprintf(a.Out, "  To stop asking there: kp projects search remove %s\n", address)
 	return nil
 }
 
 // removeSearchAt stops p's agents asking the document search at want. The
 // key stays: another project may have it, or the student may come back.
 func (a *App) removeSearchAt(l *project.List, p *project.Project, want string) error {
-	address, err := search.Address(want)
-	if err != nil {
-		return err
+	address := want
+	i := slices.Index(p.SearchAt, want) // as it stands there, also one that kingo-pod would not take
+	if i < 0 {
+		var err error
+		if address, err = search.Address(want); err != nil {
+			return err
+		}
+		i = slices.Index(p.SearchAt, address)
 	}
-	i := slices.Index(p.SearchAt, address)
 	if i < 0 {
 		return fmt.Errorf("the agents of %s do not ask a document search at %s. Nothing changed", p.Name, address)
 	}
@@ -202,21 +182,14 @@ func (a *App) removeSearchAt(l *project.List, p *project.Project, want string) e
 // checkSearchKey says whether the document search that k is for takes it;
 // false when it does not.
 func (a *App) checkSearchKey(ctx context.Context, f *keys.File, k keys.Key) bool {
-	value, err := a.keyValue(ctx, f, k)
+	key, err := a.keyValue(ctx, f, k)
 	if err != nil {
 		fmt.Fprintf(a.Out, "✗ kingo-pod could not check your key %q. The error was: %v.\n", k.Name, err)
 		return false
 	}
-	switch err := a.askSearchAt(ctx, k.Search(), value, 2*searchAtWait); {
-	case err == nil:
-		fmt.Fprintf(a.Out, "✓ The document search at %s accepts your key %q.\n", k.Search(), k.Name)
-	case errors.Is(err, search.ErrKey):
-		fmt.Fprintf(a.Out, "✗ The document search at %s does not accept your key %q. Ask the person who runs it for a new one, then: kp keys add %q --replace\n", k.Search(), k.Name, k.Name)
-		return false
-	default:
-		fmt.Fprintf(a.Out, "! %s.\n", upper(notReached(k.Search(), err)))
-	}
-	return true
+	said := searchAtSays(k, key, a.askSearchAt(ctx, k.Search(), key))
+	fmt.Fprintf(a.Out, "%s %s\n", said.sign, sentence(errors.New(said.text)))
+	return said.sign != bad
 }
 
 // saySearchAt says, after a change to the search on this laptop, that p's
@@ -227,69 +200,69 @@ func (a *App) saySearchAt(p *project.Project) {
 	}
 }
 
-// searchesAt are the document searches elsewhere at one start of an agent.
+// searchesAt are the document searches elsewhere of a project, each asked
+// whether it answers.
 type searchesAt struct {
-	list   []agent.SearchAt
-	tokens []string
-	errs   []error // why one does not answer; nil: it does
-	asked  sync.WaitGroup
-	testCA string // the CI's CA, which signed the certificate of its search (test/sandbox/searchat_test.go)
+	at    []searchAt
+	asked sync.WaitGroup
 }
 
-// searchAtFor asks the searches elsewhere of p whether they answer, beside
-// the rest of the start (wait); nil when p has none. A key that Touch ID
-// guards opens as the model's did. In a dry run it asks nobody.
-func (a *App) searchAtFor(ctx context.Context, p *project.Project) *searchesAt {
-	if len(p.SearchAt) == 0 {
-		return nil
-	}
-	at := p.SearchAt
-	s := &searchesAt{tokens: make([]string, len(at)), errs: make([]error, len(at)), testCA: a.Getenv("KINGO_TEST_SEARCH_CA")}
-	for i, name := range search.Servers(at) {
-		s.list = append(s.list, agent.SearchAt{Server: name, Address: at[i]})
-	}
-	if a.DryRun() {
-		return s
-	}
-	f, _, err := a.loadKeys()
-	for i := range at {
-		if err != nil {
-			s.errs[i] = err
-			continue
-		}
-		k, ok := f.ForSearch(at[i])
+type searchAt struct {
+	server  string  // the name of its MCP server for the agent
+	address string  // where it is
+	key     string  // opens it
+	said    finding // what it said, once asked
+}
+
+// askSearchesAt asks the searches elsewhere of p, at the same time and
+// beside the caller's work, whether they take their key in f, which open
+// opens.
+func (a *App) askSearchesAt(ctx context.Context, f *keys.File, p *project.Project, open func(keys.Key) (string, error)) *searchesAt {
+	s := &searchesAt{at: make([]searchAt, len(p.SearchAt))}
+	for i, server := range search.Servers(p.SearchAt) {
+		one := &s.at[i]
+		one.server, one.address = server, p.SearchAt[i]
+		k, ok := f.ForSearch(one.address)
 		if !ok {
-			s.errs[i] = fmt.Errorf("there is no key for the document search at %s any more. To give it one: kp projects search add %s %s", at[i], at[i], quoteArg(a.short(p.Dir)))
+			one.said = finding{bad, fmt.Sprintf("There is no key for the document search at %s. To give it one: kp projects search add %s %s", one.address, one.address, quoteArg(a.short(p.Dir)))}
 			continue
 		}
-		if s.tokens[i], s.errs[i] = a.keyValue(ctx, f, k); s.errs[i] != nil {
+		var err error
+		if one.key, err = open(k); err != nil {
+			one.said = finding{bad, upper(err.Error())}
 			continue
 		}
-		s.asked.Go(func() {
-			switch err := a.askSearchAt(ctx, at[i], s.tokens[i], searchAtWait); {
-			case errors.Is(err, search.ErrKey):
-				s.errs[i] = fmt.Errorf("the document search at %s does not take your key %q any more. Ask the person who runs it for a new one, then: kp keys add %q --replace", at[i], k.Name, k.Name)
-			case err != nil:
-				s.errs[i] = errors.New(notReached(at[i], err))
-			}
-		})
+		s.asked.Go(func() { one.said = searchAtSays(k, one.key, a.askSearchAt(ctx, one.address, one.key)) })
 	}
 	return s
 }
 
-// wait waits for the answers, says which search does not answer, and
-// gives the searches for the agent's note.
-func (s *searchesAt) wait(a *App) []agent.SearchAt {
-	if s == nil {
+// searchAtFor asks the searches elsewhere of p at a start, beside its other
+// work (wait); nil when p has none, and in a dry run, which asks nobody. A
+// key that Touch ID guards opens as the model's did.
+func (a *App) searchAtFor(ctx context.Context, p *project.Project) *searchesAt {
+	if len(p.SearchAt) == 0 || a.DryRun() {
 		return nil
 	}
+	f, _, err := a.loadKeys()
+	if err != nil {
+		fmt.Fprintf(a.Err, "! %s. The agent starts without the document search at %s.\n", upper(err.Error()), andList(p.SearchAt))
+		return nil
+	}
+	return a.askSearchesAt(ctx, f, p, func(k keys.Key) (string, error) { return a.keyValue(ctx, f, k) })
+}
+
+// wait waits for the answers, and says which search the agent does without.
+func (s *searchesAt) wait(a *App) {
+	if s == nil {
+		return
+	}
 	s.asked.Wait()
-	for _, err := range s.errs {
-		if err != nil {
-			fmt.Fprintf(a.Err, "! %s. The agent starts without it.\n", strings.TrimSuffix(upper(err.Error()), "."))
+	for _, one := range s.at {
+		if one.said.sign != good {
+			fmt.Fprintf(a.Err, "! %s. The agent starts without it.\n", one.said.text)
 		}
 	}
-	return s.list
 }
 
 // agentSearch adds the searches that answered to out, each as an MCP
@@ -299,54 +272,32 @@ func (s *searchesAt) agentSearch(out *agent.Apps) {
 	if s == nil {
 		return
 	}
-	for i, at := range s.list {
-		if s.errs[i] != nil || s.tokens[i] == "" {
+	for i, one := range s.at {
+		if one.said.sign != good {
 			continue
 		}
 		if out.MCP == nil {
 			out.MCP = map[string]agent.MCP{}
 		}
-		out.MCP[at.Server] = agent.MCP{URL: search.MCP(at.Address), TokenVar: search.TokenVarAt(i), OnlyReads: true, Direct: true}
-		out.Env[search.TokenVarAt(i)] = s.tokens[i]
-	}
-	if s.testCA != "" {
-		for _, name := range []string{"NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "CODEX_CA_CERTIFICATE"} {
-			out.Env[name] = s.testCA
-		}
+		out.MCP[one.server] = agent.MCP{URL: search.MCP(one.address), TokenVar: search.TokenVarAt(i), OnlyReads: true, Direct: true}
+		out.Env[search.TokenVarAt(i)] = one.key
 	}
 }
 
-// lookAtSearchAt says for kp status, for each search elsewhere of p,
-// whether it answers, for at most wait. It opens no key that Touch ID
-// guards: then it asks without the key.
-func (a *App) lookAtSearchAt(ctx context.Context, p *project.Project, wait time.Duration) []string {
+// lookAtSearchAt says for kp status and kp doctor, for each search
+// elsewhere of p, whether it answers, for at most wait. It opens no key that
+// Touch ID guards.
+func (a *App) lookAtSearchAt(ctx context.Context, f *keys.File, p *project.Project, wait time.Duration) []finding {
 	if p == nil || len(p.SearchAt) == 0 {
 		return nil
 	}
-	out := make([]string, len(p.SearchAt))
-	f, _, err := a.loadKeys()
-	var wg sync.WaitGroup
-	for i, at := range p.SearchAt {
-		wg.Go(func() {
-			k, ok := keys.Key{}, false
-			if err == nil {
-				k, ok = f.ForSearch(at)
-			}
-			if !ok {
-				out[i] = at + " · there is no key for it. To give it one: kp projects search add " + at
-				return
-			}
-			said := "answers"
-			switch err := a.askSearchAt(ctx, at, k.Value, wait); {
-			case errors.Is(err, search.ErrKey) && k.IsSealed():
-			case errors.Is(err, search.ErrKey):
-				said = fmt.Sprintf("does not take your key any more. With a new one: kp keys add %q --replace", k.Name)
-			case err != nil:
-				said = "does not answer now. It may answer only in its own network, or over a VPN"
-			}
-			out[i] = at + " · " + said
-		})
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	s := a.askSearchesAt(ctx, f, p, func(k keys.Key) (string, error) { return k.Value, nil })
+	s.asked.Wait()
+	var out []finding
+	for _, one := range s.at {
+		out = append(out, one.said)
 	}
-	wg.Wait()
 	return out
 }

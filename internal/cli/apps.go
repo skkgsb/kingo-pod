@@ -564,7 +564,8 @@ func specApps(name string, spec *course.Spec) apps.Course {
 // the course names its kind and says who uses it: then only to the apps it
 // names (for = ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
 // and the apps' containers reach the laptop by another way (plan "Modelle
-// auf dem eigenen Laptop", not in it).
+// auf dem eigenen Laptop", not in it). Nor does the key of a document
+// search, which opens no model.
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
 	if len(p.Keys) == 0 {
 		return nil, nil
@@ -579,7 +580,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
-		if !ok || k.Keyless() {
+		if !ok || k.Keyless() || k.Search() != "" { // the last: chosen for the project with an older kp
 			continue
 		}
 		to := apps.KeyApps(spec.Apps.From)

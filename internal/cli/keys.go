@@ -241,7 +241,12 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		if kind != "" || modelID != "" || tokens != 0 || len(addresses) > 0 {
 			return usageError{fmt.Sprintf("your key %q is for the document search at %s. To replace it: kp keys add %q --replace", old.Name, at, old.Name)}
 		}
-		return a.replaceSearchKey(ctx, old, replace)
+		if !replace {
+			if yes, err := a.confirmReplace(old); err != nil || !yes {
+				return err
+			}
+		}
+		return a.newSearchKey(ctx, f, old, true)
 	}
 	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
 	if local {
@@ -438,6 +443,27 @@ func (a *App) keysAgain(name string, existed bool) (*keys.File, keys.Checks, err
 	return f, checks, nil
 }
 
+// keepKey saves k among the keys as they are now (keysAgain), which it
+// returns; what a check found of a key of this name before goes.
+func (a *App) keepKey(k keys.Key, existed bool) (*keys.File, error) {
+	f, checks, err := a.keysAgain(k.Name, existed)
+	if err != nil {
+		return nil, err
+	}
+	if err := foreignSeal(f); err != nil {
+		return nil, err
+	}
+	if err := f.Put(k); err != nil {
+		return nil, err
+	}
+	if err := f.Save(a.Places.KeysFile()); err != nil {
+		return nil, err
+	}
+	delete(checks, k.ID())
+	checks.Save(a.checksFile())
+	return f, nil
+}
+
 // confirmReplace asks whether the key old may be replaced; without a
 // terminal, it may not. false: nothing changes, which it said.
 func (a *App) confirmReplace(old keys.Key) (bool, error) {
@@ -492,7 +518,7 @@ func (a *App) keyKind(name, value, given string) (string, error) {
 // the key; a new key without one takes nothing there of a key of its name
 // before.
 func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys.Checks, k keys.Key, existed bool, own *ownFound) error {
-	if err := foreignSeal(f); err != nil { // every save of a key comes here, keysRemove or touchID
+	if err := foreignSeal(f); err != nil { // every save of a key comes here, keepKey, keysRemove or touchID
 		return err
 	}
 	if err := f.Accepts(k); err != nil {

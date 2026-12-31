@@ -13,11 +13,9 @@
 package sandbox
 
 import (
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -122,19 +120,8 @@ func TestSearchElsewhereInTheSandbox(t *testing.T) {
 	if out, err := hosts.CombinedOutput(); err != nil {
 		t.Fatalf("/etc/hosts: %v\n%s", err, out)
 	}
-	l, err := net.Listen("tcp", ip.String()+":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, caPEM := testCert(t, ip, teamHost)
-	srv := httptest.NewUnstartedServer(team)
-	srv.Listener.Close()
-	srv.Listener = l
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	address := "https://" + teamHost + ":" + port
+	at, caPEM := tlsOnCard(t, team, teamHost)
+	address := strings.Replace(at, ip.String(), teamHost, 1)
 
 	// the CA in the project, where the agents may read it; kp's own look at
 	// the search goes to the same stand-in without https

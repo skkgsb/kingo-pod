@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 )
 
@@ -18,9 +21,8 @@ import (
 // an office PC, for a team): the same image as the one on this laptop,
 // behind a server with https. A project names its address, and the key
 // that opens it lies with the student's other keys, by that address
-// (keys.SearchKind). kingo-pod starts
-// nothing for it and mounts nothing: the agents ask it as one more MCP
-// server.
+// (keys.SearchKind). kingo-pod starts nothing for it and mounts nothing:
+// the agents ask it as one more MCP server.
 
 // IsAddress reports whether want, as the student typed it for kp projects
 // search add, is an address and not a folder.
@@ -30,14 +32,11 @@ func IsAddress(want string) bool { return strings.Contains(want, "://") }
 // https, the server by its name (provider.CheckBase: no way to this laptop
 // or the local network), without the /mcp that kingo-pod adds itself.
 func Address(want string) (string, error) {
-	at := strings.TrimRight(strings.TrimSpace(want), "/")
+	at := provider.CleanBase("", strings.TrimSpace(want))
 	at = strings.TrimRight(strings.TrimSuffix(at, "/mcp"), "/")
-	u, err := url.Parse(at)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") {
+	if !strings.HasPrefix(at, "https://") {
 		return "", fmt.Errorf("%q is not an address kingo-pod takes for a document search. It takes an https address, such as https://search.example.org", want)
 	}
-	u.Scheme, u.Host = "https", strings.ToLower(u.Host)
-	at = u.String()
 	if err := provider.CheckBase(at); err != nil {
 		return "", err
 	}
@@ -97,12 +96,40 @@ var ErrKey = errors.New("it does not take this key")
 // ErrNoSearch is the error of Ask when something else answers.
 var ErrNoSearch = errors.New("no document search of kingo-pod answers there")
 
-// Ask asks the search at url (MCP) with key whether it is there and takes
-// the key: the first request of every MCP client. It follows no redirect,
-// so that the key goes to no other server.
-func Ask(ctx context.Context, client *http.Client, url, key string) error {
+// Outside of its network a search never answers. So Ask waits connectWait
+// for a connection, and askWait for the answer over a slow one.
+const (
+	connectWait = 2 * time.Second
+	askWait     = 4 * time.Second
+)
+
+// Ask asks the search at address (MCP) with key whether it is there and
+// takes the key: the first request of every MCP client. With no key it
+// only looks whether a search is there, which then answers ErrKey: one that
+// opens without a key is not kingo-pod's. It follows no redirect, so that
+// the key goes to no other server.
+func Ask(ctx context.Context, client *http.Client, address, key string) error {
+	ctx, cancel := context.WithTimeout(ctx, askWait)
+	defer cancel()
+	late := time.AfterFunc(connectWait, cancel)
+	defer late.Stop()
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { late.Stop() }})
+	err := ask(ctx, client, address, key)
+	var with *url.Error // names the address again
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return errors.New("it did not answer in time")
+	case errors.As(err, &with):
+		return with.Err
+	case err == nil && key == "":
+		return ErrNoSearch
+	}
+	return err
+}
+
+func ask(ctx context.Context, client *http.Client, address, key string) error {
 	const hello = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kingo-pod","version":"2"}}}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte(hello)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader([]byte(hello)))
 	if err != nil {
 		return err
 	}
@@ -111,9 +138,7 @@ func Ask(ctx context.Context, client *http.Client, url, key string) error {
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	c := *client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	res, err := c.Do(req)
+	res, err := keys.NoRedirect(client).Do(req)
 	if err != nil {
 		return err
 	}

@@ -441,7 +441,7 @@ func (a *App) removeSearchFolder(l *project.List, p *project.Project, want strin
 }
 
 // searchChoices are the lines of the search's menu (searchMenu), for a
-// project whose agents search folders.
+// project whose agents search folders, ask searches elsewhere, or both.
 func (a *App) searchChoices(folders []search.Folder, elsewhere []string) []choice {
 	list := []choice{{"+ Add a folder with documents", "+"}, {"+ Add a search on another computer", "+at"}}
 	for _, at := range elsewhere {
@@ -462,8 +462,9 @@ func (a *App) searchChoices(folders []search.Folder, elsewhere []string) []choic
 	return list
 }
 
-// searchMenu is the menu kp projects, then a project, then the search:
-// its folders, one more, or the search off.
+// searchMenu is the menu kp projects, then a project, then the search: its
+// folders and the searches elsewhere, one more of either, or the search off;
+// for a project without any, which of the two comes first.
 func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Project) error {
 	var folders []search.Folder
 	var in []string

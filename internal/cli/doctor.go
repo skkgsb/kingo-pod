@@ -82,7 +82,7 @@ func (a *App) doctor(ctx context.Context) error {
 	}
 	show(a.packagesFinding(ctx))
 	show(key)
-	for _, f := range slices.Concat(courses, appsF) {
+	for _, f := range slices.Concat(courses, appsF, lk.searchAt) {
 		show(f)
 	}
 	show(a.roomFinding(lk.laptop))

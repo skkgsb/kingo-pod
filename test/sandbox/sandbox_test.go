@@ -532,36 +532,36 @@ func cardIP(t *testing.T) net.IP {
 	return nil
 }
 
+// tlsOnCard serves h by https at the address of this laptop's network card,
+// also under names; it returns the address and the test's CA in PEM.
+func tlsOnCard(t *testing.T, h http.Handler, names ...string) (string, []byte) {
+	t.Helper()
+	ip := cardIP(t)
+	l, err := net.Listen("tcp", ip.String()+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, caPEM := testCert(t, ip, names...)
+	srv := httptest.NewUnstartedServer(h)
+	srv.Listener.Close()
+	srv.Listener = l
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv.URL, caPEM
+}
+
 // modelOnCard serves the fake model also at an address of this laptop's
 // network card, not 127.0.0.1, with https, as nono wants it there; it
 // returns the address and the file of the test's CA, for nono's tls_ca.
 func (w *world) modelOnCard() (string, string) {
 	w.t.Helper()
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.IsLoopback() || n.IP.To4() == nil {
-			continue
-		}
-		l, err := net.Listen("tcp", n.IP.String()+":0")
-		if err != nil {
-			continue
-		}
-		cert, caPEM := testCert(w.t, n.IP)
-		ca := filepath.Join(w.home, "model-ca.pem")
-		if err := os.WriteFile(ca, caPEM, 0o644); err != nil {
-			w.t.Fatal(err)
-		}
-		srv := httptest.NewUnstartedServer(w.model)
-		srv.Listener.Close()
-		srv.Listener = l
-		srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-		srv.StartTLS()
-		w.t.Cleanup(srv.Close)
-		return srv.URL, ca
+	at, caPEM := tlsOnCard(w.t, w.model)
+	ca := filepath.Join(w.home, "model-ca.pem")
+	if err := os.WriteFile(ca, caPEM, 0o644); err != nil {
+		w.t.Fatal(err)
 	}
-	w.t.Fatal("no address of a network card")
-	return "", ""
+	return at, ca
 }
 
 // testCert is a server certificate for ip, and for names, signed by a CA

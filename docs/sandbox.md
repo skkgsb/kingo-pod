@@ -789,9 +789,14 @@ there is not a part of kingo-pod yet.
 - The key lies in `keys.toml` with the student's other keys, and Touch ID
   guards it with them. `keys.toml` names the search's address with the
   key, and kingo-pod sends the key to that address only, whatever its
-  name is. `projects.toml` holds the address alone. A key that begins like
-  one of a provider, such as OpenRouter's, never leaves the laptop: it
-  was pasted in the wrong place.
+  name is. `projects.toml` holds the address alone. When somebody changes
+  the address in these files to one that kingo-pod would not take, such
+  as one with http, it gets no key.
+- The two kinds of keys stay apart. A key that begins like one of a
+  provider, such as OpenRouter's, or that is another of the student's
+  keys, never goes to a search: it was pasted in the wrong place. And no
+  project takes the key of a search as its key for the model, so neither
+  a provider nor an app such as Langflow gets it.
 - The key reaches the agent as a variable
   (`KINGO_DOCUMENTS_TOKEN_1`), as the token of the search here does, and
   not as a placeholder like the key for the model. So **an agent can read
@@ -804,7 +809,8 @@ there is not a part of kingo-pod yet.
   the note at the start says so. The person who runs the search can see
   what is asked, and what the agent finds goes to its model's provider.
 - When the search does not answer, or no longer takes the key, kingo-pod
-  says so and the agent starts without it.
+  says so and the agent starts without it. `kp status` and `kp doctor`
+  say it too.
 - The CI tries it on a Mac and under Linux with the real agents
   (`test/sandbox/searchat_test.go`): Claude Code, OpenCode, Codex and pi
   each ask a stand-in for the search by https under its name, with the

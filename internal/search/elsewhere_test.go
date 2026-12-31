@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestAddress(t *testing.T) {
@@ -98,5 +102,35 @@ func TestAsk(t *testing.T) {
 	name = "someone-else"
 	if err := ask("", "good"); !errors.Is(err, ErrNoSearch) {
 		t.Errorf("another MCP server: %v", err)
+	}
+}
+
+// Outside of its network a search never answers: Ask gives up on the
+// connection soon, and waits longer for a server that is there but slow.
+func TestAskWaits(t *testing.T) {
+	never := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	for _, c := range []struct {
+		name string
+		dial func(context.Context, string, string) (net.Conn, error)
+		wait time.Duration
+	}{
+		{"no connection", func(ctx context.Context, _, _ string) (net.Conn, error) { return nil, never(ctx) }, connectWait},
+		{"no answer", func(context.Context, string, string) (net.Conn, error) {
+			here, there := net.Pipe()
+			go io.Copy(io.Discard, there) // it reads, and says nothing
+			return here, nil
+		}, askWait},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				way := &http.Transport{DialContext: c.dial}
+				defer way.CloseIdleConnections()
+				from := time.Now()
+				err := Ask(t.Context(), &http.Client{Transport: way}, "http://search.example.org/mcp", "good")
+				if took := time.Since(from); err == nil || err.Error() != "it did not answer in time" || took != c.wait {
+					t.Errorf("%v after %v, want %v", err, took, c.wait)
+				}
+			})
+		})
 	}
 }

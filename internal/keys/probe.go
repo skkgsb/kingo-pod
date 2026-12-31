@@ -83,12 +83,12 @@ func post(ctx context.Context, client *http.Client, url, value string, body any)
 	if err != nil {
 		return nil, err
 	}
-	return send(ctx, noRedirect(client), http.MethodPost, url, bytes.NewReader(data), append(apiHeader(value), "Content-Type", "application/json")...)
+	return send(ctx, NoRedirect(client), http.MethodPost, url, bytes.NewReader(data), append(apiHeader(value), "Content-Type", "application/json")...)
 }
 
-// noRedirect is client without following a redirect: Go would send the key
+// NoRedirect is client without following a redirect: Go would send the key
 // along to another port or a subdomain, also from https to http.
-func noRedirect(client *http.Client) *http.Client {
+func NoRedirect(client *http.Client) *http.Client {
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &c

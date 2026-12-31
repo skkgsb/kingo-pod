@@ -143,7 +143,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	buildAt := func(agent string, e Env) Plan {
 		t.Helper()
 		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []string{"documents"},
-			SearchAt: []SearchAt{{"documents-search", at}}}, e)
+			SearchAt: []string{at}}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +165,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	if mcp := file(p, "kingo-mcp.json"); !strings.Contains(mcp, `"url": "`+at+`/mcp"`) || !strings.Contains(mcp, `"Bearer ${`+search.TokenVarAt(0)+`}"`) {
 		t.Errorf("Claude Code's servers: %s", mcp)
 	}
-	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, atNote) || !strings.Contains(argv, "They search these folders: documents.") {
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, atNote) || !strings.Contains(argv, "They search these folders: documents.") || strings.Count(argv, searchRules) != 1 {
 		t.Errorf("Claude Code's note: %q", p.Argv)
 	}
 	p = buildAt("opencode", both)
@@ -188,7 +188,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	}
 	// it did not answer: the note says so, and that is all
 	p = buildAt("claude", down)
-	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, "another computer ("+at+"), but that search did not answer this time") || strings.Contains(argv, atNote) {
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, "another computer ("+at+"), but that search did not answer this time") || strings.Contains(argv, atNote) || strings.Contains(argv, searchRules) {
 		t.Errorf("no answer: %q", p.Argv)
 	}
 
