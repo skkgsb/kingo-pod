@@ -1267,6 +1267,11 @@ func TestAppsInPodman(t *testing.T) {
 				t.Errorf("%s: %v %.1500s", name, err, out)
 			}
 		}
+		// the path that AGENTS.md teaches the agents (project/files.go):
+		// without the project's packages, Jupyter begins one folder above
+		// notebooks/
+		os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('from the student')")), 0o644)
+		agentInNotebook(t, w, c, jupyterURL, "work/week-1.ipynb", "from the student")
 		w.podmanOut(t, "exec", jup, "touch", "/home/jovyan/work/made-in-jupyter.txt")
 		// files-for-apps/ is one folder for n8n and a notebook, both ways
 		w.podmanOut(t, "exec", box(c, "n8n"), "sh", "-c", "echo from n8n > /files-for-apps/exchange.txt")

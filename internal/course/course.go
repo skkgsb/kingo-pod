@@ -140,8 +140,8 @@ func (s Spec) AnewParts(hasData bool) []string {
 type Apps struct {
 	On   []string `toml:"on"`   // start with the course
 	From string   `toml:"from"` // the app versions kingo <From> runs
-	// Variants chooses an app's variant, by app: jupyter = "ml" (part 6m;
-	// apps.App.Variants).
+	// Variants chooses an app's variant, by app:
+	// jupyter = "project-packages" (part 6m; apps.App.Variants).
 	Variants map[string]string `toml:"variants"`
 	// MetabaseAI turns Metabase's AI on, Metabot (Frank, 19 Dec 2026:
 	// "Kurszeile"); a key of the course's for "metabase" goes into it.
@@ -373,6 +373,13 @@ func Load(dir string) (*Course, error) {
 	if err != nil {
 		return nil, err
 	}
+	// only here, not in Parse: an installed course that names it stays
+	// readable, with its key and its commands
+	for _, a := range slices.Sorted(maps.Keys(s.Apps.Variants)) {
+		if v := s.Apps.Variants[a]; apps.GoneVariant(a, v) {
+			return nil, positions(data).fail(fmt.Sprintf(`variants in [apps] chooses the variant %q of %q, which kingo-pod no longer has. Write variants = { %s = %q }. Then add TensorFlow to the course's packages, in the course folder: uv add tensorflow "numpy<2.6"`, v, a, a, apps.ProjectPackages), "apps", "variants")
+		}
+	}
 	// the name of a named provider goes into the name of the course key,
 	// which kp numbers when it is taken ("… key 2"): it must fit there
 	for _, kind := range slices.Sorted(maps.Keys(s.Keys)) {
@@ -597,6 +604,7 @@ func checkApps(s Spec, lines lineMap) error {
 		switch {
 		case !slices.Contains(s.Apps.On, a):
 			return fail(fmt.Sprintf("variants in [apps] chooses a variant of %q, but on does not name that app", a), "apps", "variants")
+		case apps.GoneVariant(a, v): // Load says what to write instead
 		case len(have) == 0:
 			return fail(fmt.Sprintf("variants in [apps] chooses the variant %q of %q, but the app versions of kingo-pod %s have no variants of that app", v, a, s.Apps.From), "apps", "variants")
 		case !slices.Contains(have, v):

@@ -39,53 +39,56 @@ loss, acc = net.evaluate(xt, yt, verbose=0)
 wrong = (net.predict(xt, verbose=0).argmax(axis=1) != yt.argmax(axis=1)).sum()
 print('test accuracy', round(acc, 3), 'wrong', wrong)`
 
-// The variant ml of Jupyter (part 6m) in a course of its own: the same app
-// on the same port, from its own image; the network trains in the app's
-// container without downloading MNIST, kingo-pod measures its memory, and
-// the agent's way in is there.
-func TestJupyterVariantInPodman(t *testing.T) {
+// A first neural network in a course whose list of packages names
+// TensorFlow, as docs/TEACHER-GUIDE.md says it: Jupyter had an image of its
+// own for this, the variant ml, until v2.0.0-rc.40. The notebook trains in
+// the memory that kingo-pod gives the variant, and once more without the
+// internet, from what stayed in Jupyter's volume.
+func TestTensorFlowFromTheListInPodman(t *testing.T) {
 	w := newWorld(t)
-	dir := w.courseApps("ml-2027", "on = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n") // ports +2040
-	c := "ml-2027-preview"
-	jup := box(c, "jupyter")
+	dir := w.courseApps("ml-2027", "on = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"project-packages\" }\n") // ports +2040
+	jup := box("ml-2027-preview", "jupyter")
+	if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"ml-2027\"\nversion = \"0.1.0\"\nrequires-python = \"==3.13.*\"\ndependencies = [\"tensorflow==2.22.0\", \"numpy<2.6\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
 	_, errOut := w.up(t, dir)
-	for _, want := range []string{"kingo-pod is downloading Jupyter 2026-12-08-tf2.22.0-kingo6 …", "✓ Jupyter is running at http://localhost:10928"} {
+	t.Logf("kp up with the packages took %s", time.Since(start).Round(time.Second))
+	for _, want := range []string{"kingo-pod is downloading Jupyter 2026-12-30-kingo2 …", "kingo-pod is getting the packages of pyproject.toml for Jupyter …", "✓ Jupyter is running at http://localhost:10928"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("up did not say %q:\n%s", want, errOut)
 		}
 	}
-	t.Logf("the images:\n%s", w.podmanOut(t, "images", "--format", "{{.Repository}}:{{.Tag}} {{.Size}}"))
+	if strings.Contains(errOut, "! Jupyter") {
+		t.Errorf("up: %s", errOut)
+	}
 
 	os.WriteFile(filepath.Join(dir, "notebooks", "mnist.ipynb"), []byte(notebook("python3", "python", mnist)), 0o644)
-	start := time.Now()
-	out, err := w.podman("", "exec", jup, "jupyter", "nbconvert", "--to", "notebook", "--execute", "--ExecutePreprocessor.timeout=900", "--stdout", "work/mnist.ipynb")
-	t.Logf("the network trained in %s", time.Since(start).Round(time.Second))
-	if err != nil || !strings.Contains(out, "test accuracy 0.9") {
-		t.Errorf("mnist: %v %.3000s", err, out)
+	run := func(when string) {
+		t.Helper()
+		start := time.Now()
+		out, err := w.podman("", "exec", "-w", "/home/jovyan/project/notebooks", jup, "/opt/venv/bin/jupyter", "nbconvert", "--to", "notebook",
+			"--execute", "--ExecutePreprocessor.timeout=900", "--ExecutePreprocessor.startup_timeout=300", "--stdout", "mnist.ipynb")
+		t.Logf("%s, the network trained in %s", when, time.Since(start).Round(time.Second))
+		if err != nil || !strings.Contains(out, "test accuracy 0.9") {
+			t.Errorf("%s: %v %.3000s", when, err, out)
+		}
 	}
-	if strings.Contains(out, "Downloading data") {
-		t.Error("MNIST came from the internet, not from the image")
-	}
+	run("the first time")
 	// what the container took at most, against what kingo-pod gives it
-	// (App.Memory); cgroup v2, the container's own
+	// (Variant.Memory); cgroup v2, the container's own
 	peak, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.peak")
 	limit, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.max")
-	t.Logf("memory of Jupyter ml: peak %s bytes, limit %s", strings.TrimSpace(peak), strings.TrimSpace(limit))
-
-	// the agent's way in: jupyter-mcp, as in Jupyter
-	if _, out, _ := w.kingo(dir, "apps"); !strings.Contains(out, "Jupyter") {
-		t.Errorf("kp apps:\n%s", out)
+	t.Logf("memory of Jupyter with TensorFlow: peak %s bytes, limit %s", strings.TrimSpace(peak), strings.TrimSpace(limit))
+	// a new container has the packages and MNIST from the volume
+	w.down(t, dir)
+	if _, errOut := w.up(t, dir); strings.Contains(errOut, "! Jupyter") {
+		t.Errorf("the second up: %s", errOut)
 	}
-	if out := w.podmanOut(t, "exec", jup, "jupyter", "server", "extension", "list"); !strings.Contains(out, "jupyter_mcp_server") {
-		t.Errorf("no jupyter-mcp:\n%s", out)
+	if out, err := w.podman("", "exec", jup, "ls", "/home/jovyan/.keras/datasets"); err != nil || !strings.Contains(out, "mnist.npz") {
+		t.Errorf("MNIST did not stay: %v %s", err, out)
 	}
-	// it waits for a kernel that is starting (parts 7e, 7f), as in Jupyter
-	mcpPatched(t, w, jup)
-	// the path that AGENTS.md teaches the agents (project/files.go): Jupyter
-	// begins one folder above notebooks/, in both images without the
-	// project's packages
-	os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('from the student')")), 0o644)
-	agentInNotebook(t, w, c, "http://127.0.0.1:10928", "work/week-1.ipynb", "from the student")
+	run("after a new start")
 }
 
 // agentInNotebook opens the notebook at path in the Jupyter of c at url, as

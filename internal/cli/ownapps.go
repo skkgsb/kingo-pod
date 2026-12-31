@@ -139,8 +139,8 @@ func (a *App) ownAppsCmd() *cobra.Command {
 		Short: "give a project of your own more apps",
 		Long: "Gives a project without a course more apps. The notebooks of its Jupyter have\n" +
 			"the packages of the project: those of pyproject.toml, which your agent uses too.\n" +
-			"To get Julia with JuMP and Ipopt instead, add jupyter:julia, and for TensorFlow\n" +
-			"with the MNIST data jupyter:ml. These two bring their own packages.",
+			"To get Julia with JuMP and Ipopt instead, add jupyter:julia, which brings its\n" +
+			"own packages.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return a.changeOwnApps(c.Context(), args, giveKey, func(had, names []string) []string { return append(slices.Clone(had), names...) })
@@ -270,8 +270,7 @@ func variantOf(p *project.Project, name string) string {
 }
 
 // otherVariants are the ways to choose the app with other packages than
-// those of its variant now, as the student types them: "jupyter:julia",
-// "jupyter:ml".
+// those of its variant now, as the student types them: "jupyter:julia".
 func otherVariants(from, name, now string) (out []string) {
 	app, _ := apps.Lookup(name)
 	if now != "" && app.Plain != "" {
@@ -286,7 +285,7 @@ func otherVariants(from, name, now string) (out []string) {
 }
 
 // appArgs are the apps that args name, by name or label, the variants they
-// name, by app ("jupyter:ml"; "" for the app without one), and the folder
+// name, by app ("jupyter:julia"; "" for the app without one), and the folder
 // after them.
 func (a *App) appArgs(args []string) (names []string, variants map[string]string, folder []string, err error) {
 	can := ownChoosable(apps.Latest())

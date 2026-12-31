@@ -126,7 +126,7 @@ type App struct {
 // Variant is what a variant of an app changes: what it brings, its memory
 // and its disk, and what it sees where that differs (see App).
 type Variant struct {
-	About         string // as a teacher reads it: "Python with TensorFlow …"
+	About         string // as a teacher reads it: "Python with the packages …"
 	Memory, Disk  int
 	Folders       []string
 	Project, Data string
@@ -202,19 +202,12 @@ var table = []App{
 		// Disk: on Python's image with uv since part 6n (CI run 47501724352)
 		KeepID: "1000:100", Memory: 1536, Disk: 4580,
 		Secrets: []Secret{{Name: "token", Named: "the token for Jupyter"}},
-		// ml: Python with TensorFlow and the MNIST data, for a first neural
-		// network, without Julia and Ipopt (part 6m;
-		// images/jupyter-tensorflow-mnist).
-		// CI run 47497641160: 3.4 GB on the disk; at most 1.22 GB in memory
-		// while MNIST trained three epochs, so 2 GB leave room for a second
-		// notebook
 		// project-packages: the notebooks have the packages of the project's
 		// pyproject.toml and uv.lock, the agent's list (jupyter.go;
 		// images/jupyter-uv-project-packages). Its home folder is its volume,
 		// for the packages. CI run 52677814461: 0.5 GB on the disk without
 		// them; TensorFlow from the list trained MNIST in 2 GB.
 		Variants: map[string]Variant{
-			"ml": {About: "Python with TensorFlow and MNIST, without Julia and Ipopt", Memory: 2048, Disk: 3400},
 			ProjectPackages: {About: "Python with the packages of the project, from its pyproject.toml", Memory: 2048, Disk: 502,
 				Folders: []string{"notebooks:/home/jovyan/project/notebooks", FilesForApps + ":/home/jovyan/project/" + FilesForApps},
 				Project: "/home/jovyan/project", Data: "/home/jovyan"}},
@@ -431,6 +424,22 @@ func VariantsOf(from, app string) []string {
 	return out
 }
 
+// GoneVariant reports whether an earlier kingo-pod had this variant of app
+// and this one does not. A course or a project may still name it: both stay
+// readable, and only their apps do not start (Image). ml was Jupyter with
+// TensorFlow and the MNIST data, until v2.0.0-rc.40; the variant
+// project-packages gets TensorFlow from the project's list (Frank, 31 Dec
+// 2026: "ml entfernen").
+func GoneVariant(app, variant string) bool { return app == "jupyter" && variant == "ml" }
+
+// goneVariant says what to do in place of the variant ml.
+func (c Course) goneVariant() error {
+	if c.Shown != "" {
+		return fmt.Errorf("%s has Jupyter with TensorFlow (jupyter:ml), which kingo-pod no longer brings. Run: kp projects apps add jupyter:%s. Then ask your agent to add TensorFlow to the project", c.Whose(), ProjectPackages)
+	}
+	return fmt.Errorf("%s has Jupyter with TensorFlow (the variant ml), which kingo-pod no longer brings. Ask your teacher for a new version of the course. It needs the variant %s, and TensorFlow in its pyproject.toml", c.Whose(), ProjectPackages)
+}
+
 // Course is what kingo needs of a course to run its apps.
 type Course struct {
 	// Name is what kingo-pod keeps the apps by (project.AppsName):
@@ -443,7 +452,8 @@ type Course struct {
 	Offset int      // port-offset
 	On     []string // the chosen apps, without PostgreSQL
 	From   string   // the set of versions
-	// Variants are the variants the course chose, by app: "jupyter": "ml"
+	// Variants are the variants the course chose, by app: "jupyter":
+	// "project-packages"
 	// (App.Variants).
 	Variants map[string]string
 	Dir      string // the course's project: files-for-apps/ is in it
@@ -616,6 +626,9 @@ func (c Course) Image(app string) (Image, error) {
 	}
 	if v := c.Variants[app]; v != "" {
 		img, ok := set[app+":"+v]
+		if GoneVariant(app, v) {
+			return Image{}, c.goneVariant()
+		}
 		if !ok { // the course was checked by another kingo-pod (code review of 6m)
 			return Image{}, fmt.Errorf("%s chooses the variant %s of %s, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update", c.Whose(), v, app)
 		}

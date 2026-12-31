@@ -44,7 +44,6 @@ downloads after `kp update`.
 | `n8n-runners-highs-pyomo-pulp` | `n8n` (its code runner, `n8n-runners`) | [The code runner of n8n](../docs/IMAGES-GUIDE.md#the-code-runner-of-n8n) |
 | `langflow-ragas-guardrails-qdrant` | `langflow` | [Langflow](../docs/IMAGES-GUIDE.md#langflow) |
 | `jupyter-python-julia-jump-ipopt` | `jupyter` | [Jupyter with Python and Julia](../docs/IMAGES-GUIDE.md#jupyter-with-python-and-julia) |
-| `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | [Jupyter with TensorFlow](../docs/IMAGES-GUIDE.md#jupyter-with-tensorflow) |
 | `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | [Jupyter with the packages of the project](../docs/IMAGES-GUIDE.md#jupyter-with-the-packages-of-the-project) |
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
@@ -86,22 +85,6 @@ gives them on free of charge, for teaching.
   <https://github.com/psycopg/psycopg>); pyarrow, OpenTelemetry and
   python-multipart (Apache-2.0); HiGHS, PuLP, SQLAlchemy, openpyxl, mcp,
   FastAPI and the rest (MIT, ISC or BSD).
-- `jupyter-tensorflow-mnist`: Python is under the PSF License
-  (<https://docs.python.org/3/license.html>), its official image under the
-  MIT License, Debian's packages under their own free licences (tini: MIT;
-  pandoc: GPL-2.0-or-later; TeX Live: LPPL and other free licences; their
-  sources are at <https://sources.debian.org/>). Jupyter, numpy, pandas,
-  scipy, scikit-learn, seaborn, Pyomo, jupyter-mcp-server and
-  jupyter-collaboration: BSD 3-Clause; matplotlib: its PSF-based licence;
-  TensorFlow, Keras, absl-py, flatbuffers, google-pasta, grpcio, ml-dtypes,
-  namex, optree, pyarrow and OpenTelemetry (Apache-2.0); libclang
-  (Apache-2.0 with LLVM exceptions); gast and astunparse (BSD); psycopg
-  (LGPL-3.0: its source is at <https://github.com/psycopg/psycopg>);
-  HiGHS, PuLP, mcp, FastAPI, opt-einsum, termcolor and the rest (MIT, ISC
-  or BSD). The MNIST data:
-  Yann LeCun and Corinna Cortes, under CC BY-SA 3.0
-  (<https://creativecommons.org/licenses/by-sa/3.0/>), from TensorFlow's
-  copy that Keras loads.
 - `jupyter-uv-project-packages`: Python is under the PSF License
   (<https://docs.python.org/3/license.html>), its official image under the
   MIT License, Debian's packages under their own free licences (tini: MIT;

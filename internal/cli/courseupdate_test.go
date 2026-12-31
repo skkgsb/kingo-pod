@@ -374,10 +374,10 @@ func TestAppsChange(t *testing.T) {
 		{with([]string{"n8n", "langflow"}, "2.0.0", 2028), with([]string{"n8n"}, "2.0.0", 2028), ""},
 		{with([]string{"n8n"}, "2.0.0", 2028), with([]string{"n8n"}, "2.0.0", 2028), ""},
 		{course.Spec{}, course.Spec{}, ""},
-		{with([]string{"jupyter"}, "2.0.0", 2028), variant(with([]string{"jupyter"}, "2.0.0", 2028), "ml"), "it brings Jupyter with other packages"},
-		{variant(with([]string{"jupyter"}, "2.0.0", 2028), "ml"), with([]string{"jupyter"}, "2.0.0", 2028), "it brings Jupyter with other packages"},
-		{variant(with([]string{"jupyter"}, "2.0.0", 2028), "ml"), variant(with([]string{"jupyter"}, "2.0.0", 2028), "ml"), ""},
-		{variant(with([]string{"n8n", "jupyter"}, "2.0.0", 2028), "ml"), with([]string{"n8n"}, "2.0.0", 2028), ""},
+		{with([]string{"jupyter"}, "2.0.0", 2028), variant(with([]string{"jupyter"}, "2.0.0", 2028), "project-packages"), "it brings Jupyter with other packages"},
+		{variant(with([]string{"jupyter"}, "2.0.0", 2028), "project-packages"), with([]string{"jupyter"}, "2.0.0", 2028), "it brings Jupyter with other packages"},
+		{variant(with([]string{"jupyter"}, "2.0.0", 2028), "project-packages"), variant(with([]string{"jupyter"}, "2.0.0", 2028), "project-packages"), ""},
+		{variant(with([]string{"n8n", "jupyter"}, "2.0.0", 2028), "project-packages"), with([]string{"n8n"}, "2.0.0", 2028), ""},
 	} {
 		if got := appsChange(c.old, c.new); string(got) != c.want {
 			t.Errorf("%+v → %+v: %q", c.old.Apps, c.new.Apps, got)

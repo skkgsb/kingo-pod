@@ -71,10 +71,10 @@ func TestJupyterForN8n(t *testing.T) {
 	if got := AgentAccess(c, sec).Env["N8N_JUPYTER_MCP_URL"]; got != "http://jupyter:8888/mcp" {
 		t.Errorf("the address for n8n: %q", got)
 	}
-	// the variant ml: the same app, the same address (part 6m)
-	c.Variants = map[string]string{"jupyter": "ml"}
+	// a variant: the same app, the same address (part 6m)
+	c.Variants = map[string]string{"jupyter": ProjectPackages}
 	if got := AgentAccess(c, sec).Env["N8N_JUPYTER_MCP_URL"]; got != "http://jupyter:8888/mcp" {
-		t.Errorf("the address for n8n with the variant ml: %q", got)
+		t.Errorf("the address for n8n with a variant: %q", got)
 	}
 	// a course without Jupyter: no credential for it
 	c.On = []string{"n8n"}
@@ -83,13 +83,13 @@ func TestJupyterForN8n(t *testing.T) {
 	}
 }
 
-// The variant ml of Jupyter (part 6m) is the same app with another image:
+// A variant of Jupyter (part 6m) is the same app with another image:
 // its port, token, MCP server and hooks stay; its image, memory and disk
 // are the variant's.
 func TestJupyterVariant(t *testing.T) {
 	c := Course{Name: "ml-2027", Offset: 2040, On: []string{"jupyter"}, From: "2.0.0", Dir: t.TempDir(),
-		Variants: map[string]string{"jupyter": "ml"}}
-	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{"ml", ProjectPackages}) {
+		Variants: map[string]string{"jupyter": ProjectPackages}}
+	if got := VariantsOf("2.0.0", "jupyter"); !slices.Equal(got, []string{ProjectPackages}) {
 		t.Errorf("variants of jupyter: %v", got)
 	}
 	if got := VariantsOf("2.0.0", "n8n"); got != nil {
@@ -102,16 +102,26 @@ func TestJupyterVariant(t *testing.T) {
 		err.Error() != "the course ml-2027 chooses the variant gpu of jupyter, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update" {
 		t.Errorf("an unknown variant: %v", err)
 	}
-	if img.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist" || plain.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt" {
+	// one that an earlier kingo-pod had: what to do instead, for a course
+	// and for a project of the student's own
+	gone := Course{Name: "ml-2027", From: "2.0.0", Variants: map[string]string{"jupyter": "ml"}}
+	if _, err := gone.Image("jupyter"); err == nil || !strings.Contains(err.Error(), "the course ml-2027 has Jupyter with TensorFlow (the variant ml), which kingo-pod no longer brings. Ask your teacher") {
+		t.Errorf("a course with the variant ml: %v", err)
+	}
+	gone.Name, gone.Shown = "own--1", "thesis"
+	if _, err := gone.Image("jupyter"); err == nil || !strings.Contains(err.Error(), "the project thesis has Jupyter with TensorFlow (jupyter:ml), which kingo-pod no longer brings. Run: kp projects apps add jupyter:project-packages") {
+		t.Errorf("a project with the variant ml: %v", err)
+	}
+	if img.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages" || plain.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt" {
 		t.Errorf("images: %+v, without the variant %+v", img, plain)
 	}
 	base, _ := Lookup("jupyter")
-	ml := base.Variants["ml"]
+	variant := base.Variants[ProjectPackages]
 	a := c.Apps()[1]
-	if a.Name != "jupyter" || a.Memory != ml.Memory || a.Disk != ml.Disk || a.Port != base.Port {
+	if a.Name != "jupyter" || a.Memory != variant.Memory || a.Disk != variant.Disk || a.Port != base.Port {
 		t.Errorf("the app: %+v", a)
 	}
-	if got := c.DiskNeed([]string{"jupyter"}); got != uint64(ml.Disk)<<20 {
+	if got := c.DiskNeed([]string{"jupyter"}); got != uint64(variant.Disk)<<20 {
 		t.Errorf("disk: %d", got)
 	}
 	var sec Secrets

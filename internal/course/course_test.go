@@ -147,7 +147,7 @@ func TestParseErrors(t *testing.T) {
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\", \"n8n\"]\nfrom = \"2.0.0\"\n", `on line 6 of kingo-pod-course.toml, on in [apps] names "n8n" twice`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n", `on line 8 of kingo-pod-course.toml, variants in [apps] chooses a variant of "jupyter", but on does not name that app`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\nvariants = { n8n = \"ml\" }\n", `on line 8 of kingo-pod-course.toml, variants in [apps] chooses the variant "ml" of "n8n", but the app versions of kingo-pod 2.0.0 have no variants of that app`},
-		{head + "port-offset = 2028\n[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"gpu\" }\n", `on line 8 of kingo-pod-course.toml, variants in [apps] chooses the variant "gpu" of "jupyter", but the app versions of kingo-pod 2.0.0 have only "ml"`},
+		{head + "port-offset = 2028\n[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"gpu\" }\n", `on line 8 of kingo-pod-course.toml, variants in [apps] chooses the variant "gpu" of "jupyter", but the app versions of kingo-pod 2.0.0 have only "project-packages"`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nmore = [\"langflow\"]\nfrom = \"2.0.0\"\n", "on line 7 of kingo-pod-course.toml, [apps] more comes with a later kingo-pod"},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"2.0\"\n", `on line 7 of kingo-pod-course.toml, from in [apps] says "2.0", which is not a version of kingo-pod`},
 		{head + "port-offset = 2028\n[apps]\non = [\"n8n\"]\nfrom = \"9.0.0\"\n", "on line 7 of kingo-pod-course.toml, from in [apps] names the app versions of kingo-pod 9.0.0, but this kingo-pod does not know them. It knows those of kingo-pod 2.0.0"},
@@ -301,6 +301,27 @@ func TestCheckName(t *testing.T) {
 		if err := CheckName(name); err == nil || !strings.Contains(err.Error(), "kingo-pod has a command of that name") {
 			t.Errorf("%q: %v", name, err)
 		}
+	}
+}
+
+// A variant that an earlier kingo-pod had: the teacher's folder is refused,
+// with the line to write, and a course that a student has stays readable.
+func TestGoneVariant(t *testing.T) {
+	const spec = "title = \"T\"\nversion = \"1.0.0\"\nchanges = \"First version\"\nport-offset = 2028\n[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n"
+	courses := t.TempDir()
+	at := filepath.Join(courses, "ml-2027", "1.0.0")
+	src := filepath.Join(t.TempDir(), "ml-2027")
+	for _, dir := range []string{at, src} {
+		os.MkdirAll(dir, 0o755)
+		if err := os.WriteFile(filepath.Join(dir, SpecFile), []byte(spec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, err := At(courses, "ml-2027", "1.0.0"); err != nil || c.Apps.Variants["jupyter"] != "ml" {
+		t.Errorf("the installed course: %+v %v", c, err)
+	}
+	if _, err := Load(src); err == nil || !strings.Contains(err.Error(), `on line 8 of kingo-pod-course.toml, variants in [apps] chooses the variant "ml" of "jupyter", which kingo-pod no longer has. Write variants = { jupyter = "project-packages" }`) {
+		t.Errorf("the teacher's folder: %v", err)
 	}
 }
 
