@@ -103,8 +103,8 @@ svg:root .paper { fill: var(--bg); }
 <rect class="box" x="470" y="454" width="380" height="94" rx="14"/>
 <g class="icon" transform="translate(484,466) scale(1.08333)"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" /></g>
 <text x="520" y="485" class="t" text-anchor="start">Shared with the apps</text>
-<text x="522" y="510" class="s ink" text-anchor="start">n8n and Langflow read and</text>
-<text x="522" y="532" class="s ink" text-anchor="start">write the files in it</text>
+<text x="522" y="510" class="s ink" text-anchor="start">n8n, Langflow and Jupyter</text>
+<text x="522" y="532" class="s ink" text-anchor="start">read and write the files in it</text>
 
 </g>
 <path class="brace" d="M316 415 h8 V442 h-8"/>

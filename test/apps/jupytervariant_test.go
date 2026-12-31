@@ -118,10 +118,11 @@ func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
 // Jupyter in a project of the student's own (part J2 of the plan of 30 Dec
 // 2026): kp up gets the packages of the project's list before a notebook
 // asks for them, a notebook reads the project by the agent's paths and
-// writes only in notebooks/, a package that the agent adds is there at the
-// next start of a kernel, and a list that cannot be had stops nothing. The
-// image's own test (images/jupyter-uv-project-packages/tests) does the
-// rest, with the agent's jupyter-mcp.
+// writes only in notebooks/ and files-for-apps/, a package that the agent
+// adds is there at the next start of a kernel, and a list that cannot be
+// had stops nothing. The image's own test
+// (images/jupyter-uv-project-packages/tests) does the rest, with the
+// agent's jupyter-mcp.
 func TestJupyterProjectPackagesInPodman(t *testing.T) {
 	w := newWorld(t)
 	dir := filepath.Join(w.home, "projects", "marketing")
@@ -169,6 +170,7 @@ func TestJupyterProjectPackagesInPodman(t *testing.T) {
 	out := run(`import humanize
 n = humanize.intcomma(open('../data/sales.csv').read().strip())
 open('result.txt', 'w').write(n)
+open('../files-for-apps/for-n8n.txt', 'w').write(n)
 try:
     open('../data/new.csv', 'w')
 except OSError as e:
@@ -176,12 +178,13 @@ except OSError as e:
 	if !strings.Contains(out, "the project is Read-only file system") {
 		t.Errorf("outside notebooks/: %.2000s", out)
 	}
-	result := filepath.Join(dir, "notebooks", "result.txt")
-	if data, err := os.ReadFile(result); err != nil || string(data) != "1,234,567" {
-		t.Errorf("the notebook's file: %v %q", err, data)
-	}
-	if err := os.WriteFile(result, nil, 0o644); err != nil {
-		t.Errorf("the student cannot change a file that a notebook made: %v", err)
+	for _, result := range []string{filepath.Join(dir, "notebooks", "result.txt"), filepath.Join(dir, "files-for-apps", "for-n8n.txt")} {
+		if data, err := os.ReadFile(result); err != nil || string(data) != "1,234,567" {
+			t.Errorf("the notebook's file: %v %q", err, data)
+		}
+		if err := os.WriteFile(result, nil, 0o644); err != nil {
+			t.Errorf("the student cannot change a file that a notebook made: %v", err)
+		}
 	}
 
 	// the agent over jupyter-mcp, by the notebook's path in the project

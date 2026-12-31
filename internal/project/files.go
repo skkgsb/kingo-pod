@@ -556,6 +556,15 @@ func appsSection(ap *Apps) string {
 		b.WriteString(" The student gave you full permissions in the apps: you may change and delete what they may. Ask the student before you change or delete their data, workflows or charts.")
 	}
 	b.WriteString("\n\n")
+	var see []string // where each app sees files-for-apps/ (apps.App.Folders)
+	for _, a := range [][2]string{{"n8n", "/files-for-apps/ in n8n"}, {"langflow", "/files-for-apps/ in Langflow"}, {"jupyter", "../files-for-apps/ in a notebook"}} {
+		if path, where, _ := strings.Cut(a[1], " "); slices.Contains(names, a[0]) {
+			see = append(see, "`"+path+"` "+where)
+		}
+	}
+	if see != nil {
+		b.WriteString("- Files for the apps go into `" + apps.FilesForApps + "/` of the project, which the apps read and write: it is " + strings.Join(see, ", ") + ".\n")
+	}
 	if slices.Contains(names, "n8n") || slices.Contains(names, "langflow") {
 		// the names in the course's network, the same in its preview (part 7a)
 		pg, _ := apps.Lookup("postgres")
@@ -583,9 +592,9 @@ func appsSection(ap *Apps) string {
 	if slices.Contains(names, "jupyter") {
 		b.WriteString("- Jupyter: your MCP server `jupyter` (jupyter-mcp) works in the student's notebooks, which are `notebooks/` of the project. Code you run there runs outside your sandbox, as the role `agent` in PostgreSQL.\n")
 		if ap.ProjectPackages {
-			b.WriteString("- A notebook has the packages of the project, as you have them: those of `pyproject.toml` and `uv.lock`. For a new one, run `uv add <package>` (`uv init --bare` first if there is no `pyproject.toml`), then `restart_notebook`, and run the notebook's cells again. A package that the student installed with `%pip` is only in Jupyter, until you add it. Jupyter sees the whole project, read-only but for `notebooks/`: name a notebook by its path in the project, such as `notebooks/week-1.ipynb`, and in it a file by its path from there, such as `../course-material/sales.csv`.\n")
+			b.WriteString("- A notebook has the packages of the project, as you have them: those of `pyproject.toml` and `uv.lock`. For a new one, run `uv add <package>` (`uv init --bare` first if there is no `pyproject.toml`), then `restart_notebook`, and run the notebook's cells again. A package that the student installed with `%pip` is only in Jupyter, until you add it. Jupyter sees the whole project, read-only but for `notebooks/` and `files-for-apps/`: name a notebook by its path in the project, such as `notebooks/week-1.ipynb`, and in it a file by its path from there, such as `../course-material/sales.csv`.\n")
 		} else {
-			b.WriteString("- Jupyter's packages are its own, not those of the project's `pyproject.toml`. It sees only `notebooks/`, as `work/`, so name a notebook there `work/week-1.ipynb`.\n")
+			b.WriteString("- Jupyter's packages are its own, not those of the project's `pyproject.toml`. It sees only `notebooks/`, as `work/`, and `files-for-apps/`, so name a notebook there `work/week-1.ipynb`.\n")
 		}
 		b.WriteString("- Work in a notebook with `use_notebook` and then `insert_execute_code_cell` or `execute_cell`. `execute_code` saves nothing, and until a cell of the notebook has run, it runs in another kernel than the notebook's.\n")
 		if slices.Contains(names, "n8n") {
