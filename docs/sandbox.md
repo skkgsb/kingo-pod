@@ -702,7 +702,8 @@ the search.)
   one. `kp projects search add` refuses a link in a project too, on any
   step of the way to the folder: an agent may have put it there for the
   student to add. A further folder that a project's agents may change
-  (`kp projects folders`) counts like a project here. Whether a folder
+  (`kp projects folders`) counts like a project here, and so does
+  `~/hermes`, where Hermes works. Whether a folder
   lies in a project, kingo-pod asks the folders themselves, not how
   their paths are written: a Mac takes `~/projects/Practice` for
   `~/projects/practice`.
@@ -754,10 +755,10 @@ the search.)
 - What stays open: every project with the search shares one container, so
   a flaw in the search's server could show one project's documents to the
   agent of another. The look after each start covers the folders in a
-  project and in a further folder that a project's agents may change; a
-  folder elsewhere that an agent may write for one start (`--write`, or
-  the open laptop) is not looked at this way, and `search add` follows a
-  link there. The CI
+  project, in a further folder that a project's agents may change and in
+  `~/hermes`; a folder elsewhere that an agent may write for one start
+  (`--write`, or the open laptop) is not looked at this way, and
+  `search add` follows a link there. The CI
   tries the look under Linux only, as GitHub's Mac runners have no
   Podman; on a Mac the look was tried by hand, without kingo-pod
   (31 Dec 2026): the same folder got the same number in both containers,

@@ -721,6 +721,40 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 	}
 }
 
+// Hermes writes in ~/hermes/<course>, outside every project: a link there
+// may be its own, so search add follows none, and the look after a start
+// asks for a folder there too.
+func TestSearchInHermesFolder(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	hermes, private := l.places.Hermes("ai-mba"), filepath.Join(l.places.Home, "private")
+	os.MkdirAll(filepath.Join(hermes, "reports"), 0o755)
+	os.MkdirAll(private, 0o755)
+	if err := os.Symlink(private, filepath.Join(hermes, "link")); err != nil {
+		t.Fatal(err)
+	}
+	f := serveSearch(t)
+	l.podman = f
+	if r := l.run("", "projects", "search", "add", "~/hermes/ai-mba/link", dir); r.code == 0 ||
+		!strings.Contains(r.err, "the agents cannot search ~/hermes/ai-mba/link: it is a link, or lies behind one") {
+		t.Errorf("a link in Hermes' folder: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "projects", "search", "add", "~/hermes/ai-mba/reports", dir); r.code != 0 {
+		t.Fatalf("a folder in it: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 {
+		t.Fatalf("kpc: %d %q", r.code, r.err)
+	}
+	if !slices.ContainsFunc(f.calls, func(c []string) bool {
+		return c[0] == "run" && slices.Contains(c, "--rm") && slices.Contains(c, filepath.Dir(hermes)+":/projects/0:ro") &&
+			slices.Equal(asked(c), []string{"/projects/0", "ai-mba/reports", "/projects/0", "."})
+	}) {
+		t.Errorf("no look at a folder in Hermes' folder: %v", f.calls)
+	}
+}
+
 // kp uninstall with keys and data promises that what the search noted of
 // the documents goes. While Podman's machine stands still it cannot, and
 // kp says so, with the line that deletes it.

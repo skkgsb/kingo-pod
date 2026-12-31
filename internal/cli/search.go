@@ -314,7 +314,7 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 	if err != nil {
 		return search.Folder{}, err
 	}
-	link, end := search.LinkIn(full, agentsWrite(l))
+	link, end := search.LinkIn(full, a.agentsWrite(l))
 	if link != "" {
 		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
 	}
@@ -528,7 +528,7 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 				continue
 			}
 			if !slices.ContainsFunc(mounts, func(m apps.SearchFolder) bool { return m.ID == f.ID }) {
-				root, rel := projectAbove(l, f.Dir)
+				root, rel := a.projectAbove(l, f.Dir)
 				mounts = append(mounts, apps.SearchFolder{Dir: f.Dir, ID: f.ID, Root: root, Path: rel})
 			}
 		}
@@ -537,11 +537,13 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 	return mounts, left
 }
 
-// agentsWrite are the folders of l that agents write: each project's own,
-// and each further folder that a project's agents may change (kp
-// projects folders). An agent can put a link in them.
-func agentsWrite(l *project.List) []string {
-	var out []string
+// agentsWrite are the folders that agents write: that of each project of
+// l, each further folder that a project's agents may change (kp projects
+// folders), and ~/hermes, where the Hermes of each course and project
+// works (part V), also that of a project that is gone. An agent can put a
+// link in them.
+func (a *App) agentsWrite(l *project.List) []string {
+	out := []string{a.Places.Hermes("")}
 	for i := range l.Projects {
 		out = append(out, l.Projects[i].Dir)
 		for _, f := range l.Projects[i].Folders {
@@ -560,8 +562,8 @@ func agentsWrite(l *project.List) []string {
 // write beside it. A folder holds another by the folders themselves
 // (folder.Inside): on a Mac, a path written with other capitals leads
 // into the project all the same.
-func projectAbove(l *project.List, dir string) (root, rel string) {
-	for _, top := range agentsWrite(l) {
+func (a *App) projectAbove(l *project.List, dir string) (root, rel string) {
+	for _, top := range a.agentsWrite(l) {
 		if r, in := folder.Inside(dir, top); in && len(r) > len(rel) {
 			root, rel = top, r
 		}
