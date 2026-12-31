@@ -735,6 +735,11 @@ n8n and Langflow.](img/student-project-folder.svg)
 | `ai-memory/` | what the agent keeps from session to session, such as its notes for the next session |
 | `ai-sessions/` | the conversations with the agent |
 
+**git keeps your files on this laptop only, not on GitHub.** kingo-pod
+uploads nothing there. If you need your project on GitHub, for your team or
+as a copy in another place, set this up yourself. Make the repository
+private: the notebooks your course brings are in it too.
+
 ### On Windows: your project in File Explorer
 
 Your project lives in Ubuntu. **To see it in File Explorer**, run
