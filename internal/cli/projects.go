@@ -97,7 +97,7 @@ func (a *App) projectsCmd() *cobra.Command {
 		"sends the provider your questions, the names of tables and columns, some of\n" +
 		"their values, and the rows of the queries it runs. A course may choose for\n" +
 		"its project; what you choose here counts over it."
-	cmd.AddCommand(add, pack, load, a.ownAppsCmd(), browser, office, a.rightsCmd(), ai, remove)
+	cmd.AddCommand(add, pack, load, a.ownAppsCmd(), browser, office, a.searchCmd(), a.rightsCmd(), ai, remove)
 	return cmd
 }
 
@@ -204,11 +204,20 @@ func (a *App) libreOfficeOn(p *project.Project) bool {
 // courseGivesLibreOffice reports whether p's course gives its agents
 // LibreOffice ([agents] libreoffice = true), in the version on this laptop.
 func (a *App) courseGivesLibreOffice(p *project.Project) bool {
+	return a.courseAgents(p).LibreOffice
+}
+
+// courseAgents is what p's course gives the agents of its project
+// ([agents]), in the version on this laptop; nothing without a course.
+func (a *App) courseAgents(p *project.Project) course.Agents {
 	if p.Course == "" {
-		return false
+		return course.Agents{}
 	}
 	in, err := course.Installed(a.Places.Courses(), p.Course)
-	return err == nil && in != nil && in.Spec.Agents.LibreOffice
+	if err != nil || in == nil {
+		return course.Agents{}
+	}
+	return in.Spec.Agents
 }
 
 // offerLibreOffice asks to install what the agents lack beside
@@ -1009,6 +1018,11 @@ func (a *App) forget(l *project.List, id string) error {
 		a.writeUsed(without(u, id))
 	}
 	a.Log.Info("removed project", "id", id)
+	// its token opens nothing any more, and what the search noted goes
+	// with the last project that searched
+	if err := a.syncSearch(context.Background()); err != nil {
+		fmt.Fprintf(a.Err, "! %v\n", err)
+	}
 	if !project.ValidID(id) {
 		// an ID kingo-pod does not make (projects.toml changed by hand):
 		// "" would name the folders of every project below
@@ -1069,6 +1083,9 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	}
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
+	}
+	if a.searchOn(&p) {
+		parts = append(parts, "document search")
 	}
 	if spec := a.appsSpec(&p); spec != nil {
 		if p.Course == "" {
@@ -1131,6 +1148,10 @@ func (a *App) projectsMenu(ctx context.Context) error {
 	if hasOffice {
 		office.label = "Take LibreOffice from its agents"
 	}
+	docs := choice{"Let its agents search documents", "search"}
+	if a.searchOn(p) {
+		docs.label = "Choose the documents its agents search"
+	}
 	var rights []choice
 	spec := a.appsSpec(p)
 	now := rightsIn(p, spec)
@@ -1164,6 +1185,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		{"Give its agents more folders", "folders"},
 		browser,
 		office,
+		docs,
 	}, rights, []choice{{"Remove …", "remove"}}))
 	if err != nil {
 		return err
@@ -1194,6 +1216,8 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		return a.setBrowser(l, p, !p.Browser)
 	case "libreoffice":
 		return a.setLibreOffice(ctx, l, p, !hasOffice)
+	case "search":
+		return a.searchMenu(ctx, l, p)
 	case "apps":
 		return a.ownAppsMenu(ctx, l, p)
 	case "update":

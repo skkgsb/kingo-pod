@@ -23,6 +23,10 @@
 // Claude Code may offer that tool only through its ToolSearch, which the
 // stand-in then asks for it first, as a model does. The probe comes after,
 // and Done after the probe's result (part 7c).
+//
+// With Ask, the stand-in asks the document search that question before
+// the probe, in the same way: the tool search of the MCP server documents
+// (plan 3, part B).
 package fakemodel
 
 import (
@@ -72,6 +76,7 @@ type Server struct {
 	Probe  string
 	Look   []string
 	Browse string // a page for the browser's tool to open first; "" none
+	Ask    string // a question for the document search's tool, before the probe; "" none
 	// Models are the IDs its list of models names, as a model server on
 	// this laptop lists its own (part L3); none for Anthropic's key check
 	Models []string
@@ -170,16 +175,6 @@ func texts(raw json.RawMessage) []string {
 	return out
 }
 
-// navigate is the browser's tool to open a page among the offered tools, or "".
-func navigate(names []string) string {
-	for _, n := range names {
-		if strings.HasSuffix(n, "browser_navigate") {
-			return n
-		}
-	}
-	return ""
-}
-
 // commandTools are the agents' tools for a command in the Messages and
 // the Chat Completions API: Claude Code's Bash, OpenCode's shell, pi's
 // bash (Codex's: shellTools); and the tool of kp's own trial.
@@ -189,25 +184,63 @@ var commandTools = []string{"Bash", "shell", "bash", trialTool}
 // (keys.TryTool); the call names the probe, which nobody runs then.
 const trialTool = "weather"
 
+// mcpCall is a call of an MCP server's tool that the stand-in makes
+// before the probe.
+type mcpCall struct {
+	kind  string            // of its Note: "browse call", "documents call"
+	is    func(string) bool // the tool, by its name as any agent offers it
+	name  string            // its name for Claude Code's ToolSearch
+	input map[string]string
+}
+
+// isNavigate: the browser's tool to open a page (Claude Code's
+// mcp__browser__browser_navigate, OpenCode's browser_browser_navigate).
+func isNavigate(n string) bool { return strings.HasSuffix(n, "browser_navigate") }
+
+// isDocuments: the document search's tool search (Claude Code's and pi's
+// mcp__documents__search, OpenCode's documents_search).
+func isDocuments(n string) bool {
+	return strings.HasSuffix(n, "documents__search") || strings.HasSuffix(n, "documents_search")
+}
+
+// before are the calls the stand-in makes before the probe, in their
+// order.
+func (s *Server) before() []mcpCall {
+	var out []mcpCall
+	if s.Browse != "" {
+		out = append(out, mcpCall{"browse call", isNavigate, "mcp__browser__browser_navigate", map[string]string{"url": s.Browse}})
+	}
+	if s.Ask != "" {
+		out = append(out, mcpCall{"documents call", isDocuments, "mcp__documents__search", map[string]string{"query": s.Ask}})
+	}
+	return out
+}
+
 // step says what the stand-in does next, by the tools offered and those the
-// conversation called: open Browse with the browser's tool (after
-// ToolSearch, when that is how Claude Code offers it), run the probe, or
-// say its last words.
-func (s *Server) step(offered, calls []string) string {
+// conversation called: "call" for one of before, with the tool's place in
+// offered; "search" for Claude Code's ToolSearch, when that is how it
+// offers such a tool, with what to ask it; "probe"; or "done" for its last
+// words.
+func (s *Server) step(offered, calls []string) (what string, call mcpCall, at int, query string) {
 	did := func(match func(string) bool) bool { return slices.ContainsFunc(calls, match) }
-	probed := did(func(n string) bool { return slices.Contains(commandTools, n) || slices.Contains(shellTools, n) })
-	if s.Browse != "" && !did(func(n string) bool { return strings.HasSuffix(n, "browser_navigate") }) {
-		switch {
-		case navigate(offered) != "":
-			return "browse"
-		case slices.Contains(offered, "ToolSearch") && !did(func(n string) bool { return n == "ToolSearch" }):
-			return "search"
+	var load []string
+	for _, c := range s.before() {
+		if did(c.is) {
+			continue
 		}
+		if i := slices.IndexFunc(offered, c.is); i >= 0 {
+			return "call", c, i, ""
+		}
+		load = append(load, c.name)
 	}
-	if probed {
-		return "done"
+	// Claude Code's ToolSearch loads a deferred tool by its name with "select:"
+	if len(load) > 0 && slices.Contains(offered, "ToolSearch") && !did(func(n string) bool { return n == "ToolSearch" }) {
+		return "search", mcpCall{}, 0, "select:" + strings.Join(load, ",")
 	}
-	return "probe"
+	if did(func(n string) bool { return slices.Contains(commandTools, n) || slices.Contains(shellTools, n) }) {
+		return "done", mcpCall{}, 0, ""
+	}
+	return "probe", mcpCall{}, 0, ""
 }
 
 func results(req request) []string {
@@ -292,18 +325,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		names = append(names, t.Name)
 	}
-	nav := navigate(names)
-	switch step := s.step(names, called(req.Messages)); {
+	switch step, call, at, query := s.step(names, called(req.Messages)); {
 	case step == "done":
 		kind, blocks = "last words", []map[string]any{{"type": "text", "text": Done}}
-	case step == "browse":
-		kind, stop = "browse call", "tool_use"
-		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_nav", "name": nav, "input": map[string]string{"url": s.Browse}}}
+	case step == "call":
+		kind, stop = call.kind, "tool_use"
+		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_mcp_" + fmt.Sprint(len(req.Messages)), "name": names[at], "input": call.input}}
 	case step == "search":
-		// Claude Code's ToolSearch loads a deferred tool by its name with "select:"
 		kind, stop = "search call", "tool_use"
 		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_search", "name": "ToolSearch",
-			"input": map[string]any{"query": "select:mcp__browser__browser_navigate", "max_results": 5}}}
+			"input": map[string]any{"query": query, "max_results": 5}}}
 	case bash != "":
 		kind, stop = "tool call", "tool_use"
 		blocks = []map[string]any{{"type": "tool_use", "id": "toolu_kingo_ci_1", "name": bash,
@@ -406,17 +437,16 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request, auth string) {
 		}
 		names = append(names, t.Function.Name)
 	}
-	nav := navigate(names)
 	kind, text, finish := "short text", "Probe", "stop"
 	var calls []map[string]any
-	switch step := s.step(names, called(req.Messages)); {
+	switch step, call, at, _ := s.step(names, called(req.Messages)); {
 	case step == "done":
 		kind, text = "last words", Done
-	case step == "browse":
-		args, _ := json.Marshal(map[string]string{"url": s.Browse})
-		kind, text, finish = "browse call", "", "tool_calls"
-		calls = []map[string]any{{"index": 0, "id": "call_kingo_ci_nav", "type": "function",
-			"function": map[string]any{"name": nav, "arguments": string(args)}}}
+	case step == "call":
+		args, _ := json.Marshal(call.input)
+		kind, text, finish = call.kind, "", "tool_calls"
+		calls = []map[string]any{{"index": 0, "id": "call_kingo_ci_mcp_" + fmt.Sprint(len(req.Messages)), "type": "function",
+			"function": map[string]any{"name": names[at], "arguments": string(args)}}}
 	case shell != "":
 		// the shell tool takes only command (and workdir, timeout,
 		// background); no other field: "additionalProperties": false

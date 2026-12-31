@@ -155,8 +155,9 @@ func codexConfig(r Request, e Env, f folders) map[string]any {
 		for name, m := range e.Apps.MCP {
 			server := map[string]any{"url": m.URL, "bearer_token_env_var": m.TokenVar,
 				"startup_timeout_sec": 30, "tool_timeout_sec": 600}
-			if r.Yolo {
-				// --yolo asks nothing, and "never" turns a question into a no
+			if r.Yolo || m.OnlyReads {
+				// --yolo asks nothing, and "never" turns a question into a
+				// no; the tools of a server that only reads never ask
 				server["default_tools_approval_mode"] = "approve"
 			}
 			servers[name] = server

@@ -48,6 +48,10 @@ type Manager struct {
 	// MemTotal is the laptop's memory in bytes, 0 when unknown: on a Mac
 	// the machine gets no more than macOS can spare.
 	MemTotal func() uint64
+	// Beside is the memory, in MiB, that kingo-pod's own containers for
+	// the agents want beside a course's apps (LibreOffice, the document
+	// search); nil: none. A machine made now has room for them too.
+	Beside func() int
 	// Room says whether the laptop has room to download what ("the apps
 	// of om-2027", "n8n"), whose images take need bytes; its error says
 	// how much to free. Every download asks it first (Frank, 10 Dec:

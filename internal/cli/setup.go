@@ -74,7 +74,8 @@ func (a *App) setupCmds() []*cobra.Command {
 
 // dataGoes says what kp uninstall --keys-and-data deletes.
 const dataGoes = "This deletes your keys and the models chosen for them, the agents' logins and settings, the list of your projects, " +
-	"the moments kp undo saved of your projects without a course, and kingo-pod's settings. A new kingo-pod starts from scratch then."
+	"the moments kp undo saved of your projects without a course, what the document search noted of your documents, and kingo-pod's settings. " +
+	"A new kingo-pod starts from scratch then."
 
 // setup runs kp setup; touch is "on" or "off" for Touch ID on the keys
 // (--touch-id), or "" to keep it. --touch-id alone changes only Touch ID:
@@ -549,7 +550,7 @@ func (a *App) uninstall(yes, all bool) error {
 		// reaches its students (plan of step 3, "uninstall")
 		aside, _ := filepath.Glob(a.Places.KeysFile() + ".locked-*") // keys set aside (Touch ID)
 		gone = append(gone, aside...)
-		gone = append(gone, a.Places.KeysFile(), a.Places.ModelsFile(), a.Places.SettingsFile(),
+		gone = append(gone, a.Places.KeysFile(), a.Places.ModelsFile(), a.Places.SettingsFile(), a.Places.SearchSecret(),
 			a.Places.ProjectsFile(), filepath.Join(a.Places.Share, "agents"), a.Places.State,
 			a.Places.CoursesFile(), a.Places.Courses(), a.Places.WrittenLists(),
 			// the backups of projects without a course: without projects.toml

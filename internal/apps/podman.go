@@ -72,7 +72,7 @@ func FindPodman(path string) (string, error) {
 func output(ctx context.Context, r Runner, in io.Reader, args ...string) ([]byte, error) {
 	var out, errOut bytes.Buffer
 	if err := r.Run(ctx, in, &out, &errOut, args...); err != nil {
-		return out.Bytes(), &PodmanError{Args: args, Said: lastWords(errOut.String()), Err: err}
+		return out.Bytes(), &PodmanError{Args: args, Said: lastWords(errOut.String()), line: lastLine(errOut.String()), Err: err}
 	}
 	return out.Bytes(), nil
 }
@@ -80,7 +80,8 @@ func output(ctx context.Context, r Runner, in io.Reader, args ...string) ([]byte
 // PodmanError is a podman command that failed.
 type PodmanError struct {
 	Args []string
-	Said string
+	Said string // its last line, cut when it is long
+	line string // that line whole
 	Err  error
 }
 
@@ -107,6 +108,15 @@ func exitCode(err error) int {
 // lastWords is the last line of what Podman said, without "Error: "; of
 // what psql said, its last ERROR: lines on where it was come after it.
 func lastWords(s string) string {
+	last := lastLine(s)
+	if len(last) > 400 {
+		last = last[:400] + " …"
+	}
+	return last
+}
+
+// lastLine is that line, whole.
+func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
 	last := strings.TrimSpace(lines[len(lines)-1])
 	for _, line := range lines {
@@ -114,11 +124,7 @@ func lastWords(s string) string {
 			last = strings.TrimSpace(line)
 		}
 	}
-	last = strings.TrimPrefix(last, "Error: ")
-	if len(last) > 400 {
-		last = last[:400] + " …"
-	}
-	return last
+	return strings.TrimPrefix(last, "Error: ")
 }
 
 // container is a container kingo made, as podman ps shows it.

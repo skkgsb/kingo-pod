@@ -104,6 +104,12 @@ func TestCloudWarning(t *testing.T) {
 	if !strings.Contains(r.Warning, "cloud folder") {
 		t.Errorf("warning %q", r.Warning)
 	}
+	if c := Cloud(r.Dir, f.env.Home); filepath.Base(c) != "OneDrive-SKKU" {
+		t.Errorf("the cloud folder %q", c)
+	}
+	if c := Cloud(filepath.Join(f.env.Home, "projects"), f.env.Home); c != "" {
+		t.Errorf("not in the cloud: %q", c)
+	}
 }
 
 func TestRelativeWithoutCwd(t *testing.T) {
@@ -111,6 +117,66 @@ func TestRelativeWithoutCwd(t *testing.T) {
 	f.env.Cwd = ""
 	if _, err := Check("thesis", f.env); err == nil {
 		t.Error("relative folder without cwd allowed")
+	}
+}
+
+// Inside asks the folders themselves where their paths do not say so: a
+// Mac takes Thesis for thesis.
+func TestInside(t *testing.T) {
+	f := newFixture(t)
+	thesis := filepath.Join(f.home, "projects", "thesis")
+	os.MkdirAll(filepath.Join(thesis, "notes", "2026"), 0o755)
+	for _, tc := range []struct {
+		p, top, rel string
+		in          bool
+	}{
+		{thesis, thesis, "", true},
+		{filepath.Join(thesis, "notes", "2026"), thesis, "notes/2026", true},
+		{filepath.Join(thesis, "not-there"), thesis, "not-there", true}, // by its path
+		{filepath.Join(f.home, "projects"), thesis, "", false},
+		{filepath.Join(f.home, "projects", "thesis-old"), thesis, "", false},
+		{filepath.Join(f.home, "Desktop", "notes"), thesis, "", false},
+		{thesis, filepath.Join(f.home, "gone"), "", false},
+	} {
+		if rel, in := Inside(tc.p, tc.top); rel != tc.rel || in != tc.in {
+			t.Errorf("Inside(%s, %s) = %q %v, want %q %v", tc.p, tc.top, rel, in, tc.rel, tc.in)
+		}
+	}
+	other := filepath.Join(f.home, "Projects", "Thesis")
+	if _, err := os.Stat(other); err != nil {
+		t.Log("this disk tells Thesis from thesis: nothing more to try")
+		return
+	}
+	if rel, in := Inside(filepath.Join(other, "notes", "2026"), thesis); rel != "notes/2026" || !in {
+		t.Errorf("by other capitals: %q %v", rel, in)
+	}
+	if rel, in := Inside(other, thesis); rel != "" || !in {
+		t.Errorf("the folder itself by other capitals: %q %v", rel, in)
+	}
+	if _, in := Inside(filepath.Join(f.home, "Projects"), thesis); in {
+		t.Error("the folder above, by other capitals, counts as inside")
+	}
+}
+
+// Full is the path the rules open: a relative one and ~ are cleaned, a
+// full path stays as typed.
+func TestFull(t *testing.T) {
+	f := newFixture(t)
+	for want, full := range map[string]string{
+		"~":                   f.home,
+		"~/projects/../bin":   filepath.Join(f.home, "bin"),
+		"thesis/./x":          filepath.Join(f.home, "projects", "thesis", "x"),
+		"/a/b/../c":           "/a/b/../c",
+		f.home + "/projects/": f.home + "/projects/",
+	} {
+		if got, err := Full(want, f.env); got != full || err != nil {
+			t.Errorf("Full(%s) = %q %v, want %q", want, got, err, full)
+		}
+	}
+	for _, want := range []string{"", "-x"} {
+		if _, err := Full(want, f.env); err == nil {
+			t.Errorf("Full(%q) passed", want)
+		}
 	}
 }
 

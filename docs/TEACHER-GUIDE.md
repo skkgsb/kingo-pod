@@ -96,6 +96,18 @@ it. [The notes on
 the sandbox](sandbox.md) say what the container can reach. Without the two
 lines, a student can turn it on with `kp projects libreoffice on`.
 
+**Let the agents search documents** when your students work with many
+papers or long texts. Add this line under `[agents]`:
+
+```toml
+search = true
+```
+
+The agents then search the folder `documents` in each student's project, and
+the folders a student adds, and they name the file and the page. [Search your
+documents](STUDENT-GUIDE.md#search-your-documents) in the students' guide
+says what the search reads and what it needs on the laptop.
+
 **Give the agents full permissions in the apps** only when a session
 needs it, such as an agent that cleans the course's data or rebuilds a
 student's dashboard. Without it, the agents read the course's data and build

@@ -168,6 +168,16 @@ func (p Places) AppsSecrets(name string) string {
 	return filepath.Join(p.AppsSecretsDir(), name+".toml")
 }
 
+// SearchSecret holds the secret that kingo-pod makes each project's token
+// for the document search of: beside the keys, where the sandbox grants
+// nothing.
+func (p Places) SearchSecret() string { return filepath.Join(p.Config, "search-secret") }
+
+// SearchAccess is the folder with kingo-pod's list of who may search which
+// folder (access.json): the document search's container reads it, and no
+// project holds it.
+func (p Places) SearchAccess() string { return filepath.Join(p.State, "search", "access") }
+
 // AppsSecretsDir holds the secrets of every course's apps.
 func (p Places) AppsSecretsDir() string { return filepath.Join(p.Config, "apps") }
 

@@ -232,7 +232,14 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// whose runners have no Podman (test/sandbox/libreoffice_test.go).
 	office := a.libreOfficeOn(p)
 	standIn := office && a.Getenv("KINGO_TEST_OFFICE") == "stand-in"
-	started := a.startApps(ctx, p, office && !standIn)
+	var officeSide *sideStart
+	if office && !standIn {
+		officeSide = officeStart()
+	}
+	// the document search, when the project's agents have it (plan 3,
+	// part B)
+	docs := a.searchFor(ctx, p)
+	started := a.startApps(ctx, p, officeSide, docs.start())
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
 
@@ -244,7 +251,8 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		req.KeyID = key.ID()
 	}
 	a.takeCourse(lk)
-	officeUp := started.wait(ctx, a) || standIn && !a.DryRun()
+	started.wait(ctx, a)
+	officeUp := officeSide.answers() || standIn && !a.DryRun()
 	// kingo's files again at each start: new briefing files and skills,
 	// and the course's
 	c, spec, err := a.ensure(p)
@@ -256,6 +264,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if req.LibreOffice = office; office {
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
 	}
+	req.Search = docs.names()
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so
 	// that a version that came just now counts (simplify of 7q)
@@ -353,7 +362,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	env := agent.Env{
 		Places: a.Places, GOOS: a.GOOS, Kingo: self, Nono: nono, Program: prog,
 		NonoList: s.NonoList, Upstream: up, UpstreamCA: upCA, Parent: a.Environ(), WSL: a.WSL,
-		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p, officeUp),
+		Tools: tdir, ToolsRead: read, DevPort: a.devPort(appPorts, req.Provider.Ports()), AppPorts: appPorts, Apps: a.agentApps(p, officeUp, docs),
 		KeyCache:   max(cache, 0),
 		BrowserMCP: browserMCP,
 	}
@@ -801,12 +810,13 @@ func (a *App) psqlFor(self string) string {
 }
 
 // appPorts are the ports no dev server may have, because apps answer
-// there: the usual ones (tools.AppPorts), LibreOffice's container's, and
+// there: the usual ones (tools.AppPorts), LibreOffice's container's and
+// the document search's, and
 // those of the apps of every course on this laptop and of every project in
 // l (nil: none) with apps of its own, each with its port-offset. Another
 // course's apps may run while this project's agent works.
 func appPorts(courses map[string]*course.Spec, l *project.List) []int {
-	ports := append(slices.Clone(tools.AppPorts), apps.OfficePort)
+	ports := append(slices.Clone(tools.AppPorts), apps.OfficePort, apps.SearchPort)
 	add := func(s *course.Spec) {
 		if s != nil && s.HasApps() {
 			ports = append(ports, apps.Ports(s.PortOffset)...)

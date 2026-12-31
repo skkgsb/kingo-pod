@@ -103,13 +103,26 @@ var answerWait = 30 * time.Second
 // with the memory c's apps want; starts it when it stopped; and restarts
 // it when it runs but does not answer, as after the Mac slept (kingo 1.x
 // saw that, and only named the commands).
+// The memory is for kingo-pod's own containers for the agents too
+// (Beside), which run beside c's apps.
 func (m *Manager) Ready(ctx context.Context, c Course) error {
-	return m.ReadyFor(ctx, MachineMemory(c))
+	return m.readyFor(ctx, func() int { return MachineMemory(c) + m.beside() })
 }
 
-// ReadyFor is Ready for containers that want mib of memory: a machine made
-// now gets that much (LibreOffice's container and a course's apps).
-func (m *Manager) ReadyFor(ctx context.Context, mib int) error {
+// ReadyForAgents is Ready for kingo-pod's own containers for the agents,
+// without apps.
+func (m *Manager) ReadyForAgents(ctx context.Context) error { return m.readyFor(ctx, m.beside) }
+
+func (m *Manager) beside() int {
+	if m.Beside == nil {
+		return 0
+	}
+	return m.Beside()
+}
+
+// readyFor is Ready for containers that want the memory, in MiB, that want
+// says: asked only for a machine made now, which gets that much.
+func (m *Manager) readyFor(ctx context.Context, want func() int) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -124,6 +137,7 @@ func (m *Manager) ReadyFor(ctx context.Context, mib int) error {
 	}
 	mc := TheMachine(list)
 	if mc == nil {
+		mib := want()
 		if limit := MachineCap(m.memTotal()); limit > 0 {
 			mib = max(min(mib, limit), 2048)
 		}
@@ -204,7 +218,7 @@ func (m *Manager) Foreign(ctx context.Context) ([]string, error) {
 	}
 	var names []string
 	for _, k := range rows {
-		if _, ours := k.Labels[labelCourse]; !ours && k.Labels[labelOffice] == "" {
+		if _, ours := k.Labels[labelCourse]; !ours && k.Labels[labelOffice] == "" && k.Labels[labelSearch] == "" {
 			names = append(names, k.Names[0])
 		}
 	}

@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
 
@@ -31,6 +33,10 @@ type fakePodman struct {
 	calls [][]string
 	ps    string
 	onRun func(args []string) // podman run made a container
+	// onStop, onStart: podman stop stopped the container of this name,
+	// podman start started it again
+	onStop, onStart func(name string)
+	onRm            func(name string) // podman rm took one away
 	// runFails: podman run fails, as when an image cannot be pulled
 	runFails error
 	// importFails: n8n's import of workflows fails
@@ -60,9 +66,64 @@ type fakePodman struct {
 	inputs []string
 	// mail: what mailctl status --json answers in the mail service
 	mail string
+	// docs: what the document search says of its indexes (search.status)
+	docs string
+	// shut: folders that Podman may not open, so that podman run fails with
+	// them (macOS, a folder of OneDrive)
+	shut []string
+	// swapNext: the next container made for the document search gets
+	// another folder than the one at its place, as when an agent put a
+	// link there while Podman mounted it; searchWrong: the one that is
+	// there now has. lookFails: Podman fails when kingo-pod asks the
+	// container for its folders. openAtRun: for each container made for
+	// the search, whether kingo-pod's list of who may search what was
+	// there then; openAtStart: the same for each podman start of one
+	// that was stopped
+	swapNext     bool
+	searchWrong  bool
+	lookFails    error
+	openAtRun    []bool
+	openAtStart  []bool
+	searchAccess string // the folder with that list, from the run line
+	// stopped: the containers that podman stop stopped (with live)
+	stopped map[string]bool
+	// pullFails: podman pull fails with it; psFails: podman ps does
+	pullFails error
+	psFails   error
 }
 
-func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, args ...string) error {
+// sameLines answers the search's look at its folders (apps.searchSame):
+// for each pair of a place in the container and a path below it, which
+// folder of the laptop is there, by the -v of the run line that made the
+// container; the search's container says another one while searchWrong.
+func (f *fakePodman) sameLines(out io.Writer, args []string) {
+	from := args // a container for this look alone: its own -v
+	if args[0] == "exec" {
+		for _, run := range f.made {
+			if slices.Contains(run, apps.SearchContainer) {
+				from = run
+			}
+		}
+	}
+	places := map[string]string{}
+	for i, a := range from {
+		if a == "-v" {
+			if parts := strings.Split(from[i+1], ":"); len(parts) >= 2 {
+				places[parts[1]] = parts[0]
+			}
+		}
+	}
+	pairs := args[slices.Index(args, "-c")+2:]
+	for i := 0; i+1 < len(pairs); i += 2 {
+		dir := filepath.Join(places[pairs[i]], pairs[i+1])
+		if args[0] == "exec" && f.searchWrong {
+			dir += " (another folder)"
+		}
+		fmt.Fprintf(out, "1:%x\n", sha256.Sum256([]byte(dir)))
+	}
+}
+
+func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, args ...string) error {
 	if slices.Contains(args, "pg_dump") {
 		return f.pgDump(ctx, out, args)
 	}
@@ -81,11 +142,23 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		if slices.Contains(args, "mailctl") && slices.Contains(args, "--json") {
 			io.WriteString(out, cmp.Or(f.mail, "{}"))
 		}
+		if slices.Contains(args, "search.status") {
+			io.WriteString(out, cmp.Or(f.docs, "{}"))
+		}
+		if slices.Contains(args, "python") && slices.Contains(args, "-c") {
+			if f.lookFails != nil {
+				return f.lookFails
+			}
+			f.sameLines(out, args)
+		}
 	case "network":
 		if args[1] == "inspect" {
 			io.WriteString(out, "10.89.3.0/24 \n")
 		}
 	case "ps":
+		if f.psFails != nil {
+			return f.psFails
+		}
 		ps := f.ps
 		if f.live {
 			ps = f.livePS(args)
@@ -94,8 +167,28 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			ps = "[]"
 		}
 		io.WriteString(out, ps)
+	case "stop":
+		if f.stopped == nil {
+			f.stopped = map[string]bool{}
+		}
+		f.stopped[args[len(args)-1]] = true
+		if f.onStop != nil {
+			f.onStop(args[len(args)-1])
+		}
+	case "start":
+		delete(f.stopped, args[len(args)-1])
+		if args[len(args)-1] == apps.SearchContainer {
+			f.openAtStart = append(f.openAtStart, search.IsOpen(f.searchAccess))
+		}
+		if f.onStart != nil {
+			f.onStart(args[len(args)-1])
+		}
 	case "rm":
+		delete(f.stopped, args[len(args)-1])
 		f.made = slices.DeleteFunc(f.made, func(run []string) bool { return slices.Contains(run, args[len(args)-1]) })
+		if f.onRm != nil {
+			f.onRm(args[len(args)-1])
+		}
 	case "--version":
 		io.WriteString(out, "podman version "+cmp.Or(f.version, "4.9.3")+"\n")
 	case "machine":
@@ -106,6 +199,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			f.machines = runningMachine
 		}
 	case "pull":
+		if f.pullFails != nil {
+			return f.pullFails
+		}
 		if f.pulled == nil {
 			f.pulled = map[string]bool{}
 		}
@@ -124,8 +220,29 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			return exitError(1)
 		}
 	case "run":
+		if slices.Contains(args, "--rm") { // no container that stays
+			if !slices.Contains(args, apps.SearchContainer+":/data") {
+				f.sameLines(out, args)
+			}
+			return nil
+		}
 		if f.runFails != nil {
 			return f.runFails
+		}
+		for _, dir := range f.shut {
+			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, dir+":") }) {
+				fmt.Fprintf(errOut, "Error: statfs %s: operation not permitted\n", dir)
+				return exitError(125)
+			}
+		}
+		if slices.Contains(args, apps.SearchContainer) {
+			f.searchWrong, f.swapNext = f.swapNext, false
+			for _, a := range args {
+				if access, ok := strings.CutSuffix(a, ":/access:ro"); ok {
+					f.searchAccess = access
+					f.openAtRun = append(f.openAtRun, search.IsOpen(access))
+				}
+			}
 		}
 		if f.onRun != nil {
 			f.onRun(args)
@@ -179,7 +296,11 @@ func (f *fakePodman) livePS(args []string) string {
 		if v, ok := labels[want]; want != "" && (!ok || byValue && v != value) {
 			continue
 		}
-		list = append(list, map[string]any{"Names": []string{run[slices.Index(run, "--name")+1]}, "State": "running", "Labels": labels, "Image": run[len(run)-1]})
+		name, state := run[slices.Index(run, "--name")+1], "running"
+		if f.stopped[name] {
+			state = "exited"
+		}
+		list = append(list, map[string]any{"Names": []string{name}, "State": state, "Labels": labels, "Image": run[len(run)-1]})
 	}
 	data, _ := json.Marshal(list)
 	return string(data)
@@ -791,7 +912,7 @@ func TestMemorySizes(t *testing.T) {
 		{2048, 0, 4096, ""},             // memory unknown: no guess
 	} {
 		var got []string
-		for _, c := range memorySizes(tc.have, tc.limit, tc.want, "abp") {
+		for _, c := range memorySizes(tc.have, tc.limit, wants{apps: "the apps of abp", mib: tc.want}) {
 			got = append(got, c.label+"="+c.value)
 		}
 		if strings.Join(got, " ") != tc.sizes {
@@ -838,7 +959,7 @@ func TestDoctorWithApps(t *testing.T) {
 	// without systemd (step 5, part 5e); in WSL, how to turn it on
 	systemdDir = filepath.Join(t.TempDir(), "none")
 	l.wsl = true
-	if out := doctor(); !strings.Contains(out, "! systemd does not run in this Linux, and Podman leans on it for your apps. Add the two lines [boot] and systemd=true to /etc/wsl.conf") {
+	if out := doctor(); !strings.Contains(out, "! systemd does not run in this Linux, and Podman leans on it for your containers. Add the two lines [boot] and systemd=true to /etc/wsl.conf") {
 		t.Errorf("no systemd:\n%s", out)
 	}
 	// an old Podman: apt-get gives what the Ubuntu has, so: Ubuntu 24.04
@@ -862,7 +983,7 @@ func TestDoctorWithApps(t *testing.T) {
 		t.Errorf("no machine:\n%s", out)
 	}
 	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Running":false,"Memory":"4294967296"}]`}
-	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, where the apps run, has 4 GB of memory. It does not run now, but kpc starts it") {
+	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, for the apps, has 4 GB of memory. It does not run now, but kpc starts it") {
 		t.Errorf("a machine that does not run:\n%s", out)
 	}
 	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Running":true,"Memory":2147483648}]`}

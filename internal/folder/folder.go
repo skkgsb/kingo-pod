@@ -46,13 +46,19 @@ func Check(want string, env Env) (Result, error) { return check(want, env, true)
 // (kingo 1.4, claude_folder_rules: those rules are for --in and --write).
 func CheckRead(want string, env Env) (Result, error) { return check(want, env, false) }
 
-func check(want string, env Env, write bool) (Result, error) {
-	ex := "~/projects/thesis"
+// ex is the folder the rules name as an example.
+const ex = "~/projects/thesis"
+
+// Full is the folder want as the full path that the rules open: ~ and
+// ~/… from the home folder, another relative path from env.Cwd. A full
+// path stays as it was typed, with a ".." in it too: the system takes
+// that from where a link before it leads.
+func Full(want string, env Env) (string, error) {
 	switch {
 	case want == "":
-		return Result{}, fmt.Errorf("name a folder, for example %s", ex)
+		return "", fmt.Errorf("name a folder, for example %s", ex)
 	case strings.HasPrefix(want, "-"):
-		return Result{}, fmt.Errorf("%s is not a folder. Name a folder, for example %s", want, ex)
+		return "", fmt.Errorf("%s is not a folder. Name a folder, for example %s", want, ex)
 	case want == "~":
 		want = env.Home
 	case strings.HasPrefix(want, "~/"):
@@ -60,9 +66,17 @@ func check(want string, env Env, write bool) (Result, error) {
 	}
 	if !filepath.IsAbs(want) {
 		if env.Cwd == "" {
-			return Result{}, fmt.Errorf("kingo-pod cannot tell which folder you are in. Name the folder in full, for example %s", ex)
+			return "", fmt.Errorf("kingo-pod cannot tell which folder you are in. Name the folder in full, for example %s", ex)
 		}
 		want = filepath.Join(env.Cwd, want)
+	}
+	return want, nil
+}
+
+func check(want string, env Env, write bool) (Result, error) {
+	want, err := Full(want, env)
+	if err != nil {
+		return Result{}, err
 	}
 	if isWindows(want) {
 		return Result{}, fmt.Errorf("%s is a Windows folder. kingo-pod takes a folder in Linux, for example %s, because the sandbox is tested there. "+inFileExplorer, want, ex)
@@ -172,6 +186,14 @@ func (a asked) below(p, top string) (string, bool) {
 	}
 }
 
+// Inside reports whether the folder p is top or lies in it, and its path
+// from top. Both are full paths with links resolved. Where the paths do
+// not say so, the folders themselves are asked: a Mac takes
+// ~/projects/Practice for ~/projects/practice, and what an agent may
+// write in the one, it may write in the other (kingo 1.4, claude_below:
+// "it compares folders, not names").
+func Inside(p, top string) (rel string, ok bool) { return below(p, top) }
+
 func same(a, b string) bool {
 	fa, err1 := os.Stat(a)
 	fb, err2 := os.Stat(b)
@@ -252,6 +274,19 @@ func cloudRoots(home string) []string {
 		}
 	}
 	return exist
+}
+
+// Cloud is the top of the cloud folder that dir lies in, or "": iCloud
+// Drive, or a folder of OneDrive, Google Drive, Dropbox and the like. dir is
+// a full path with links resolved. A Desktop that iCloud keeps too has a
+// path of its own, and is not seen.
+func Cloud(dir, home string) string {
+	for _, c := range cloudRoots(real(home)) {
+		if Within(dir, c) {
+			return c
+		}
+	}
+	return ""
 }
 
 // Within reports whether the folder a lies in the folder b, or is b; both

@@ -112,6 +112,15 @@ VARIANTLIST
 # to them, take out the # in front of the two lines:
 # [agents]
 # libreoffice = true
+# The agents of the course can search the student's documents: PDF, Word,
+# PowerPoint, Excel, pictures, scans and text in the folder documents of
+# the project, and in the folders a student adds. They get the passage,
+# the file and the page. The search then runs on each laptop in a
+# container of its own, without the internet, which needs Podman, about
+# 3 GB on the disk and up to 4 GB of memory. A student can turn it off
+# again: kp projects search off. To turn it on, take out the # in front
+# of [agents] above and of this line:
+# search = true
 # In the apps, the agents have limited permissions of their own: they read
 # the course's data and build, but change and delete nothing of the
 # student's, and read no mailbox of the student's own. With "full", they may

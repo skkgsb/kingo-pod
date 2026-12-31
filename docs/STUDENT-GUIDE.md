@@ -459,6 +459,61 @@ yourself:
 sudo apt-get install -y poppler-utils gcc libc6-dev
 ```
 
+### Search your documents
+
+The agent can search your documents, such as papers, minutes or exam
+rules. You ask in your own words, also in another language than the
+document's, and the agent names the file and the page. The search is off at
+first.
+
+**To turn it on**, run `kp projects`, pick the project, and choose
+**Let its agents search documents**. Or name the project in one line:
+
+```sh
+kp projects search on ~/ai-mba-2027
+```
+
+**Put your documents into the folder `documents`** of the project. The
+search reads PDF, Word, PowerPoint, Excel, pictures, web pages, CSV,
+Markdown and text, and scans in Korean and English. It reads a new or
+changed file by itself; many files or long scans take a while the first
+time. It cannot read HWP, nor the old formats `.doc`, `.xls` and `.ppt`: save
+such a file as a PDF first.
+
+**Ask with a word on the source**, for example "What happens when I miss the
+exam? Search the documents, and name the file and the page." Then look at
+that page yourself, because the agent can misread it.
+
+**To search a folder outside the project too,** such as `~/papers`, add it.
+The agent can search the folder, but not change it:
+
+```sh
+kp projects search add ~/papers ~/ai-mba-2027
+```
+
+**`kp status` shows** how many documents the search has read, and how many
+it could not read.
+
+**What the agent finds goes to its model's provider**, as everything it
+reads does. The documents and the search itself stay on your laptop.
+
+The search needs Podman, as the apps do, a download of about 1.6 GB (3 GB on
+the disk) and up to 4 GB of memory while it reads. `kp projects search off`
+takes it away again, and `kp down` stops it with the apps.
+
+#### A cloud folder on a Mac
+
+**Copy the documents into the folder `documents`** of the project, because
+macOS does not let the search open a folder of OneDrive, iCloud Drive,
+Google Drive or Dropbox. When a document changes in the cloud, copy it
+again.
+
+#### Your documents on Windows
+
+**Copy them into the folder `documents`** of the project, because kingo-pod
+takes no Windows folder. [Your project in File
+Explorer](#on-windows-your-project-in-file-explorer) says how.
+
 ### Python and JavaScript packages
 
 **Ask the agent for the package you need**, for example "use pandas for
@@ -502,7 +557,8 @@ At the end of the list you can **Stop all** or **Start them**.
 
 **On a Mac,** the list also has **Give the apps more memory**. For this,
 Podman's machine restarts, and the apps stop for about a minute; kingo-pod
-starts them again. **It stops all your containers in Podman,** also those
+starts them again. LibreOffice, if your agents have it, is back when you
+next start an agent. **It stops all your containers in Podman,** also those
 that are not kingo-pod's, for example of another course or project of
 yours. Those do not start again by themselves. kingo-pod names them before
 it asks, and marks No: press y to go on.

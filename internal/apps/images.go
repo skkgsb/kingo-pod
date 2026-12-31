@@ -71,20 +71,31 @@ var formerImages = []string{
 	"ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:f469fa8808a5c448c15e6801591b86f28e5ada9405e089db656d1746f1d4ec3f",           // 1.0.0-kingo3
 }
 
+// sideImages are the images of kingo-pod's own containers beside the apps
+// (side.go), by the names Pinned gives them: no apps.toml names them, and
+// every list of kingo-pod's images takes them from here.
+func sideImages() map[string]Image {
+	return map[string]Image{"libreoffice": officeImage, "document-search": searchImage}
+}
+
 // Pinned are the images this kingo-pod downloads for a course on the newest
-// set, by their names in apps.toml ("jupyter:project-packages"), and
-// LibreOffice's as "libreoffice". docs/IMAGES-GUIDE.md lists them, and its
-// test reads them here.
+// set, by their names in apps.toml ("jupyter:project-packages"), and those
+// of its own containers beside the apps, as "libreoffice" and
+// "document-search". docs/IMAGES-GUIDE.md lists them, and its test reads
+// them here.
 func Pinned() map[string]Image {
 	pinned := maps.Clone(sets[Latest()])
-	pinned["libreoffice"] = officeImage
+	maps.Copy(pinned, sideImages())
 	return pinned
 }
 
-// pinnedImages are the references of the images this kingo-pod pins:
-// LibreOffice's and every set's.
+// pinnedImages are the references of the images this kingo-pod pins: those
+// of its own containers beside the apps and every set's.
 func pinnedImages() map[string]bool {
-	pinned := map[string]bool{officeImage.Ref(): true}
+	pinned := map[string]bool{}
+	for _, img := range sideImages() {
+		pinned[img.Ref()] = true
+	}
 	for _, set := range sets {
 		for _, img := range set {
 			pinned[img.Ref()] = true
@@ -180,9 +191,10 @@ func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
 }
 
 // pruneOld deletes the images that nothing on this laptop needs any more:
-// all but LibreOffice's and those of the courses Needed names (rule 3),
-// without gone, whose data is deleted. Without Needed, or when it cannot
-// tell, nothing goes.
+// all but those of kingo-pod's own containers beside the apps (LibreOffice
+// and the document search, which a project turns on with one word) and
+// those of the courses Needed names (rule 3), without gone, whose data is
+// deleted. Without Needed, or when it cannot tell, nothing goes.
 func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 	if m.Needed == nil {
 		return
@@ -191,7 +203,10 @@ func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 	if err != nil {
 		return
 	}
-	keep := map[string]bool{officeImage.Ref(): true}
+	keep := map[string]bool{}
+	for _, img := range sideImages() {
+		keep[img.Ref()] = true
+	}
 	for _, c := range courses {
 		if slices.Contains(gone, c.Name) {
 			continue
@@ -208,7 +223,8 @@ func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 }
 
 // RemoveImages deletes kingo-pod's images at kp uninstall: the old ones,
-// and with all every one that no container holds, LibreOffice's too. It
+// and with all every one that no container holds, LibreOffice's and the
+// document search's too. It
 // says one line when some went. While Podman's machine stands still,
 // nothing goes, and it says so.
 func (m *Manager) RemoveImages(ctx context.Context, all bool) error {

@@ -83,6 +83,20 @@ type Project struct {
 	// "Projekt-Schalter + Kurszeile"). A course
 	// may give it to its project as well (course.Agents).
 	LibreOffice bool `toml:"libreoffice,omitempty"`
+	// Search: the agents search documents, with the document search in a
+	// container of its own (apps.SearchUp; plan 3, part B; Frank, 30 Dec
+	// 2026): "on" or "off". "" takes the course's ([agents] search), else
+	// off.
+	Search string `toml:"search,omitempty"`
+	// SearchFolders are the folders whose documents they search: a folder
+	// in the project by its path from there ("documents"), one outside by
+	// its full path, links resolved. None: documents in the project. Here,
+	// not in the project, where an agent could open a folder for itself.
+	SearchFolders []string `toml:"search-folders,omitempty"`
+	// SearchRound counts how often the student turned the search on: the
+	// project's token for the search is made of it (search.Token), so that
+	// off and on again gives a new token.
+	SearchRound int `toml:"search-round,omitempty"`
 	// PermissionsInApps is what the agents may do in the course's apps:
 	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.
