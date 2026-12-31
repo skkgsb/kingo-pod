@@ -59,7 +59,7 @@ func TestRefused(t *testing.T) {
 	cases := map[string]string{
 		"":                                     "name a folder",
 		"--yes":                                "is not a folder",
-		"/mnt/c/Users/min":                     "Windows folder",
+		"/mnt/c/Users/min":                     "choose Show the folder",
 		"~/nope":                               "there is no folder",
 		"~":                                    "inside your home folder",
 		"/usr":                                 "inside your home folder",
