@@ -125,6 +125,9 @@ func (a *App) runCall(call *courseCall) error {
 	if fi, err := os.Lstat(file); err != nil || !fi.Mode().IsRegular() {
 		return fmt.Errorf("the course %s lacks the file %s, which kp %s runs. Tell your teacher", call.project.Course, call.cmd.Run, call.name)
 	}
+	if err := a.ownFolder(call.project.Dir); err != nil { // the script works in KINGO_PROJECT
+		return err
+	}
 	dir := cmp.Or(a.cwd(), call.project.Dir)
 	argv := append([]string{"sh", file}, call.args...)
 	if a.DryRun() {

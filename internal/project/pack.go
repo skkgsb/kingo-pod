@@ -2,6 +2,7 @@ package project
 
 import (
 	"archive/tar"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -27,6 +28,8 @@ type Snapshot struct {
 	Files   []File
 	Sum     string   // the same files with the same content have the same
 	LeftOut []string // files over MaxFile, as in kingo's commits
+
+	of os.FileInfo // the folder it read
 }
 
 // File is one file of a Snapshot.
@@ -71,6 +74,9 @@ func snap(dir string, sums bool, outOfGit []string) (Snapshot, error) {
 	}
 	match := gitignore.NewMatcher(ps)
 	var out Snapshot
+	if out.of, err = root.Stat("."); err != nil {
+		return Snapshot{}, err
+	}
 	var total int64
 	h := sha256.New()
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
@@ -127,10 +133,24 @@ func snap(dir string, sums bool, outOfGit []string) (Snapshot, error) {
 	return out, nil
 }
 
+// Root opens dir, the folder that s is of, and refuses another one that is
+// in its place by now: an agent of a project around it can put one there.
+func (s Snapshot) Root(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	if now, err := root.Stat("."); err != nil || !os.SameFile(now, s.of) {
+		root.Close()
+		return nil, cmp.Or(err, fmt.Errorf("%s is another folder now than a moment ago", dir))
+	}
+	return root, nil
+}
+
 // Pack writes the files of s in dir to w as a tar. A file that changed
 // since Snap goes in as it is now, but never past MaxCommit together.
 func (s Snapshot) Pack(dir string, w io.Writer) error {
-	root, err := os.OpenRoot(dir)
+	root, err := s.Root(dir)
 	if err != nil {
 		return err
 	}

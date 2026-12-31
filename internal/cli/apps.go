@@ -21,6 +21,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -341,6 +342,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
+	m.Folder = a.ownFolder
 	m.Needed = a.neededCourses
 	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
@@ -502,23 +504,69 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list; none says what to do when there is none.
+// list; none says what to do when there is none. The list keeps the new
+// folder of a project that moved (movedFrom).
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, nil, err
 	}
+	before := slices.Clone(l.Projects)
+	var p *project.Project
 	if want != "" {
-		if p := a.findProject(l, want); p != nil {
-			return l, p, nil
+		if p = a.findProject(l, want); p == nil {
+			return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 		}
-		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
-	}
-	p, err := pick(l, a.cwd())
-	if err != nil || p != nil {
+	} else if p, err = pick(l, a.cwd()); err != nil {
 		return l, p, err
 	}
-	return nil, nil, errors.New(none)
+	if p == nil {
+		return nil, nil, errors.New(none)
+	}
+	if slices.ContainsFunc(before, func(q project.Project) bool { return q.ID == p.ID && q.Dir != p.Dir && a.movedFrom(q.Dir, p.Dir) }) {
+		fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
+		if err := a.saveProjects(l); err != nil {
+			return nil, nil, err
+		}
+	}
+	return l, p, nil
+}
+
+// movedFrom reports whether a project moved from the folder was to now, as
+// List.Find found it: was is a link to now, or gone from the home folder.
+// Else now may be a copy, whose original is on a drive that is away, or
+// lost its first line of AGENTS.md: only the start of an agent there makes
+// the copy the project.
+func (a *App) movedFrom(was, now string) bool {
+	if _, err := os.Lstat(was); !errors.Is(err, fs.ErrNotExist) {
+		return project.SameFolder(was, now)
+	}
+	// the nearest folder around it that is there: a link to a drive that is
+	// away leads out of the home folder too
+	around := filepath.Dir(was)
+	for around != filepath.Dir(around) {
+		if _, err := os.Lstat(around); err == nil {
+			break
+		}
+		around = filepath.Dir(around)
+	}
+	real, err1 := filepath.EvalSymlinks(around)
+	home, err2 := filepath.EvalSymlinks(a.Places.Home)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	_, in := folder.Inside(real, home)
+	return in
+}
+
+// wantFolder is wantProject for a command that reads or writes the
+// project's files (ownFolder).
+func (a *App) wantFolder(want, none string, pick picker) (*project.List, *project.Project, error) {
+	l, p, err := a.wantProject(want, none, pick)
+	if err != nil {
+		return l, p, err
+	}
+	return l, p, a.ownFolder(p.Dir)
 }
 
 // projectApps are the apps of the project p (appsFrom), with the project's

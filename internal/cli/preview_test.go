@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -197,6 +198,20 @@ func TestCoursePreview(t *testing.T) {
 	}
 	if len(projects(t, l).Projects) != 1 {
 		t.Errorf("projects: %+v", projects(t, l).Projects)
+	}
+
+	// moved, with a link left at its place: the teacher's files stay
+	moved := filepath.Join(l.places.Home, "work", "ai-mba-2027")
+	moveBehindALink(t, dir, moved)
+	l.run("", "backup", moved) // kingo-pod knows the new folder from here on
+	if p := previewOf(t, l, "ai-mba-2027"); p.Dir != moved {
+		t.Errorf("the preview project is in %s", p.Dir)
+	}
+	if r = l.run("", "course", "preview", "--fresh", "~/courses/ai-mba-2027"); r.code == 0 || !isDir(filepath.Join(moved, "course-material")) {
+		t.Errorf("fresh, moved: %d %s %s", r.code, r.out, r.err)
+	}
+	if err := errors.Join(os.Remove(dir), os.Rename(moved, dir)); err != nil {
+		t.Fatal(err)
 	}
 
 	// its folder deleted: preview makes a new one

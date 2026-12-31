@@ -238,3 +238,90 @@ func TestAskedOnce(t *testing.T) {
 		t.Error("a folder that is not there said something")
 	}
 }
+
+// A link in a project on the way to a folder: an agent may have put it
+// there for the student to give. One outside the projects is the
+// student's own, as a cloud folder in the home folder is; it is followed
+// one step at a time, since it may lead to a link in a project. Without
+// a link in a project, the walk ends at the folder with no link left.
+func TestWalk(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(home, "projects", "practice")
+	second := filepath.Join(home, "projects", "thesis")
+	taxes := filepath.Join(home, "Documents", "Taxes")
+	for _, dir := range []string{filepath.Join(project, "documents", "sub"), second, taxes, filepath.Join(home, "cloud-real", "papers")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, at string) string {
+		t.Helper()
+		if err := os.Symlink(target, at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	papers := link(taxes, filepath.Join(project, "papers"))
+	all := link(filepath.Join(home, "Documents"), filepath.Join(project, "documents", "all"))
+	up := link("../../../Documents", filepath.Join(project, "documents", "up")) // by a path from where it is
+	inSecond := link(taxes, filepath.Join(second, "taxes"))
+	link(filepath.Join(home, "cloud-real"), filepath.Join(home, "Cloud"))
+	link("Cloud", filepath.Join(home, "Cloud2")) // a link to a link, by a path from where it is
+	link(project, filepath.Join(home, "p"))      // the project by another way
+	link(papers, filepath.Join(home, "shortcut"))
+	link("loop", filepath.Join(home, "loop"))
+	projects := []string{project, second}
+	type ends struct{ link, end string }
+	cases := map[string]ends{
+		filepath.Join(project, "documents"):        {"", filepath.Join(project, "documents")},
+		filepath.Join(project, "documents") + "/":  {"", filepath.Join(project, "documents")},
+		filepath.Join(project, "documents", "sub"): {"", filepath.Join(project, "documents", "sub")},
+		papers: {papers, ""},
+		filepath.Join(project, "documents", "all/Taxes"): {all, ""},
+		filepath.Join(up, "Taxes"):                       {up, ""},
+		inSecond:                                         {inSecond, ""},
+		filepath.Join(home, "Cloud", "papers"):           {"", filepath.Join(home, "cloud-real", "papers")},
+		filepath.Join(home, "Cloud2", "papers"):          {"", filepath.Join(home, "cloud-real", "papers")},
+		filepath.Join(home, "p", "papers"):               {papers, ""},
+		filepath.Join(home, "p") + "/./documents//sub":   {"", filepath.Join(project, "documents", "sub")},
+		// a link outside the projects that leads to the link in the project
+		filepath.Join(home, "shortcut"): {papers, ""},
+		// the system goes to the link first, then up: Documents/Taxes/..
+		project + "/papers/../Taxes": {papers, ""},
+		// up from a folder that is no link: nothing of the project's
+		project + "/documents/sub/../../../../Documents/Taxes": {"", taxes},
+		// up from a link outside the projects: from where it leads
+		home + "/Cloud/../Documents/Taxes": {"", taxes},
+		// a step that is missing: the system opens nothing there, whatever
+		// comes after it; kingo-pod's rules take such a path only cleaned
+		// (folder.Full), and then it is the link
+		project + "/nope/../papers":                    {"", ""},
+		filepath.Join(project, "nope", "..", "papers"): {papers, ""},
+		filepath.Join(project, "missing"):              {"", ""},
+		filepath.Join(home, "loop", "x"):               {"", ""},
+		taxes:                                          {"", taxes},
+	}
+	// a Mac takes Practice for practice: the link is in the project all
+	// the same
+	if other := filepath.Join(home, "projects", "Practice"); isThere(other) {
+		cases[filepath.Join(other, "papers")] = ends{filepath.Join(other, "papers"), ""}
+		cases[filepath.Join(other, "documents")] = ends{"", filepath.Join(other, "documents")}
+	}
+	for dir, want := range cases {
+		if link, end := walk(dir, projects); link != want.link || end != want.end {
+			t.Errorf("walk(%s) = %q, %q, want %q, %q", dir, link, end, want.link, want.end)
+		}
+		// where the walk ends is where the system ends, link by link
+		if real, err := filepath.EvalSymlinks(dir); want.end != "" && (err != nil || real != want.end) {
+			t.Errorf("%s: the system ends at %q (%v), the walk at %q", dir, real, err, want.end)
+		}
+	}
+}
+
+func isThere(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}

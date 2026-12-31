@@ -287,6 +287,11 @@ func (a *App) searchReal(p *project.Project, f search.Folder, make bool) error {
 	if a.inCloud(f.Dir) {
 		return errCloud
 	}
+	if f.Inside() {
+		if err := a.ownFolder(p.Dir); err != nil {
+			return err
+		}
+	}
 	return search.Real(p.Dir, f, make)
 }
 
@@ -326,26 +331,11 @@ func (a *App) searchLeftOut(p *project.Project, f search.Folder, why string) str
 // reads (folder.CheckRead), and may not hold the project. What the rules
 // warn of in a cloud folder, sessions that break, does not happen in a
 // folder of documents; but on a Mac, macOS lets Podman open none
-// (apps.searchStart). A link in a
-// project of l on the way to it is refused (search.LinkIn): an agent may
-// have put it there, for the student to add. And the rules must have
-// opened the folder that walk ended at, or the way changed in between.
+// (apps.searchStart).
 func (a *App) searchFolder(l *project.List, p *project.Project, want string) (search.Folder, error) {
-	env := a.folderEnv(a.cwd())
-	full, err := folder.Full(want, env)
+	res, err := folder.CheckRead(want, a.folderEnv(l))
 	if err != nil {
 		return search.Folder{}, err
-	}
-	link, end := search.LinkIn(full, agentsWrite(l))
-	if link != "" {
-		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
-	}
-	res, err := folder.CheckRead(want, env)
-	if err != nil {
-		return search.Folder{}, err
-	}
-	if res.Dir != end {
-		return search.Folder{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
 	}
 	if a.inCloud(res.Dir) {
 		to := "a folder outside the cloud, then add that one"
@@ -418,7 +408,7 @@ func (a *App) removeSearchFolder(l *project.List, p *project.Project, want strin
 	if i < 0 {
 		i = slices.IndexFunc(folders, func(f search.Folder) bool { return f.Kept == want })
 	}
-	if real, err := folder.CheckRead(want, a.folderEnv(a.cwd())); i < 0 && err == nil {
+	if real, err := folder.CheckRead(want, a.folderEnv(l)); i < 0 && err == nil {
 		full = real.Dir
 		i = slices.IndexFunc(folders, func(f search.Folder) bool { return f.Dir == full })
 	}
@@ -570,6 +560,7 @@ type searchLeft struct {
 // (an ID; "": none) is made when it is missing in the project, and left
 // names its folders that cannot be mounted, with why.
 func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.SearchFolder, left []searchLeft) {
+	write := a.agentsWrite(l)
 	for i := range l.Projects {
 		p := &l.Projects[i]
 		if !a.searchOn(p) || !project.ValidID(p.ID) {
@@ -583,7 +574,7 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 				continue
 			}
 			if !slices.ContainsFunc(mounts, func(m apps.SearchFolder) bool { return m.ID == f.ID }) {
-				root, rel := projectAbove(l, f.Dir)
+				root, rel := writtenAbove(write, f.Dir)
 				mounts = append(mounts, apps.SearchFolder{Dir: f.Dir, ID: f.ID, Root: root, Path: rel})
 			}
 		}
@@ -592,31 +583,15 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 	return mounts, left
 }
 
-// agentsWrite are the folders of l that agents write: each project's own,
-// and each further folder that a project's agents may change (kp
-// projects folders). An agent can put a link in them.
-func agentsWrite(l *project.List) []string {
-	var out []string
-	for i := range l.Projects {
-		out = append(out, l.Projects[i].Dir)
-		for _, f := range l.Projects[i].Folders {
-			if f.Write {
-				out = append(out, f.Dir)
-			}
-		}
-	}
-	return out
-}
-
-// projectAbove is the outermost folder that agents write (agentsWrite)
-// and that holds the folder dir, and dir's path from there: the search's
-// container is asked whether it got that folder (apps.SearchFolder). ""
-// for a folder in none, and for such a folder itself: an agent cannot
-// write beside it. A folder holds another by the folders themselves
-// (folder.Inside): on a Mac, a path written with other capitals leads
-// into the project all the same.
-func projectAbove(l *project.List, dir string) (root, rel string) {
-	for _, top := range agentsWrite(l) {
+// writtenAbove is the outermost folder of write (agentsWrite) that holds
+// the folder dir, and dir's path from there: the search's container is
+// asked whether it got that folder (apps.SearchFolder). "" for a folder in
+// none, and for such a folder itself: an agent cannot write beside it. A
+// folder holds another by the folders themselves (folder.Inside): on a
+// Mac, a path written with other capitals leads into the project all the
+// same.
+func writtenAbove(write []string, dir string) (root, rel string) {
+	for _, top := range write {
 		if r, in := folder.Inside(dir, top); in && len(r) > len(rel) {
 			root, rel = top, r
 		}

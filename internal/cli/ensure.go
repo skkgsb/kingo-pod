@@ -30,7 +30,11 @@ func (a *App) ensure(p *project.Project) (*project.Course, *course.Spec, error) 
 // place puts kingo's files and the course c into p, with what spec says
 // of p's apps (project.Ensure), and says what kingo found there.
 func (a *App) place(p *project.Project, c *project.Course, spec *course.Spec) (project.Placed, error) {
-	res, err := project.Ensure(p.Dir, p.ID, p.AgentsMD, a.Now(), c, briefApps(p, spec))
+	now, brief := a.Now(), briefApps(p, spec)
+	if err := a.ownFolder(p.Dir); err != nil { // last, right before it writes there
+		return project.Placed{}, err
+	}
+	res, err := project.Ensure(p.Dir, p.ID, p.AgentsMD, now, c, brief)
 	if err != nil {
 		return project.Placed{}, err
 	}

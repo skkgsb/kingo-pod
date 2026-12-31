@@ -39,6 +39,9 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		return err
 	}
 	defer release()
+	if err := m.look(c); err != nil { // before anything changes
+		return err
+	}
 	sec, err := LoadSecrets(m.Secrets)
 	if err != nil {
 		return err
@@ -66,6 +69,10 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		}
 	}
 	if isApp {
+		if err := m.look(c); err != nil { // else the app would stop, and could not start again
+			m.dropDatabase(ctx, c, tmp)
+			return err
+		}
 		// what kingo put into the app is as the backup had it: all again,
 		// also if kingo stops before it set the app up (code review of 4g)
 		sec.forget(app.Name)
@@ -105,7 +112,7 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		if isApp { // also when the database stayed as it was
 			serr := m.filesForApps(c) // as before each start
 			if serr == nil {
-				_, serr = output(ctx, m.Podman, nil, "start", c.Container(db))
+				serr = m.starting(ctx, c, "start", c.Container(db))
 			}
 			if serr != nil {
 				err = errors.Join(err, serr)
