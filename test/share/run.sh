@@ -46,8 +46,9 @@ printf '# The colloquium\n\nThe colloquium on tidal mills is on 14 March in room
 printf '# The house rules\n\nThe key of the bicycle cellar hangs behind the blue door. KINGO-BICYCLE-CELLAR\n' >~/rules/cellar.md
 # as on a computer without kp: somebody is logged in, and nothing lingers
 sudo systemd-run -q --unit=somebody -p User="$(id -un)" -p PAMName=login sleep 3000
+for _ in $(seq 1 20); do loginctl list-sessions --no-legend | grep -q "$(id -un)" && break; sleep 1; done
+loginctl list-sessions | tee /dev/stderr | grep -q "$(id -un)" || fail "nobody is logged in"
 sudo loginctl disable-linger "$(id -un)"
-loginctl list-sessions
 $kp share add kim ~/papers | tee /tmp/kim
 token=$(sed -n 's/^  Token *//p' /tmp/kim)
 [ ${#token} = 64 ] || fail "no token"

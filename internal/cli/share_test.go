@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func sharingLaptop(t *testing.T) (s searchLaptop, f *fakePodman, papers, rules s
 	l.podman = f
 	l.output = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		// loginctl show-user says yes once enable-linger ran
-		if name == "loginctl" && slices.ContainsFunc(l.commands, func(c []string) bool { return slices.Equal(c, []string{"loginctl", "enable-linger"}) }) {
+		if name == "loginctl" && slices.ContainsFunc(l.commands, func(c []string) bool { return slices.Equal(c, []string{"loginctl", "enable-linger", strconv.Itoa(os.Getuid())}) }) {
 			return []byte("yes\n"), nil
 		}
 		return []byte("no\n"), nil

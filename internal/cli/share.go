@@ -285,12 +285,14 @@ func (a *App) shareService(do string, flags ...string) error {
 
 // shareLinger lets this user's programs run without a login: without it,
 // systemd ends them, the search too, with the last session. Everybody may
-// turn it on for themselves.
+// turn it on for themselves. With the user's number: without it, loginctl
+// asks for the session of this terminal, and not each one has one (tried
+// 31 Dec 2026: "No such device or address").
 func (a *App) shareLinger(ctx context.Context, s *share.List) error {
 	if a.lingers(ctx) {
 		return nil
 	}
-	err := a.Command("loginctl", "enable-linger")
+	err := a.Command("loginctl", "enable-linger", strconv.Itoa(os.Getuid()))
 	if err == nil && !a.lingers(ctx) {
 		err = errors.New("it stayed off")
 	}
