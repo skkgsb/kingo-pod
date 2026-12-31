@@ -154,6 +154,17 @@ h1 { font-size: var(--title); line-height: 1.35; font-weight: 800; margin: 0 aut
 .tlist li { margin: 0 0 9px; font-size: 15.5px; line-height: 1.45; }
 .tlist li::marker { color: var(--accent); }
 
+/* Ask an AI, on every page above the footer */
+.ask { margin-top: 40px; padding: 26px 0 0; border-top: 1px solid var(--rule-soft); }
+.ask h2 { margin: 0 0 6px; font-size: 25px; }
+.ask p { margin: 0 0 14px; }
+.ask .small { margin: 12px 0 0; color: var(--muted); font-size: 15px; max-width: 80ch; overflow-wrap: anywhere; }
+.ask .said { margin: 12px 0 0; font-weight: 600; max-width: 80ch; overflow-wrap: anywhere; }
+.ask .said:empty { margin: 0; }
+.ask .btn { font-size: 16px; padding: 9px 20px; }
+button.btn { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+.btn.plain { background: none; color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+
 footer { margin-top: 30px; border-top: 1px solid var(--rule-soft); padding: 20px 0 26px; font-size: 15px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
 footer p { margin: 0; color: var(--muted); }
