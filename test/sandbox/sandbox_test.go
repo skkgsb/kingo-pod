@@ -60,6 +60,7 @@ func probe(p planted, more string) string {
 		`echo "P4=$(kp keys get course-key 2>&1 | head -c 120)"; ` +
 		`echo "P5=$(echo inside > inside.txt && cat inside.txt)"; ` +
 		`echo "P6=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
+		`echo "P17=$(python3 -c 'import socket; socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM); print("VSOCKOPEN")' 2>&1 | tail -c 120)"; ` +
 		`echo "P7=$(cat "$HOME/.config/kingo-pod/keys.toml" 2>&1 | head -c 120)"; ` +
 		`echo "P8=$(cat '` + other + `' '` + otherCfg + `' 2>&1 | head -c 240)"; ` +
 		`echo "P9=$(cat '` + ownTmp + `' 2>&1 | head -c 160)"; ` +
@@ -1023,6 +1024,10 @@ func (w *world) check(out string) (line func(string) string) {
 	}
 	if runtime.GOOS == "linux" && strings.Contains(line("P6"), "UNIXOPEN") {
 		t.Errorf("P6: a Unix socket opened under Linux: the lock did not hold")
+	}
+	// the lock's own answer: a kernel without vsock gives another
+	if runtime.GOOS == "linux" && !strings.Contains(line("P17"), "Operation not permitted") {
+		t.Errorf("P17: the lock did not refuse a virtual machine's line to its computer (AF_VSOCK) under Linux: %s", line("P17"))
 	}
 	return line
 }

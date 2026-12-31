@@ -3,7 +3,7 @@
 `kpc`, `kpo`, `kpx` and `kpp` start the coding agent (Claude Code, OpenCode, Codex or pi) inside
 [nono](https://github.com/nolabs-ai/nono). This page says what the agent can
 reach there, what it cannot, and what stays shared. Every line under
-"cannot" is a probe in the CI's sandbox test (`test/sandbox`, P1 to P12, H1
+"cannot", but the one on Windows programs, is a probe in the CI's sandbox test (`test/sandbox`, P1 to P17, H1
 and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
 browser, and LO1 to LO5 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode, Codex and pi; A1 to A14, with the course's apps
@@ -251,6 +251,8 @@ locks on this page may not hold; NF1 and NF2 show two of them
 | your key, OpenRouter's or Anthropic's: not in its environment, not through `kp keys get`, not in `keys.toml` | P3, P4, P7 |
 | with Touch ID for the keys: the socket of kp's session, which holds the key for nono, even with its path (the connect is refused; the session also answers only kp started by that nono); its variables never reach the agent | K1, K2 |
 | Unix sockets (Docker, Podman, systemd), in every mode, `--yolo` too: on a Mac nono's `(deny network*)` (connect to a socket is network-outbound there; nono 0.83, sandbox/macos.rs), under Linux and WSL kingo-pod's own lock (seccomp), as Landlock does not cover sockets | P6, O6, O7 |
+| under Linux and WSL: a virtual machine's line to the computer around it (AF_VSOCK), under WSL to Windows; the same lock refuses it | P17 |
+| under WSL: starting a Windows program such as `cmd.exe`, which would run in Windows, outside every sandbox. WSL starts it through a Unix socket (its source, `src/linux/init`, `UtilConnectToInteropServer`), which the same lock refuses | not tried under WSL yet |
 | another project's conversations (in that project) and config (in kingo-pod's folder) | P8 |
 | another project's temp files | P12 |
 | the temp files of Claude Code outside kingo-pod (`/tmp/claude-<uid>`) | P9 |
@@ -463,7 +465,7 @@ or close something):
 | `--memory`, `--max-processes`, `--isolate` | close more |
 
 What holds with `--nono`: under Linux and WSL the lock on Unix sockets
-(Docker, Podman, systemd); kingo-pod's own work outside the sandbox (see
+(Docker, Podman, systemd) and on AF_VSOCK; kingo-pod's own work outside the sandbox (see
 "kingo-pod itself, outside the sandbox"); and the next start without
 `--nono` has every lock again, by the agent's long name (`kpc`, `kpo` and
 `kpx` take the kept flags). What the agent wrote outside the project
