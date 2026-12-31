@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -397,6 +398,9 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 			list = append(list, choice{a.short(f.Dir) + " · take it away", f.Dir})
 		}
 	}
+	if a.GOOS == "darwin" {
+		list = append(list, choice{moreMemoryChoice, "memory"})
+	}
 	list = append(list, choice{"Stop the search", "off"})
 	picked, err := a.choose(fmt.Sprintf("The agents of %s search your documents in %s.", p.Name, a.searchNames(folders)), list)
 	if err != nil {
@@ -405,6 +409,16 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 	switch picked {
 	case "off":
 		return a.setSearch(ctx, l, p, false)
+	case "memory":
+		m, err := a.manager("")
+		if err != nil {
+			return err
+		}
+		var own *apps.Course // the project's apps, when it has some
+		if c, err := a.projectApps(p); err == nil {
+			own = &c
+		}
+		return a.moreMemory(ctx, m, l, own)
 	case "+":
 		want, err := a.askText("The folder with the documents", "~/papers", nil)
 		if err != nil {
@@ -654,7 +668,7 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 		a.saySearchLeft(p, left.f, left.err)
 	}
 	access := a.Places.SearchAccess()
-	d.side = &sideStart{what: "the document search", memory: apps.Search.Memory,
+	d.side = &sideStart{what: "the document search",
 		up: func(ctx context.Context, m *apps.Manager) error {
 			return m.SearchUp(ctx, access, searchDoor{a, p.ID})
 		}}
@@ -680,8 +694,9 @@ type searchLook struct {
 	folders []search.Folder
 	running bool
 	indexes map[string]apps.SearchIndex
-	err     error // apps.ErrNoPodman, or what Podman said
-	done    bool  // Podman answered in time
+	err     error         // apps.ErrNoPodman, or what Podman said
+	done    bool          // Podman answered in time
+	machine *apps.Machine // a Mac's, where the search runs; nil: none, or not known
 }
 
 // lookAtSearch asks the document search what it read of the folders of p,
@@ -698,7 +713,16 @@ func (a *App) lookAtSearch(ctx context.Context, p *project.Project, wait time.Du
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	var wg sync.WaitGroup
+	if a.GOOS == "darwin" {
+		wg.Go(func() {
+			if list, err := m.Machines(ctx); err == nil {
+				sl.machine = apps.TheMachine(list)
+			}
+		})
+	}
 	sl.indexes, sl.running, sl.err = m.SearchStatus(ctx)
+	wg.Wait()
 	sl.done = ctx.Err() == nil
 	return sl
 }

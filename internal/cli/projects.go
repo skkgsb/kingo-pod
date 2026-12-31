@@ -641,16 +641,25 @@ func (a *App) pickRunning(ctx context.Context, keep func(*project.Project) bool)
 			return list[0]
 		}
 		if m, err := a.manager(""); err == nil {
-			if runs, err := m.Runs(ctx); err == nil {
-				for _, p := range list {
-					if slices.Contains(runs, p.AppsName()) {
-						return p
-					}
-				}
+			if p := a.runs(ctx, m, list); p != nil {
+				return p
 			}
 		}
 		return list[0]
 	}
+}
+
+// runs is the first project of list whose apps run now; nil for none, and
+// when Podman does not say.
+func (a *App) runs(ctx context.Context, m *apps.Manager, list []*project.Project) *project.Project {
+	names, err := m.Runs(ctx)
+	if err != nil {
+		return nil
+	}
+	if i := slices.IndexFunc(list, func(p *project.Project) bool { return slices.Contains(names, p.AppsName()) }); i >= 0 {
+		return list[i]
+	}
+	return nil
 }
 
 // pickOwn is the project kc opens without a folder, and why: the one whose

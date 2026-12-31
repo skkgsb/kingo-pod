@@ -502,7 +502,8 @@ At the end of the list you can **Stop all** or **Start them**.
 
 **On a Mac,** the list also has **Give the apps more memory**. For this,
 Podman's machine restarts, and the apps stop for about a minute; kingo-pod
-starts them again. **It stops all your containers in Podman,** also those
+starts them again. LibreOffice, if your agents have it, is back when you
+next start an agent. **It stops all your containers in Podman,** also those
 that are not kingo-pod's, for example of another course or project of
 yours. Those do not start again by themselves. kingo-pod names them before
 it asks, and marks No: press y to go on.

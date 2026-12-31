@@ -647,7 +647,11 @@ The search reads documents with Docling and RapidOCR and holds a model
 for the search by meaning, about 1 GB of memory while it waits and up to
 3 GB while it reads. That does not fit into the sandbox of each agent, and
 the model would be there once per project. So it runs outside the
-sandbox, as LibreOffice does, and here is how it is held in.
+sandbox, as LibreOffice does, and here is how it is held in. (On a Mac,
+kingo-pod counts these 3 GB, and 1 GB for LibreOffice, with the apps when
+it makes Podman's machine. A machine that is there keeps its size:
+`kp status` says when it is too small, and the student gives it more in
+`kp apps` or in the menu of the search.)
 
 - One container for the whole laptop, `kingo-pod-document-search`
   (`images/document-search-docling-qwen`), by the digest of its image. It
@@ -751,9 +755,7 @@ sandbox, as LibreOffice does, and here is how it is held in.
   change to a folder a moment late. That cannot make the two agree: the
   container's number is that of the folder it holds, and the look names
   only a folder that lay at that place in the project. But a folder
-  that was renamed a moment before may fail the look once. On a Mac,
-  Podman's machine does not grow for the search: beside a course's apps,
-  up to 3 GB more may be too much for a machine of 4 GB. And the
+  that was renamed a moment before may fail the look once. And the
   documents in `documents` are files of the project: kingo-pod commits
   them and keeps them in its backups, with its limits for large files.
 

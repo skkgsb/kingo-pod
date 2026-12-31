@@ -899,7 +899,7 @@ func TestMemorySizes(t *testing.T) {
 		{2048, 0, 4096, ""},             // memory unknown: no guess
 	} {
 		var got []string
-		for _, c := range memorySizes(tc.have, tc.limit, tc.want, "abp") {
+		for _, c := range memorySizes(tc.have, tc.limit, wants{apps: "the apps of abp", mib: tc.want}) {
 			got = append(got, c.label+"="+c.value)
 		}
 		if strings.Join(got, " ") != tc.sizes {

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -242,7 +241,11 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	case picked == "start":
 		return a.appsUp(ctx, c.Dir)
 	case picked == "memory":
-		return a.moreMemory(ctx, m, c, running)
+		l, err := a.loadProjects()
+		if err != nil {
+			return err
+		}
+		return a.moreMemory(ctx, m, l, &c)
 	}
 	app, _ := apps.Lookup(picked)
 	var what []choice
@@ -293,73 +296,6 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	return nil
 }
 
-// moreMemory gives Podman's machine more memory, on a Mac, after the
-// student's yes (Skizze, Runde 32: "auf dem Mac mehr Speicher über kingo
-// apps"); macOS keeps 3 GB. The apps that ran start again.
-func (a *App) moreMemory(ctx context.Context, m *apps.Manager, c apps.Course, running bool) error {
-	list, err := m.Machines(ctx)
-	if err != nil {
-		return err
-	}
-	mc := apps.TheMachine(list)
-	if mc == nil {
-		return apps.ErrNoMachine
-	}
-	have, total := int(mc.Memory>>20), a.Laptop(ctx).MemTotal
-	sizes := memorySizes(have, apps.MachineCap(total), apps.MachineMemory(c), c.Title())
-	if len(sizes) == 0 {
-		fmt.Fprintf(a.Out, "Podman's machine has %s. This Mac cannot give it more, because macOS keeps %s of its %s for itself.\n",
-			apps.GiB(have), apps.GiB(apps.MacKeeps), size(total, 1<<30))
-		return nil
-	}
-	picked, err := a.choose(fmt.Sprintf("Podman's machine, where the apps run, has %s. How much should it have?", apps.GiB(have)), sizes)
-	if err != nil {
-		return err
-	}
-	mib, _ := strconv.Atoi(picked)
-	what := "Podman's machine restarts for this, so the apps stop for about a minute."
-	if running {
-		what += " kingo-pod starts them again."
-	}
-	if others, _ := m.Foreign(ctx); len(others) > 0 {
-		what += " These containers, which are not kingo-pod's, stop too and do not start again by themselves: " + strings.Join(others, ", ") + "."
-	}
-	yes, err := a.confirmWith(fmt.Sprintf("Give the apps %s?", apps.GiB(mib)), what)
-	if err != nil || !yes {
-		return err
-	}
-	if err := a.setMemory(ctx, m, mib); err != nil {
-		return err
-	}
-	fmt.Fprintf(a.Out, "✓ Podman's machine has %s now.\n", apps.GiB(mib))
-	if !running {
-		return nil
-	}
-	return a.appsUp(ctx, c.Dir)
-}
-
-// setMemory gives the machine mib of memory.
-func (a *App) setMemory(ctx context.Context, m *apps.Manager, mib int) error {
-	return m.SetMemory(ctx, mib)
-}
-
-// memorySizes are the sizes the machine may grow to, in whole GB, from
-// more than it has (have, in MiB) to limit; the first that gives course's
-// apps what they want (want) says so.
-func memorySizes(have, limit, want int, course string) []choice {
-	var out []choice
-	marked := have >= want
-	for mib := (have/1024 + 1) * 1024; mib <= limit; mib += 1024 {
-		label := apps.GiB(mib)
-		if !marked && mib >= want {
-			label += "  (what the apps of " + course + " want)"
-			marked = true
-		}
-		out = append(out, choice{label, strconv.Itoa(mib)})
-	}
-	return out
-}
-
 // writeLogin shows the login of the app label at url: each of login, its
 // values in one column.
 func (a *App) writeLogin(label, url string, login [][2]string) {
@@ -405,6 +341,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
 	m.Needed = a.neededCourses
+	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
 	m.Shown = a.appsShown
 	return m, nil
@@ -792,11 +729,10 @@ type startingApps struct {
 // sideStart is one of kingo-pod's own containers for the agents that
 // starts beside an agent: LibreOffice, or the document search.
 type sideStart struct {
-	what   string // as a line names it: "LibreOffice", "the document search"
-	memory int    // MiB of Podman's machine, when kingo-pod makes it now
-	up     func(context.Context, *apps.Manager) error
-	done   chan error
-	ok     bool // it answers: wait says
+	what string // as a line names it: "LibreOffice", "the document search"
+	up   func(context.Context, *apps.Manager) error
+	done chan error
+	ok   bool // it answers: wait says
 }
 
 // answers reports whether the container answered at this start; false for
@@ -805,7 +741,7 @@ func (s *sideStart) answers() bool { return s != nil && s.ok }
 
 // officeStart is LibreOffice's container as a sideStart.
 func officeStart() *sideStart {
-	return &sideStart{what: "LibreOffice", memory: apps.Office.Memory,
+	return &sideStart{what: "LibreOffice",
 		up: func(ctx context.Context, m *apps.Manager) error { return m.OfficeUp(ctx) }}
 }
 
@@ -857,10 +793,7 @@ func (a *App) startApps(ctx context.Context, p *project.Project, sides ...*sideS
 	// one after the other: on a Mac each would start Podman's machine
 	go func() {
 		if len(sides) > 0 {
-			mib := 0 // a machine made now is big enough for all of them
-			for _, side := range sides {
-				mib += side.memory
-			}
+			mib := a.beside() // a machine made now is big enough for all of them
 			if course {
 				mib += apps.MachineMemory(c)
 			}

@@ -103,12 +103,18 @@ var answerWait = 30 * time.Second
 // with the memory c's apps want; starts it when it stopped; and restarts
 // it when it runs but does not answer, as after the Mac slept (kingo 1.x
 // saw that, and only named the commands).
+// The memory is for kingo-pod's own containers for the agents too
+// (Beside), which run beside c's apps.
 func (m *Manager) Ready(ctx context.Context, c Course) error {
-	return m.ReadyFor(ctx, MachineMemory(c))
+	mib := MachineMemory(c)
+	if m.Beside != nil {
+		mib += m.Beside()
+	}
+	return m.ReadyFor(ctx, mib)
 }
 
 // ReadyFor is Ready for containers that want mib of memory: a machine made
-// now gets that much (LibreOffice's container and a course's apps).
+// now gets that much.
 func (m *Manager) ReadyFor(ctx context.Context, mib int) error {
 	release, err := m.Hold()
 	if err != nil {
