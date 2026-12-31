@@ -84,8 +84,9 @@ type fakePodman struct {
 	searchAccess string // the folder with that list, from the run line
 	// stopped: the containers that podman stop stopped (with live)
 	stopped map[string]bool
-	// pullFails: podman pull fails with it
+	// pullFails: podman pull fails with it; psFails: podman ps does
 	pullFails error
+	psFails   error
 }
 
 // sameLines answers the search's look at its folders (apps.searchSame):
@@ -152,6 +153,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 			io.WriteString(out, "10.89.3.0/24 \n")
 		}
 	case "ps":
+		if f.psFails != nil {
+			return f.psFails
+		}
 		ps := f.ps
 		if f.live {
 			ps = f.livePS(args)
@@ -946,7 +950,7 @@ func TestDoctorWithApps(t *testing.T) {
 	// without systemd (step 5, part 5e); in WSL, how to turn it on
 	systemdDir = filepath.Join(t.TempDir(), "none")
 	l.wsl = true
-	if out := doctor(); !strings.Contains(out, "! systemd does not run in this Linux, and Podman leans on it for your apps. Add the two lines [boot] and systemd=true to /etc/wsl.conf") {
+	if out := doctor(); !strings.Contains(out, "! systemd does not run in this Linux, and Podman leans on it for your containers. Add the two lines [boot] and systemd=true to /etc/wsl.conf") {
 		t.Errorf("no systemd:\n%s", out)
 	}
 	// an old Podman: apt-get gives what the Ubuntu has, so: Ubuntu 24.04
@@ -970,7 +974,7 @@ func TestDoctorWithApps(t *testing.T) {
 		t.Errorf("no machine:\n%s", out)
 	}
 	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Running":false,"Memory":"4294967296"}]`}
-	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, where the apps run, has 4 GB of memory. It does not run now, but kpc starts it") {
+	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, for the apps, has 4 GB of memory. It does not run now, but kpc starts it") {
 		t.Errorf("a machine that does not run:\n%s", out)
 	}
 	l.podman = &fakePodman{machines: `[{"Name":"podman-machine-default*","Running":true,"Memory":2147483648}]`}

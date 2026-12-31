@@ -38,7 +38,7 @@ func (s side) runLine(flags ...string) []string {
 // sideUp starts a side container, making what is missing: the network,
 // the image and the container, anew when it was made another way (its
 // run line up to the image, the image and its command). Podman must
-// answer: on a Mac, ReadyFor makes and starts its machine first. It
+// answer: on a Mac, Ready makes and starts its machine first. It
 // returns once the container answers, or after its wait. Its steps are
 // apart for the document search, which shuts its list before the start
 // and looks at its container before the answer (SearchUp).

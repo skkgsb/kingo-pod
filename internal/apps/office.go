@@ -34,10 +34,8 @@ import (
 
 // Office is LibreOffice's container as an app: Gotenberg's port inside,
 // its health address, what kp adds to the memory of Podman's machine when
-// it makes the machine for it (ReadyFor; the course's apps alone want
-// MachineMemory, and kp apps offers that much more), and what its image
-// takes on the disk (906 MB, CI on arm64, 15 Dec 2026), with room for the
-// download beside it.
+// it makes the machine (Beside), and what its image takes on the disk
+// (906 MB, CI on arm64, 15 Dec 2026), with room for the download beside it.
 var Office = App{Name: "libreoffice", Label: "LibreOffice", Port: 3000, Health: "/health", Memory: 1024, Disk: 1300}
 
 // OfficePort is its port on the laptop, only on 127.0.0.1: none of the
@@ -92,7 +90,7 @@ func officeRun() []string {
 }
 
 // OfficeUp starts LibreOffice's container, making what is missing
-// (sideUp). On a Mac, ReadyFor makes and starts Podman's machine first, big
+// (sideUp). On a Mac, Ready makes and starts Podman's machine first, big
 // enough for the course's apps beside it. It returns once Gotenberg
 // answers, or after officeWait.
 func (m *Manager) OfficeUp(ctx context.Context) error {

@@ -308,12 +308,14 @@ add jupyter:ml`, or `jupyter:julia` for the first Jupyter in the table.
   so nothing is lost if kingo-pod's file with the passwords goes.
 - On a Mac the apps run in Podman's machine. kingo-pod makes it when there is
   none (`podman-machine-default`, with the memory the course's apps want,
-  from 2 GB for PostgreSQL alone up to 9 GB with every app; macOS
-  keeps 3 GB),
+  from 2 GB for PostgreSQL alone up to 9 GB with every app, and 1 GB for
+  LibreOffice and 3 GB for the document search when a project's agents
+  have them; macOS keeps 3 GB),
   starts it when it stopped, and restarts it when it runs but does not
-  answer, as after the Mac slept. `kp apps` → "Give the apps more
-  memory" gives it more; the machine and everything in it stop for a
-  moment.
+  answer, as after the Mac slept. A machine that is there keeps its size.
+  `kp apps` → "Give the apps more memory" gives it more, and so does the
+  menu of a project's document search; the machine and everything in it
+  stop for a moment.
 - What Podman leaves behind, kingo-pod clears: a dead container that an
   unclean shutdown left in Podman's storage under an app's name (seen
   under WSL), and on a Mac a port that Podman's machine still holds for a
@@ -524,7 +526,8 @@ from the log.
 (certificates fail when it is off by more than 5 minutes), the terminal's
 lines, the sandbox (`nono setup --check-only`), Claude Code, OpenCode, Codex, pi,
 the key at OpenRouter now, free room, disk encryption, the projects'
-folders, the right-click entries, and for courses with apps: Podman (4.9.3
+folders, the right-click entries, and when a project has apps, LibreOffice
+or the document search: Podman (4.9.3
 or newer, as Ubuntu 24.04 has it), under Linux the IDs that rootless
 Podman gives its containers (`/etc/subuid`, `/etc/subgid`), on a Mac
 Podman's machine and its memory, and room for images not downloaded yet. It says what to

@@ -385,13 +385,9 @@ func (a *App) removeSearchFolder(l *project.List, p *project.Project, want strin
 	return nil
 }
 
-// searchMenu is the menu kp projects, then a project, then the search:
-// its folders, one more, or the search off.
-func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Project) error {
-	if !a.searchOn(p) {
-		return a.setSearch(ctx, l, p, true)
-	}
-	folders := searchFolders(p)
+// searchChoices are the lines of the search's menu (searchMenu), for a
+// project whose agents search folders.
+func (a *App) searchChoices(folders []search.Folder) []choice {
 	list := []choice{{"+ Add a folder with documents", "+"}}
 	if len(folders) > 1 {
 		for _, f := range folders {
@@ -402,7 +398,17 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 		list = append(list, choice{moreMemoryChoice, "memory"})
 	}
 	list = append(list, choice{"Stop the search", "off"})
-	picked, err := a.choose(fmt.Sprintf("The agents of %s search your documents in %s.", p.Name, a.searchNames(folders)), list)
+	return list
+}
+
+// searchMenu is the menu kp projects, then a project, then the search:
+// its folders, one more, or the search off.
+func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Project) error {
+	if !a.searchOn(p) {
+		return a.setSearch(ctx, l, p, true)
+	}
+	folders := searchFolders(p)
+	picked, err := a.choose(fmt.Sprintf("The agents of %s search your documents in %s.", p.Name, a.searchNames(folders)), a.searchChoices(folders))
 	if err != nil {
 		return err
 	}
@@ -411,6 +417,9 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 		return a.setSearch(ctx, l, p, false)
 	case "memory":
 		m, err := a.manager("")
+		if errors.Is(err, apps.ErrNoPodman) {
+			return fmt.Errorf("%w. Get it with %s", err, a.podmanHow())
+		}
 		if err != nil {
 			return err
 		}

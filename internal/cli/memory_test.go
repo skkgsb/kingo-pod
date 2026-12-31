@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 func machineOf(mib string) string {
@@ -78,7 +80,7 @@ func TestMemoryCountsTheAgentsContainers(t *testing.T) {
 }
 
 // Without any project with apps, kp doctor checks Podman and its machine
-// for the document search alone, and the search's menu gives more memory.
+// for the document search alone.
 func TestMemoryOfTheSearchAlone(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
@@ -96,8 +98,12 @@ func TestMemoryOfTheSearchAlone(t *testing.T) {
 	if out := doctor(); !strings.Contains(out, "Podman 4.3.1 is older than 4.9.3, which the document search needs.") {
 		t.Errorf("an old Podman:\n%s", out)
 	}
+	l.podman = &fakePodman{machines: "[]"}
+	if out := doctor(); !strings.Contains(out, "✓ Podman has no machine for the document search yet. kingo-pod makes it at the next start of an agent") {
+		t.Errorf("no machine yet:\n%s", out)
+	}
 	l.podman = &fakePodman{machines: machineOf(gb2)}
-	if out := doctor(); !strings.Contains(out, "✓ Podman 4.9.3 runs the document search") ||
+	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, for the document search, has 2 GB of memory and runs") || !strings.Contains(out, "✓ Podman 4.9.3 runs the document search") ||
 		!strings.Contains(out, "! The document search wants 3 GB of memory, and Podman's machine has 2 GB. To give it more, run kp projects, choose practice, ") {
 		t.Errorf("a small machine:\n%s", out)
 	}
@@ -121,7 +127,7 @@ func TestMemoryOfTheSearchAlone(t *testing.T) {
 func TestBeforeTheMachineRestarts(t *testing.T) {
 	l := newLaptop(t)
 	other := practice(t, l)
-	appsCoursePreview(t, l, "om-2027")
+	om, _, _ := appsCoursePreview(t, l, "om-2027")
 	appsCoursePreview(t, l, "ai-mba-2027")
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027-preview"}},` +
 		`{"Names":["kingo-pod-document-search"],"State":"running","Labels":{"io.kp.search":"1"}},{"Names":["thesis-db"],"State":"running","Labels":{}}]`}
@@ -135,16 +141,54 @@ func TestBeforeTheMachineRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ran, what := a.beforeRestart(t.Context(), m, list, a.wantsMemory(list, nil))
-	if want := "Podman's machine restarts for this, so everything in it stops for about a minute. kingo-pod starts the apps of om-2027-preview again. " +
-		"The document search will be back when you next start an agent. " +
-		"These containers, which are not kingo-pod's, stop too and do not start again by themselves: thesis-db."; ran == nil || ran.Course != "om-2027-preview" || what != want {
-		t.Errorf("apps run: %+v\n%s\nnot\n%s", ran, what, want)
+	const (
+		stops  = "Podman's machine restarts for this, so everything in it stops for about a minute."
+		search = " The document search will be back when you next start an agent."
+		thesis = " These containers, which are not kingo-pod's, stop too and do not start again by themselves: thesis-db."
+	)
+	says := func(what, again, want string, running bool) inMachine {
+		t.Helper()
+		in := a.inMachine(t.Context(), m, list, running)
+		got := ""
+		if in.again != nil {
+			got = in.again.Course
+		}
+		if said := a.sayRestart(in, a.wantsMemory(list, nil)); got != again || said != want {
+			t.Errorf("%s: starts %q again, not %q\n%s\nnot\n%s", what, got, again, said, want)
+		}
+		return in
 	}
-	f.ps = "[]"
-	if ran, what = a.beforeRestart(t.Context(), m, list, wants{apps: "the apps of x"}); ran != nil || what != "Podman's machine restarts for this, so everything in it stops for about a minute." {
-		t.Errorf("nothing runs: %+v %s", ran, what)
+	in := says("apps run", "om-2027-preview", stops+" kingo-pod starts the apps of om-2027-preview again."+search+thesis, true)
+
+	// the size is for the apps that run, also when the student looks at a
+	// project without apps, or else for those used last
+	if c := a.countedApps(list, nil, in.again); c == nil || c.Title() != "om-2027-preview" {
+		t.Errorf("the apps that run count: %+v", c)
 	}
+	if c := a.countedApps(list, nil, nil); c == nil {
+		t.Error("no apps run: those used last count")
+	}
+	if c := a.countedApps(&project.List{}, nil, nil); c != nil {
+		t.Errorf("no project has apps: %+v", c)
+	}
+	looked, err := a.projectApps(list.ByCourse("ai-mba-2027-preview"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := a.countedApps(list, &looked, in.again); c != &looked {
+		t.Errorf("the apps the student looks at count: %+v", c)
+	}
+
+	// the folder has another name now: nothing can start its apps again
+	if err := os.Rename(om, om+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	says("their folder is gone", "", stops+" The apps of om-2027-preview stop too. kingo-pod cannot start them again, because it does not find their project any more."+search+thesis, true)
+	f.psFails = errors.New("podman ps")
+	says("Podman does not say", "", stops+" Podman did not say what runs in it now."+search, true)
+	says("the machine stands still", "", stops+search, false)
+	f.psFails, f.ps = nil, "[]"
+	says("nothing runs", "", stops+search, true)
 
 	// the sizes say what they are for
 	sizes := memorySizes(4096, 9216, a.wantsMemory(list, nil))
@@ -154,9 +198,19 @@ func TestBeforeTheMachineRestarts(t *testing.T) {
 	if sizes = memorySizes(2048, 9216, a.wantsMemory(list, nil)); sizes[0].label != "3 GB  (what the document search wants)" {
 		t.Errorf("the size the search wants: %v", sizes)
 	}
-	// a list that cannot be read: a machine made now has the apps' memory
+	// a project whose folder is gone starts no agent
 	if a.beside() != apps.Search.Memory {
 		t.Errorf("beside: %d", a.beside())
+	}
+	if err := os.Rename(other, other+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if a.beside() != 0 {
+		t.Errorf("beside, with the folder gone: %d", a.beside())
+	}
+	// a list that cannot be read: a machine made now has the apps' memory
+	if err := os.Rename(other+"-old", other); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(l.places.ProjectsFile(), []byte("[[project"), 0o600); err != nil {
 		t.Fatal(err)
@@ -164,4 +218,72 @@ func TestBeforeTheMachineRestarts(t *testing.T) {
 	if a.beside() != 0 {
 		t.Errorf("beside, with a broken list: %d", a.beside())
 	}
+}
+
+// The search's menu has the line for more memory on a Mac only, and says
+// what to do while there is no machine whose memory could grow.
+func TestMoreMemoryInTheSearchsMenu(t *testing.T) {
+	l := newLaptop(t)
+	practice(t, l)
+	f := &fakePodman{machines: "[]"}
+	l.podman = f
+	a, _ := l.app()
+	has := func() bool {
+		return slices.ContainsFunc(a.searchChoices(nil), func(c choice) bool { return c == choice{moreMemoryChoice, "memory"} })
+	}
+	if !has() {
+		t.Error("a Mac: no line for more memory")
+	}
+	m, err := a.manager("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.moreMemory(t.Context(), m, projects(t, l), nil); err == nil || !strings.Contains(err.Error(), "makes it at the next start of an agent, with memory for the document search") {
+		t.Errorf("no machine, and no apps: %v", err)
+	}
+	if err := a.moreMemory(t.Context(), m, projects(t, l), &apps.Course{}); !errors.Is(err, apps.ErrNoMachine) {
+		t.Errorf("no machine, with apps: %v", err)
+	}
+	l.goos = "linux"
+	a, _ = l.app()
+	if has() {
+		t.Error("Linux has no machine")
+	}
+}
+
+// After the student's yes the machine gets the memory, and the apps that
+// ran in it start again: those, and no others.
+func TestGiveTheMachineMemory(t *testing.T) {
+	l := newLaptop(t)
+	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
+		t.Fatalf("keys add: %q", r.err)
+	}
+	dir, _, serve := appsCoursePreview(t, l, "ai-mba-2027")
+	l.cwd = l.places.Home
+	const n8n = "kingo-pod-ai-mba-2027-preview-n8n"
+	f := &fakePodman{onRun: func(args []string) {
+		if slices.Contains(args, n8n) {
+			serve()
+		}
+	}}
+	l.podman = f
+	a, out := l.app()
+	m, err := a.manager("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.giveMemory(t.Context(), m, 6144, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.called("machine", "set", "--memory", "6144") != 1 || f.called("run", "-d", "--name", n8n) != 0 {
+		t.Errorf("no apps ran: %v", f.calls)
+	}
+	p, _ := projects(t, l).Find(dir, l.places.Home)
+	if err := a.giveMemory(t.Context(), m, 7168, p); err != nil {
+		t.Fatal(err)
+	}
+	if f.called("machine", "set", "--memory", "7168") != 1 || f.called("run", "-d", "--name", n8n) != 1 {
+		t.Errorf("the apps start again: %v", f.calls)
+	}
+	contains(t, "out", out.String(), "✓ Podman's machine has 7 GB now.\n")
 }

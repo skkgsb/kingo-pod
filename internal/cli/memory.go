@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -18,7 +19,8 @@ import (
 // apps of one course or project (only those of one run), and kingo-pod's
 // own containers for the agents, LibreOffice and the document search.
 // Those are one each for the laptop and run beside the apps until kp down,
-// so they count as soon as any project has them (Frank, 31 Dec 2026).
+// so they count as soon as any project has them (Frank, 31 Dec 2026); one
+// whose folder is gone starts no agent, and does not count.
 type wants struct {
 	apps string   // "the apps of om-2027"; "" for none
 	own  []string // "LibreOffice", "the document search"
@@ -37,7 +39,7 @@ func (a *App) wantsMemory(l *project.List, c *apps.Course) wants {
 		return w
 	}
 	first := func(has func(*project.Project) bool) *project.Project {
-		if i := slices.IndexFunc(l.Projects, func(p project.Project) bool { return has(&p) }); i >= 0 {
+		if i := slices.IndexFunc(l.Projects, func(p project.Project) bool { return isDir(p.Dir) && has(&p) }); i >= 0 {
 			return &l.Projects[i]
 		}
 		return nil
@@ -48,7 +50,7 @@ func (a *App) wantsMemory(l *project.List, c *apps.Course) wants {
 	if p := first(a.searchOn); p != nil {
 		w.own, w.mib = append(w.own, "the document search"), w.mib+apps.Search.Memory
 		if w.how == "" {
-			w.how = fmt.Sprintf("run kp projects, choose %s, then Choose the documents its agents search, then %s", p.Name, moreMemoryChoice)
+			w.how = moreForSearch(p)
 		}
 	}
 	return w
@@ -57,6 +59,11 @@ func (a *App) wantsMemory(l *project.List, c *apps.Course) wants {
 // moreMemoryChoice is the line of the search's menu that gives the machine
 // more memory.
 const moreMemoryChoice = "Give Podman's machine more memory"
+
+// moreForSearch is the way to that line, in the menu of p's search.
+func moreForSearch(p *project.Project) string {
+	return fmt.Sprintf("run kp projects, choose %s, then Choose the documents its agents search, then %s", p.Name, moreMemoryChoice)
+}
 
 // beside is the memory, in MiB, that kingo-pod's own containers for the
 // agents want beside a course's apps (apps.Manager.Beside).
@@ -122,18 +129,21 @@ func memorySizes(have, limit int, w wants) []choice {
 // moreMemory gives Podman's machine more memory, on a Mac, after the
 // student's yes (Skizze, Runde 32: "auf dem Mac mehr Speicher über kingo
 // apps"); macOS keeps 3 GB. c are the apps that the student looks at; nil:
-// the document search alone. The apps that ran start again; LibreOffice
-// and the document search start with the next agent, as always.
+// the document search of a project without apps.
 func (a *App) moreMemory(ctx context.Context, m *apps.Manager, l *project.List, c *apps.Course) error {
 	list, err := m.Machines(ctx)
 	if err != nil {
 		return err
 	}
 	mc := apps.TheMachine(list)
-	if mc == nil {
+	switch {
+	case mc == nil && c == nil:
+		return errors.New("Podman has no machine yet. kingo-pod makes it at the next start of an agent, with memory for the document search")
+	case mc == nil:
 		return apps.ErrNoMachine
 	}
-	have, total, w := int(mc.Memory>>20), a.Laptop(ctx).MemTotal, a.wantsMemory(l, c)
+	in := a.inMachine(ctx, m, l, mc.Running)
+	have, total, w := int(mc.Memory>>20), a.Laptop(ctx).MemTotal, a.wantsMemory(l, a.countedApps(l, c, in.again))
 	sizes := memorySizes(have, apps.MachineCap(total), w)
 	if len(sizes) == 0 {
 		fmt.Fprintf(a.Out, "Podman's machine has %s. This Mac cannot give it more, because macOS keeps %s of its %s for itself.\n",
@@ -145,44 +155,98 @@ func (a *App) moreMemory(ctx context.Context, m *apps.Manager, l *project.List, 
 		return err
 	}
 	mib, _ := strconv.Atoi(picked)
-	ran, what := a.beforeRestart(ctx, m, l, w)
-	yes, err := a.confirmWith(fmt.Sprintf("Give Podman's machine %s?", apps.GiB(mib)), what)
+	yes, err := a.confirmWith(fmt.Sprintf("Give Podman's machine %s?", apps.GiB(mib)), a.sayRestart(in, w))
 	if err != nil || !yes {
 		return err
 	}
+	return a.giveMemory(ctx, m, mib, in.again)
+}
+
+// giveMemory gives the machine mib of memory and starts the apps of again
+// (nil: none), which ran in it before.
+func (a *App) giveMemory(ctx context.Context, m *apps.Manager, mib int, again *project.Project) error {
 	if err := m.SetMemory(ctx, mib); err != nil {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ Podman's machine has %s now.\n", apps.GiB(mib))
+	if again == nil {
+		return nil
+	}
+	return a.appsUp(ctx, again.Dir)
+}
+
+// countedApps are the apps that the machine's memory is for: c, the ones
+// the student looks at; without them those of ran, the project whose apps
+// run now, else those of the project with apps used last, as in kp status;
+// nil when no project has apps.
+func (a *App) countedApps(l *project.List, c *apps.Course, ran *project.Project) *apps.Course {
+	if c != nil {
+		return c
+	}
+	if ran == nil {
+		ran = a.usedApps(l)
+	}
 	if ran == nil {
 		return nil
 	}
-	return a.appsUp(ctx, ran.Dir)
+	if c, err := a.projectApps(ran); err == nil {
+		return &c
+	}
+	return nil
 }
 
-// beforeRestart says what a restart of Podman's machine stops, and what
-// starts again by itself; ran is the project whose apps run now and which
-// kingo-pod starts again, nil for none.
-func (a *App) beforeRestart(ctx context.Context, m *apps.Manager, l *project.List, w wants) (ran *project.Project, what string) {
-	what = "Podman's machine restarts for this, so everything in it stops for about a minute."
-	if ran = a.runs(ctx, m, a.withApps(l, a.hasApps)); ran != nil {
-		title := ran.AppsName()
-		if c, err := a.projectApps(ran); err == nil {
-			title = c.Title()
+// inMachine is what runs in Podman's machine now, and so stops when the
+// machine restarts.
+type inMachine struct {
+	again  *project.Project // whose apps kingo-pod starts again after it; nil: none
+	stay   []string         // whose apps it cannot start again: it does not find the project or its folder
+	others []string         // containers that are not kingo-pod's
+	blind  bool             // Podman did not say what runs
+}
+
+func (a *App) inMachine(ctx context.Context, m *apps.Manager, l *project.List, running bool) inMachine {
+	if !running {
+		return inMachine{}
+	}
+	names, err := m.Runs(ctx)
+	others, ferr := m.Foreign(ctx)
+	in := inMachine{others: others, blind: err != nil || ferr != nil}
+	for _, name := range names {
+		if p := l.ByApps(name); in.again == nil && p != nil && isDir(p.Dir) && a.hasApps(p) {
+			in.again = p
+		} else {
+			in.stay = append(in.stay, a.appsShown(name))
 		}
-		what += " kingo-pod starts the apps of " + title + " again."
+	}
+	return in
+}
+
+// sayRestart says what a restart of the machine stops, and what comes back
+// by itself: the apps that kingo-pod starts again, and its own containers
+// for the agents (w.own), which start with the next agent, as always.
+func (a *App) sayRestart(in inMachine, w wants) string {
+	what := "Podman's machine restarts for this, so everything in it stops for about a minute."
+	if in.blind {
+		what += " Podman did not say what runs in it now."
+	}
+	if in.again != nil {
+		what += " kingo-pod starts the apps of " + a.appsShown(in.again.AppsName()) + " again."
+	}
+	if len(in.stay) > 0 {
+		what += " The apps of " + andList(in.stay) + " stop too. kingo-pod cannot start them again, because it does not find their project any more."
 	}
 	if len(w.own) > 0 {
 		what += fmt.Sprintf(" %s will be back when you next start an agent.", upper(andList(w.own)))
 	}
-	if others, _ := m.Foreign(ctx); len(others) > 0 {
-		what += " These containers, which are not kingo-pod's, stop too and do not start again by themselves: " + strings.Join(others, ", ") + "."
+	if len(in.others) > 0 {
+		what += " These containers, which are not kingo-pod's, stop too and do not start again by themselves: " + strings.Join(in.others, ", ") + "."
 	}
-	return ran, what
+	return what
 }
 
 // machineFinding is status's line on the memory of Podman's machine, for
-// the apps of the project, or for its document search when it has no apps.
+// the apps it shows, or for the project's document search when no project
+// has apps.
 func (a *App) machineFinding(lk *looked) finding {
 	switch {
 	case lk.apps != nil:
@@ -190,7 +254,9 @@ func (a *App) machineFinding(lk *looked) finding {
 			return memoryFinding(a.wantsMemory(lk.projects, &lk.apps.c), *lk.apps.machine, lk.laptop.MemTotal, true)
 		}
 	case lk.search != nil && lk.search.machine != nil:
-		return memoryFinding(a.wantsMemory(lk.projects, nil), *lk.search.machine, lk.laptop.MemTotal, true)
+		w := a.wantsMemory(lk.projects, nil)
+		w.how = moreForSearch(lk.p)
+		return memoryFinding(w, *lk.search.machine, lk.laptop.MemTotal, true)
 	}
 	return finding{}
 }

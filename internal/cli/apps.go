@@ -793,13 +793,14 @@ func (a *App) startApps(ctx context.Context, p *project.Project, sides ...*sideS
 	// one after the other: on a Mac each would start Podman's machine
 	go func() {
 		if len(sides) > 0 {
-			mib := a.beside() // a machine made now is big enough for all of them
+			// a machine made now is big enough for all of them
+			ready := m.ReadyForAgents
 			if course {
-				mib += apps.MachineMemory(c)
+				ready = func(ctx context.Context) error { return m.Ready(ctx, c) }
 			}
-			ready := m.ReadyFor(ctx, mib)
+			down := ready(ctx)
 			for _, side := range sides {
-				err := ready
+				err := down
 				if err == nil {
 					err = side.up(ctx, m)
 				}

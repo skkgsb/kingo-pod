@@ -650,8 +650,9 @@ the model would be there once per project. So it runs outside the
 sandbox, as LibreOffice does, and here is how it is held in. (On a Mac,
 kingo-pod counts these 3 GB, and 1 GB for LibreOffice, with the apps when
 it makes Podman's machine. A machine that is there keeps its size:
-`kp status` says when it is too small, and the student gives it more in
-`kp apps` or in the menu of the search.)
+`kp doctor` says when it is too small, `kp status` too when the Mac can
+spare more, and the student gives it more in `kp apps` or in the menu of
+the search.)
 
 - One container for the whole laptop, `kingo-pod-document-search`
   (`images/document-search-docling-qwen`), by the digest of its image. It
