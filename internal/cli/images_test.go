@@ -34,7 +34,7 @@ func TestNeededCourses(t *testing.T) {
 		t.Fatalf("no courses: %v %v", got, err)
 	}
 	putSpec(t, root, "om-2027", "1.0.0", "[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n")
-	putSpec(t, root, "om-2027", "1.1.0", "[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n")
+	putSpec(t, root, "om-2027", "1.1.0", "[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"project-packages\" }\n")
 	putSpec(t, root, "om-2027-preview", "2.0.0", "[apps]\non = [\"qdrant\"]\nfrom = \"2.0.0\"\n")
 	putSpec(t, root, "plain-2027", "1.0.0", "")
 	for _, filling := range []string{filepath.Join("om-2027", ".1.2.0-filling"), filepath.Join(".om-2027-preview-123", "2.0.0")} {
@@ -51,7 +51,7 @@ func TestNeededCourses(t *testing.T) {
 		seen = append(seen, c.Name+" "+strings.Join(c.On, ",")+" "+c.Variants["jupyter"])
 	}
 	slices.Sort(seen)
-	if want := []string{"om-2027 jupyter ml", "om-2027 n8n ", "om-2027-preview qdrant "}; !slices.Equal(seen, want) {
+	if want := []string{"om-2027 jupyter project-packages", "om-2027 n8n ", "om-2027-preview qdrant "}; !slices.Equal(seen, want) {
 		t.Errorf("courses %q, want %q", seen, want)
 	}
 

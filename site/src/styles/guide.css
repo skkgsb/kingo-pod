@@ -7,6 +7,7 @@
 .toc a:hover, .toc a[aria-current] { color: var(--accent); border-color: var(--accent); }
 .toc a[aria-current] { font-weight: 700; }
 .toc ul a { padding-left: 24px; font-size: 14px; }
+.toc .toask { margin: 14px 0 0; font-weight: 700; }
 .prose { max-width: 760px; }
 .prose h1 { margin: 0 0 18px; }
 .prose h2 { font-size: 25px; line-height: 1.25; margin: 42px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule-soft); }

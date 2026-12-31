@@ -269,7 +269,7 @@ func TestChooseOwnApps(t *testing.T) {
 		return p.Apps
 	}
 	r := l.run("", "projects", "apps", dir)
-	if r.code != 0 || r.out != "The project thesis has no apps.\nIt can have: n8n, langflow, qdrant, cloudbeaver, jupyter (or jupyter:julia, jupyter:ml), metabase, hermes.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n" {
+	if r.code != 0 || r.out != "The project thesis has no apps.\nIt can have: n8n, langflow, qdrant, cloudbeaver, jupyter (or jupyter:julia), metabase, hermes.\nTo change them: kp projects apps add <app>, or kp projects apps remove <app>\n" {
 		t.Errorf("none yet: %d %q %s", r.code, r.out, r.err)
 	}
 	r = l.run("", "projects", "apps", "add", "Qdrant", "n8n", dir)
@@ -352,16 +352,30 @@ func TestOwnJupyter(t *testing.T) {
 	other := "✓ From its next start, Jupyter in the project thesis has other packages.\n  Start them with: kp up"
 	add("jupyter", apps.ProjectPackages, "✓ The project thesis has these apps now: Jupyter, with PostgreSQL.\n")
 	add("Jupyter:julia", "", other)
-	if r := l.run("", "projects", "apps", dir); !strings.Contains(r.out, "jupyter (or jupyter:ml, jupyter:project-packages), metabase") {
+	if r := l.run("", "projects", "apps", dir); !strings.Contains(r.out, "jupyter (or jupyter:project-packages), metabase") {
 		t.Errorf("the ways from Julia: %s", r.out)
 	}
 	// it stays as it is; so does one that an earlier kingo-pod gave the
 	// project, whose record names no variant either
 	add("jupyter", "", "The project thesis has these apps already: Jupyter. Nothing changed.\n")
 	add("n8n", "", "✓ The project thesis has these apps now: n8n, Jupyter, with PostgreSQL.\n")
-	add("jupyter:ml", "ml", other)
 	add("jupyter:"+apps.ProjectPackages, apps.ProjectPackages, other)
-	if r := l.run("", "projects", "apps", "add", "jupyter:gpu", dir); r.code == 0 || !strings.Contains(r.err, `kingo-pod has no "jupyter:gpu", only: jupyter, jupyter:julia, jupyter:ml`) {
+	// a project that an earlier kingo-pod gave Jupyter with TensorFlow has
+	// the project's packages now (apps.VariantNow)
+	file := l.places.ProjectsFile()
+	data, err := os.ReadFile(file)
+	old := strings.Replace(string(data), "\""+apps.ProjectPackages+"\"", `"ml"`, 1)
+	if old == string(data) {
+		old = strings.Replace(string(data), "'"+apps.ProjectPackages+"'", "'ml'", 1)
+	}
+	if err != nil || old == string(data) {
+		t.Fatalf("the list names no variant: %v\n%s", err, data)
+	}
+	if err := os.WriteFile(file, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	add("jupyter", apps.ProjectPackages, "The project thesis has these apps already: n8n, Jupyter.")
+	if r := l.run("", "projects", "apps", "add", "jupyter:gpu", dir); r.code == 0 || !strings.Contains(r.err, `kingo-pod has no "jupyter:gpu", only: jupyter, jupyter:julia`) {
 		t.Errorf("an unknown variant: %d %s", r.code, r.err)
 	}
 	if r := l.run("", "projects", "apps", "add", "n8n:ml", dir); r.code == 0 {

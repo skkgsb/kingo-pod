@@ -28,6 +28,10 @@ type Result struct {
 	Warning string // set when the folder lies in a cloud folder
 }
 
+// inFileExplorer says how a student gets the files of a Windows folder into
+// a project (Frank, 31 Dec 2026: "that folder" was unclear, and kp opens it).
+const inFileExplorer = "Copy the files you need into your project. To open the project in File Explorer, run kp projects, pick it and choose Show the folder"
+
 // wide are the folders of a home folder that are too wide as a whole; a
 // folder inside them is fine.
 var wide = []string{"Desktop", "Documents", "Downloads", "Pictures", "Music", "Movies", "Library"}
@@ -75,7 +79,7 @@ func check(want string, env Env, write bool) (Result, error) {
 		return Result{}, err
 	}
 	if isWindows(want) {
-		return Result{}, fmt.Errorf("%s is a Windows folder. kingo-pod takes a folder in Linux, for example %s. The sandbox is tested there. To see that folder in Windows, open it with: explorer.exe .", want, ex)
+		return Result{}, fmt.Errorf("%s is a Windows folder. kingo-pod takes a folder in Linux, for example %s, because the sandbox is tested there. "+inFileExplorer, want, ex)
 	}
 	fi, err := os.Stat(want)
 	if err != nil || !fi.IsDir() {
@@ -86,7 +90,7 @@ func check(want string, env Env, write bool) (Result, error) {
 		return Result{}, fmt.Errorf("kingo-pod cannot open the folder %s", want)
 	}
 	if isWindows(dir) {
-		return Result{}, fmt.Errorf("%s is a Windows folder (%s). kingo-pod takes a folder in Linux", want, dir)
+		return Result{}, fmt.Errorf("%s is a Windows folder (%s). kingo-pod takes a folder in Linux, because the sandbox is tested there. "+inFileExplorer, want, dir)
 	}
 	home := real(env.Home)
 	seen := asked{}

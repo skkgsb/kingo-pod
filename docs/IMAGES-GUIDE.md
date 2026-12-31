@@ -27,7 +27,6 @@ for and how much room it takes on a laptop.
 | `cloudbeaver` | `26.3.0` | DBeaver: [`dbeaver/cloudbeaver`](https://hub.docker.com/r/dbeaver/cloudbeaver) on Docker Hub |
 | `metabase` | `v0.64.10` | Metabase: [`metabase/metabase`](https://hub.docker.com/r/metabase/metabase) on Docker Hub |
 | `jupyter` | `2026-12-08-kingo6` | kingo-pod: [Jupyter with Python and Julia](#jupyter-with-python-and-julia) |
-| `jupyter`, variant `ml` | `2026-12-08-tf2.22.0-kingo6` | kingo-pod: [Jupyter with TensorFlow](#jupyter-with-tensorflow) |
 | `jupyter`, variant `project-packages` | `2026-12-30-kingo2` | kingo-pod: [Jupyter with the packages of the project](#jupyter-with-the-packages-of-the-project) |
 | `mail` | `1.0.0-kingo6` | kingo-pod: [The mail service](#the-mail-service) |
 | `hermes` | `v1.0.4` | Nous Research: [`nousresearch/hermes-agent`](https://hub.docker.com/r/nousresearch/hermes-agent) on Docker Hub |
@@ -45,9 +44,11 @@ lacks what a course needs, or where there is none.
 [The next chapter](#the-images-kingo-pod-builds) says what is in each of
 them. In the version of such an image, the part before `kingo` is the
 version of the program in it, or a date where the image holds several
-programs, and the number after `kingo` is kingo-pod's own count. A version
-is only a name: after a small change, kingo-pod has built an image anew
-under the version it had. Only the digest names one image exactly.
+programs, and the number after `kingo` is kingo-pod's own count. Every
+change to an image raises this number: the build stops before a version
+names a second image. One version is older than this rule,
+`2026-12-08-kingo6` of Jupyter with Python and Julia: it was built a second
+time after a small change. For it, only the digest names one image exactly.
 
 **kingo-pod downloads each image by its digest, never by its version
 alone.** A digest is a checksum over the whole image, a long number after
@@ -203,41 +204,6 @@ says where and why.
 | `JuMP`, for Julia | 1.32.1 | Julia's registry of packages |
 | every Julia package kingo-pod installs: these and the ones they need |  | [`Manifest.toml`](https://github.com/skkgsb/kingo-pod/blob/main/images/jupyter-python-julia-jump-ipopt/Manifest.toml), each with its checksum |
 
-### Jupyter with TensorFlow
-
-**For the app `jupyter` in its variant `ml`.** It starts from Python's
-official image too, and holds JupyterLab, TensorFlow with Keras, and the
-MNIST pictures of handwritten digits, so that a first neural network
-trains without the internet. It has no Julia. `jupyter-mcp-server` is
-changed as in the image above.
-
-| What | Version | Where it comes from |
-|---|---|---|
-| this image | `2026-12-08-tf2.22.0-kingo6` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/jupyter-tensorflow-mnist/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-jupyter-tensorflow-mnist) |
-| the image `python`, which this one starts from | `3.14-slim-trixie` | Docker Hub, by its digest |
-| the image `ghcr.io/astral-sh/uv`, for a step of the build | `0.13.13` | GitHub's registry, by its digest |
-| `tini`, `tzdata`, `pandoc`, `texlive-xetex`, `texlive-fonts-recommended`, `texlive-plain-generic` | the newest on the day of the build | Debian's packages, with `apt-get` |
-| `jupyterlab` | 4.6.6 | PyPI |
-| `ipykernel` | 7.4.0 | PyPI |
-| `ipywidgets` | 8.1.9 | PyPI |
-| `jupyter-collaboration` | 5.0.4 | PyPI |
-| `jupyter-mcp-server` | 2.2.6 | PyPI |
-| `tensorflow-cpu`, for Intel and AMD processors | 2.22.0 | PyPI |
-| `tensorflow`, for ARM processors | 2.22.0 | PyPI |
-| `numpy` | 2.5.5 | PyPI |
-| `pandas` | 3.1.2 | PyPI |
-| `matplotlib` | 3.11.2 | PyPI |
-| `seaborn` | 0.13.2 | PyPI |
-| `scikit-learn` | 1.9.1 | PyPI |
-| `scipy` | 1.18.1 | PyPI |
-| `highspy` | 1.16.1 | PyPI |
-| `pulp` | 4.3.1 | PyPI |
-| `pyomo` | 6.11.0 | PyPI |
-| `psycopg[binary]` | 3.3.9 | PyPI |
-| `pip` | 26.3 | PyPI |
-| every Python package kingo-pod installs: these and the ones they need |  | [`uv.lock`](https://github.com/skkgsb/kingo-pod/blob/main/images/jupyter-tensorflow-mnist/uv.lock), each with its checksum |
-| `mnist.npz` |  | `storage.googleapis.com/tensorflow/tf-keras-datasets`, by its checksum |
-
 ### Jupyter with the packages of the project
 
 **For the app `jupyter` in its variant `project-packages`, and for Jupyter
@@ -354,8 +320,8 @@ takes the one for your laptop.
 - each Python package, by its version and checksum in the lock (`uv.lock`
   or `requirements.txt`), and each Julia package by `Manifest.toml`: the
   build takes no package with another checksum;
-- each file the build downloads, such as Julia, a model or the MNIST
-  pictures, by a checksum in the Dockerfile.
+- each file the build downloads, such as Julia or a model, by a checksum in
+  the Dockerfile.
 
 **One thing is not fixed before the build: the packages of the image's
 operating system.** These are Debian's, Alpine's or Red Hat's packages, in
@@ -410,7 +376,6 @@ docker.io/qdrant/qdrant@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a
 docker.io/dbeaver/cloudbeaver@sha256:a5a7db2e9c0b7c657a148d97af1db8391f741124759278d8602f8ba4f4b636a0
 docker.io/metabase/metabase@sha256:7ec36e06187071aae517c76cdb64598d907c655772aa5fd5bf39aa204b1abd54
 ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:521170a5edf25a25cb386cf49a3c52a55e6982ade741fb6c830ff804ce1ba980
-ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc7
 ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages@sha256:97f8fc72645835bf1e00b58adbfe0d57b18c793e04ef0628f464af0007e3a5a6
 ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:84419ecb1af0001cc2a2dde4e19d717b27afdc44a88e3fa27ed0f9b9845aa604
 docker.io/nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b

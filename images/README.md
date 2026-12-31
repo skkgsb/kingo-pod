@@ -15,12 +15,15 @@ kingo-pod's own container images. The CI builds each folder here
 (`.github/workflows/kingo2-images.yml`) and pushes it to
 `ghcr.io/<owner>/kingo-pod-<folder>`; the digest of its index then goes
 into `internal/apps/apps.toml` (plan of step 6, part 6a). A folder holds
-its `Dockerfile`, the image's `tag` (only to show; the digest decides), and
-the files the build needs. Its name, and so the
+its `Dockerfile`, the image's `tag` (kingo-pod only shows it; the digest
+decides what it downloads), and the files the build needs. A push that changes a file of the folder, or
+of `shared` for an image that mounts it, needs a `tag` that is not
+published yet: else the workflow leaves that image out, builds the others
+and ends red. It never moves a tag to another image. Its name, and so the
 package's, says what the image holds beyond the app (Frank, 8 Dec 2026);
 a course names the app, never the image. The Dockerfile says it in one
 line, `LABEL org.opencontainers.image.description="…"`, which the package's
-page on GitHub shows; the workflow stops before any build without it. One
+page on GitHub shows; without it the workflow leaves that image out too. One
 Python package carries a patch of kingo-pod's: jupyter-mcp-server 2.2.6 lost the output of code it sent to a kernel, above
 all right after a restart, and `shared/patch-mcp.py` (which says why) makes
 it wait until the kernel answers. `shared` holds what several images use. The workflow passes it as
@@ -41,7 +44,6 @@ downloads after `kp update`.
 | `n8n-runners-highs-pyomo-pulp` | `n8n` (its code runner, `n8n-runners`) | [The code runner of n8n](../docs/IMAGES-GUIDE.md#the-code-runner-of-n8n) |
 | `langflow-ragas-guardrails-qdrant` | `langflow` | [Langflow](../docs/IMAGES-GUIDE.md#langflow) |
 | `jupyter-python-julia-jump-ipopt` | `jupyter` | [Jupyter with Python and Julia](../docs/IMAGES-GUIDE.md#jupyter-with-python-and-julia) |
-| `jupyter-tensorflow-mnist` | `jupyter`, variant `ml` (`variants = { jupyter = "ml" }`) | [Jupyter with TensorFlow](../docs/IMAGES-GUIDE.md#jupyter-with-tensorflow) |
 | `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | [Jupyter with the packages of the project](../docs/IMAGES-GUIDE.md#jupyter-with-the-packages-of-the-project) |
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
@@ -83,22 +85,6 @@ gives them on free of charge, for teaching.
   <https://github.com/psycopg/psycopg>); pyarrow, OpenTelemetry and
   python-multipart (Apache-2.0); HiGHS, PuLP, SQLAlchemy, openpyxl, mcp,
   FastAPI and the rest (MIT, ISC or BSD).
-- `jupyter-tensorflow-mnist`: Python is under the PSF License
-  (<https://docs.python.org/3/license.html>), its official image under the
-  MIT License, Debian's packages under their own free licences (tini: MIT;
-  pandoc: GPL-2.0-or-later; TeX Live: LPPL and other free licences; their
-  sources are at <https://sources.debian.org/>). Jupyter, numpy, pandas,
-  scipy, scikit-learn, seaborn, Pyomo, jupyter-mcp-server and
-  jupyter-collaboration: BSD 3-Clause; matplotlib: its PSF-based licence;
-  TensorFlow, Keras, absl-py, flatbuffers, google-pasta, grpcio, ml-dtypes,
-  namex, optree, pyarrow and OpenTelemetry (Apache-2.0); libclang
-  (Apache-2.0 with LLVM exceptions); gast and astunparse (BSD); psycopg
-  (LGPL-3.0: its source is at <https://github.com/psycopg/psycopg>);
-  HiGHS, PuLP, mcp, FastAPI, opt-einsum, termcolor and the rest (MIT, ISC
-  or BSD). The MNIST data:
-  Yann LeCun and Corinna Cortes, under CC BY-SA 3.0
-  (<https://creativecommons.org/licenses/by-sa/3.0/>), from TensorFlow's
-  copy that Keras loads.
 - `jupyter-uv-project-packages`: Python is under the PSF License
   (<https://docs.python.org/3/license.html>), its official image under the
   MIT License, Debian's packages under their own free licences (tini: MIT;

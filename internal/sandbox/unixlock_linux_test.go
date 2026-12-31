@@ -24,6 +24,10 @@ func TestLockUnixSockets(t *testing.T) {
 			fmt.Println("child: unix socket:", err)
 			os.Exit(9)
 		}
+		if _, err := unix.Socket(unix.AF_VSOCK, unix.SOCK_STREAM, 0); !errors.Is(err, unix.EPERM) {
+			fmt.Println("child: vsock:", err)
+			os.Exit(10)
+		}
 		os.Exit(0)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestLockUnixSockets$")
@@ -42,6 +46,14 @@ func lockedChecks() int {
 	if fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_DGRAM, 0); err == nil || !errors.Is(err, unix.EPERM) {
 		fmt.Println("unix dgram socket:", fd, err)
 		return 4
+	}
+	// EPERM is the lock's: a kernel without vsock says "Address family not
+	// supported by protocol"
+	for _, kind := range []int{unix.SOCK_STREAM, unix.SOCK_DGRAM, unix.SOCK_SEQPACKET | unix.SOCK_CLOEXEC} {
+		if fd, err := unix.Socket(unix.AF_VSOCK, kind, 0); !errors.Is(err, unix.EPERM) {
+			fmt.Println("vsock:", kind, fd, err)
+			return 11
+		}
 	}
 	if fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0); err != nil {
 		fmt.Println("stream socketpair refused:", err)

@@ -1267,7 +1267,20 @@ func TestAppsInPodman(t *testing.T) {
 				t.Errorf("%s: %v %.1500s", name, err, out)
 			}
 		}
+		// the path that AGENTS.md teaches the agents (project/files.go):
+		// without the project's packages, Jupyter begins one folder above
+		// notebooks/
+		os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('from the student')")), 0o644)
+		agentInNotebook(t, w, c, jupyterURL, "work/week-1.ipynb", "from the student")
 		w.podmanOut(t, "exec", jup, "touch", "/home/jovyan/work/made-in-jupyter.txt")
+		// files-for-apps/ is one folder for n8n and a notebook, both ways
+		w.podmanOut(t, "exec", box(c, "n8n"), "sh", "-c", "echo from n8n > /files-for-apps/exchange.txt")
+		if out, err := w.podman("", "exec", "-w", "/home/jovyan/work", jup, "sh", "-c", "cat ../files-for-apps/exchange.txt && echo from jupyter > ../files-for-apps/exchange.txt"); err != nil || !strings.Contains(out, "from n8n") {
+			t.Errorf("Jupyter with n8n's file: %v %s", err, out)
+		}
+		if out := w.podmanOut(t, "exec", box(c, "n8n"), "cat", "/files-for-apps/exchange.txt"); !strings.Contains(out, "from jupyter") {
+			t.Errorf("n8n with Jupyter's file: %s", out)
+		}
 		if fi, err := os.Stat(filepath.Join(dir, "notebooks", "made-in-jupyter.txt")); err != nil {
 			t.Errorf("a file Jupyter made: %v", err)
 		} else if uid, ok := statUID(fi); !ok || uid != uint32(os.Getuid()) {

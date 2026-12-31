@@ -53,12 +53,14 @@ type App struct {
 	// belongs to the student (kingo 1.6; probe 1 of step 4). "": as the
 	// image says.
 	KeepID string
-	// Folder is a folder of the project the app works in, and where the
-	// app sees it: "notebooks:/home/jovyan/work"; files-for-apps/ for n8n
-	// and Langflow; "": none.
-	Folder string
+	// Folders are the folders of the project the app reads and writes, each
+	// with where the app sees it: "notebooks:/home/jovyan/work". Every app
+	// that works with files has files-for-apps/, so that they can hand each
+	// other files; Jupyter since 31 Dec 2026, beside its notebooks, so that
+	// a notebook finds it where the agent does: ../files-for-apps.
+	Folders []string
 	// Project is where the app sees the whole project, read-only, with
-	// Folder writable in it; "": it does not.
+	// Folders writable in it; "": it does not.
 	Project string
 	// CourseFolder is a folder of the course the app reads, read-only, and
 	// where it sees it: "mail-case:/opt/case"; "": none. A course holds it
@@ -124,9 +126,10 @@ type App struct {
 // Variant is what a variant of an app changes: what it brings, its memory
 // and its disk, and what it sees where that differs (see App).
 type Variant struct {
-	About                 string // as a teacher reads it: "Python with TensorFlow …"
-	Memory, Disk          int
-	Folder, Project, Data string
+	About         string // as a teacher reads it: "Python with the packages …"
+	Memory, Disk  int
+	Folders       []string
+	Project, Data string
 }
 
 // Secret is one of an app's own passwords or keys.
@@ -145,7 +148,7 @@ type Secret struct {
 var table = []App{
 	{Name: "postgres", Label: "PostgreSQL", Port: 5432, Data: "/var/lib/postgresql/data", Memory: 2048, Disk: 479},
 	{Name: "n8n", Label: "n8n", About: "workflows", Port: 5678, Health: "/healthz/readiness", Data: "/home/node/.n8n", Item: "workflow",
-		KeepID: "1000:1000", Folder: FilesForApps + ":/" + FilesForApps, DB: true, Keys: true, Memory: 512, Disk: 1300,
+		KeepID: "1000:1000", Folders: []string{FilesForApps + ":/" + FilesForApps}, DB: true, Keys: true, Memory: 512, Disk: 1300,
 		Anew: "an empty n8n: your workflows and credentials go", Holds: "workflows and credentials",
 		// insights_*: n8n's counts of its runs, with insights_metadata
 		// since 2.47 (CI run 47408713886)
@@ -160,7 +163,7 @@ var table = []App{
 		Noise: []string{"workflow_statistics", "workflow_statistics_delta", "processed_data", "invalid_auth_token", "user", "trusted_source",
 			"user_api_keys.updatedAt", "user_api_keys.lastUsedAt"}},
 	{Name: "langflow", Label: "Langflow", About: "flows with AI models", Port: 7860, Health: "/health", Data: "/app/data", Item: "flow",
-		KeepID: "1000:1000", Folder: FilesForApps + ":/" + FilesForApps, DB: true, Keys: true, Memory: 1536, Disk: 2660,
+		KeepID: "1000:1000", Folders: []string{FilesForApps + ":/" + FilesForApps}, DB: true, Keys: true, Memory: 1536, Disk: 2660,
 		Anew: "an empty Langflow: your flows go", Holds: "flows and variables",
 		// right after its start Langflow ends its startup work before it
 		// stops, longer than 10 s: Podman killed it at a down straight
@@ -194,25 +197,20 @@ var table = []App{
 	// through jupyter-mcp (part 6f; jupyter.go); the notebooks live in the
 	// project, so git, backups and packed files hold them; /api answers
 	// without the token
-	{Name: "jupyter", Label: "Jupyter", About: "notebooks", Port: 8888, Health: "/api", Page: "/lab", Folder: "notebooks:/home/jovyan/work",
+	{Name: "jupyter", Label: "Jupyter", About: "notebooks", Port: 8888, Health: "/api", Page: "/lab",
+		Folders: []string{"notebooks:/home/jovyan/work", FilesForApps + ":/home/jovyan/" + FilesForApps},
 		// Disk: on Python's image with uv since part 6n (CI run 47501724352)
 		KeepID: "1000:100", Memory: 1536, Disk: 4580,
 		Secrets: []Secret{{Name: "token", Named: "the token for Jupyter"}},
-		// ml: Python with TensorFlow and the MNIST data, for a first neural
-		// network, without Julia and Ipopt (part 6m;
-		// images/jupyter-tensorflow-mnist).
-		// CI run 47497641160: 3.4 GB on the disk; at most 1.22 GB in memory
-		// while MNIST trained three epochs, so 2 GB leave room for a second
-		// notebook
 		// project-packages: the notebooks have the packages of the project's
 		// pyproject.toml and uv.lock, the agent's list (jupyter.go;
 		// images/jupyter-uv-project-packages). Its home folder is its volume,
 		// for the packages. CI run 52677814461: 0.5 GB on the disk without
 		// them; TensorFlow from the list trained MNIST in 2 GB.
 		Variants: map[string]Variant{
-			"ml": {About: "Python with TensorFlow and MNIST, without Julia and Ipopt", Memory: 2048, Disk: 3400},
 			ProjectPackages: {About: "Python with the packages of the project, from its pyproject.toml", Memory: 2048, Disk: 502,
-				Folder: "notebooks:/home/jovyan/project/notebooks", Project: "/home/jovyan/project", Data: "/home/jovyan"}},
+				Folders: []string{"notebooks:/home/jovyan/project/notebooks", FilesForApps + ":/home/jovyan/project/" + FilesForApps},
+				Project: "/home/jovyan/project", Data: "/home/jovyan"}},
 		Own: ProjectPackages, Plain: "julia"},
 	// the mailbox of the mail assistant (part 6g; mail.go): no port, no web
 	// page, kp mailbox; its volume holds the account, which no backup takes:
@@ -307,6 +305,27 @@ func Lookup(name string) (App, bool) {
 		return App{}, false
 	}
 	return table[i], true
+}
+
+// Mounted reports whether folder, by its path in the project, is one that
+// an app or a variant of one mounts (App.Folders). Such a folder is emptied,
+// never removed: a running app would keep the one that is gone, and not see
+// the new one under its name.
+func Mounted(folder string) bool {
+	has := func(folders []string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(f, folder+":") })
+	}
+	return slices.ContainsFunc(table, func(a App) bool {
+		if has(a.Folders) {
+			return true
+		}
+		for _, v := range a.Variants {
+			if has(v.Folders) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // Image is an app's image: by digest, so that every laptop runs the same.
@@ -405,6 +424,19 @@ func VariantsOf(from, app string) []string {
 	return out
 }
 
+// VariantNow is the variant of app that this kingo-pod runs for the one a
+// course or a project names. ml was Jupyter with TensorFlow and the MNIST
+// data, until v2.0.0-rc.40 (Frank, 31 Dec 2026: "ml entfernen"). A course on
+// a laptop and a project may still name it: they get project-packages, whose
+// notebooks have the packages of the project's pyproject.toml, so that kp
+// up, pack and undo go on as before.
+func VariantNow(app, variant string) string {
+	if app == "jupyter" && variant == "ml" {
+		return ProjectPackages
+	}
+	return variant
+}
+
 // Course is what kingo needs of a course to run its apps.
 type Course struct {
 	// Name is what kingo-pod keeps the apps by (project.AppsName):
@@ -417,8 +449,8 @@ type Course struct {
 	Offset int      // port-offset
 	On     []string // the chosen apps, without PostgreSQL
 	From   string   // the set of versions
-	// Variants are the variants the course chose, by app: "jupyter": "ml"
-	// (App.Variants).
+	// Variants are the variants the course chose, by app
+	// (App.Variants): "jupyter": "project-packages"
 	Variants map[string]string
 	Dir      string // the course's project: files-for-apps/ is in it
 	Keys     []Key  // the project's keys for the apps
@@ -534,8 +566,10 @@ func (c Course) Apps() []App {
 			continue
 		}
 		if v, ok := a.Variants[c.Variants[a.Name]]; ok {
-			a.Memory, a.Disk, a.Project = v.Memory, v.Disk, v.Project
-			a.Folder, a.Data = cmp.Or(v.Folder, a.Folder), cmp.Or(v.Data, a.Data)
+			a.Memory, a.Disk, a.Project, a.Data = v.Memory, v.Disk, v.Project, cmp.Or(v.Data, a.Data)
+			if v.Folders != nil {
+				a.Folders = v.Folders
+			}
 		}
 		out = append(out, a)
 	}

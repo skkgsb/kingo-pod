@@ -624,7 +624,7 @@ PROJECT_GROUPS = [
     (["ai-memory/", "ai-sessions/"],
      ("bot", "The agent's", ["its notes for the next session,", "and its conversations with you"])),
     (["files-for-apps/"],
-     ("boxes", "Shared with the apps", ["n8n and Langflow read and", "write the files in it"])),
+     ("boxes", "Shared with the apps", ["n8n, Langflow and Jupyter", "read and write the files in it"])),
 ]
 PROJECT_PATH = "`~/ai-mba-2027`"
 

@@ -63,6 +63,7 @@ var formerImages = []string{
 	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:959c7a0d3c53c0453f247c8b005dd55bf0815e2741729fbd6d4fb1467b121716", // 2026-12-08-kingo6
 	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:170a3bc679716f45941da224c5510ee643c4a3af260bac43b502714b68500c97",        // 2026-12-08-tf2.22.0-kingo6
 	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:89669f76af38cb0e7b25624b89d2293bba9a2d5baa0ba23af001729831f7b530",        // 2026-12-06-tf2.22.0-kingo5
+	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc7",        // 2026-12-08-tf2.22.0-kingo6, the last one
 	"ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages@sha256:e59f57f8462d61d9ae526b8d35936865d14cc8263ff55f0982ee6ade8c43749c",     // 2026-12-30-kingo1, in no release: builds of main had it
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:5c758b51a34073ca30c29e46dcb2a53335aac9ceb9f41a8155e5cbfa706e2f9a",    // 9.14.0-kingo2
 	"ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:c07eee6aa667d5a5e0e702f0749efaa4dd7bc207dad525fabb52cc9cdd217465",    // 9.14.0-kingo1
@@ -78,9 +79,10 @@ func sideImages() map[string]Image {
 }
 
 // Pinned are the images this kingo-pod downloads for a course on the newest
-// set, by their names in apps.toml ("jupyter:ml"), and those of its own
-// containers beside the apps, as "libreoffice" and "document-search".
-// docs/IMAGES-GUIDE.md lists them, and its test reads them here.
+// set, by their names in apps.toml ("jupyter:project-packages"), and those
+// of its own containers beside the apps, as "libreoffice" and
+// "document-search". docs/IMAGES-GUIDE.md lists them, and its test reads
+// them here.
 func Pinned() map[string]Image {
 	pinned := maps.Clone(sets[Latest()])
 	maps.Copy(pinned, sideImages())

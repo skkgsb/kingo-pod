@@ -126,8 +126,8 @@ changed goes to `kingo-saved/` first. `.venv/` and `node_modules/` stay out of t
 **Give the course its notebooks** when it has Jupyter (see [Apps](#apps)):
 make the folder `notebooks/` in the course folder and put them there. With
 the variant `project-packages`, a notebook reads your data as
-`../course-material/sales.csv`. The other two variants see only
-`notebooks/`, so put the data there too, for example into
+`../course-material/sales.csv`. Without the variant, Jupyter does not see
+`course-material/`, so put the data into `notebooks/` too, for example into
 `notebooks/data/`.
 [A course with Python notebooks](#a-course-with-python-notebooks) has the
 steps for such a course in order. Keep the folder small, because kingo-pod saves this folder with
@@ -341,7 +341,6 @@ need Podman for apps; kingo-pod tells them how to get it.
 | `cloudbeaver` | an SQL workbench in the browser | 0.7 GB |
 | `metabase` | charts and dashboards on the course's data | 1.1 GB |
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt) | 4.6 GB |
-| `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data | 3.4 GB |
 | `jupyter`, variant `project-packages` | notebooks in Python with the packages you list in the course's `pyproject.toml` | 0.5 GB and the packages |
 | `mail` | a mailbox for a mail assistant in n8n | 0.1 GB |
 | `hermes` | Hermes Agent: answers in Telegram, runs jobs at set times | 3.4 GB |
@@ -368,7 +367,7 @@ from = "2.0.0"
 the same ones; `kp course new` chose it from the name. `from` names the
 versions of the apps as that kingo-pod runs them. A newer kingo-pod keeps
 these versions until you change `from`. For a variant, add a line to
-`[apps]`, such as `variants = { jupyter = "ml" }`.
+`[apps]`, such as `variants = { jupyter = "project-packages" }`.
 
 **Turn on Metabase's AI, Metabot,** with a line under `[apps]`:
 
@@ -521,6 +520,11 @@ such a course, `marketing-2027`.
    into `uv.lock`. The line `requires-python` names one Python for the
    agent and for Jupyter. Without it, the two may take different Pythons,
    and a package may have no file yet for the newer one.
+
+   **For TensorFlow,** run `uv add tensorflow "numpy<2.6"`: TensorFlow
+   2.22 does not start with a newer numpy. The data that Keras brings, such
+   as MNIST, comes from the internet when a notebook first loads it, and
+   stays in Jupyter after that.
 
 2. **Turn on Jupyter with the packages of your list.** In
    `kingo-pod-course.toml`, take out the `#` in front of `port-offset`, and

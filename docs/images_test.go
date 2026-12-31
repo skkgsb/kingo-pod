@@ -47,7 +47,6 @@ var pinnedRows = []struct{ name, app string }{
 	{"cloudbeaver", "`cloudbeaver`"},
 	{"metabase", "`metabase`"},
 	{"jupyter", "`jupyter`"},
-	{"jupyter:ml", "`jupyter`, variant `ml`"},
 	{"jupyter:project-packages", "`jupyter`, variant `project-packages`"},
 	{"mail", "`mail`"},
 	{"hermes", "`hermes`"},
@@ -72,7 +71,6 @@ var builtImages = []struct{ folder, heading string }{
 	{"langflow-ragas-guardrails-qdrant", "Langflow"},
 	{"n8n-runners-highs-pyomo-pulp", "The code runner of n8n"},
 	{"jupyter-python-julia-jump-ipopt", "Jupyter with Python and Julia"},
-	{"jupyter-tensorflow-mnist", "Jupyter with TensorFlow"},
 	{"jupyter-uv-project-packages", "Jupyter with the packages of the project"},
 	{"mailbox-postgres-sync", "The mail service"},
 	{"libreoffice-gotenberg-recalc", "LibreOffice for the agents"},
@@ -86,6 +84,7 @@ var said = []struct{ guide, file, words string }{
 	{"org.opencontainers.image.revision", ".github/workflows/kingo2-images.yml", `--label "org.opencontainers.image.revision=$rev"`},
 	{"org.opencontainers.image.source", ".github/workflows/kingo2-images.yml", `--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"`},
 	{"`amd64`", ".github/workflows/kingo2-images.yml", `"$name@$(cat digests/amd64)" "$name@$(cat digests/arm64)"`},
+	{"the build stops before a version", ".github/workflows/kingo2-images.yml", `the version $tag names another image already`},
 }
 
 // systems are the programs that install an operating system's packages, as

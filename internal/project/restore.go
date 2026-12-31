@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 )
 
@@ -89,7 +90,8 @@ func Differ(dir string, r io.Reader) ([]string, error) {
 // since: they came after it (Frank, 2 Dec: "ja"). One older stays: git did
 // not hold it then, as with a line of [gitignore] that went since (code
 // review of 4g). Files git does not hold (.env, big files, outOfGit) stay
-// as they are. Back returns the files it changed.
+// as they are, and so does a folder that an app mounts, when its last file
+// went. Back returns the files it changed.
 func Back(dir string, open func() (io.ReadCloser, error), since time.Time, outOfGit ...string) ([]string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -120,7 +122,7 @@ func Back(dir string, open func() (io.ReadCloser, error), since time.Time, outOf
 			return changed, err
 		}
 		changed = append(changed, f.Path)
-		for d := path.Dir(f.Path); d != "." && root.Remove(d) == nil; d = path.Dir(d) {
+		for d := path.Dir(f.Path); d != "." && !apps.Mounted(d) && root.Remove(d) == nil; d = path.Dir(d) {
 		}
 	}
 	if r, err = open(); err != nil {

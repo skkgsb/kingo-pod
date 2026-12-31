@@ -528,10 +528,11 @@ to reach its app. In Firefox, the apps that run then wait behind it: a
 notebook in Jupyter takes long to load, and Jupyter says "The document is
 taking some time to load".
 
-**Put files for n8n and Langflow into `files-for-apps/`** in your project,
-such as a CSV file, a PDF or a database: a workflow or a flow can read them
-there. Inside the apps, the folder is called `/files-for-apps`. **Keep
-private files out of it:** whatever runs in the apps can read, change and
+**Put files for the apps into `files-for-apps/`** in your project, such as
+a CSV file, a PDF or a database. n8n, Langflow and Jupyter share this folder:
+a notebook can read a table that a workflow wrote, and the other way round.
+In n8n and Langflow, the folder is called `/files-for-apps`; in a notebook,
+it is `../files-for-apps`. **Keep private files out of it:** whatever runs in the apps can read, change and
 delete what is in this folder.
 
 **Metabase's AI, Metabot,** answers questions about the course's data in
@@ -730,11 +731,16 @@ n8n and Langflow.](img/student-project-folder.svg)
 | your own files | your work. kingo-pod keeps them in git, with a commit before and after each session |
 | `course-material/` | what your course brings: workbooks, data, slides. It is read only: copy a file to another folder before you change it |
 | `notebooks/` | your notebooks in Jupyter, and those your course brings. You can change them all |
-| `files-for-apps/` | files that n8n and Langflow can read and write |
+| `files-for-apps/` | files that n8n, Langflow and Jupyter can read and write |
 | `ai-briefing/` | what the agent reads at each start. `from-kingo-pod/` is the course's, and kingo-pod replaces it with each new version. Put your team's own briefing into `team/` |
 | `ai-skills/` | skills for the agent: `from-kingo-pod/` from the course, `team/` your own |
 | `ai-memory/` | what the agent keeps from session to session, such as its notes for the next session |
 | `ai-sessions/` | the conversations with the agent |
+
+**git keeps your files on this laptop only, not on GitHub.** kingo-pod
+uploads nothing there. If you need your project on GitHub, for your team or
+as a copy in another place, set this up yourself. Make the repository
+private: the notebooks your course brings are in it too.
 
 ### On Windows: your project in File Explorer
 

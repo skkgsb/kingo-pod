@@ -68,6 +68,18 @@ in the page's colors, and shows the narrow one when the column is narrower
 than 680 pixels. The words in a figure and its alt text count as text of
 the guide for the rules on laptops above.
 
+**Ask an AI.** Every page ends with buttons for the reader's own AI
+(`src/components/AskAI.astro`). ChatGPT and Claude open with a first message
+that names `/llms.txt`; for any other AI, "Copy all guides" copies them. (A
+button for Gemini, which takes no message from a link, went on 31 Dec 2026.)
+The build makes the text for them from `../docs`
+(`src/lib/knowledge.mjs`): `/llms.txt` is the list of the guides, in the form
+of <https://llmstxt.org>, `/student-guide.md` and the others are one guide
+each, and `/llms-full.txt` is all of them, for the button "Copy all guides". A
+new guide needs a line there that says what it is for; without it, the build
+stops. The two chats' addresses are not documented by their makers: try the
+buttons now and then.
+
 The fonts (Atkinson Hyperlegible Next and Mono) are fetched at build time
 and served with the site, so a student's browser asks no one else for them.
 The colors are SKKU's: navy `#10427a` for lines, links and buttons, green

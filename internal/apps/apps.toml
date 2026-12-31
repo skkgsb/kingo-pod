@@ -42,11 +42,6 @@ repo = "ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt"
 tag = "2026-12-08-kingo6"
 digest = "sha256:521170a5edf25a25cb386cf49a3c52a55e6982ade741fb6c830ff804ce1ba980"
 
-["2.0.0"."jupyter:ml"]
-repo = "ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist"
-tag = "2026-12-08-tf2.22.0-kingo6"
-digest = "sha256:aa140f0237e2b38773d376b5d8f828ecaeaff780f84155e52eafa83b6eabbfc7"
-
 ["2.0.0"."jupyter:project-packages"]
 repo = "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages"
 tag = "2026-12-30-kingo2"
