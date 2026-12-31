@@ -1,0 +1,11 @@
+# On top of the trial image (31 Dec 2026): Nvidia's library for random numbers.
+# ONNX Runtime needs it for the card, and torch does not bring it. The list of
+# the linker names the folders of all of Nvidia's packages, so that ONNX
+# Runtime finds them without torch too. The last line fails when one is
+# missing; libcuda comes with the card's driver, from outside.
+FROM localhost/document-search-cuda:trial
+RUN printf '%s\n' 'nvidia-curand==10.4.5.76 --hash=sha256:7a1dc0a6779b2a2f16822b420f36b2c6b1e67efb9f498af913cd21a8acfda16b --hash=sha256:0cc963029bcf44703a51f7b5fc63f34bf2b158a754e17c1a06d985e46fde1d61' > /tmp/curand.txt \
+ && UV_NO_CACHE=1 UV_LINK_MODE=copy uv pip install --python /opt/venv/bin/python --no-deps --require-hashes -r /tmp/curand.txt \
+ && P=/opt/venv/lib/python3.14/site-packages && ls -d $P/nvidia/lib $P/nvidia/*/lib 2>/dev/null > /etc/ld.so.conf.d/nvidia-packages.conf; ldconfig \
+ && ldd $P/onnxruntime/capi/libonnxruntime_providers_cuda.so > /tmp/needs.txt && cat /tmp/needs.txt && grep -q 'libcurand.so.10 => /' /tmp/needs.txt \
+ && ! grep 'not found' /tmp/needs.txt | grep -v 'libcuda.so.1 '
