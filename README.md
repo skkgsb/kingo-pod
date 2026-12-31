@@ -175,7 +175,6 @@ without Podman's socket. The apps:
 | `cloudbeaver` | an SQL workbench in the browser, with the connection `classroom` | 0.7 GB |
 | `metabase` | charts and dashboards on the course's data, with the connection `classroom`; the agents' questions and dashboards in their collection, on their connection `classroom (agents)`; its AI (Metabot) only with `metabase-ai = true` under `[apps]` or a student's `kp projects metabase-ai on`, with a key of the course's for `"metabase"` (OpenRouter's or Anthropic's), which kingo-pod puts in through Metabase's API, or the student's typed in its page; otherwise nothing goes out by itself | 1.1 GB |
 | `jupyter` | notebooks in Python and Julia (JuMP, HiGHS, Ipopt); the agent works in them through jupyter-mcp | 4.6 GB |
-| `jupyter`, variant `ml` | notebooks in Python with TensorFlow, Keras and the MNIST data, for a first neural network; no Julia, no Ipopt | 3.4 GB |
 | `jupyter`, variant `project-packages` | notebooks in Python with the packages of the project, those of its `pyproject.toml` and `uv.lock`, which the agent uses too; a project of a student's own gets this one | 0.5 GB and the packages |
 | `mail` | the mailbox of the mail assistant: a course's, or your own (`kp mailbox`) | 0.1 GB |
 
@@ -192,9 +191,9 @@ from = "2.0.0"       # the app versions as kingo-pod 2.0.0 runs them
 
 Some apps come in variants: the same app, its port, password and place for
 the agent, with other packages. A course chooses one in `[apps]`, for
-example `variants = { jupyter = "ml" }` for Jupyter with TensorFlow. In a
+example `variants = { jupyter = "project-packages" }`. In a
 project of their own, a student names it after a colon: `kp projects apps
-add jupyter:ml`, or `jupyter:julia` for the first Jupyter in the table.
+add jupyter:julia` for the first Jupyter in the table.
 
 - `kpc` and `kpo` start the apps of the project's course, beside their
   checks of key and course, and the agent starts once they run; it starts

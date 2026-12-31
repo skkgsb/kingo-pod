@@ -96,7 +96,7 @@ lines = []
 # on = ["n8n", "langflow"]
 # from = "SET"
 # Some apps come in variants, with other packages. To choose one, add a
-# line to [apps], for example: variants = { jupyter = "ml" }
+# line to [apps], for example: variants = { jupyter = "project-packages" }
 # Metabase's AI, Metabot, is off. To turn it on, add a line to [apps]:
 # metabase-ai = true. It sends the model the names of the tables and
 # columns, some of their values and the rows of its queries. Add "metabase"
@@ -218,7 +218,7 @@ func appList() string {
 }
 
 // variantList are the variants of the apps of the latest set, one comment
-// line each: "#   jupyter = "ml": with TensorFlow, …".
+// line each: "#   jupyter = "project-packages": Python with …".
 func variantList() string {
 	var out strings.Builder
 	for _, name := range apps.Choosable(apps.Latest()) {

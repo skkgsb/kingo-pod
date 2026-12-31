@@ -186,7 +186,7 @@ locks on this page may not hold; NF1 and NF2 show two of them
       student's own gets, that container sees the whole project, read-only
       but for `notebooks/` and `files-for-apps/`: so also the files that the agent's own rules
       keep from it, such as `.env`, and code there can send them anywhere.
-      The other two see only these two folders. A package of the project's list
+      The other one sees only these two folders. A package of the project's list
       is code of others, and runs there too.
     - The mails of an own mailbox (`kp mailbox setup --own`). The role
       `agent` loses the mail tables while they hold an own mailbox's
