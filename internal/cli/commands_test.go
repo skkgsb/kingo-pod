@@ -133,6 +133,21 @@ func TestCourseCommandRuns(t *testing.T) {
 	if got := read(t, filepath.Join(dir, "env.txt")); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
+
+	// its project swapped by an agent of a project around it
+	newProject(t, l, ".")
+	private := filepath.Join(l.places.Home, "private")
+	mkdirs(t, private)
+	swap(t, dir, private)
+	l.cwd = l.places.Home
+	a, out := l.app()
+	a.Spawn = spawn
+	if code := a.Run([]string{"hello"}); code != 1 || !strings.Contains(out.String(), dir+isALink) {
+		t.Errorf("swapped: %d %s", code, out)
+	}
+	if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
+		t.Errorf("the command wrote to the folder behind the link: %v %v", left, err)
+	}
 }
 
 // Once kp up has set the apps up, a course's command gets what the agents

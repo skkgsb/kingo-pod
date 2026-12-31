@@ -370,6 +370,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// build makes the plan; OpenCode's server gets a port each time, never
 	// the one before (agent.PortTaken)
 	build := func() (agent.Plan, error) {
+		if err := a.ownFolder(p.Dir); err != nil { // Prepare makes the agent's folders there
+			return agent.Plan{}, err
+		}
 		if name == "opencode" {
 			// as late as can be: until the server takes it, another
 			// program could

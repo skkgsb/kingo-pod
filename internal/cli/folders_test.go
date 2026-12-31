@@ -1,18 +1,25 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/go-git/go-git/v5"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/backup"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
@@ -290,13 +297,129 @@ func TestProjectBehindAnAgentsLink(t *testing.T) {
 	if err := a.upLocked(t.Context(), nil, apps.Course{Dir: inner}); err == nil || !strings.Contains(err.Error(), inner+isALink) {
 		t.Errorf("the start of the apps: %v", err)
 	}
-	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}, {"undo", inner}, {"backup", inner}, {"projects", "pack", inner}} {
+	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}, {"undo", inner}, {"backup", inner}, {"projects", "pack", inner},
+		{"projects", "search", "on", inner}} {
 		if r := l.run("", line...); r.code == 0 || !strings.Contains(r.err, inner+isALink) || len(l.exec) != 0 {
 			t.Errorf("swapped, %q: %d %q, started %q", line, r.code, r.err, l.exec)
 		}
 	}
 	if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
 		t.Errorf("kingo-pod wrote to the folder behind the link: %v %v", left, err)
+	}
+	// the logs are not in the folder
+	l.cwd = inner
+	if r := l.run("", "logs", "n8n"); r.code != 0 {
+		t.Errorf("kp logs: %d %q", r.code, r.err)
+	}
+}
+
+// swap puts a link to the folder private in the place of dir, as an agent
+// of a project around dir can, and gives the way back.
+func swap(t *testing.T, dir, private string) (back func()) {
+	t.Helper()
+	if err := errors.Join(os.Rename(dir, dir+"-away"), os.Symlink(private, dir)); err != nil {
+		t.Error(err)
+	}
+	return func() {
+		if err := errors.Join(os.Remove(dir), os.Rename(dir+"-away", dir)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// An agent of another project swaps a project's folder while kingo-pod
+// works on it, at each moment when kingo-pod looks at the clock: whatever it
+// still does, it neither changes the folder behind the link nor keeps files
+// from there in a backup.
+func TestProjectSwappedAtAnyMoment(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		line func(dir, saved, file string) []string
+	}{
+		{"undo of the files", func(dir, saved, _ string) []string { return []string{"undo", dir, "--to", saved, "--what", "files"} }},
+		{"undo of a file", func(dir, saved, _ string) []string {
+			return []string{"undo", dir, "--to", saved, "--what", "files/notes.md"}
+		}},
+		{"load", func(dir, _, file string) []string { return []string{"projects", "load", file, dir} }},
+		{"load without a backup", func(dir, _, file string) []string { return []string{"projects", "load", file, dir} }},
+		{"backup", func(dir, _, _ string) []string { return []string{"backup", dir} }},
+		{"kpc", func(dir, _, _ string) []string { return []string{"kpc", dir} }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLaptop(t)
+			practice(t, l)
+			installed(t, l, "nono", "claude")
+			inner := newProject(t, l, "other/inner")
+			newProject(t, l, "other")
+			private, notes := filepath.Join(l.places.Home, "private"), filepath.Join(inner, "notes.md")
+			mkdirs(t, private, filepath.Join(l.places.Home, "Downloads"))
+			os.WriteFile(notes, []byte("first"), 0o644)
+			for _, line := range [][]string{{"undo", inner, "--to", "now"}, {"projects", "pack", inner}} {
+				if r := l.run("", line...); r.code != 0 {
+					t.Fatal(r.err)
+				}
+			}
+			line := c.line(inner, filepath.Base(momentsOf(t, l, inner)[0].Dir), filepath.Join(l.places.Home, "Downloads", "inner-2027-03-02-1140.zip"))
+			os.WriteFile(filepath.Join(private, "notes.md"), []byte("private"), 0o644)
+			repo, err := git.PlainInit(private, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.name == "load without a backup" { // git is the way back then
+				if os.Getuid() == 0 {
+					t.Skip("root writes into a read-only folder")
+				}
+				backups := filepath.Dir(momentsOf(t, l, inner)[0].Dir)
+				os.Chmod(backups, 0o500)
+				t.Cleanup(func() { os.Chmod(backups, 0o700) })
+			}
+			refused := 0
+			for at := int32(1); ; at++ {
+				os.WriteFile(notes, []byte("second"), 0o644)
+				a, out := l.app()
+				var looks atomic.Int32
+				var back func()
+				clock := a.Now
+				a.Now = func() time.Time {
+					if looks.Add(1) == at {
+						back = swap(t, inner, private)
+					}
+					return clock()
+				}
+				l.during = func() {
+					if back != nil {
+						t.Errorf("swapped at look %d: the agent started", at)
+					}
+				}
+				code := a.Run(line)
+				if back == nil { // it looked at the clock less often: all went well
+					if code != 0 || at == 1 {
+						t.Errorf("not swapped: %d %s", code, out)
+					}
+					break
+				}
+				if strings.Contains(out.String(), inner+isALink) {
+					refused++
+				}
+				_, noCommit := repo.Head()
+				if left, err := os.ReadDir(private); err != nil || len(left) != 2 || noCommit == nil || read(t, filepath.Join(private, "notes.md")) != "private" {
+					t.Errorf("swapped at look %d: %v %v, a commit: %v\n%s", at, left, err, noCommit == nil, out)
+				}
+				back()
+			}
+			if refused == 0 {
+				t.Error("no swap was refused")
+			}
+			for _, b := range momentsOf(t, l, inner) {
+				if r, err := b.Open(backup.Files); err == nil {
+					data, err := io.ReadAll(r)
+					r.Close()
+					if err != nil || bytes.Contains(data, []byte("private")) {
+						t.Errorf("a backup holds a file from behind the link (%v)", err)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -341,7 +464,7 @@ func moveBehindALink(t *testing.T, was, now string) {
 // at the path that its message asks for.
 func TestProjectMovedBehindALink(t *testing.T) {
 	l := newLaptop(t)
-	practice(t, l)
+	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
 	inner := newProject(t, l, "other/inner")
 	newProject(t, l, "other")
@@ -350,8 +473,18 @@ func TestProjectMovedBehindALink(t *testing.T) {
 	if r := l.run("", "kpc", inner); r.code == 0 || !strings.Contains(r.err, inner+isALink) || !strings.Contains(r.err, "give the path of the folder it leads to") {
 		t.Errorf("by the old path: %d %q", r.code, r.err)
 	}
-	if r := l.run("", "kpc", now); r.code != 0 || !strings.Contains(r.err, "kingo-pod found the project inner in its new folder, ~/work/inner.") {
-		t.Errorf("by the new one: %d %q", r.code, r.err)
+	// until kingo-pod has seen the project there, a link in it is no less
+	// one that an agent could have made
+	papers := filepath.Join(now, "papers")
+	link(t, l.places.Home, papers)
+	if r := l.run("", "kpc", dir, "--read", papers); r.code == 0 || !strings.Contains(r.err, papers+isALink) {
+		t.Errorf("a link in the project that moved: %d %q", r.code, r.err)
+	}
+	const found = "kingo-pod found the project inner in its new folder, ~/work/inner."
+	for i, line := range [][]string{{"backup", now}, {"kpc", now}} { // the first one keeps it
+		if r := l.run("", line...); r.code != 0 || strings.Contains(r.err, found) != (i == 0) {
+			t.Errorf("%q: %d %q", line, r.code, r.err)
+		}
 	}
 	list := projects(t, l).Projects
 	if len(list) != 3 || !slices.ContainsFunc(list, func(p project.Project) bool { return p.Name == "inner" && p.Dir == now }) {
@@ -438,5 +571,8 @@ func TestProjectSwappedBeforeTheSecondStart(t *testing.T) {
 	}
 	if r := l.run("", "kpo", inner); r.code == 0 || starts != 1 || !strings.Contains(r.err, "the sandbox did not start: "+inner+isALink) {
 		t.Errorf("%d %q, %d starts", r.code, r.err, starts)
+	}
+	if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
+		t.Errorf("kingo-pod wrote to the folder behind the link: %v %v", left, err)
 	}
 }

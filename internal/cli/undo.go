@@ -98,7 +98,7 @@ func (u *undoing) backUp(why string, executions bool) toBackUp {
 }
 
 func (a *App) undo(ctx context.Context, want, to, what string, executions bool) error {
-	l, p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
+	l, p, err := a.wantFolder(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -614,6 +614,9 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 		return err
 	}
 	defer unlock()
+	if err := a.ownFolder(u.p.Dir); err != nil { // the menus and the backup took their time
+		return err
+	}
 	came := sel // what came back so far
 	came.parts = nil
 	var notes []string // what did not, though its part did
@@ -678,9 +681,6 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 // them the version of the course: the next start brings the newest
 // notebooks again (project.Undone).
 func (a *App) restoreFiles(u *undoing, b backup.About) error {
-	if err := a.ownFolder(u.p.Dir); err != nil {
-		return err
-	}
 	if _, err := project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...); err != nil {
 		return err
 	}

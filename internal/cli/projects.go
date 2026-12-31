@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -324,7 +325,8 @@ func (a *App) ownFolder(dir string) error {
 // student can: such a link leads to where they moved a Hermes folder, and
 // Hermes works there.
 func (a *App) agentsWrite(l *project.List) []string {
-	var out, moved []string
+	var out []string
+	moved := map[string]string{} // the folder → its project's ID, "" for a further folder
 	hermes := a.Places.Hermes("")
 	entries, _ := os.ReadDir(hermes)
 	for _, e := range entries {
@@ -332,27 +334,31 @@ func (a *App) agentsWrite(l *project.List) []string {
 			out = append(out, real)
 		}
 	}
-	kept := func(dir string) {
+	kept := func(dir, id string) {
 		if errors.Is(folder.Still(dir), folder.ErrLink) {
-			moved = append(moved, dir)
+			moved[dir] = id
 		} else {
 			out = append(out, dir)
 		}
 	}
 	for i := range l.Projects {
-		kept(l.Projects[i].Dir)
+		kept(l.Projects[i].Dir, l.Projects[i].ID)
 		for _, f := range l.Projects[i].Folders {
 			if f.Write {
-				kept(f.Dir)
+				kept(f.Dir, "")
 			}
 		}
 	}
 	// one that lies behind a link by now: the student moved it, and agents
 	// write there; or an agent swapped it, and the folder behind the link
-	// is none of theirs. The folders above come first: they tell which
-	slices.Sort(moved)
-	for _, dir := range moved {
-		if real, err := filepath.EvalSymlinks(dir); err == nil && folder.NoAgentsLink(dir, out) == nil {
+	// is none of theirs. The folders above come first: they tell which. A
+	// project carries its ID along
+	for _, dir := range slices.Sorted(maps.Keys(moved)) {
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		if id := moved[dir]; folder.NoAgentsLink(dir, out) == nil || id != "" && project.ReadID(real) == id {
 			out = append(out, real)
 		}
 	}
@@ -867,10 +873,11 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 // commit saves the project's files in git and says what it left out; it
 // never stops a start.
 func (a *App) commit(dir, message string, outOfGit ...string) {
+	now := a.Now()
 	err := a.ownFolder(dir)
 	var s project.Saved
 	if err == nil {
-		s, err = project.Save(dir, message, a.Now(), outOfGit...)
+		s, err = project.Save(dir, message, now, outOfGit...)
 	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not commit your files: %v\n", err)

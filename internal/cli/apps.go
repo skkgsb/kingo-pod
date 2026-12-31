@@ -270,6 +270,9 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 		sec, _ := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
 		return a.openURL(fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), apps.OpenPage(app, sec)))
 	case "restart":
+		if err := a.ownFolder(c.Dir); err != nil {
+			return err
+		}
 		return m.Restart(ctx, c, app.Name)
 	case "login":
 		sec, err := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
@@ -501,27 +504,42 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list, with a folder that no agent swapped (ownFolder); none says what to
-// do when there is none.
+// list; none says what to do when there is none. The list keeps the new
+// folder of a project that moved.
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, nil, err
 	}
+	before := slices.Clone(l.Projects)
+	var p *project.Project
 	if want != "" {
-		if p := a.findProject(l, want); p != nil {
-			return l, p, a.ownFolder(p.Dir)
+		if p = a.findProject(l, want); p == nil {
+			return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 		}
-		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
+	} else if p, err = pick(l, a.cwd()); err != nil {
+		return l, p, err
 	}
-	p, err := pick(l, a.cwd())
+	if p == nil {
+		return nil, nil, errors.New(none)
+	}
+	if !slices.ContainsFunc(before, func(q project.Project) bool { return q.ID == p.ID && q.Dir == p.Dir }) {
+		fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
+		if err := a.saveProjects(l); err != nil {
+			return nil, nil, err
+		}
+	}
+	return l, p, nil
+}
+
+// wantFolder is wantProject for a command that reads or writes the
+// project's files (ownFolder).
+func (a *App) wantFolder(want, none string, pick picker) (*project.List, *project.Project, error) {
+	l, p, err := a.wantProject(want, none, pick)
 	if err != nil {
 		return l, p, err
 	}
-	if p != nil {
-		return l, p, a.ownFolder(p.Dir)
-	}
-	return nil, nil, errors.New(none)
+	return l, p, a.ownFolder(p.Dir)
 }
 
 // projectApps are the apps of the project p (appsFrom), with the project's

@@ -31,7 +31,7 @@ import (
 // packProject packs the project want (see pick) into one file in the
 // student's Downloads.
 func (a *App) packProject(ctx context.Context, want string) error {
-	_, p, err := a.wantProject(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
+	_, p, err := a.wantFolder(want, "kingo-pod can only pack a project. Go to its folder, or name it: kp projects pack <folder>", a.asking("Pack which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,11 @@ func (a *App) commitInstead(ctx context.Context, p *project.Project, u *undoing,
 	if !errors.As(why, &ns) || sel.apps() || ctx.Err() != nil || errors.Is(why, context.Canceled) || errors.Is(why, context.DeadlineExceeded) {
 		return "", why
 	}
-	s, err := project.Save(p.Dir, "kingo-pod: before loading "+filepath.Base(file), a.Now(), u.outOfGit...)
+	now := a.Now()
+	if err := a.ownFolder(p.Dir); err != nil {
+		return "", err
+	}
+	s, err := project.Save(p.Dir, "kingo-pod: before loading "+filepath.Base(file), now, u.outOfGit...)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%w. Nor could it commit them in git: %v", why, err)
@@ -294,7 +298,7 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	}
 	same := func(p *project.Project) bool { return p.Course == pk.About.Course }
 	none := fmt.Sprintf("%s comes from %s, and kingo-pod finds none on this laptop", a.short(a.full(file)), projectOf(pk.About.Course))
-	_, p, err := a.wantProject(want, none,
+	_, p, err := a.wantFolder(want, none,
 		a.asking("Load "+filepath.Base(file)+" into which project?", a.pickFor(same), same))
 	if err != nil {
 		return err
@@ -338,7 +342,11 @@ func (a *App) loadPacked(ctx context.Context, file, want string) error {
 	for _, e := range pk.Files {
 		in = append(in, project.Incoming{Name: e.Name, Exec: e.Exec, Read: e.Read})
 	}
-	taken, err := project.Take(p.Dir, in, a.Now())
+	now := a.Now()
+	if err := a.ownFolder(p.Dir); err != nil { // the backup took its time
+		return err
+	}
+	taken, err := project.Take(p.Dir, in, now)
 	for _, n := range taken.Notes {
 		fmt.Fprintf(a.Err, "! %s\n", n)
 	}

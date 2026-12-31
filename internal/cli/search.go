@@ -265,6 +265,11 @@ func (a *App) searchReal(p *project.Project, f search.Folder, make bool) error {
 	if a.inCloud(f.Dir) {
 		return errCloud
 	}
+	if f.Inside() {
+		if err := a.ownFolder(p.Dir); err != nil {
+			return err
+		}
+	}
 	return search.Real(p.Dir, f, make)
 }
 

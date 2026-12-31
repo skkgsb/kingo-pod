@@ -310,19 +310,20 @@ and put links there too. So kingo-pod:
   write: a project, a further folder to change, or a course's folder in
   `~/hermes`. An agent could have put it there to reach another folder. This
   holds for a folder that the student types, for further folders, for
-  folders with documents, and for a project's own folder, before an agent or
-  an app gets it and before kingo-pod writes there itself (its files, a
-  commit, `kp undo`). A further folder or a folder with documents that the
-  project has, and that is a link by now, is left out wherever it lies.
-  kingo-pod looks at the folders once more right before the agent starts.
-  Two cases stay open. It follows a link that an agent left in a folder that
-  kingo-pod no longer knows as one that agents write: one given for one
-  start (`--write`, or a flag of `--nono`), or a project taken off the list.
-  And between that last look and nono, which opens the folder a moment
-  later, an agent of another project could still swap it; the same moment
-  lies between kingo-pod's look and what it writes. Whether a folder lies in
-  another, kingo-pod asks the folders themselves, not how their paths are
-  written: a Mac takes `~/projects/Practice` for `~/projects/practice`
+  folders with documents, and for a project's own folder, before an agent,
+  an app or a course's command gets it, and before kingo-pod itself writes
+  there or saves a backup of it. A further folder or a folder with documents
+  that the project has, and that is a link by now, is left out wherever it
+  lies. kingo-pod looks at the folders once more right before the agent
+  starts. Two cases stay open. It follows a link that an agent left in a
+  folder that kingo-pod no longer knows as one that agents write: one given
+  for one start (`--write`, or a flag of `--nono`), or a project taken off
+  the list. And between that last look and nono, which opens the folder a
+  moment later, an agent of another project could still swap it; the same
+  moment lies between kingo-pod's look and what it writes. Whether a folder
+  lies in another, kingo-pod asks the folders themselves, not how their
+  paths are written: a Mac takes `~/projects/Practice` for
+  `~/projects/practice`
 - commits through `os.Root` too. It ignores `.git/commondir`, and it does not
   commit when `.git` is a file or a link (a worktree or a submodule of git)
 - keeps its own `.gitignore` lines, and those of the project's course

@@ -164,8 +164,11 @@ func (a *App) dropPreview(l *project.List, p *project.Project, place string) err
 	}
 	defer unlock()
 	// p.Dir is a real path (folder.Check); place may lead through a link,
-	// as /tmp does on a Mac
-	if real, err := filepath.EvalSymlinks(place); err == nil && real == p.Dir && isDir(real) {
+	// as /tmp does on a Mac. Where place is a link itself, the teacher moved
+	// the folder and left it
+	fi, err := os.Lstat(place)
+	atPlace := err == nil && fi.IsDir()
+	if real, err := filepath.EvalSymlinks(place); atPlace && err == nil && real == p.Dir {
 		if err := os.RemoveAll(p.Dir); err != nil {
 			return fmt.Errorf("kingo-pod could not delete the preview project %s: %w", a.short(place), err)
 		}
