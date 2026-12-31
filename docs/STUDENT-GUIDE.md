@@ -587,6 +587,10 @@ own has this Jupyter, and your course may. With it:
   does not get the package. Jupyter says so below the cell.
 - **A notebook reads your course's data** as
   `../course-material/sales.csv`.
+- **A notebook reads the files of n8n and Langflow** as
+  `../files-for-apps/sales.csv`, for example a table that a workflow wrote.
+  It can write only in `notebooks/`, which n8n and Langflow do not see: ask
+  the agent to copy a file to `files-for-apps/` for them.
 - **The first start takes a while and needs the internet,** because the
   packages come from there. `kp up` says when it gets them.
 - **Code in a notebook can read every file in the project,** also a `.env`
