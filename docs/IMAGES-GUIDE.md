@@ -279,7 +279,7 @@ says more.
 
 | What | Version | Where it comes from |
 |---|---|---|
-| this image | `1.0.0` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/document-search-docling-qwen/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-document-search-docling-qwen) |
+| this image | `1.1.0` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/document-search-docling-qwen/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-document-search-docling-qwen) |
 | the image `python`, which this one starts from | `3.14-slim-trixie` | Docker Hub, by its digest |
 | the image `ghcr.io/astral-sh/uv`, for a step of the build | `0.13.13` | GitHub's registry, by its digest |
 | `tini`, `libgomp1` | the newest on the day of the build | Debian's packages, with `apt-get` |

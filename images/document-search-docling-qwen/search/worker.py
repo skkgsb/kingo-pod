@@ -205,7 +205,7 @@ class Worker(threading.Thread):
             sha = f"{READER} {kind} {F.copy(self.folders / store.id, store.seen[name].path, to)}"
         except OSError as e:
             to.unlink(missing_ok=True)
-            return store.write("UPDATE files SET state = 'closed', note = ?, sha = NULL WHERE id = ?", (f"it could not be opened: {e.strerror or e}", file))
+            return store.write("UPDATE files SET state = 'closed', note = ?, sha = NULL WHERE id = ?", (f"it could not be opened: {F.why(e)}", file))
         if sha != before:  # not the one that it began to read before a stop
             with store.change() as db:
                 db.execute("DELETE FROM pages WHERE file = ?", (file,))

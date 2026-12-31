@@ -1,6 +1,7 @@
 """The search without its models: the build runs this (Dockerfile). The
 vectors are made of the words' letters, and the reader is a stand-in."""
 
+import errno
 import hashlib
 import json
 import os
@@ -537,6 +538,43 @@ class Search(unittest.TestCase):
         self.worker.again = 0
         self.settle()
         self.assertEqual((self.state()["pages"], self.state()["errors"]), (31, []))
+
+    def test_only_online(self):
+        """A Mac's cloud files that it did not download: a file, and a folder."""
+        self.put("open.md", "The guests park in lot C")
+        self.put("cloud.md", "The key is at the gate")
+        self.put("later/deep.md", "The spare key is in room 7")
+        really, online = {"copy": worker.F.copy, "open": os.open}, [True]
+
+        def copy(root, path, to):
+            if path == "cloud.md" and online[0]:
+                raise OSError(errno.EDEADLK, "Resource deadlock avoided")
+            return really["copy"](root, path, to)
+
+        def opened(path, *args, **more):
+            if path == "later" and online[0]:
+                raise OSError(errno.EDEADLK, "Resource deadlock avoided", path)
+            return really["open"](path, *args, **more)
+
+        self.addCleanup(setattr, worker.F, "copy", worker.F.copy)
+        self.addCleanup(setattr, os, "open", os.open)
+        worker.F.copy, os.open = copy, opened
+        self.settle(3)
+        s = self.state()
+        self.assertEqual((s["online"], s["read"], s["closed"]), (2, 1, {"later/": text.ONLY_ONLINE}))
+        self.assertEqual(s["errors"], [["cloud.md", f"it could not be opened: {text.ONLY_ONLINE}"]])
+        said = self.ask("key")
+        self.assertIn("2 of these are only online: the user can have the cloud service", said)
+        self.assertIn("missing: later/", said)
+        self.assertNotIn("deadlock", said)
+        self.assertIn(text.ONLY_ONLINE, self.read("cloud.md"))
+        online[0] = False  # the student keeps them on the Mac: the files stay as they were
+        self.worker.again = 0
+        self.settle(3)
+        self.assertIn("cloud.md", self.ask("gate"))
+        self.assertIn("later/deep.md", self.ask("room"))
+        self.assertEqual((self.state()["online"], self.state()["errors"], self.state()["closed"]), (0, [], {}))
+        self.assertNotIn("Not in the index", self.ask("guests"))
 
     def test_a_folder_that_is_away(self):
         self.put("open.md", "The guests park in lot C")

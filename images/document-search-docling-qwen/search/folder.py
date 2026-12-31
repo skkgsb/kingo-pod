@@ -9,7 +9,7 @@ import stat
 from typing import NamedTuple
 
 from .reader import KINDS, kind_of
-from .text import decoded, nfc
+from .text import ONLY_ONLINE, decoded, nfc
 
 FOLDER = os.O_RDONLY | os.O_DIRECTORY
 GONE = {errno.ENOTDIR, errno.ELOOP, errno.ENOENT}  # since the look, or a link now
@@ -20,6 +20,13 @@ class File(NamedTuple):
     path: str  # below the folder, as the file system writes it
     size: int = 0
     changed: int = 0  # when, in nanoseconds
+
+
+def why(e):
+    """Why something could not be opened, for people. A Mac knows the name and
+    the size of a cloud file that it did not download; whoever reads it gets
+    it downloaded, but a container gets EDEADLK (lima issue 4123)."""
+    return ONLY_ONLINE if e.errno == errno.EDEADLK else e.strerror or str(e)
 
 
 def look(root):
@@ -51,7 +58,7 @@ def look(root):
                         found.setdefault(name, File(path))
             except OSError as e:
                 if e.errno not in GONE:
-                    closed[name] = e.strerror or str(e)
+                    closed[name] = why(e)
 
     try:
         top = os.open(root, FOLDER)
@@ -60,7 +67,7 @@ def look(root):
         finally:
             os.close(top)
     except OSError as e:
-        return {}, {"": e.strerror or str(e)}
+        return {}, {"": why(e)}
     return found, closed
 
 

@@ -36,9 +36,13 @@ kp: `podman exec … python -m search.status`.
   a document once it stayed the same between two looks, the newest first, ten
   pages at a time, and goes on there after a stop. A changed document is
   found with its old text until the new one is read. A document that was only
-  moved or copied is not read again. One that could not be opened, such as a
-  cloud file that is not there yet, gets another try every 5 minutes. In a
-  folder where one look takes long, the looks are further apart.
+  moved or copied is not read again. One that could not be opened gets another
+  try every 5 minutes. In a folder where one look takes long, the looks are
+  further apart.
+- **A cloud file that is only online cannot be read here.** A Mac knows its
+  name and size, but a container gets the error EDEADLK in place of its text.
+  The index then says "only online, not on this computer", for the agent and
+  for kp. Once the student keeps the file on the Mac, the next try reads it.
 - **`folder.py` follows no link.** Every folder is in the same container, so a
   link in one project's folder could lead to another project's. It opens each
   step of a path without following one, and copies the document before it is

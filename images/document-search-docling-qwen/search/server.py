@@ -83,6 +83,8 @@ def missing(chosen):
             say.append("kinds it cannot read: " + ", ".join(f"{kind or 'without an ending'} {n}" for kind, n in s["unsupported"].items()))
         if s["errors"]:
             say.append(f"{len(s['errors'])} with a problem: " + some([f"{file} ({note})" for file, note in s["errors"]], "; "))
+        if s["online"]:
+            say.append(f"{s['online']} of these are only online: the user can have the cloud service (OneDrive, iCloud Drive) keep them on this computer")
         if say:
             out.append(f"- {name}: {'. '.join(say)}")
     return "\n\nNot in the index:\n" + "\n".join(out) if out else ""
