@@ -84,7 +84,13 @@ func TestOllamaInTheSandbox(t *testing.T) {
 	w.practice(func(p *project.Project) { p.Keys = map[string]string{"ollama": "ollama"} })
 	os.WriteFile(filepath.Join(w.project, "kingo-mark.txt"), []byte(ollamaMark+"\n"), 0o644)
 
-	for _, f := range toolFormats {
+	// the small model sometimes calls no tool and makes the command's output
+	// up (30 and 31 Dec 2026, Claude Code on Linux; the second time it held
+	// up v2.0.0-rc.40). That says nothing about the formats, so the agent
+	// asks again, twice in the whole test at most.
+	again := 2
+	for i := 0; i < len(toolFormats); i++ {
+		f := toolFormats[i]
 		before := len(rec.notes())
 		start := time.Now()
 		stop, stopped := rec.stopAfter(f.path, f.call, f.result, time.Minute)
@@ -134,6 +140,11 @@ func TestOllamaInTheSandbox(t *testing.T) {
 			t.Logf("%s: stopped a minute after Ollama took the tool's result", f.agent)
 		}
 		switch {
+		case !called && err == nil && again > 0:
+			again--
+			i--
+			t.Logf("%s: the model called no tool, so the agent asks it again", f.agent)
+			continue
 		case !called:
 			t.Errorf("%s: Ollama answered no tool call in the format of %s", f.agent, f.path)
 		case !returned:
