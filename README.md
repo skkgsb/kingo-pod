@@ -152,6 +152,13 @@ of its network), and the agents send it files through one port
 lacks beside it (pdftoppm, and gcc with C's headers under Linux), and under
 Linux offers to install it with `sudo apt-get`.
 
+A project's agents can search the student's documents (PDF, Office, scans
+and text), by meaning and by words, and get the passage, the file and the
+page: `kp projects search on`, or `search = true` under `[agents]` in a
+course's `kingo-pod-course.toml`. The search runs in one container for the
+laptop, with no way out of its network; a token per project opens only the
+folders of that project (`docs/sandbox.md`, "A project's document search").
+
 The agents get Python and JavaScript packages as with plain Claude Code:
 kp puts uv, pnpm and Node.js with npm, in fixed versions, on their PATH.
 uv's cache, the Pythons uv gets and pnpm's store are one folder for all
