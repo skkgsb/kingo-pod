@@ -14,8 +14,8 @@ from itertools import accumulate
 # and an agent gets twice the text for each hit.
 SIZE, OVERLAP = 450, 70
 
-# Why a file of a cloud folder cannot be opened (folder.why). kp counts these
-# (status.py), and tells the student how to keep them on the computer.
+# Why a file of a cloud folder cannot be opened (folder.why). status.py lists
+# these on their own: the user can do something about them.
 ONLY_ONLINE = "only online, not on this computer"
 
 # Chinese characters, kana and Hangul

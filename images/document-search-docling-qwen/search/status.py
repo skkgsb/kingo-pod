@@ -8,18 +8,26 @@ from contextlib import closing
 
 from .text import ONLY_ONLINE
 
-NOTHING = {"looked": False, "closed": {}, "read": 0, "waiting": 0, "unsupported": {}, "errors": [], "online": 0, "pages": 0}
+NOTHING = {"looked": False, "closed": {}, "read": 0, "waiting": 0, "unsupported": {}, "errors": [], "online": [], "pages": 0}
 
 
 def summary(db):
     """Of one folder's index. looked: whether the folder was looked at since
     the start; until then, what is new in it is not known. closed: what of it
     could not be opened, {"rules/": why}, with "" for the folder itself.
-    online: how many of closed and errors are only online."""
+    online: the files and folders in it that are only online; they are in
+    neither closed nor errors."""
     looked, closed = db.execute("SELECT looked, closed FROM meta").fetchone()
     one = lambda sql: db.execute(f"SELECT count(*) FROM {sql}").fetchone()[0]
-    closed = json.loads(closed)
-    errors = [list(r) for r in db.execute("SELECT name, note FROM files WHERE live >= 0 AND (state IN ('error', 'closed') OR state = 'read' AND note != '') ORDER BY name")]
+    closed, errors, online = json.loads(closed), [], []
+    for name in [n for n, why in closed.items() if n and why == ONLY_ONLINE]:
+        del closed[name]
+        online.append(name)
+    for name, note in db.execute("SELECT name, note FROM files WHERE live >= 0 AND (state IN ('error', 'closed') OR state = 'read' AND note != '') ORDER BY name"):
+        if note.endswith(ONLY_ONLINE):
+            online.append(name)
+        else:
+            errors.append([name, note])
     return {
         **NOTHING,
         "looked": bool(looked),
@@ -28,7 +36,7 @@ def summary(db):
         "waiting": one("files WHERE live >= 0 AND state = 'waiting'"),
         "unsupported": dict(db.execute("SELECT note, count(*) AS n FROM files WHERE live = 1 AND state = 'unsupported' GROUP BY note ORDER BY n DESC, note")),
         "errors": errors,
-        "online": sum(why.endswith(ONLY_ONLINE) for why in [*closed.values(), *(note for _, note in errors)]),
+        "online": online,
         "pages": one("pages p JOIN files f ON f.id = p.file AND f.live = 1"),
     }
 

@@ -84,7 +84,7 @@ def missing(chosen):
         if s["errors"]:
             say.append(f"{len(s['errors'])} with a problem: " + some([f"{file} ({note})" for file, note in s["errors"]], "; "))
         if s["online"]:
-            say.append(f"{s['online']} of these are only online: the user can have the cloud service (OneDrive, iCloud Drive) keep them on this computer")
+            say.append(f"{len(s['online'])} only online, so not on this computer: {some(s['online'])}. The user can have the cloud service, such as OneDrive, keep them here")
         if say:
             out.append(f"- {name}: {'. '.join(say)}")
     return "\n\nNot in the index:\n" + "\n".join(out) if out else ""

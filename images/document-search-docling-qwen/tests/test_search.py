@@ -561,11 +561,9 @@ class Search(unittest.TestCase):
         worker.F.copy, os.open = copy, opened
         self.settle(3)
         s = self.state()
-        self.assertEqual((s["online"], s["read"], s["closed"]), (2, 1, {"later/": text.ONLY_ONLINE}))
-        self.assertEqual(s["errors"], [["cloud.md", f"it could not be opened: {text.ONLY_ONLINE}"]])
+        self.assertEqual((s["online"], s["read"], s["closed"], s["errors"]), (["later/", "cloud.md"], 1, {}, []))
         said = self.ask("key")
-        self.assertIn("2 of these are only online: the user can have the cloud service", said)
-        self.assertIn("missing: later/", said)
+        self.assertIn("2 only online, so not on this computer: later/, cloud.md. The user can have the cloud service", said)
         self.assertNotIn("deadlock", said)
         self.assertIn(text.ONLY_ONLINE, self.read("cloud.md"))
         online[0] = False  # the student keeps them on the Mac: the files stay as they were
@@ -573,7 +571,7 @@ class Search(unittest.TestCase):
         self.settle(3)
         self.assertIn("cloud.md", self.ask("gate"))
         self.assertIn("later/deep.md", self.ask("room"))
-        self.assertEqual((self.state()["online"], self.state()["errors"], self.state()["closed"]), (0, [], {}))
+        self.assertEqual((self.state()["online"], self.state()["errors"], self.state()["closed"]), ([], [], {}))
         self.assertNotIn("Not in the index", self.ask("guests"))
 
     def test_a_folder_that_is_away(self):
