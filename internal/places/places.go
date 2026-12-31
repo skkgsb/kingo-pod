@@ -173,6 +173,15 @@ func (p Places) AppsSecrets(name string) string {
 // nothing.
 func (p Places) SearchSecret() string { return filepath.Join(p.Config, "search-secret") }
 
+// ShareFile lists the people who may search the document search of this
+// computer (kp share): beside the keys, where no agent reaches it.
+func (p Places) ShareFile() string { return filepath.Join(p.Config, "share.toml") }
+
+// UserUnit is the file of the service name of the user's own systemd.
+func (p Places) UserUnit(name string) string {
+	return filepath.Join(filepath.Dir(p.Config), "systemd", "user", name)
+}
+
 // SearchAccess is the folder with kingo-pod's list of who may search which
 // folder (access.json): the document search's container reads it, and no
 // project holds it.

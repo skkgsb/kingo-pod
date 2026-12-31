@@ -261,6 +261,15 @@ func Token(secret []byte, id string, round int) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// PersonToken is the token of a person the search is shared with (package
+// share), by the person's ID: of the same secret as the projects' tokens,
+// and never one of theirs.
+func PersonToken(secret []byte, id string) string {
+	mac := hmac.New(sha256.New, secret)
+	fmt.Fprintf(mac, "kingo-pod document search, shared\n%s", id)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // accessFile is the list of who may search what, in the folder that the
 // search's container reads.
 const accessFile = "access.json"

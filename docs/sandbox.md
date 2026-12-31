@@ -769,6 +769,39 @@ the search.)
   documents in `documents` are files of the project: kingo-pod commits
   them and keeps them in its backups, with its limits for large files.
 
+
+## The document search for other people
+
+`kp share add <person> <documents>...` lets a person search folders with
+documents on this computer, with an agent of their own (`internal/share`,
+`internal/cli/share.go`). It needs Linux and a computer that is always on.
+Everything above holds for it too, and this comes with it:
+
+- Each person has a token of their own, which kp derives from the same
+  secret with a random ID of the person. It opens the folders named for
+  that person, and no project's. `kp share remove` closes them at the next
+  request, and a person who is added again gets another token.
+- The list of people is `~/.config/kingo-pod/share.toml`. No sandbox can
+  read or write it, so no agent lets anybody in. kp refuses a folder that is
+  a project or holds one, what is hidden in a project, and a link that an
+  agent can have made; for a folder in a project, it looks at the container
+  before each start as described above.
+- The search answers on 127.0.0.1 only. A person needs a login on this
+  computer, or a tunnel through SSH. kp opens no port to the network.
+- `kingo-pod-document-search.service`, a service of the user's own systemd
+  (`~/.config/systemd/user`), runs `kp share keep` from the start of the
+  computer on. It looks each minute and starts the search when it does not
+  run, with all the checks of a start. For that, kp turns on lingering
+  (`loginctl enable-linger`): the user's programs then run without a login.
+- `kp down` leaves the search running and says so; `kp down --all` stops it
+  until `kp share on` or the next start of the computer. `kp share off`
+  ends it: the service goes, and nobody on the list can search.
+- **What kp cannot see:** which model a person's agent uses. The passages it
+  finds go to that model's provider. Whoever has the token searches these
+  folders, so it is a password. And the rights that a cloud folder gives its
+  members do not count here: the person finds every file of the folder that
+  this computer holds.
+
 ## A project's browser: Playwright's MCP server
 
 `kp projects browser on` (or `kp projects`, the project, "Give its agents a

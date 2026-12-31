@@ -190,18 +190,8 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 // folders. A container that runs without some keeps doing so; a new
 // start, as after kp down, tries them again.
 func (m *Manager) searchStart(ctx context.Context, access string, folders []SearchFolder, shut func() error) (is sideIs, left []string, err error) {
-	look := func() (sideIs, error) {
-		return m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil)
-	}
-	if is, err = look(); err != nil || is.runs {
-		return is, nil, err
-	}
-	if is.now != nil && is.now.State == "running" && is.now.Labels[labelSearchLeft] != "" {
-		left = strings.Split(is.now.Labels[labelSearchLeft], ",")
-		if is, err := look(); err != nil || is.runs {
-			return is, left, err
-		}
-		left = nil
+	if is, left, err = m.searchLook(ctx, access, folders); err != nil || is.runs {
+		return is, left, err
 	}
 	replaced := is.replaced // the tries take the container of before away
 	for {
@@ -230,10 +220,37 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 		if len(left) == len(folders) {
 			return is, left, failed
 		}
-		if is, err = look(); err != nil {
+		if is, err = m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil); err != nil {
 			return is, left, err
 		}
 	}
+}
+
+// searchLook says how the search's container stands against folders. One
+// that runs without some of them, as Podman may not open those, runs as
+// it should: left has their IDs.
+func (m *Manager) searchLook(ctx context.Context, access string, folders []SearchFolder) (is sideIs, left []string, err error) {
+	is, err = m.sideLook(ctx, searchSide, searchRun(access, folders, nil), nil)
+	if err != nil || is.runs || is.now == nil || is.now.State != "running" || is.now.Labels[labelSearchLeft] == "" {
+		return is, nil, err
+	}
+	left = strings.Split(is.now.Labels[labelSearchLeft], ",")
+	if without, err := m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil); err != nil || without.runs {
+		return without, left, err
+	}
+	return is, nil, nil
+}
+
+// SearchRuns reports whether the search's container runs as SearchUp
+// would start it now, with the folders of list: one question to Podman,
+// for kp share keep, which asks it each minute.
+func (m *Manager) SearchRuns(ctx context.Context, access string, list SearchList) (bool, error) {
+	folders, err := list.Folders()
+	if err != nil {
+		return false, err
+	}
+	is, _, err := m.searchLook(ctx, access, folders)
+	return is.runs, err
 }
 
 // notOpened is the ID of the folder, of folders but those of the IDs
@@ -388,6 +405,11 @@ func (m *Manager) searchSame(ctx context.Context, folders []SearchFolder) error 
 // SearchStop stops the document search's container, when it runs: at kp
 // down, beside StopAll.
 func (m *Manager) SearchStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, searchSide) }
+
+// SearchAnswers reports whether the search answers now.
+func (m *Manager) SearchAnswers(ctx context.Context) bool {
+	return m.answersAt(ctx, SearchPort, searchSide.app.Health)
+}
 
 // SearchRemove deletes the document search's container and its network,
 // and with data the volume with its indexes too, which hold the text of

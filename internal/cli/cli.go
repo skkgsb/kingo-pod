@@ -102,6 +102,9 @@ type App struct {
 	// AppsMailSync is how long kp up waits for the first sync of a
 	// mailbox (apps.Manager.MailSync); tests: 0.
 	AppsMailSync time.Duration
+	// ShareEvery is how long kp share keep waits between two looks at the
+	// document search; tests: less.
+	ShareEvery time.Duration
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
 	// Mac's Secure Enclave, through age-plugin-se (App.enclave).
 	Enclave keys.Enclave
@@ -167,6 +170,7 @@ func Main() int {
 		Restart:       func(path string, argv []string) error { return syscall.Exec(path, argv, os.Environ()) },
 		AppsSettle:    3 * time.Second,
 		AppsMailSync:  20 * time.Second,
+		ShareEvery:    time.Minute,
 
 		// nono starts kp login store without the environment: no test URL
 		ClaudeTokenURL: login.TokenURL,
@@ -269,7 +273,7 @@ func init() {
 // Each part of the build adds its own here.
 func (a *App) commands() []*cobra.Command {
 	return slices.Concat(a.agentCmds(),
-		[]*cobra.Command{a.statusCmd(), a.projectsCmd(), a.keysCmd(), a.undoCmd(), a.updateCmd(), a.doctorCmd(), a.installCmd()},
+		[]*cobra.Command{a.statusCmd(), a.projectsCmd(), a.shareCmd(), a.keysCmd(), a.undoCmd(), a.updateCmd(), a.doctorCmd(), a.installCmd()},
 		a.setupCmds(),
 		a.appsCmds(),
 		[]*cobra.Command{a.loginCmd(), a.mailCmd(), a.courseCmd(), a.backupCmd()})

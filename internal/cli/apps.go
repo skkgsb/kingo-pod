@@ -23,6 +23,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/share"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -43,12 +44,17 @@ func (a *App) appsCmds() []*cobra.Command {
 			return a.appsUp(c.Context(), firstArg(args))
 		},
 	}
+	var all bool
 	down := &cobra.Command{
 		Use:   "down",
 		Short: "stop the apps; their data stays",
-		Args:  cobra.NoArgs,
-		RunE:  func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context()) },
+		Long: "Stops the apps and kingo-pod's own containers for the agents. Their data stays.\n" +
+			"The document search runs on while you share it with other people (kp share);\n" +
+			"--all stops it too.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context(), all) },
 	}
+	down.Flags().BoolVar(&all, "all", false, "stop the document search too, while you share it")
 	logs := &cobra.Command{
 		Use:   "logs [<app>]",
 		Short: "show what the apps wrote last",
@@ -237,7 +243,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	case err != nil:
 		return err
 	case picked == "stop":
-		return a.appsDown(ctx)
+		return a.appsDown(ctx, false)
 	case picked == "start":
 		return a.appsUp(ctx, c.Dir)
 	case picked == "memory":
@@ -899,7 +905,21 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 }
 
 // appsDown stops the apps of every course; only one course's run at a time.
-func (a *App) appsDown(ctx context.Context) error {
+// The document search runs on while it is shared (kp share), unless all:
+// its people do not work with the apps, and do not see this terminal
+// (Frank, 31 Dec 2026: "ok, aber mit hinweis und kp down --all").
+func (a *App) appsDown(ctx context.Context, all bool) error {
+	var people []share.Person
+	if shared, err := share.Load(a.Places.ShareFile()); err != nil {
+		fmt.Fprintf(a.Err, "! %v\n", err) // the apps stop all the same, and the search too
+	} else {
+		people = shared.Now()
+	}
+	if len(people) > 0 && all {
+		if err := a.shareService("stop"); err != nil {
+			return err // it would start the search again within a minute
+		}
+	}
 	m, err := a.manager("")
 	if errors.Is(err, apps.ErrNoPodman) {
 		fmt.Fprintln(a.Out, "No apps are running, because Podman is not on this laptop.")
@@ -915,9 +935,11 @@ func (a *App) appsDown(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	docs, err := m.SearchStop(ctx) // and the document search's (plan 3, part B)
-	if err != nil {
-		return err
+	docs := false
+	if len(people) == 0 || all {
+		if docs, err = m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
+			return err
+		}
 	}
 	fmt.Fprintln(a.Out, "✓ The apps are stopped now. Your data in the apps stays. Start them again with: kp up")
 	var too []string
@@ -929,6 +951,12 @@ func (a *App) appsDown(ctx context.Context) error {
 	}
 	if len(too) > 0 {
 		fmt.Fprintf(a.Out, "  %s for the agents stopped too. The next start of an agent that uses it starts it again.\n", upper(strings.Join(too, " and ")))
+	}
+	switch {
+	case len(people) > 0 && all:
+		fmt.Fprintf(a.Out, "  You share it with %s: they cannot search until it runs again. kp share on starts it, and so does a restart of this computer.\n", sharedWith(people))
+	case len(people) > 0:
+		fmt.Fprintf(a.Out, "  The document search goes on running, because you share it with %s. To stop it too: kp down --all\n", sharedWith(people))
 	}
 	return nil
 }

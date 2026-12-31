@@ -159,6 +159,12 @@ course's `kingo-pod-course.toml`. The search runs in one container for the
 laptop, with no way out of its network; a token per project opens only the
 folders of that project (`docs/sandbox.md`, "A project's document search").
 
+Under Linux, on a computer that is always on, the student can share that
+search: `kp share add <person> <documents>` gives a person a token for some
+folders, and a service of the user's systemd keeps the search running, also
+after a logout and after a restart (`docs/sandbox.md`, "The document search
+for other people"). The search still answers on 127.0.0.1 only.
+
 The agents get Python and JavaScript packages as with plain Claude Code:
 kp puts uv, pnpm and Node.js with npm, in fixed versions, on their PATH.
 uv's cache, the Pythons uv gets and pnpm's store are one folder for all

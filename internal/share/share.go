@@ -1,0 +1,141 @@
+// Package share is kingo-pod's list of the people who may search the
+// document search of this computer (Frank, 31 Dec 2026: the search on his
+// office PC, for colleagues with agents of their own), and the service of
+// systemd that keeps the search running for them: without an agent, after
+// a logout and after a restart. The list lies beside the keys, where no
+// project's agent reaches it, so that no agent lets anybody in.
+package share
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strings"
+	"unicode"
+
+	"github.com/pelletier/go-toml/v2"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+)
+
+// Person is somebody who may search.
+type Person struct {
+	// ID is what the person's token is made of (search.PersonToken): new
+	// for each person added, so that a person who was removed and is added
+	// again gets another token, and the old one opens nothing.
+	ID   string `toml:"id"`
+	Name string `toml:"name"`
+	// Folders are the folders the person searches: full paths, links
+	// resolved.
+	Folders []string `toml:"folders"`
+}
+
+// List is the people, and whether the search is shared with them now.
+type List struct {
+	On bool `toml:"on"`
+	// Linger: kingo-pod let this user's programs run without a login
+	// (loginctl enable-linger); it was off before.
+	Linger bool     `toml:"linger,omitempty"`
+	People []Person `toml:"person"`
+}
+
+const header = "# Who may search the document search of this computer. kingo-pod writes this file; change it with: kp share\n\n"
+
+// Load reads the list; a missing file is an empty list.
+func Load(file string) (*List, error) {
+	l := &List{}
+	data, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return l, nil
+	}
+	if err == nil {
+		err = toml.Unmarshal(data, l)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("kingo-pod cannot read %s: %w", file, err)
+	}
+	return l, nil
+}
+
+// Save writes the list in one step. The caller read it under the same
+// lock.
+func (l *List) Save(file string) error {
+	body, err := toml.Marshal(l)
+	if err != nil {
+		return err
+	}
+	return fsx.WriteFile(file, append([]byte(header), body...), 0o600, 0o700)
+}
+
+// Now are the people who may search now: nobody while it is off.
+func (l *List) Now() []Person {
+	if !l.On {
+		return nil
+	}
+	return l.People
+}
+
+// Find is the person called name, as typed, or nil.
+func (l *List) Find(name string) *Person {
+	name = norm.NFC.String(name)
+	for i := range l.People {
+		if l.People[i].Name == name {
+			return &l.People[i]
+		}
+	}
+	return nil
+}
+
+// CheckName is name as the list keeps it, or why it is no name for a
+// person: letters of any script, digits, and - _ . between them, so that
+// it is one word in a terminal and in a table.
+func CheckName(name string) (string, error) {
+	name = norm.NFC.String(name)
+	runes := []rune(name)
+	ok := len(runes) > 0 && len(runes) <= 40
+	for i, r := range runes {
+		word := unicode.IsLetter(r) || unicode.IsDigit(r) || i > 0 && unicode.IsMark(r)
+		ok = ok && (word || i > 0 && i < len(runes)-1 && strings.ContainsRune("-_.", r))
+	}
+	if !ok {
+		return "", fmt.Errorf("%q cannot be a person's name here. Take one word of letters and digits, for example: kim or min-ji", name)
+	}
+	return name, nil
+}
+
+// Service is the name of the systemd service that keeps the search
+// running.
+const Service = "kingo-pod-document-search.service"
+
+// Unit is the file of the service: the systemd of the user (not the
+// system's) runs program share keep from the start of the computer on.
+// KillMode: a stop ends kp alone, not Podman's helpers of the container,
+// which kp started and which the search needs. env are variables the
+// service needs, "NAME=value": where this user's kingo-pod keeps its
+// files, when that is not the usual place.
+func Unit(program string, env []string) string {
+	var b strings.Builder
+	b.WriteString("# kingo-pod writes this file: kp share on. kp share off takes it away.\n" +
+		"[Unit]\nDescription=kingo-pod's document search, for the people it is shared with\nStartLimitIntervalSec=0\n\n" +
+		"[Service]\n")
+	for _, e := range env {
+		b.WriteString("Environment=" + quoted(e, false) + "\n")
+	}
+	b.WriteString("ExecStart=" + quoted(program, true) + " share keep\n" +
+		"Restart=on-failure\nRestartSec=30\nKillMode=process\n\n" +
+		"[Install]\nWantedBy=default.target\n")
+	return b.String()
+}
+
+// quoted is s as one word of a unit file (systemd.syntax(7),
+// systemd.service(5)): % begins a specifier everywhere, and $ a variable
+// in a command.
+func quoted(s string, command bool) string {
+	s = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%", "\n", `\n`).Replace(s)
+	if command {
+		s = strings.ReplaceAll(s, "$", "$$")
+	}
+	return `"` + s + `"`
+}
