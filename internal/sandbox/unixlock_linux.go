@@ -20,7 +20,13 @@ import (
 //
 // The lock is a plain seccomp filter. The kernel keeps it on this process
 // and on everything started from it; nothing can take it off. It refuses:
-//   - socket(AF_UNIX, …): no new Unix socket to connect or bind
+//   - socket(AF_UNIX, …): no new Unix socket to connect or bind. Under WSL
+//     this also holds the door to Windows: a Linux program starts cmd.exe
+//     and the like through such a socket (WSL's source, src/linux/init,
+//     UtilConnectToInteropServer), and they run outside every sandbox
+//   - socket(AF_VSOCK, …): a virtual machine's own line to the computer it
+//     runs on, under WSL to Windows (Frank, 31 Dec 2026). Landlock does not
+//     look at it either, and no agent needs it
 //   - socketpair(AF_UNIX, SOCK_DGRAM, …): a datagram socket can send to a path
 //   - io_uring_setup: io_uring can open sockets without the calls above
 //   - every call in another calling convention (32-bit on a 64-bit kernel)
@@ -89,7 +95,8 @@ func filterFor(m machine) []unix.SockFilter {
 		{"socket", opEqual, m.socket, "family", "socketpair"},
 		{"socketpair", opEqual, m.socketpair, "pair_family", "allow"},
 		{"family", opLoad, 16, "", ""}, // socket(family, …)
-		{"", opEqual, unix.AF_UNIX, "refuse", "allow"},
+		{"", opEqual, unix.AF_UNIX, "refuse", "vsock"},
+		{"vsock", opEqual, unix.AF_VSOCK, "refuse", "allow"},
 		{"pair_family", opLoad, 16, "", ""}, // socketpair(family, type, …)
 		{"", opEqual, unix.AF_UNIX, "pair_type", "allow"},
 		{"pair_type", opLoad, 24, "", ""},
@@ -102,7 +109,7 @@ func filterFor(m machine) []unix.SockFilter {
 }
 
 // LockUnixSockets puts the filter on this process, on all its threads, and
-// checks that a Unix socket no longer opens.
+// checks that neither a Unix socket nor AF_VSOCK opens any more.
 func LockUnixSockets() error {
 	m, ok := machines[runtime.GOARCH]
 	if !ok {
@@ -118,13 +125,18 @@ func LockUnixSockets() error {
 		unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&fprog))); errno != 0 {
 		return fmt.Errorf("the kernel refused the filter: %w", errno)
 	}
-	fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM, 0)
-	if err == nil {
-		unix.Close(fd)
-		return errors.New("a Unix socket still opens")
-	}
-	if !errors.Is(err, unix.EPERM) {
-		return fmt.Errorf("a Unix socket fails, but not as the lock says: %w", err)
+	for _, s := range []struct {
+		family int
+		what   string
+	}{{unix.AF_UNIX, "a Unix socket"}, {unix.AF_VSOCK, "a socket to the computer around this one (AF_VSOCK)"}} {
+		fd, err := unix.Socket(s.family, unix.SOCK_STREAM, 0)
+		if err == nil {
+			unix.Close(fd)
+			return fmt.Errorf("%s still opens", s.what)
+		}
+		if !errors.Is(err, unix.EPERM) {
+			return fmt.Errorf("%s fails, but not as the lock says: %w", s.what, err)
+		}
 	}
 	return nil
 }
