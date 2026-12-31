@@ -70,8 +70,9 @@ the guide for the rules on laptops above.
 
 **Ask an AI.** Every page ends with buttons for the reader's own AI
 (`src/components/AskAI.astro`). ChatGPT and Claude open with a first message
-that names `/llms.txt`; Gemini takes no message from a link, so its button
-copies it. The build makes the text for them from `../docs`
+that names `/llms.txt`; for any other AI, "Copy all guides" copies them. (A
+button for Gemini, which takes no message from a link, went on 31 Dec 2026.)
+The build makes the text for them from `../docs`
 (`src/lib/knowledge.mjs`): `/llms.txt` is the list of the guides, in the form
 of <https://llmstxt.org>, `/student-guide.md` and the others are one guide
 each, and `/llms-full.txt` is all of them, for the button "Copy all guides". A
