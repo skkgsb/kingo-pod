@@ -522,17 +522,42 @@ func TestProjectMovedBehindALink(t *testing.T) {
 func TestCopyIsNotTheProject(t *testing.T) {
 	l := newLaptop(t)
 	dir := newProject(t, l, "thesis")
-	copied := filepath.Join(l.places.Home, "copy")
-	if err := errors.Join(os.CopyFS(copied, os.DirFS(dir)), os.Rename(dir, dir+"-away")); err != nil {
+	list := projects(t, l)
+	drive := filepath.Join(t.TempDir(), "drive", "thesis")
+	list.Projects[0].Dir = drive
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
-	if r := l.run("", "backup", copied); r.code != 0 {
+	if r := l.run("", "backup", dir); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	if err := os.Rename(dir+"-away", dir); err != nil {
+	if got := projects(t, l).Projects[0].Dir; got != drive {
+		t.Errorf("the original is away, and the project is in %s", got)
+	}
+	// nor when the original lost its first line of AGENTS.md
+	mkdirs(t, drive)
+	if r := l.run("", "backup", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if got := projects(t, l).Projects[0].Dir; got != drive {
+		t.Errorf("the original lost its ID, and the project is in %s", got)
+	}
+}
+
+// The student moved a project's folder, or the folder around it: a command
+// there keeps the new place.
+func TestProjectMoved(t *testing.T) {
+	l := newLaptop(t)
+	newProject(t, l, "thesis")
+	was, now := filepath.Join(l.places.Home, "projects"), filepath.Join(l.places.Home, "work")
+	if err := os.Rename(was, now); err != nil {
 		t.Fatal(err)
 	}
-	if got := projects(t, l).Projects[0].Dir; got != dir {
+	now = filepath.Join(now, "thesis")
+	if r := l.run("", "backup", now); r.code != 0 || !strings.Contains(r.err, "kingo-pod found the project thesis in its new folder, ~/work/thesis.") {
+		t.Fatalf("%d %q", r.code, r.err)
+	}
+	if got := projects(t, l).Projects[0].Dir; got != now {
 		t.Errorf("the project is in %s", got)
 	}
 }

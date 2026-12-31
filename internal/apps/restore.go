@@ -39,6 +39,9 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		return err
 	}
 	defer release()
+	if err := m.look(c); err != nil { // before anything changes
+		return err
+	}
 	sec, err := LoadSecrets(m.Secrets)
 	if err != nil {
 		return err
@@ -77,6 +80,10 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 	stopped, err := m.shield(ctx, func(ctx context.Context, m *Manager) error {
 		if isApp {
 			a, _ := Lookup(db)
+			if err := m.look(c); err != nil { // else the app could not start again
+				m.dropDatabase(ctx, c, tmp)
+				return err
+			}
 			if _, err := output(ctx, m.Podman, nil, "stop", "-t", a.wait(), c.Container(db)); err != nil {
 				m.dropDatabase(ctx, c, tmp)
 				return err

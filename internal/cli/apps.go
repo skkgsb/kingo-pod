@@ -502,10 +502,8 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list; none says what to do when there is none. A project whose old place
-// is a link to its new one keeps the new one on the list. Without such a
-// link, the folder may be a copy, whose original is away for now: only a
-// start of an agent there moves the project (List.Find).
+// list; none says what to do when there is none. The list keeps the new
+// folder of a project that moved (movedFrom).
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
@@ -523,15 +521,25 @@ func (a *App) wantProject(want, none string, pick picker) (*project.List, *proje
 	if p == nil {
 		return nil, nil, errors.New(none)
 	}
-	if slices.ContainsFunc(before, func(q project.Project) bool {
-		return q.ID == p.ID && q.Dir != p.Dir && project.SameFolder(q.Dir, p.Dir)
-	}) {
+	if slices.ContainsFunc(before, func(q project.Project) bool { return q.ID == p.ID && q.Dir != p.Dir && a.movedFrom(q.Dir, p.Dir) }) {
 		fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
 		if err := a.saveProjects(l); err != nil {
 			return nil, nil, err
 		}
 	}
 	return l, p, nil
+}
+
+// movedFrom reports whether a project moved from the folder was to now, as
+// List.Find found it: was is a link to now, or gone from the home folder.
+// Else now may be a copy, whose original is on a drive that is away, or
+// lost its first line of AGENTS.md: only the start of an agent there makes
+// the copy the project.
+func (a *App) movedFrom(was, now string) bool {
+	if _, err := os.Lstat(was); errors.Is(err, fs.ErrNotExist) {
+		return strings.HasPrefix(was, a.Places.Home+string(filepath.Separator))
+	}
+	return project.SameFolder(was, now)
 }
 
 // wantFolder is wantProject for a command that reads or writes the

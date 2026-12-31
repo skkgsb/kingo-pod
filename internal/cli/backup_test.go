@@ -130,8 +130,18 @@ func TestKcBacksUp(t *testing.T) {
 	}
 	m, _ := a.courseManager(c, false)
 	os.WriteFile(filepath.Join(dir, "notes.md"), []byte("before the update"), 0o644)
+	// in the folder the apps start with, also when the list has another
+	was := projects(t, l)
+	other := projects(t, l)
+	other.Projects[0].Dir = dir + "-before"
+	if err := other.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.backupBeforeNewVersions(t.Context(), c, m); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := was.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
 	}
 	list, _ = backup.List(backups)
 	i := slices.IndexFunc(list, func(b backup.About) bool { return b.Why == backup.Update })

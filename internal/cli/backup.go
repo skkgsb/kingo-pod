@@ -274,7 +274,7 @@ func (a *App) backupBeforeNewVersions(ctx context.Context, c apps.Course, m *app
 		if p := l.ByApps(c.Name); p != nil {
 			pc, _ := a.projectCourse(p)
 			t.course, t.id = p.Course, p.ID
-			t.version, t.dir, t.outOfGit = p.CourseVersion, p.Dir, pc.OutOfGit()
+			t.version, t.dir, t.outOfGit = p.CourseVersion, cmp.Or(c.Dir, p.Dir), pc.OutOfGit()
 		}
 	}
 	if project.IsOwnApps(c.Name) && t.id == "" {

@@ -17,12 +17,13 @@ type swapping struct {
 	mu      sync.Mutex // kingo-pod asks for the images in parallel
 	at, n   int
 	swapped bool
-	late    []string // containers that started after it
+	never   []string // the commands that must not come after it
+	late    []string // those that did
 }
 
 func (s *swapping) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, args ...string) error {
 	s.mu.Lock()
-	if s.swapped && slices.Contains([]string{"run", "start", "restart"}, args[0]) {
+	if s.swapped && slices.Contains(s.never, args[0]) {
 		s.late = append(s.late, strings.Join(args, " "))
 	}
 	s.mu.Unlock()
@@ -57,7 +58,10 @@ func TestNoStartInASwappedFolder(t *testing.T) {
 						f.Run(ctx, nil, io.Discard, io.Discard, "rm", "-f", c.Container(a.Name))
 					}
 				}
-				s := &swapping{Runner: f, at: at, swapped: at == 0}
+				s := &swapping{Runner: f, at: at, swapped: at == 0, never: []string{"run", "start", "restart"}}
+				if name == "restore" { // an app that could not start again runs on
+					s.never = append(s.never, "stop")
+				}
 				m.Podman = s
 				m.Folder = func(dir string) error {
 					if dir != c.Dir {
@@ -75,8 +79,8 @@ func TestNoStartInASwappedFolder(t *testing.T) {
 				if at == 0 && !errors.Is(err, refused) {
 					t.Errorf("swapped before: %v", err)
 				}
-				if at == 0 && name == "anew" && s.n > 0 {
-					t.Error("something went before kingo-pod looked")
+				if at == 0 && s.n > 0 {
+					t.Errorf("%d commands before kingo-pod looked", s.n)
 				}
 				if !s.swapped { // it was through before
 					if err != nil {
