@@ -29,13 +29,17 @@ const (
 	searchAtStart = 2 * time.Second
 )
 
+// errAddress is the error of askSearchAt for an address that kingo-pod did
+// not write.
+var errAddress = errors.New("gets no key, because kingo-pod does not write the address of a document search like that. Remove it and add it again")
+
 // askSearchAt asks the document search at address with key (search.Ask):
 // nil, search.ErrKey, or why no search answers there. An address from a file
 // changed by hand gets no key unless kingo-pod would have written it so
-// (search.Kept: https, and no way to this laptop).
+// (search.Kept: https, and no way to this laptop): errAddress.
 func (a *App) askSearchAt(ctx context.Context, address, key string, wait time.Duration) error {
 	if !search.Kept(address) {
-		return fmt.Errorf("the address %q gets no key, because kingo-pod does not write the address of a document search like that. Remove it and add it again", address)
+		return fmt.Errorf("the address %q %w", address, errAddress)
 	}
 	err := search.Ask(ctx, a.HTTP, a.providerURL(search.MCP(address)), key, wait)
 	if err == nil || errors.Is(err, search.ErrKey) {
@@ -45,7 +49,9 @@ func (a *App) askSearchAt(ctx context.Context, address, key string, wait time.Du
 }
 
 // searchAtSays is the answer err of k's search to key, for kp keys check,
-// kp status, kp doctor and a start. No key for one that Touch ID guards: kp
+// kp status, kp doctor and a start: bad when the student has to act. When no
+// search answers, that is a warning only: outside of its network, nothing
+// answers, or something else does. No key for one that Touch ID guards: kp
 // only looked whether the search is there.
 func searchAtSays(k keys.Key, key string, err error) finding {
 	switch who := upper(keys.KindName(k.Kind)); {
@@ -55,6 +61,8 @@ func searchAtSays(k keys.Key, key string, err error) finding {
 		return finding{good, who + " answers. Touch ID guards its key, so kingo-pod did not try the key"}
 	case errors.Is(err, search.ErrKey):
 		return finding{bad, fmt.Sprintf("%s does not accept your key %q. Ask the person who runs it for a new one, then: kp keys add %q --replace", who, k.Name, k.Name)}
+	case errors.Is(err, errAddress):
+		return finding{bad, upper(err.Error())}
 	}
 	return finding{warn, upper(err.Error())}
 }
@@ -106,9 +114,12 @@ func (a *App) newSearchKey(ctx context.Context, f *keys.File, k keys.Key, existe
 // is none yet that the search takes, and only after it saw a search there,
 // so that nobody pastes a key for nothing.
 func (a *App) addSearchAt(ctx context.Context, p *project.Project, want string) error {
-	address, err := search.Address(want)
-	if err != nil {
-		return err
+	address := want
+	if !slices.Contains(p.SearchAt, want) { // one that p has stays as it is: Address cuts /mcp off each time
+		var err error
+		if address, err = search.Address(want); err != nil {
+			return err
+		}
 	}
 	f, _, err := a.loadKeys()
 	if err != nil {

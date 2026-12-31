@@ -470,9 +470,42 @@ func TestSearchAddressChangedByHand(t *testing.T) {
 		if r := l.run("", "kpc", dir); r.code != 0 || envOf(l.execEnv)(search.TokenVarAt(0)) != "" || !strings.Contains(r.err, fmt.Sprintf("! The address %q gets no key", at)) {
 			t.Errorf("%s: kpc: %d %q", at, r.code, r.err)
 		}
+		if r := l.run("", "doctor"); !strings.Contains(r.out, fmt.Sprintf("✗ The address %q gets no key", at)) {
+			t.Errorf("%s: kp doctor: %q", at, r.out)
+		}
 		if r := l.run("", "projects", "search", "remove", at, dir); r.code != 0 || len(projects(t, l).Projects[0].SearchAt) != 0 {
 			t.Errorf("%s: remove: %d %q", at, r.code, r.err)
 		}
+	}
+}
+
+// The search behind a proxy, under /mcp: the line that kp gives when its key
+// is gone adds a key for that search, not for one at another address.
+func TestSearchUnderMCP(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	teamSearch(l, teamKey)
+	const under = teamAddress + "/mcp"
+	if r := l.run(teamKey, "projects", "search", "add", under+"/mcp", dir); r.code != 0 || !slices.Equal(projects(t, l).Projects[0].SearchAt, []string{under}) {
+		t.Fatalf("add: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "keys", "remove", "search at search", "--yes"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	l.cwd = dir
+	if r := l.run("", "status"); !strings.Contains(r.out, "To give it one: kp projects search add "+under+" ~/projects/practice") {
+		t.Fatalf("kp status: %q", r.out)
+	}
+	if r := l.run(teamKey, "projects", "search", "add", under, dir); r.code != 0 || !slices.Equal(projects(t, l).Projects[0].SearchAt, []string{under}) {
+		t.Errorf("add again: %d %q %v", r.code, r.err, projects(t, l).Projects[0].SearchAt)
+	}
+	f, err := keys.Load(l.places.KeysFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, ok := f.ForSearch(under); !ok || k.Value != teamKey {
+		t.Errorf("no key for %s", under)
 	}
 }
 

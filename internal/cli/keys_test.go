@@ -171,7 +171,7 @@ func newLaptop(t *testing.T) *laptop {
 			fmt.Fprint(w, cmp.Or(lap.listed, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`))
 			return
 		}
-		if team := lap.team.Load(); team != nil && r.URL.Path == "/search.example.org/mcp" { // searchat_test.go
+		if team := lap.team.Load(); team != nil && (r.URL.Path == "/search.example.org/mcp" || r.URL.Path == "/search.example.org/mcp/mcp") { // searchat_test.go
 			(*team)(w, r)
 			return
 		}

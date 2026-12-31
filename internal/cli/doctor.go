@@ -86,7 +86,7 @@ func (a *App) doctor(ctx context.Context) error {
 		show(f)
 	}
 	for _, f := range lk.searchAt {
-		if f.sign == warn { // outside of its network it never answers: nothing for the student to do
+		if f.sign == warn { // no answer (searchAtSays): nothing for the student to do
 			fmt.Fprintf(a.Out, "· %s\n", f.text)
 			continue
 		}
