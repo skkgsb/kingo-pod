@@ -109,19 +109,20 @@ func Keep(project, dir string) (string, error) {
 }
 
 // ErrLink is the error of Real for a folder that is a link, or lies behind
-// one.
-var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder. Give the folder it leads to instead")
+// one. It gives no advice to take the folder behind the link: where the
+// student gave a folder, and it is a link now, that is what the agent that
+// swapped it wants.
+var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder")
 
 // LinkIn walks the full path as the system opens it, one step at a time
 // (folder.Full gives the path that kingo-pod's rules open). link is the
-// first link on the way that lies in one of projects, the folders of the
-// projects, where agents write: an agent may have put it there for the
-// student to add. Without one, end is the folder the path leads to, with
-// no link left in its path: a link outside the projects is followed (a
+// first link on the way that lies in one of write, the folders that agents
+// write: an agent may have put it there for the student to add. Without one, end is the folder the path leads to, with
+// no link left in its path: a link outside of them is followed (a
 // cloud folder in the home folder is often one), one step of its own path
-// at a time, since it may lead to a link in a project; ".." is taken from
+// at a time, since it may lead to a link in one of them; ".." is taken from
 // where the way is by then. Both are "" when a step is missing.
-func LinkIn(path string, projects []string) (link, end string) {
+func LinkIn(path string, write []string) (link, end string) {
 	at, rest := string(filepath.Separator), steps(path)
 	for links := 0; len(rest) > 0; {
 		name := rest[0]
@@ -139,8 +140,8 @@ func LinkIn(path string, projects []string) (link, end string) {
 			at = next
 			continue
 		}
-		// at has no link in its path, so it is a project's folder or not
-		if slices.ContainsFunc(projects, func(p string) bool { _, in := folder.Inside(at, p); return in }) {
+		// at has no link in its path, so it lies in one of them or not
+		if slices.ContainsFunc(write, func(p string) bool { _, in := folder.Inside(at, p); return in }) {
 			return next, ""
 		}
 		target, err := os.Readlink(next)

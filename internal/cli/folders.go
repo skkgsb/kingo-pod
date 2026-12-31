@@ -16,8 +16,8 @@ import (
 // project (kingo projects, then Folders) or for one start (kc --read
 // <folder>, --write <folder>, as in kingo 1.4). The rules are those of a
 // project's folder (folder.Check; only to read: folder.CheckRead), and
-// more: not in the project, the project not in it, and no other kingo
-// project to write in.
+// more: not in the project, the project not in it, no other kingo project
+// to write in, and no link that an agent could have made (typedFolder).
 
 // noCopy is what kingo says of a folder the agent may change.
 const noCopy = "kingo-pod keeps no copy of this folder, because its commits and undo reach only the project"
@@ -139,24 +139,46 @@ func nonoWord(w string) string {
 	return `"` + r.Replace(w) + `"`
 }
 
-// moreFolder checks a folder for p: write says the agent may change it.
-// It returns the folder, full and with links resolved. A link in a folder
-// that agents write is refused (search.LinkIn), also at a start with a
-// folder that p has: an agent may have put it in the folder's place.
-func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
+// byItsOwnPath is the advice for a link in a path that the student typed.
+const byItsOwnPath = "Give the path of the folder itself, without the link"
+
+// errSwapped: a folder that a project has is a link now, or lies behind
+// one. kp kept it with the links resolved, so the link is new.
+var errSwapped = errors.New("it is a link now, or lies behind one. When you gave it to the project it was none, so an agent may have put the link there to reach another folder")
+
+// typedFolder opens the folder want, as the student typed it, by the rules
+// check. It refuses a link on the way that lies in a folder that agents
+// write (search.LinkIn): an agent may have put it there, for the student to
+// give. And check must have opened the folder that walk ended at, or the
+// way changed in between.
+func (a *App) typedFolder(l *project.List, want string, check func(string, folder.Env) (folder.Result, error)) (folder.Result, error) {
 	env := a.folderEnv(a.cwd())
 	full, err := folder.Full(want, env)
 	if err != nil {
-		return "", err
+		return folder.Result{}, err
 	}
-	if link, _ := search.LinkIn(full, a.agentsWrite(l)); link != "" {
-		return "", fmt.Errorf("%s cannot be used: %w", a.short(link), search.ErrLink)
+	link, end := search.LinkIn(full, a.agentsWrite(l))
+	if link != "" {
+		return folder.Result{}, fmt.Errorf("the agents cannot use %s: %w. %s", a.short(link), search.ErrLink, byItsOwnPath)
 	}
+	res, err := check(want, env)
+	if err != nil {
+		return folder.Result{}, err
+	}
+	if res.Dir != end {
+		return folder.Result{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
+	}
+	return res, nil
+}
+
+// moreFolder checks a folder for p: write says the agent may change it.
+// It returns the folder, full and with links resolved.
+func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
 	check := folder.CheckRead
 	if write {
 		check = folder.Check
 	}
-	res, err := check(want, env)
+	res, err := a.typedFolder(l, want, check)
 	if err != nil {
 		return "", err
 	}
@@ -182,10 +204,13 @@ func (a *App) moreFolder(l *project.List, p *project.Project, want string, write
 
 // startFolders are the more folders of this start: the project's, and
 // those of kc --read and --write. A folder of the project that is gone,
-// or no longer passes the rules, kc leaves out and says so.
+// is a link now, or no longer passes the rules, kc leaves out and says so.
 func (a *App) startFolders(l *project.List, p *project.Project, read, write []string) (r, w []string, err error) {
 	for _, f := range p.Folders {
 		dir, err := a.moreFolder(l, p, f.Dir, f.Write)
+		if errors.Is(err, search.ErrLink) || err == nil && dir != f.Dir {
+			err = errSwapped
+		}
 		if err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod leaves out %s. %s. To take it off the list, run kp projects and choose %s, then Give its agents more folders.\n", a.short(f.Dir), upper(err.Error()), p.Name)
 			continue

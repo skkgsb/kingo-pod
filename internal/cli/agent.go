@@ -369,6 +369,13 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// build makes the plan; OpenCode's server gets a port each time, never
 	// the one before (agent.PortTaken)
 	build := func() (agent.Plan, error) {
+		// the folders of this start once more: startFolders looked at them
+		// before the apps, Touch ID and the downloads
+		for _, dir := range slices.Concat(req.Read, req.Write) {
+			if real, err := filepath.EvalSymlinks(dir); err != nil || real != dir {
+				return agent.Plan{}, fmt.Errorf("the way to %s changed while kingo-pod started the agent. Start it again", a.short(dir))
+			}
+		}
 		if name == "opencode" {
 			// as late as can be: until the server takes it, another
 			// program could

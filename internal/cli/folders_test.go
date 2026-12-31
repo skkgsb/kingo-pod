@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -250,7 +251,51 @@ func TestFolderBehindAnAgentsLink(t *testing.T) {
 		}
 		link(private, at)
 	}
-	if r := l.run("", "kpc", dir); r.code != 0 || strings.Count(r.err, "kingo-pod leaves out") != 2 || !strings.Contains(r.err, says) || opened() {
+	if r := l.run("", "kpc", dir); r.code != 0 || strings.Count(r.err, "It is a link now, or lies behind one. When you gave it to the project it was none") != 2 ||
+		strings.Contains(r.err, "Give the path") || opened() {
 		t.Errorf("swapped: %d %q, opened %v", r.code, r.err, opened())
+	}
+	// also where kp knows of no agent that writes: the project got it
+	// without a link
+	plain := filepath.Join(l.places.Home, "plain")
+	link(private, plain)
+	list = projects(t, l)
+	list.Projects[0].Folders = []project.Folder{{Dir: plain}}
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "leaves out ~/plain. It is a link now") || opened() {
+		t.Errorf("swapped elsewhere: %d %q, opened %v", r.code, r.err, opened())
+	}
+}
+
+// An agent of another project swaps the folder while this start waits for
+// the search's container: the start stops.
+func TestFolderSwappedDuringTheStart(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	data, private := filepath.Join(l.places.Home, "data"), filepath.Join(l.places.Home, "private")
+	os.MkdirAll(data, 0o755)
+	os.MkdirAll(private, 0o755)
+	f := serveSearch(t)
+	l.podman = f
+	if r := l.run("", "projects", "search", "on", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	serve, swapped := f.onRun, false
+	f.onRun = func(args []string) {
+		if !swapped {
+			swapped = true
+			if err := errors.Join(os.Remove(data), os.Symlink(private, data)); err != nil {
+				t.Error(err)
+			}
+		}
+		serve(args)
+	}
+	l.exec = nil
+	if r := l.run("", "kpc", dir, "--read", data); r.code == 0 || !swapped || len(l.exec) != 0 || !strings.Contains(r.err, "the way to ~/data changed while kingo-pod started the agent. Start it again") {
+		t.Errorf("%d %q, swapped %v, started %q", r.code, r.err, swapped, l.exec)
 	}
 }

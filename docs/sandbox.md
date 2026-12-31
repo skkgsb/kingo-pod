@@ -45,13 +45,19 @@ locks on this page may not hold; NF1 and NF2 show two of them
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
-  project's folder, plus: not in the project, the project not in it, and no
+  project's folder, plus: not in the project, the project not in it, no
   other kingo-pod project to write in, and no link in a folder that agents
-  write (a project, a further folder to change, `~/hermes`): an agent could
-  have put it there, also in the place of a folder that the project has,
-  which kingo-pod then leaves out. kingo-pod commits only the project, so it
-  keeps no copy of what the agent changes there. The agent learns of them at
-  its start, not from `AGENTS.md`, which lies in git
+  write (a project, a further folder to change, a course's folder in
+  `~/hermes`), because an agent could have put it there. kingo-pod looks at
+  the project's further folders again at each start, and leaves out one that
+  is a link by then. Two cases stay open. kingo-pod follows a link that an
+  agent left in a folder that kingo-pod no longer knows as one that agents
+  write: one given with `--write` for one start, or a project taken off the
+  list. And between kingo-pod's last look and nono, which opens the folder a
+  moment later, an agent that runs in another project could still swap it.
+  kingo-pod commits only the project, so it keeps no copy of what the agent
+  changes there. The agent learns of them at its start, not from
+  `AGENTS.md`, which lies in git
 - the model, through nono's proxy, which adds the key on the way out: the
   project's OpenRouter key (GLM), or for Claude Code its Anthropic key
   (Claude's models, `api.anthropic.com`). Both go out as
@@ -705,8 +711,8 @@ the search.)
   one. `kp projects search add` refuses a link in a project too, on any
   step of the way to the folder: an agent may have put it there for the
   student to add. A further folder that a project's agents may change
-  (`kp projects folders`) counts like a project here, and so does
-  `~/hermes`, where Hermes works. Whether a folder
+  (`kp projects`, then Folders) counts like a project here, and so does
+  a course's folder in `~/hermes`, where Hermes works. Whether a folder
   lies in a project, kingo-pod asks the folders themselves, not how
   their paths are written: a Mac takes `~/projects/Practice` for
   `~/projects/practice`.

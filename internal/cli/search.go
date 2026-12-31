@@ -280,6 +280,8 @@ func (a *App) searchFoldersReady(p *project.Project, folders []search.Folder, st
 		case err == nil:
 		case strict && errors.Is(err, errCloud):
 			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w. Give them a folder outside the cloud: kp projects search add <folder>", a.short(f.Dir), err)
+		case strict && errors.Is(err, search.ErrLink):
+			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w. %s", a.short(f.Dir), err, byItsOwnPath)
 		case strict:
 			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w", a.short(f.Dir), err)
 		default:
@@ -304,26 +306,11 @@ func (a *App) searchLeftOut(p *project.Project, f search.Folder, why string) str
 // reads (folder.CheckRead), and may not hold the project. What the rules
 // warn of in a cloud folder, sessions that break, does not happen in a
 // folder of documents; but on a Mac, macOS lets Podman open none
-// (apps.searchStart). A link in a
-// project of l on the way to it is refused (search.LinkIn): an agent may
-// have put it there, for the student to add. And the rules must have
-// opened the folder that walk ended at, or the way changed in between.
+// (apps.searchStart).
 func (a *App) searchFolder(l *project.List, p *project.Project, want string) (search.Folder, error) {
-	env := a.folderEnv(a.cwd())
-	full, err := folder.Full(want, env)
+	res, err := a.typedFolder(l, want, folder.CheckRead)
 	if err != nil {
 		return search.Folder{}, err
-	}
-	link, end := search.LinkIn(full, a.agentsWrite(l))
-	if link != "" {
-		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(link), search.ErrLink)
-	}
-	res, err := folder.CheckRead(want, env)
-	if err != nil {
-		return search.Folder{}, err
-	}
-	if res.Dir != end {
-		return search.Folder{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
 	}
 	if a.inCloud(res.Dir) {
 		to := "a folder outside the cloud, then add that one"
@@ -539,17 +526,15 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 
 // agentsWrite are the folders that agents write: that of each project of
 // l, each further folder that a project's agents may change (kp projects
-// folders), and ~/hermes, where the Hermes of each course and project
-// works (part V), also that of a project that is gone, and where the
-// student moved one to and left a link. An agent can put a link in them.
+// folders), and each folder in ~/hermes, where the Hermes of a course or a
+// project works (part V), also of one that is gone. An agent can put a link
+// in them. In ~/hermes itself only the student can: such a link leads to
+// where they moved a Hermes folder, and Hermes works there.
 func (a *App) agentsWrite(l *project.List) []string {
+	var out []string
 	hermes := a.Places.Hermes("")
-	out := []string{hermes}
 	entries, _ := os.ReadDir(hermes)
 	for _, e := range entries {
-		if e.Type()&os.ModeSymlink == 0 {
-			continue
-		}
 		if real, err := filepath.EvalSymlinks(filepath.Join(hermes, e.Name())); err == nil {
 			out = append(out, real)
 		}

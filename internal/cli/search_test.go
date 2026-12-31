@@ -321,7 +321,7 @@ func TestProjectsSearch(t *testing.T) {
 	// give the agents the folder it leads to
 	for _, want := range []string{"~/projects/practice/documents", "~/projects/practice/documents/2026"} {
 		if r := l.run("", "projects", "search", "add", want, dir); r.code == 0 ||
-			!strings.Contains(r.err, "the agents cannot search ~/projects/practice/documents: it is a link, or lies behind one, and kingo-pod follows no link here") {
+			!strings.Contains(r.err, "the agents cannot use ~/projects/practice/documents: it is a link, or lies behind one, and kingo-pod follows no link here") {
 			t.Errorf("add %s, a link in the project: %d %q", want, r.code, r.err)
 		}
 	}
@@ -700,7 +700,7 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r := l.run("", "projects", "search", "add", "~/shared/link", dir); r.code == 0 ||
-		!strings.Contains(r.err, "the agents cannot search ~/shared/link: it is a link, or lies behind one") {
+		!strings.Contains(r.err, "the agents cannot use ~/shared/link: it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder. Give the path of the folder itself, without the link") {
 		t.Errorf("a link in a folder that the agents change: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "search", "add", "~/shared/papers", dir); r.code != 0 {
@@ -738,7 +738,7 @@ func TestSearchInHermesFolder(t *testing.T) {
 	f := serveSearch(t)
 	l.podman = f
 	if r := l.run("", "projects", "search", "add", "~/hermes/ai-mba/link", dir); r.code == 0 ||
-		!strings.Contains(r.err, "the agents cannot search ~/hermes/ai-mba/link: it is a link, or lies behind one") {
+		!strings.Contains(r.err, "the agents cannot use ~/hermes/ai-mba/link: it is a link, or lies behind one") {
 		t.Errorf("a link in Hermes' folder: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "search", "add", "~/hermes/ai-mba/reports", dir); r.code != 0 {
@@ -748,8 +748,8 @@ func TestSearchInHermesFolder(t *testing.T) {
 		t.Fatalf("kpc: %d %q", r.code, r.err)
 	}
 	if !slices.ContainsFunc(f.calls, func(c []string) bool {
-		return c[0] == "run" && slices.Contains(c, "--rm") && slices.Contains(c, filepath.Dir(hermes)+":/projects/0:ro") &&
-			slices.Equal(asked(c), []string{"/projects/0", "ai-mba/reports", "/projects/0", "."})
+		return c[0] == "run" && slices.Contains(c, "--rm") && slices.Contains(c, hermes+":/projects/0:ro") &&
+			slices.Equal(asked(c), []string{"/projects/0", "reports", "/projects/0", "."})
 	}) {
 		t.Errorf("no look at a folder in Hermes' folder: %v", f.calls)
 	}
