@@ -9,15 +9,14 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
-	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 // More folders for a project (plan of step 3, part 3g): kept with the
 // project (kingo projects, then Folders) or for one start (kc --read
 // <folder>, --write <folder>, as in kingo 1.4). The rules are those of a
 // project's folder (folder.Check; only to read: folder.CheckRead), and
-// more: not in the project, the project not in it, no other kingo project
-// to write in, and no link that an agent could have made (typedFolder).
+// more: not in the project, the project not in it, and no other kingo
+// project to write in.
 
 // noCopy is what kingo says of a folder the agent may change.
 const noCopy = "kingo-pod keeps no copy of this folder, because its commits and undo reach only the project"
@@ -139,38 +138,6 @@ func nonoWord(w string) string {
 	return `"` + r.Replace(w) + `"`
 }
 
-// byItsOwnPath is the advice for a link in a path that the student typed.
-const byItsOwnPath = "Give the path of the folder itself, without the link"
-
-// errSwapped: a folder that a project has is a link now, or lies behind
-// one. kp kept it with the links resolved, so the link is new.
-var errSwapped = errors.New("it is a link now, or lies behind one. When you gave it to the project it was none, so an agent may have put the link there to reach another folder")
-
-// typedFolder opens the folder want, as the student typed it, by the rules
-// check. It refuses a link on the way that lies in a folder that agents
-// write (search.LinkIn): an agent may have put it there, for the student to
-// give. And check must have opened the folder that walk ended at, or the
-// way changed in between.
-func (a *App) typedFolder(l *project.List, want string, check func(string, folder.Env) (folder.Result, error)) (folder.Result, error) {
-	env := a.folderEnv(a.cwd())
-	full, err := folder.Full(want, env)
-	if err != nil {
-		return folder.Result{}, err
-	}
-	link, end := search.LinkIn(full, a.agentsWrite(l))
-	if link != "" {
-		return folder.Result{}, fmt.Errorf("the agents cannot use %s: %w. %s", a.short(link), search.ErrLink, byItsOwnPath)
-	}
-	res, err := check(want, env)
-	if err != nil {
-		return folder.Result{}, err
-	}
-	if res.Dir != end {
-		return folder.Result{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
-	}
-	return res, nil
-}
-
 // moreFolder checks a folder for p: write says the agent may change it.
 // It returns the folder, full and with links resolved.
 func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
@@ -178,7 +145,7 @@ func (a *App) moreFolder(l *project.List, p *project.Project, want string, write
 	if write {
 		check = folder.Check
 	}
-	res, err := a.typedFolder(l, want, check)
+	res, err := check(want, a.folderEnv(l))
 	if err != nil {
 		return "", err
 	}
@@ -207,18 +174,18 @@ func (a *App) moreFolder(l *project.List, p *project.Project, want string, write
 // is a link now, or no longer passes the rules, kc leaves out and says so.
 func (a *App) startFolders(l *project.List, p *project.Project, read, write []string) (r, w []string, err error) {
 	for _, f := range p.Folders {
-		dir, err := a.moreFolder(l, p, f.Dir, f.Write)
-		if errors.Is(err, search.ErrLink) || err == nil && dir != f.Dir {
-			err = errSwapped
+		err := folder.Still(f.Dir)
+		if !errors.Is(err, folder.ErrLink) {
+			_, err = a.moreFolder(l, p, f.Dir, f.Write)
 		}
 		if err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod leaves out %s. %s. To take it off the list, run kp projects and choose %s, then Give its agents more folders.\n", a.short(f.Dir), upper(err.Error()), p.Name)
 			continue
 		}
 		if f.Write {
-			w = append(w, dir)
+			w = append(w, f.Dir)
 		} else {
-			r = append(r, dir)
+			r = append(r, f.Dir)
 		}
 	}
 	for _, want := range read {

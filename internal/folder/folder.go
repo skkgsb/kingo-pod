@@ -8,9 +8,12 @@
 package folder
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +23,9 @@ type Env struct {
 	Cwd     string   // where kingo was started, for relative folders
 	Path    []string // the folders of PATH
 	Private []string // kingo's and nono's own folders (keys, settings, agents' logins and temp files)
+	// AgentsWrite are the folders that agents write, with links resolved: a
+	// link in one of them is refused (walk)
+	AgentsWrite []string
 }
 
 // Result is a folder the agent may use.
@@ -81,13 +87,12 @@ func check(want string, env Env, write bool) (Result, error) {
 	if isWindows(want) {
 		return Result{}, fmt.Errorf("%s is a Windows folder. kingo-pod takes a folder in Linux, for example %s, because the sandbox is tested there. "+inFileExplorer, want, ex)
 	}
-	fi, err := os.Stat(want)
-	if err != nil || !fi.IsDir() {
-		return Result{}, fmt.Errorf("there is no folder %s", want)
+	link, dir := walk(want, env.AgentsWrite)
+	if link != "" {
+		return Result{}, fmt.Errorf("%s is a link, and kingo-pod follows no link in a folder where agents work: an agent could have put it there to reach another folder. If you made the link yourself, give the path of the folder it leads to", link)
 	}
-	dir, err := filepath.EvalSymlinks(want)
-	if err != nil {
-		return Result{}, fmt.Errorf("kingo-pod cannot open the folder %s", want)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return Result{}, fmt.Errorf("there is no folder %s", want)
 	}
 	if isWindows(dir) {
 		return Result{}, fmt.Errorf("%s is a Windows folder (%s). kingo-pod takes a folder in Linux, because the sandbox is tested there. "+inFileExplorer, want, dir)
@@ -135,6 +140,67 @@ func check(want string, env Env, write bool) (Result, error) {
 }
 
 func isWindows(p string) bool { return p == "/mnt" || strings.HasPrefix(p, "/mnt/") }
+
+// walk opens the full path as the system does, one step at a time. link is
+// the first link on the way that lies in one of write, the folders that
+// agents write: an agent may have put it there, for the student to give.
+// Without one, end is the folder the path leads to, with no link left in
+// its path. A link elsewhere is followed (a cloud folder in the home folder
+// is often one), one step of its own path at a time, since it may lead to a
+// link in one of write; ".." is taken from where the way is by then. Both
+// are "" when a step is missing.
+func walk(path string, write []string) (link, end string) {
+	at, rest := string(filepath.Separator), steps(path)
+	for links := 0; len(rest) > 0; {
+		name := rest[0]
+		rest = rest[1:]
+		if name == ".." {
+			at = filepath.Dir(at)
+			continue
+		}
+		next := filepath.Join(at, name)
+		fi, err := os.Lstat(next)
+		if err != nil {
+			return "", ""
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			at = next
+			continue
+		}
+		if slices.ContainsFunc(write, func(top string) bool { return Within(at, top) }) {
+			return next, ""
+		}
+		target, err := os.Readlink(next)
+		if links++; err != nil || links > 40 { // as the system: a link that leads to itself
+			return "", ""
+		}
+		if filepath.IsAbs(target) {
+			at = string(filepath.Separator)
+		}
+		rest = append(steps(target), rest...)
+	}
+	return "", at
+}
+
+// steps are the steps of a path, without the empty ones and ".".
+func steps(path string) []string {
+	return slices.DeleteFunc(strings.Split(filepath.ToSlash(path), "/"), func(s string) bool { return s == "" || s == "." })
+}
+
+// ErrLink is the error for a folder that kingo-pod keeps, and that is a link
+// by now or lies behind one. It does not advise to give the folder behind
+// the link: that is what an agent that swapped the folder wants.
+var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder")
+
+// Still returns nil when dir, which was kept with its links resolved (Check,
+// CheckRead), still leads to itself, and ErrLink when it leads elsewhere.
+func Still(dir string) error {
+	real, err := filepath.EvalSymlinks(dir)
+	if err == nil && real != dir {
+		return ErrLink
+	}
+	return err
+}
 
 // below reports whether p is top or inside top, and the path from top to
 // p. Where the paths do not say so, the folders themselves are asked: a

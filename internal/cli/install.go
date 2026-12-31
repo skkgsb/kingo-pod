@@ -438,7 +438,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 			where = v
 		}
 	}
-	res, err := a.newFolder(a.full(where), where)
+	res, err := a.newFolder(l, a.full(where), where)
 	if err != nil {
 		return nil, err
 	}

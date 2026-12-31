@@ -45,19 +45,10 @@ locks on this page may not hold; NF1 and NF2 show two of them
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
-  project's folder, plus: not in the project, the project not in it, no
-  other kingo-pod project to write in, and no link in a folder that agents
-  write (a project, a further folder to change, a course's folder in
-  `~/hermes`), because an agent could have put it there. kingo-pod looks at
-  the project's further folders again at each start, and leaves out one that
-  is a link by then. Two cases stay open. kingo-pod follows a link that an
-  agent left in a folder that kingo-pod no longer knows as one that agents
-  write: one given with `--write` for one start, or a project taken off the
-  list. And between kingo-pod's last look and nono, which opens the folder a
-  moment later, an agent that runs in another project could still swap it.
-  kingo-pod commits only the project, so it keeps no copy of what the agent
-  changes there. The agent learns of them at its start, not from
-  `AGENTS.md`, which lies in git
+  project's folder, plus: not in the project, the project not in it, and no
+  other kingo-pod project to write in. kingo-pod commits only the project,
+  so it keeps no copy of what the agent changes there. The agent learns of
+  them at its start, not from `AGENTS.md`, which lies in git
 - the model, through nono's proxy, which adds the key on the way out: the
   project's OpenRouter key (GLM), or for Claude Code its Anthropic key
   (Claude's models, `api.anthropic.com`). Both go out as
@@ -315,6 +306,21 @@ and put links there too. So kingo-pod:
 - never reads one of its own files through a link. Where it writes a file
   or makes a folder and finds a link, it replaces the link and says so
   ("AGENTS.md was a link …"); what the link pointed to stays untouched
+- follows no link to a folder when the link lies in a folder that agents
+  write: a project, a further folder to change, or a course's folder in
+  `~/hermes`. An agent could have put it there to reach another folder. This
+  holds for a folder that the student types, for the project that kingo-pod
+  opens or whose apps it starts, for further folders, and for folders with
+  documents. A further folder or a folder with documents that the project
+  has, and that is a link by now, is left out wherever it lies. kingo-pod
+  looks at the folders once more right before the agent starts. Two cases
+  stay open. It follows a link that an agent left in a folder that kingo-pod
+  no longer knows as one that agents write: one given for one start
+  (`--write`, or a flag of `--nono`), or a project taken off the list. And
+  between that last look and nono, which opens the folder a moment later, an
+  agent of another project could still swap it. Whether a folder lies in
+  another, kingo-pod asks the folders themselves, not how their paths are
+  written: a Mac takes `~/projects/Practice` for `~/projects/practice`
 - commits through `os.Root` too. It ignores `.git/commondir`, and it does not
   commit when `.git` is a file or a link (a worktree or a submodule of git)
 - keeps its own `.gitignore` lines, and those of the project's course
@@ -702,20 +708,12 @@ the search.)
   pi by kingo-pod's extension; OpenCode asks for no MCP tool, and gets
   the two as tools of their own, not through its Code Mode. An app's MCP
   server asks as before.
-- kingo-pod follows no link to a folder with documents. An agent can
-  write in its project, so it could put a link in the place of
-  `documents` that leads to a folder outside, and the search would then
-  read that folder for it. kingo-pod looks at each step of the path before
-  each start, leaves out a folder that is a link or lies behind one, and
-  says so. For a folder outside the project, the path must be the real
-  one. `kp projects search add` refuses a link in a project too, on any
-  step of the way to the folder: an agent may have put it there for the
-  student to add. A further folder that a project's agents may change
-  (`kp projects`, then Folders) counts like a project here, and so does
-  a course's folder in `~/hermes`, where Hermes works. Whether a folder
-  lies in a project, kingo-pod asks the folders themselves, not how
-  their paths are written: a Mac takes `~/projects/Practice` for
-  `~/projects/practice`.
+- kingo-pod follows no link to a folder with documents (see "kingo-pod
+  itself, outside the sandbox"). An agent can write in its project, so it
+  could put a link in the place of `documents` that leads to a folder
+  outside, and the search would then read that folder for it. kingo-pod
+  looks at each step of the path before each start, leaves out a folder
+  that is a link or lies behind one, and says so.
 - Podman follows a link when it mounts a folder, a moment after
   kingo-pod looked at the path. An agent that runs in the project at that
   moment could put its link there just then and take it away again
@@ -761,25 +759,21 @@ the search.)
   moment before: the answer is 401. kingo-pod removes the container, and
   nothing of that folder is found. After `kp down`, the list is away
   again at the moment Podman starts the stopped container.
-- What stays open: every project with the search shares one container, so
-  a flaw in the search's server could show one project's documents to the
-  agent of another. The look after each start covers the folders in a
-  project, in a further folder that a project's agents may change and in
-  `~/hermes`; a folder elsewhere that an agent may write for one start
-  (`--write`, or the open laptop) is not looked at this way, and
-  `search add` follows a link there. The same goes for the folder of a
-  project that the student took off kingo-pod's list, with the links its
-  agents left in it. The CI
-  tries the look under Linux only, as GitHub's Mac runners have no
-  Podman; on a Mac the look was tried by hand, without kingo-pod
-  (31 Dec 2026): the same folder got the same number in both containers,
-  and a link at the mount gave another. Podman's machine there sees a
-  change to a folder a moment late. That cannot make the two agree: the
-  container's number is that of the folder it holds, and the look names
-  only a folder that lay at that place in the project. But a folder
-  that was renamed a moment before may fail the look once. And the
-  documents in `documents` are files of the project: kingo-pod commits
-  them and keeps them in its backups, with its limits for large files.
+- What stays open: every project with the search shares one container,
+  so a flaw in the search's server could show one project's documents to
+  the agent of another. The look after each start covers the folders in
+  a folder that agents write, as far as kingo-pod knows it (see
+  "kingo-pod itself, outside the sandbox"). The CI tries the look under
+  Linux only, as GitHub's Mac runners have no Podman; on a Mac the look
+  was tried by hand, without kingo-pod (31 Dec 2026): the same folder
+  got the same number in both containers, and a link at the mount gave
+  another. Podman's machine there sees a change to a folder a moment
+  late. That cannot make the two agree: the container's number is that
+  of the folder it holds, and the look names only a folder that lay at
+  that place in the project. But a folder that was renamed a moment
+  before may fail the look once. And the documents in `documents` are
+  files of the project: kingo-pod commits them and keeps them in its
+  backups, with its limits for large files.
 
 ## A project's browser: Playwright's MCP server
 

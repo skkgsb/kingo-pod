@@ -293,15 +293,41 @@ func (a *App) writeUsed(ids []string) {
 	fsx.WriteFile(a.lastFile(), []byte(strings.Join(ids, "\n")+"\n"), 0o600, 0o700)
 }
 
-// folderEnv is what the folder rules look at.
-func (a *App) folderEnv(cwd string) folder.Env {
+// folderEnv is what the folder rules look at; l are the projects.
+func (a *App) folderEnv(l *project.List) folder.Env {
 	return folder.Env{
-		Home: a.Places.Home, Cwd: cwd, Path: filepath.SplitList(a.Getenv("PATH")),
+		Home: a.Places.Home, Cwd: a.cwd(), Path: filepath.SplitList(a.Getenv("PATH")), AgentsWrite: a.agentsWrite(l),
 		Private: []string{
 			a.Places.Config, a.Places.Share, a.Places.State, a.Places.Cache,
 			filepath.Join(a.Places.Home, ".config", "nono"), filepath.Join(a.Places.Home, ".local", "state", "nono"),
 		},
 	}
+}
+
+// agentsWrite are the folders that agents write: that of each project of
+// l, each further folder that a project's agents may change (kp projects,
+// then Folders), and each folder in ~/hermes, where the Hermes of a course
+// or a project works (part V), also of one that is gone. An agent can put a
+// link in them. In ~/hermes itself only the student can: such a link leads
+// to where they moved a Hermes folder, and Hermes works there.
+func (a *App) agentsWrite(l *project.List) []string {
+	var out []string
+	hermes := a.Places.Hermes("")
+	entries, _ := os.ReadDir(hermes)
+	for _, e := range entries {
+		if real, err := filepath.EvalSymlinks(filepath.Join(hermes, e.Name())); err == nil {
+			out = append(out, real)
+		}
+	}
+	for i := range l.Projects {
+		out = append(out, l.Projects[i].Dir)
+		for _, f := range l.Projects[i].Folders {
+			if f.Write {
+				out = append(out, f.Dir)
+			}
+		}
+	}
+	return out
 }
 
 func (a *App) cwd() string {
@@ -359,7 +385,7 @@ func (a *App) projectFor(want string) (*project.Project, *project.List, error) {
 		return nil, nil, err
 	}
 	cwd := a.cwd()
-	env := a.folderEnv(cwd)
+	env := a.folderEnv(l)
 	open := func(p *project.Project) (*project.Project, *project.List, error) {
 		res, err := folder.Check(p.Dir, env)
 		if err != nil {
@@ -700,7 +726,7 @@ func (a *App) makePlayground(l *project.List) (*project.Project, error) {
 // projectAt is the project of the folder want: the one that holds it,
 // else a new one, which np describes; made says which.
 func (a *App) projectAt(l *project.List, want string, np projectToMake) (p *project.Project, made bool, err error) {
-	res, err := a.newFolder(a.full(want), want)
+	res, err := a.newFolder(l, a.full(want), want)
 	if err != nil {
 		return nil, false, err
 	}
@@ -868,12 +894,12 @@ func makeDirs(dir string) ([]string, error) {
 // newFolder makes the folder full, if it is missing, and checks it for a
 // project (folder.Check). What it made for a folder that does not do, it
 // removes again. shown is the folder as the student named it.
-func (a *App) newFolder(full, shown string) (folder.Result, error) {
+func (a *App) newFolder(l *project.List, full, shown string) (folder.Result, error) {
 	made, err := makeDirs(full)
 	if err != nil {
 		return folder.Result{}, fmt.Errorf("kingo-pod could not make the folder %s: %w", shown, err)
 	}
-	res, err := folder.Check(full, a.folderEnv(a.cwd()))
+	res, err := folder.Check(full, a.folderEnv(l))
 	if err != nil {
 		for i := len(made) - 1; i >= 0; i-- {
 			os.Remove(made[i]) // only what kingo made, and only when empty

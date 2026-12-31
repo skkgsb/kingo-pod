@@ -108,59 +108,6 @@ func Keep(project, dir string) (string, error) {
 	return rel, nil
 }
 
-// ErrLink is the error of Real for a folder that is a link, or lies behind
-// one. It gives no advice to take the folder behind the link: where the
-// student gave a folder, and it is a link now, that is what the agent that
-// swapped it wants.
-var ErrLink = errors.New("it is a link, or lies behind one, and kingo-pod follows no link here: an agent could have put it there to reach another folder")
-
-// LinkIn walks the full path as the system opens it, one step at a time
-// (folder.Full gives the path that kingo-pod's rules open). link is the
-// first link on the way that lies in one of write, the folders that agents
-// write: an agent may have put it there for the student to add. Without one, end is the folder the path leads to, with
-// no link left in its path: a link outside of them is followed (a
-// cloud folder in the home folder is often one), one step of its own path
-// at a time, since it may lead to a link in one of them; ".." is taken from
-// where the way is by then. Both are "" when a step is missing.
-func LinkIn(path string, write []string) (link, end string) {
-	at, rest := string(filepath.Separator), steps(path)
-	for links := 0; len(rest) > 0; {
-		name := rest[0]
-		rest = rest[1:]
-		if name == ".." {
-			at = filepath.Dir(at)
-			continue
-		}
-		next := filepath.Join(at, name)
-		fi, err := os.Lstat(next)
-		if err != nil {
-			return "", "" // not there: the caller's own look says so
-		}
-		if fi.Mode()&fs.ModeSymlink == 0 {
-			at = next
-			continue
-		}
-		// at has no link in its path, so it lies in one of them or not
-		if slices.ContainsFunc(write, func(p string) bool { _, in := folder.Inside(at, p); return in }) {
-			return next, ""
-		}
-		target, err := os.Readlink(next)
-		if links++; err != nil || links > 40 { // as the system: a link that leads to itself
-			return "", ""
-		}
-		if filepath.IsAbs(target) {
-			at = string(filepath.Separator)
-		}
-		rest = append(steps(target), rest...)
-	}
-	return "", at
-}
-
-// steps are the steps of a path, without the empty ones and ".".
-func steps(path string) []string {
-	return slices.DeleteFunc(strings.Split(filepath.ToSlash(path), "/"), func(s string) bool { return s == "" || s == "." })
-}
-
 // ErrGone is the error of Real for a folder that is not there.
 var ErrGone = errors.New("it is gone")
 
@@ -176,14 +123,11 @@ func Real(project string, f Folder, make bool) error {
 		return errors.New("its path has a colon, which Podman cannot mount")
 	}
 	if !f.Inside() {
-		real, err := filepath.EvalSymlinks(f.Dir)
-		switch {
+		switch err := folder.Still(f.Dir); {
 		case errors.Is(err, fs.ErrNotExist):
 			return ErrGone
 		case err != nil:
 			return err
-		case real != f.Dir:
-			return ErrLink
 		}
 		return isDir(os.Stat(f.Dir))
 	}
@@ -206,7 +150,7 @@ func Real(project string, f Folder, make bool) error {
 		case err != nil:
 			return err
 		case fi.Mode()&fs.ModeSymlink != 0:
-			return ErrLink
+			return folder.ErrLink
 		}
 		if err := isDir(fi, nil); err != nil {
 			return err

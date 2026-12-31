@@ -27,6 +27,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
@@ -369,13 +370,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// build makes the plan; OpenCode's server gets a port each time, never
 	// the one before (agent.PortTaken)
 	build := func() (agent.Plan, error) {
-		// the folders of this start once more: startFolders looked at them
-		// before the apps, Touch ID and the downloads
-		for _, dir := range slices.Concat(req.Read, req.Write) {
-			if real, err := filepath.EvalSymlinks(dir); err != nil || real != dir {
-				return agent.Plan{}, fmt.Errorf("the way to %s changed while kingo-pod started the agent. Start it again", a.short(dir))
-			}
-		}
 		if name == "opencode" {
 			// as late as can be: until the server takes it, another
 			// program could
@@ -438,9 +432,23 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		a.commit(p.Dir, project.MsgBefore, c.OutOfGit()...)
 	}
 	saving := a.sessionBackup(ctx, p, c.OutOfGit(), started)
+	// spawn looks at the folders once more: the apps, Touch ID, the
+	// downloads and the commit took their time, and an agent of another
+	// project may have swapped one for a link meanwhile
+	spawn := func() (int, error) {
+		for _, dir := range slices.Concat(req.Read, req.Write) {
+			if folder.Still(dir) != nil {
+				return 0, fmt.Errorf("the way to %s changed while kingo-pod started the agent. Start it again", a.short(dir))
+			}
+		}
+		if _, err := folder.Check(p.Dir, a.folderEnv(l)); err != nil { // not Still: the student may have moved ~/projects and left a link
+			return 0, err
+		}
+		return a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
+	}
 	a.Log.Info("start", "agent", name, "yolo", yolo, "login", login, "nono", sandbox.Names(nonoFlags))
 	began := time.Now()
-	code, err := a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
+	code, err := spawn()
 	if err == nil && code == agent.PortTaken && name == "opencode" {
 		// once more, with another port (Frank, 8 Dec: "Beheben")
 		fmt.Fprintln(a.Err, "  Another program took the port of OpenCode's server just now. kingo-pod starts OpenCode once more, on another port.")
@@ -450,7 +458,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		}
 		if err == nil {
 			began = time.Now()
-			code, err = a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
+			code, err = spawn()
 		}
 	}
 	took := time.Since(began)

@@ -206,9 +206,8 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	_, err = os.Stat(a.Places.SettingsFile())
 	lk.setUp = err == nil
 	cwd := a.cwd()
-	env := a.folderEnv(cwd)
 	if lk.p, lk.why = a.pickOwn(lk.projects, cwd); lk.p != nil {
-		_, lk.openErr = folder.Check(lk.p.Dir, env) // as kc does before it opens it
+		_, lk.openErr = folder.Check(lk.p.Dir, a.folderEnv(lk.projects)) // as kc does before it opens it
 	}
 	here, _ := a.here(lk.projects, cwd)
 	if here != nil && here.Course != "" {

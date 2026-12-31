@@ -94,7 +94,7 @@ func (a *App) makePreview(l *project.List, name, place string) (*project.Project
 	if err := a.previewPlaceFree(place); err != nil {
 		return nil, err
 	}
-	res, err := a.newFolder(place, a.short(place))
+	res, err := a.newFolder(l, place, a.short(place))
 	if err != nil {
 		return nil, err
 	}

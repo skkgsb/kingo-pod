@@ -21,6 +21,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -614,6 +615,13 @@ func (a *App) appsUp(ctx context.Context, want string) error {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	l, err := a.loadProjects()
+	if err != nil {
+		return err
+	}
+	if _, err := folder.Check(c.Dir, a.folderEnv(l)); err != nil { // as kpc does: some apps get the project's folder
 		return err
 	}
 	a.unreadModelsNote(c)

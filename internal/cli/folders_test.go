@@ -197,6 +197,16 @@ func TestProjectFolders(t *testing.T) {
 	}
 }
 
+// link makes a link at at that leads to to.
+func link(t *testing.T, to, at string) {
+	t.Helper()
+	if err := os.Symlink(to, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const isALink = " is a link, and kingo-pod follows no link in a folder where agents work"
+
 // What agents write may hold a link to another folder of the student's: one
 // made before the student names the folder, or one that took the place of a
 // folder they gave a project. No start follows it.
@@ -204,98 +214,135 @@ func TestFolderBehindAnAgentsLink(t *testing.T) {
 	l := newLaptop(t)
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
-	other, private, moved := filepath.Join(l.places.Home, "projects", "other"), filepath.Join(l.places.Home, "private"), filepath.Join(l.places.Home, "moved")
-	if r := l.run("", "projects", "new", other); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	other := newProject(t, l, "other")
+	private, moved, plain := filepath.Join(l.places.Home, "private"), filepath.Join(l.places.Home, "moved"), filepath.Join(l.places.Home, "plain")
 	hermes := l.places.Hermes("ai-mba") // a link of the student's, to where Hermes then writes
-	for _, d := range []string{private, filepath.Join(moved, "reports"), filepath.Join(other, "data"), filepath.Dir(hermes)} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	link := func(to, at string) {
-		t.Helper()
-		if err := os.Symlink(to, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	link(moved, hermes)
-	link(private, filepath.Join(dir, "own"))
-	link(private, filepath.Join(other, "papers"))
-	link(private, filepath.Join(moved, "papers"))
-	const says = "it is a link, or lies behind one"
-	opened := func() bool {
-		return strings.Contains(strings.Join(l.exec, " ")+read(t, profileFile(t, l, "kingo-claude-course-key")), private)
-	}
-
+	mkdirs(t, private, plain, filepath.Join(moved, "reports"), filepath.Join(other, "data"), filepath.Dir(hermes))
+	link(t, moved, hermes)
 	for _, at := range []string{filepath.Join(dir, "own"), filepath.Join(other, "papers"), filepath.Join(moved, "papers")} {
+		link(t, private, at)
 		for _, how := range []string{"--read", "--write"} {
-			if r := l.run("", "kpc", dir, how, at); r.code == 0 || !strings.Contains(r.err, says) {
+			if r := l.run("", "kpc", dir, how, at); r.code == 0 || !strings.Contains(r.err, at+isALink) {
 				t.Errorf("kpc %s %s: %d %q", how, at, r.code, r.err)
 			}
 		}
 	}
-	// a folder that a project has, swapped for a link
+	// folders that a project has, swapped for links; no agent that kp knows
+	// of writes at ~/plain
 	list := projects(t, l)
-	list.Projects[0].Folders = []project.Folder{{Dir: filepath.Join(other, "data")}, {Dir: filepath.Join(moved, "reports"), Write: true}}
+	list.Projects[0].Folders = []project.Folder{{Dir: filepath.Join(other, "data")}, {Dir: filepath.Join(moved, "reports"), Write: true}, {Dir: plain}}
 	if err := list.Save(l.places.ProjectsFile()); err != nil {
 		t.Fatal(err)
 	}
 	if r := l.run("", "kpc", dir); r.code != 0 || strings.Contains(r.err, "leaves out") {
 		t.Fatalf("before: %d %q", r.code, r.err)
 	}
-	for _, at := range []string{filepath.Join(other, "data"), filepath.Join(moved, "reports")} {
-		if err := os.Remove(at); err != nil {
+	for _, f := range list.Projects[0].Folders {
+		if err := os.Remove(f.Dir); err != nil {
 			t.Fatal(err)
 		}
-		link(private, at)
+		link(t, private, f.Dir)
 	}
-	if r := l.run("", "kpc", dir); r.code != 0 || strings.Count(r.err, "It is a link now, or lies behind one. When you gave it to the project it was none") != 2 ||
-		strings.Contains(r.err, "Give the path") || opened() {
-		t.Errorf("swapped: %d %q, opened %v", r.code, r.err, opened())
-	}
-	// also where kp knows of no agent that writes: the project got it
-	// without a link
-	plain := filepath.Join(l.places.Home, "plain")
-	link(private, plain)
-	list = projects(t, l)
-	list.Projects[0].Folders = []project.Folder{{Dir: plain}}
-	if err := list.Save(l.places.ProjectsFile()); err != nil {
-		t.Fatal(err)
-	}
-	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "leaves out ~/plain. It is a link now") || opened() {
-		t.Errorf("swapped elsewhere: %d %q, opened %v", r.code, r.err, opened())
+	r := l.run("", "kpc", dir)
+	given := strings.Join(l.exec, " ") + read(t, profileFile(t, l, "kingo-claude-course-key"))
+	if r.code != 0 || strings.Count(r.err, "It is a link, or lies behind one, and kingo-pod follows no link here") != 3 || strings.Contains(given, private) {
+		t.Errorf("swapped: %d %q, given %q", r.code, r.err, given)
 	}
 }
 
-// An agent of another project swaps the folder while this start waits for
-// the search's container: the start stops.
-func TestFolderSwappedDuringTheStart(t *testing.T) {
+// A project's own folder, and the folder for a new project: also there, an
+// agent of another project may have made the link.
+func TestProjectBehindAnAgentsLink(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
-	dir := practice(t, l)
+	practice(t, l)
 	installed(t, l, "nono", "claude")
-	data, private := filepath.Join(l.places.Home, "data"), filepath.Join(l.places.Home, "private")
-	os.MkdirAll(data, 0o755)
-	os.MkdirAll(private, 0o755)
-	f := serveSearch(t)
-	l.podman = f
-	if r := l.run("", "projects", "search", "on", dir); r.code != 0 {
+	l.podman = &fakePodman{}
+	inner := newProject(t, l, "other/inner")
+	other := newProject(t, l, "other") // around it: its agents write there too
+	private := filepath.Join(l.places.Home, "private")
+	mkdirs(t, private)
+	papers := filepath.Join(other, "papers")
+	link(t, private, papers)
+	for _, line := range [][]string{{"projects", "new", papers}, {"projects", "new", filepath.Join(papers, "new")}, {"kpc", papers}} {
+		if r := l.run("", line...); r.code == 0 || !strings.Contains(r.err, papers+isALink) {
+			t.Errorf("%q: %d %q", line, r.code, r.err)
+		}
+	}
+	if r := l.run("", "kpc", inner); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	serve, swapped := f.onRun, false
-	f.onRun = func(args []string) {
-		if !swapped {
-			swapped = true
-			if err := errors.Join(os.Remove(data), os.Symlink(private, data)); err != nil {
-				t.Error(err)
-			}
-		}
-		serve(args)
+	ownApps(t, l, inner, "n8n")
+	if err := os.Rename(inner, inner+"-away"); err != nil {
+		t.Fatal(err)
 	}
+	link(t, private, inner)
 	l.exec = nil
-	if r := l.run("", "kpc", dir, "--read", data); r.code == 0 || !swapped || len(l.exec) != 0 || !strings.Contains(r.err, "the way to ~/data changed while kingo-pod started the agent. Start it again") {
-		t.Errorf("%d %q, swapped %v, started %q", r.code, r.err, swapped, l.exec)
+	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}} {
+		if r := l.run("", line...); r.code == 0 || !strings.Contains(r.err, inner+isALink) || len(l.exec) != 0 {
+			t.Errorf("swapped, %q: %d %q, started %q", line, r.code, r.err, l.exec)
+		}
+	}
+	if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
+		t.Errorf("kingo-pod wrote to the folder behind the link: %v %v", left, err)
+	}
+}
+
+// The student moved ~/projects and left a link: that one is theirs, and kpc
+// goes on.
+func TestProjectsMovedBehindALink(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	if r := l.run("", "kpc", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	was, now := filepath.Join(l.places.Home, "projects"), filepath.Join(l.places.Home, "work")
+	if err := os.Rename(was, now); err != nil {
+		t.Fatal(err)
+	}
+	link(t, now, was)
+	l.exec = nil
+	if r := l.run("", "kpc"); r.code != 0 || len(l.exec) == 0 {
+		t.Errorf("%d %q", r.code, r.err)
+	}
+}
+
+// An agent of another project swaps a folder of this start, or the project's
+// own, while kingo-pod waits for the search's container: the start stops.
+func TestFolderSwappedDuringTheStart(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		t.Run(fmt.Sprintf("own=%v", own), func(t *testing.T) { // its search's port is free again after it
+			l := newLaptop(t)
+			l.goos = "linux"
+			practice(t, l)
+			installed(t, l, "nono", "claude")
+			inner := newProject(t, l, "other/inner")
+			newProject(t, l, "other") // around it: its agents write there too
+			data, private := filepath.Join(l.places.Home, "data"), filepath.Join(l.places.Home, "private")
+			mkdirs(t, data, private)
+			at, says := data, "the way to ~/data changed while kingo-pod started the agent. Start it again"
+			if own {
+				at, says = inner, inner+isALink
+			}
+			f := serveSearch(t)
+			l.podman = f
+			if r := l.run("", "projects", "search", "on", inner); r.code != 0 {
+				t.Fatal(r.err)
+			}
+			serve, swapped := f.onRun, false
+			f.onRun = func(args []string) {
+				if !swapped {
+					swapped = true
+					if err := errors.Join(os.Rename(at, at+"-away"), os.Symlink(private, at)); err != nil {
+						t.Error(err)
+					}
+				}
+				serve(args)
+			}
+			if r := l.run("", "kpc", inner, "--read", data); r.code == 0 || !swapped || len(l.exec) != 0 || !strings.Contains(r.err, says) {
+				t.Errorf("%s: %d %q, swapped %v, started %q", at, r.code, r.err, swapped, l.exec)
+			}
+		})
 	}
 }
