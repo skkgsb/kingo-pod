@@ -92,7 +92,7 @@ func (a *App) packProject(ctx context.Context, want string) error {
 		return ""
 	}
 	var leaks []string
-	root, err := os.OpenRoot(p.Dir)
+	root, err := snap.Root(p.Dir)
 	if err != nil {
 		return err
 	}

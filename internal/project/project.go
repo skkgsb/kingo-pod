@@ -452,7 +452,8 @@ func (l *List) Remove(id string) {
 	l.Projects = slices.DeleteFunc(l.Projects, func(p Project) bool { return p.ID == id })
 }
 
-func sameFolder(a, b string) bool {
+// SameFolder reports whether the paths a and b lead to the same folder.
+func SameFolder(a, b string) bool {
 	fa, err1 := os.Stat(a)
 	fb, err2 := os.Stat(b)
 	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
@@ -481,7 +482,7 @@ func (l *List) Find(dir, home string) (p *Project, moved bool) {
 		case ReadID(q.Dir) != id:
 			q.Dir = d
 			return q, true
-		case sameFolder(q.Dir, d):
+		case SameFolder(q.Dir, d):
 			if real, err := filepath.EvalSymlinks(q.Dir); err == nil && real == q.Dir {
 				return q, false // d is written with other capitals, on a Mac
 			}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -723,5 +724,29 @@ func TestListSaveClash(t *testing.T) {
 		if tc.clash != errors.Is(err, ErrClash) || !tc.clash && err != nil || tc.clash != bytes.Equal(before, after) {
 			t.Errorf("%s: %v\n%s", name, err, after)
 		}
+	}
+}
+
+// An agent can write AGENTS.md: a pipe or a line without an end there does
+// not hold kingo-pod up.
+func TestReadIDOfWhatIsNone(t *testing.T) {
+	dir := t.TempDir()
+	at := filepath.Join(dir, "AGENTS.md")
+	if err := syscall.Mkfifo(at, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if id := ReadID(dir); id != "" {
+		t.Errorf("a pipe: %q", id)
+	}
+	os.Remove(at)
+	if err := errors.Join(os.WriteFile(at, nil, 0o644), os.Truncate(at, 64<<30)); err != nil { // it takes no room on the disk
+		t.Skip(err)
+	}
+	if id := ReadID(dir); id != "" {
+		t.Errorf("no line: %q", id)
+	}
+	os.WriteFile(at, []byte(Header(NewID())+"\nmore"), 0o644)
+	if ReadID(dir) == "" {
+		t.Error("a project's own")
 	}
 }

@@ -270,9 +270,6 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 		sec, _ := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
 		return a.openURL(fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), apps.OpenPage(app, sec)))
 	case "restart":
-		if err := a.ownFolder(c.Dir); err != nil {
-			return err
-		}
 		return m.Restart(ctx, c, app.Name)
 	case "login":
 		sec, err := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
@@ -343,6 +340,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
+	m.Folder = a.ownFolder
 	m.Needed = a.neededCourses
 	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
@@ -504,8 +502,10 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list; none says what to do when there is none. The list keeps the new
-// folder of a project that moved.
+// list; none says what to do when there is none. A project whose old place
+// is a link to its new one keeps the new one on the list. Without such a
+// link, the folder may be a copy, whose original is away for now: only a
+// start of an agent there moves the project (List.Find).
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
@@ -523,7 +523,9 @@ func (a *App) wantProject(want, none string, pick picker) (*project.List, *proje
 	if p == nil {
 		return nil, nil, errors.New(none)
 	}
-	if !slices.ContainsFunc(before, func(q project.Project) bool { return q.ID == p.ID && q.Dir == p.Dir }) {
+	if slices.ContainsFunc(before, func(q project.Project) bool {
+		return q.ID == p.ID && q.Dir != p.Dir && project.SameFolder(q.Dir, p.Dir)
+	}) {
 		fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
 		if err := a.saveProjects(l); err != nil {
 			return nil, nil, err
@@ -678,12 +680,8 @@ func loginHint(c apps.Course, where string) string {
 }
 
 // upLocked starts c's apps, with a backup before new versions (manager);
-// Up takes the lock of all apps (up and down). Some apps get the project's
-// folder (ownFolder).
+// Up takes the lock of all apps (up and down).
 func (a *App) upLocked(ctx context.Context, m *apps.Manager, c apps.Course) error {
-	if err := a.ownFolder(c.Dir); err != nil {
-		return err
-	}
 	return m.Up(ctx, c)
 }
 

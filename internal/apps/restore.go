@@ -105,7 +105,7 @@ func (m *Manager) Restore(ctx context.Context, c Course, db string, parts ...io.
 		if isApp { // also when the database stayed as it was
 			serr := m.filesForApps(c) // as before each start
 			if serr == nil {
-				_, serr = output(ctx, m.Podman, nil, "start", c.Container(db))
+				serr = m.starting(ctx, c, "start", c.Container(db))
 			}
 			if serr != nil {
 				err = errors.Join(err, serr)

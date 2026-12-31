@@ -336,7 +336,7 @@ func (a *App) agentsWrite(l *project.List) []string {
 	}
 	kept := func(dir, id string) {
 		if errors.Is(folder.Still(dir), folder.ErrLink) {
-			moved[dir] = id
+			moved[dir] = cmp.Or(id, moved[dir]) // it may be another project's further folder too
 		} else {
 			out = append(out, dir)
 		}

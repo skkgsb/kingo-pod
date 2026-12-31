@@ -48,12 +48,16 @@ func Header(id string) string {
 // ReadID is the project ID in the first line of dir/AGENTS.md, or "". An
 // AGENTS.md that is a link has none.
 func ReadID(dir string) string {
-	f, err := os.OpenFile(filepath.Join(dir, "AGENTS.md"), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(filepath.Join(dir, "AGENTS.md"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	line, _ := bufio.NewReader(f).ReadString('\n')
+	// an agent can write it: no pipe to wait for, and no line without an end
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	line, _ := bufio.NewReader(io.LimitReader(f, 1<<10)).ReadString('\n')
 	rest, ok := strings.CutPrefix(line, headerStart)
 	if !ok {
 		return ""

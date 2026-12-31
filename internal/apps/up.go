@@ -63,6 +63,10 @@ type Manager struct {
 	// as the course was (its ports may have been others). nil: Up saves
 	// nothing.
 	BeforeNewVersions func(ctx context.Context, was Course) error
+	// Folder refuses the project's folder of a course (Course.Dir) when it
+	// is not the project's any more: an agent of a project around it may
+	// have put a link there. nil: no check.
+	Folder func(dir string) error
 	// Lock is the file of the lock of all apps (see Hold); "": none.
 	Lock string
 	// YoursLogins says whether a project of the course gives its agents
@@ -270,6 +274,9 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 		return err
 	}
 	defer release()
+	if err := m.look(c); err != nil { // before a long download
+		return err
+	}
 	if err := m.Ready(ctx, c); err != nil {
 		return err
 	}
@@ -400,7 +407,7 @@ func (m *Manager) Up(ctx context.Context, c Course) error {
 			// PostgreSQL started again, or one stopUsers could not stop):
 			// n8n then said "Database is not ready!" for minutes, while its
 			// readiness said 200 (CI run 47006015644)
-			if _, err := output(ctx, m.Podman, nil, "restart", "-t", a.wait(), c.Container(a.Name)); err != nil {
+			if err := m.starting(ctx, c, "restart", "-t", a.wait(), c.Container(a.Name)); err != nil {
 				return fmt.Errorf("%s did not restart: %w", a.Label, err)
 			}
 			began[a.Name] = true
@@ -533,6 +540,27 @@ func (m *Manager) setUpApp(ctx context.Context, c Course, a App, sec *Secrets) e
 	return nil
 }
 
+// look asks Folder about c's folder: before kingo-pod writes there, and
+// before Podman mounts it, which follows a link in its path.
+func (m *Manager) look(c Course) error {
+	if m.Folder == nil || c.Dir == "" {
+		return nil
+	}
+	return m.Folder(c.Dir)
+}
+
+// starting runs the Podman command args that starts a container of c
+// (run, start or restart): Podman mounts the project's folder anew each
+// time, so kingo-pod looks at it right before. Every container of a course
+// starts here.
+func (m *Manager) starting(ctx context.Context, c Course, args ...string) error {
+	if err := m.look(c); err != nil {
+		return err
+	}
+	_, err := output(ctx, m.Podman, nil, args...)
+	return err
+}
+
 // filesForApps makes files-for-apps/ in the project a real folder, and
 // each folder of the project an app works in (App.Folders: notebooks/).
 // The agent can write in the project: a link there would hand the apps
@@ -540,6 +568,9 @@ func (m *Manager) setUpApp(ctx context.Context, c Course, a App, sec *Secrets) e
 // follows it when it mounts the folder, at each start of the apps: so
 // before each.
 func (m *Manager) filesForApps(c Course) error {
+	if err := m.look(c); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(c.Dir)
 	if err != nil {
 		return err
@@ -610,8 +641,7 @@ func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, e
 		if now.State == "running" {
 			return false, nil
 		}
-		_, err := output(ctx, m.Podman, nil, "start", name)
-		return true, err
+		return true, m.starting(ctx, c, "start", name)
 	}
 	// the image first: the old container stays while the download fails
 	if ok, err := exists(ctx, m.Podman, "image", img.Ref()); err != nil {
@@ -666,13 +696,13 @@ func (m *Manager) start(ctx context.Context, c Course, a App, img Image, args, e
 		return true, err
 	}
 	run := slices.Concat(args, []string{"--env-file", f.Name(), "--label", labelConfig + "=" + sum, img.Ref()}, command)
-	if _, err = output(ctx, m.Podman, nil, run...); err == nil {
+	if err = m.starting(ctx, c, run...); err == nil {
 		return true, nil
 	}
 	if healed, herr := m.healGhost(ctx, name); herr != nil {
 		return true, herr
 	} else if healed {
-		_, err = output(ctx, m.Podman, nil, run...)
+		err = m.starting(ctx, c, run...)
 	}
 	return true, err
 }
@@ -802,6 +832,9 @@ func (m *Manager) runArgs(c Course, a App, sec Secrets, keepID bool, ips map[str
 // before new versions, BeforeNewVersions). Nothing goes while another
 // course's apps run, as Up would not start this course's.
 func (m *Manager) anew(ctx context.Context, c Course, name string, then func() error) error {
+	if err := m.look(c); err != nil { // before anything goes
+		return err
+	}
 	have, err := containers(ctx, m.Podman)
 	if err != nil {
 		return err
@@ -972,7 +1005,7 @@ func (m *Manager) startAsWere(ctx context.Context, c Course) error {
 		}
 		apps = append(apps, a)
 		if k.State != "running" {
-			if _, err := output(ctx, m.Podman, nil, "start", k.Name); err != nil {
+			if err := m.starting(ctx, c, "start", k.Name); err != nil {
 				return err
 			}
 		}
@@ -1253,7 +1286,7 @@ func (m *Manager) Restart(ctx context.Context, c Course, name string) error {
 	if err := m.filesForApps(c); err != nil {
 		return err
 	}
-	if _, err := output(ctx, m.Podman, nil, "restart", "-t", a.wait(), c.Container(name)); err != nil {
+	if err := m.starting(ctx, c, "restart", "-t", a.wait(), c.Container(name)); err != nil {
 		return err
 	}
 	if name != "postgres" {
@@ -1271,7 +1304,7 @@ func (m *Manager) Restart(ctx context.Context, c Course, name string) error {
 	var on []App
 	for _, b := range c.Apps() {
 		if k := find(have, c.Container(b.Name)); b.DB && k != nil && k.State == "running" {
-			if _, err := output(ctx, m.Podman, nil, "restart", "-t", b.wait(), k.Name); err != nil {
+			if err := m.starting(ctx, c, "restart", "-t", b.wait(), k.Name); err != nil {
 				return err
 			}
 			on = append(on, b)

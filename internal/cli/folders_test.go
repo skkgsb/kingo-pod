@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -294,7 +296,11 @@ func TestProjectBehindAnAgentsLink(t *testing.T) {
 	}
 	l.during, l.podman, l.exec = nil, &fakePodman{}, nil
 	a, _ := l.app()
-	if err := a.upLocked(t.Context(), nil, apps.Course{Dir: inner}); err == nil || !strings.Contains(err.Error(), inner+isALink) {
+	m, err := a.manager("inner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Up(t.Context(), apps.Course{Dir: inner}); err == nil || !strings.Contains(err.Error(), inner+isALink) {
 		t.Errorf("the start of the apps: %v", err)
 	}
 	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}, {"undo", inner}, {"backup", inner}, {"projects", "pack", inner},
@@ -343,6 +349,7 @@ func TestProjectSwappedAtAnyMoment(t *testing.T) {
 		{"load", func(dir, _, file string) []string { return []string{"projects", "load", file, dir} }},
 		{"load without a backup", func(dir, _, file string) []string { return []string{"projects", "load", file, dir} }},
 		{"backup", func(dir, _, _ string) []string { return []string{"backup", dir} }},
+		{"pack", func(dir, _, _ string) []string { return []string{"projects", "pack", dir} }},
 		{"kpc", func(dir, _, _ string) []string { return []string{"kpc", dir} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -398,7 +405,7 @@ func TestProjectSwappedAtAnyMoment(t *testing.T) {
 					}
 					break
 				}
-				if strings.Contains(out.String(), inner+isALink) {
+				if strings.Contains(out.String(), inner+isALink) || strings.Contains(out.String(), "is another folder now") {
 					refused++
 				}
 				_, noCommit := repo.Head()
@@ -409,6 +416,17 @@ func TestProjectSwappedAtAnyMoment(t *testing.T) {
 			}
 			if refused == 0 {
 				t.Error("no swap was refused")
+			}
+			zips, _ := filepath.Glob(filepath.Join(l.places.Home, "Downloads", "*.zip"))
+			for _, at := range zips {
+				z, err := zip.OpenReader(at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if data, err := fs.ReadFile(z, "notes.md"); err != nil || string(data) == "private" {
+					t.Errorf("%s holds a file from behind the link (%v)", at, err)
+				}
+				z.Close()
 			}
 			for _, b := range momentsOf(t, l, inner) {
 				if r, err := b.Open(backup.Files); err == nil {
@@ -468,6 +486,13 @@ func TestProjectMovedBehindALink(t *testing.T) {
 	installed(t, l, "nono", "claude")
 	inner := newProject(t, l, "other/inner")
 	newProject(t, l, "other")
+	// a list changed by hand may hold the folder twice
+	list := projects(t, l)
+	last := &list.Projects[len(list.Projects)-1]
+	last.Folders = append(last.Folders, project.Folder{Dir: inner, Write: true})
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
 	now := filepath.Join(l.places.Home, "work", "inner")
 	moveBehindALink(t, inner, now)
 	if r := l.run("", "kpc", inner); r.code == 0 || !strings.Contains(r.err, inner+isALink) || !strings.Contains(r.err, "give the path of the folder it leads to") {
@@ -486,9 +511,29 @@ func TestProjectMovedBehindALink(t *testing.T) {
 			t.Errorf("%q: %d %q", line, r.code, r.err)
 		}
 	}
-	list := projects(t, l).Projects
-	if len(list) != 3 || !slices.ContainsFunc(list, func(p project.Project) bool { return p.Name == "inner" && p.Dir == now }) {
-		t.Errorf("the projects: %+v", list)
+	all := projects(t, l).Projects
+	if len(all) != 3 || !slices.ContainsFunc(all, func(p project.Project) bool { return p.Name == "inner" && p.Dir == now }) {
+		t.Errorf("the projects: %+v", all)
+	}
+}
+
+// A copy of a project whose original is away for now, such as on a drive:
+// a command there does not make the copy the project for good.
+func TestCopyIsNotTheProject(t *testing.T) {
+	l := newLaptop(t)
+	dir := newProject(t, l, "thesis")
+	copied := filepath.Join(l.places.Home, "copy")
+	if err := errors.Join(os.CopyFS(copied, os.DirFS(dir)), os.Rename(dir, dir+"-away")); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "backup", copied); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if err := os.Rename(dir+"-away", dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := projects(t, l).Projects[0].Dir; got != dir {
+		t.Errorf("the project is in %s", got)
 	}
 }
 
