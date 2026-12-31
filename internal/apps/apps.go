@@ -314,6 +314,27 @@ func Lookup(name string) (App, bool) {
 	return table[i], true
 }
 
+// Mounted reports whether folder, by its path in the project, is one that
+// an app or a variant of one mounts (App.Folders). Such a folder is emptied,
+// never removed: a running app would keep the one that is gone, and not see
+// the new one under its name.
+func Mounted(folder string) bool {
+	has := func(folders []string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(f, folder+":") })
+	}
+	return slices.ContainsFunc(table, func(a App) bool {
+		if has(a.Folders) {
+			return true
+		}
+		for _, v := range a.Variants {
+			if has(v.Folders) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // Image is an app's image: by digest, so that every laptop runs the same.
 type Image struct {
 	Repo   string `toml:"repo"`

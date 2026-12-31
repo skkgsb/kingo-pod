@@ -108,6 +108,34 @@ func TestBack(t *testing.T) {
 	}
 }
 
+// A folder that an app mounts stays the same folder when all its files go:
+// a running n8n or Jupyter would keep the one that was removed, and not see
+// what comes into the new one (code review of 31 Dec 2026).
+func TestBackKeepsTheAppsFolders(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, map[string]string{"a.md": "a"})
+	open, since := packed(t, dir), time.Now()
+	time.Sleep(10 * time.Millisecond)
+	put(t, dir, map[string]string{"files-for-apps/ws1/sales.csv": "1", "notebooks/week-1.ipynb": "{}", "src/app.py": "1"})
+	folders := map[string]fs.FileInfo{}
+	for _, f := range []string{"files-for-apps", "notebooks"} {
+		folders[f], _ = os.Stat(filepath.Join(dir, f))
+	}
+	if changed, err := Back(dir, open, since); err != nil || len(changed) != 3 {
+		t.Fatalf("changed %v: %v", changed, err)
+	}
+	for f, was := range folders {
+		if is, err := os.Stat(filepath.Join(dir, f)); err != nil || !os.SameFile(was, is) {
+			t.Errorf("%s is another folder now: %v", f, err)
+		}
+	}
+	for _, f := range []string{"files-for-apps/ws1", "src"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the empty folder %s stayed: %v", f, err)
+		}
+	}
+}
+
 // A link the agent put where the copy has a folder leads nowhere: the
 // folder comes back as a folder, and what the link pointed to stays as it
 // is.
