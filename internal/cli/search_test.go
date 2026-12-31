@@ -724,6 +724,56 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 // kp uninstall with keys and data promises that what the search noted of
 // the documents goes. While Podman's machine stands still it cannot, and
 // kp says so, with the line that deletes it.
+// A folder with documents in the cloud (part C): a Mac may know a file and
+// not have it, and a container cannot read such a file. kp says so when the
+// folder is added, by the link in the home folder too, and kp status counts
+// them. Under Linux the files are there.
+func TestSearchOfACloudFolder(t *testing.T) {
+	const keep = "To keep a cloud folder on your Mac, right-click it in Finder and choose Always Keep on This Device (OneDrive) or Keep Downloaded (iCloud Drive)"
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	f := serveSearch(t)
+	l.podman = f
+	drive := filepath.Join(l.places.Home, "Library", "CloudStorage", "OneDrive-School")
+	chair := filepath.Join(drive, "Chair (교수)")
+	os.MkdirAll(chair, 0o755)
+	os.MkdirAll(filepath.Join(drive, "Office"), 0o755)
+	if err := os.Symlink(drive, filepath.Join(l.places.Home, "OneDrive")); err != nil {
+		t.Fatal(err)
+	}
+	r := l.run("", "projects", "search", "add", "~/OneDrive/Office", dir)
+	if r.code != 0 || strings.Contains(r.out+r.err, "cloud") {
+		t.Errorf("under Linux: %d %q %q", r.code, r.out, r.err)
+	}
+	l.goos = "darwin"
+	r = l.run("", "projects", "search", "add", "~/OneDrive/Chair (교수)", dir)
+	if r.code != 0 || r.err != "" || !strings.HasSuffix(r.out, "/Chair (교수) is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. "+keep+".\n") {
+		t.Errorf("on a Mac: %d %q %q", r.code, r.out, r.err)
+	}
+	if got := projects(t, l).Projects[0].SearchFolders; len(got) != 2 || filepath.Base(got[1]) != "Chair (교수)" || strings.Contains(got[1], "/OneDrive/") {
+		t.Errorf("the folders: %q", got)
+	}
+
+	l.goos = "linux"
+	if r := l.run("", "kpc", dir); r.code != 0 {
+		t.Fatalf("kpc: %d %q", r.code, r.err)
+	}
+	l.cwd = dir
+	f.docs = fmt.Sprintf(`{%q: {"looked": true, "closed": {}, "read": 3, "waiting": 0, "unsupported": {}, "errors": [["a.pdf", "no text"]], "online": ["later/", "b.pdf"], "pages": 9},
+		%q: {"looked": true, "closed": {}, "read": 1, "waiting": 0, "unsupported": {}, "errors": [], "online": [], "pages": 1}}`,
+		search.ID(chair), search.ID(filepath.Join(drive, "Office")))
+	const counts = "4 documents read, 1 with a problem, 2 only online in "
+	if r := l.run("", "status"); !strings.Contains(r.out, counts) || strings.Contains(r.out, "Finder") {
+		t.Errorf("status under Linux: %q %q", r.out, r.err)
+	}
+	l.goos = "darwin"
+	if r := l.run("", "status"); !strings.Contains(r.out, counts) || !strings.Contains(r.out, " · "+keep+"\n") {
+		t.Errorf("status on a Mac: %q %q", r.out, r.err)
+	}
+}
+
 func TestUninstallSaysWhenSearchNotesStay(t *testing.T) {
 	const stays = "! What the document search noted of your documents stays in Podman, whose machine does not run. To delete it: podman machine start && podman rm -f kingo-pod-document-search && podman volume rm kingo-pod-document-search"
 	l := setupLaptop(t)

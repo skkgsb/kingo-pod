@@ -26,6 +26,7 @@ type Env struct {
 type Result struct {
 	Dir     string // the full path, links resolved
 	Warning string // set when the folder lies in a cloud folder
+	Cloud   string // the top of that cloud folder
 }
 
 // inFileExplorer says how a student gets the files of a Windows folder into
@@ -128,6 +129,7 @@ func check(want string, env Env, write bool) (Result, error) {
 			return Result{}, fmt.Errorf("%s is the top of a cloud folder, which holds too much to give to the agent as a whole. Choose a folder inside it, or make one", dir)
 		}
 		if _, in := seen.below(dir, c); in {
+			res.Cloud = c
 			res.Warning = fmt.Sprintf("%s is in a cloud folder (%s). The agent's sessions may break when the cloud syncs them. A folder outside the cloud, like ~/projects, is safer.", dir, c)
 		}
 	}

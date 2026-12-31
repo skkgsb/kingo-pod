@@ -669,6 +669,11 @@ the search.)
   file system it can only read, and gets at most 4 GB of memory. Each
   folder with documents is mounted to read only: the search changes no
   document.
+- In a cloud folder (OneDrive, iCloud Drive), a Mac may know a file and
+  not have its content. The container cannot read such a file and
+  downloads none. `kp status` counts them, and the agent hears which they
+  are. The rights inside a cloud folder do not count here: the agents of a
+  project find every file of its folders that the student's laptop holds.
 - Each project has a token of its own, which the agent sends with every
   request and which opens only the folders of that project. kingo-pod
   derives it from a secret in `~/.config/kingo-pod/search-secret`, which
