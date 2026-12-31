@@ -57,7 +57,14 @@ func ownN8n(t *testing.T) (l *laptop, dir, name string, f *fakePodman) {
 // and AGENTS.md names them.
 func TestOwnAppsRun(t *testing.T) {
 	l, dir, name, f := ownN8n(t)
+	// a project's own Python environment is on in the terminal, as VS Code
+	// does: no agent for that (folder.Check), but the apps start
+	env := filepath.Join(dir, ".venv", "bin")
+	mkdirs(t, env)
+	path := l.env["PATH"]
+	l.env["PATH"] = env + ":/usr/bin"
 	r := l.run("", "up")
+	l.env["PATH"] = path
 	if r.code != 0 || !strings.Contains(r.out, "✓ The apps of thesis are running.") {
 		t.Fatalf("up: %d %s %s", r.code, r.out, r.err)
 	}

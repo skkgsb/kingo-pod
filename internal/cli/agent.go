@@ -441,7 +441,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 				return 0, fmt.Errorf("the way to %s changed while kingo-pod started the agent. Start it again", a.short(dir))
 			}
 		}
-		if _, err := folder.Check(p.Dir, a.folderEnv(l)); err != nil { // not Still: the student may have moved ~/projects and left a link
+		if err := a.ownFolder(p.Dir); err != nil { // not Still: the student may have moved ~/projects and left a link
 			return 0, err
 		}
 		return a.Spawn(plan.Dir, plan.Argv[0], plan.Argv, plan.Env)
@@ -465,7 +465,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if err == nil {
 		a.Log.Info("end", "agent", name, "code", code, "seconds", int(took.Seconds()))
 	}
-	if s.Commits {
+	if s.Commits && err == nil { // else no session ran
 		a.commit(p.Dir, project.MsgAfter, c.OutOfGit()...)
 	}
 	saving.wait(a, "before this session")

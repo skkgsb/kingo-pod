@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/agent"
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
@@ -273,18 +275,87 @@ func TestProjectBehindAnAgentsLink(t *testing.T) {
 		t.Fatal(r.err)
 	}
 	ownApps(t, l, inner, "n8n")
-	if err := os.Rename(inner, inner+"-away"); err != nil {
-		t.Fatal(err)
+	// swapped while the agent works there: no commit after its session
+	l.during = func() {
+		if err := errors.Join(os.Rename(inner, inner+"-away"), os.Symlink(private, inner)); err != nil {
+			t.Error(err)
+		}
 	}
-	link(t, private, inner)
-	l.exec = nil
-	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}} {
+	l.podman = nil
+	if r := l.run("", "kpc", inner); r.code != 0 || !strings.Contains(r.err, "kingo-pod could not commit your files: "+inner+isALink) {
+		t.Errorf("swapped during the session: %d %q", r.code, r.err)
+	}
+	l.during, l.podman, l.exec = nil, &fakePodman{}, nil
+	a, _ := l.app()
+	if err := a.upLocked(t.Context(), nil, apps.Course{Dir: inner}); err == nil || !strings.Contains(err.Error(), inner+isALink) {
+		t.Errorf("the start of the apps: %v", err)
+	}
+	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}, {"undo", inner}, {"backup", inner}, {"projects", "pack", inner}} {
 		if r := l.run("", line...); r.code == 0 || !strings.Contains(r.err, inner+isALink) || len(l.exec) != 0 {
 			t.Errorf("swapped, %q: %d %q, started %q", line, r.code, r.err, l.exec)
 		}
 	}
 	if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
 		t.Errorf("kingo-pod wrote to the folder behind the link: %v %v", left, err)
+	}
+}
+
+// A project whose folder an agent swapped for a link to the home folder:
+// the home folder is not one where agents work for that, or kingo-pod would
+// refuse the student's own links in it.
+func TestProjectSwappedForTheHomeFolder(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	inner := newProject(t, l, "other/inner")
+	newProject(t, l, "other")
+	moveBehindALink(t, filepath.Join(l.places.Home, "projects"), filepath.Join(l.places.Home, "work"))
+	if err := os.Rename(inner, inner+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	link(t, l.places.Home, inner)
+	if r := l.run("", "kpc", dir); r.code != 0 {
+		t.Errorf("%d %q", r.code, r.err)
+	}
+	// where the student moved the projects to, agents work
+	at := filepath.Join(l.places.Home, "work", "other", "papers")
+	link(t, filepath.Join(l.places.Home, "work"), at)
+	if r := l.run("", "kpc", dir, "--read", at); r.code == 0 || !strings.Contains(r.err, at+isALink) {
+		t.Errorf("a link in a project that moved: %d %q", r.code, r.err)
+	}
+}
+
+// moveBehindALink moves a folder as a student does who wants the old path
+// to go on working.
+func moveBehindALink(t *testing.T, was, now string) {
+	t.Helper()
+	mkdirs(t, filepath.Dir(now))
+	if err := os.Rename(was, now); err != nil {
+		t.Fatal(err)
+	}
+	link(t, now, was)
+}
+
+// The student moved a project out of a folder where another project's agents
+// work, and left a link: kingo-pod does not follow it, and finds the project
+// at the path that its message asks for.
+func TestProjectMovedBehindALink(t *testing.T) {
+	l := newLaptop(t)
+	practice(t, l)
+	installed(t, l, "nono", "claude")
+	inner := newProject(t, l, "other/inner")
+	newProject(t, l, "other")
+	now := filepath.Join(l.places.Home, "work", "inner")
+	moveBehindALink(t, inner, now)
+	if r := l.run("", "kpc", inner); r.code == 0 || !strings.Contains(r.err, inner+isALink) || !strings.Contains(r.err, "give the path of the folder it leads to") {
+		t.Errorf("by the old path: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "kpc", now); r.code != 0 || !strings.Contains(r.err, "kingo-pod found the project inner in its new folder, ~/work/inner.") {
+		t.Errorf("by the new one: %d %q", r.code, r.err)
+	}
+	list := projects(t, l).Projects
+	if len(list) != 3 || !slices.ContainsFunc(list, func(p project.Project) bool { return p.Name == "inner" && p.Dir == now }) {
+		t.Errorf("the projects: %+v", list)
 	}
 }
 
@@ -297,11 +368,7 @@ func TestProjectsMovedBehindALink(t *testing.T) {
 	if r := l.run("", "kpc", dir); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	was, now := filepath.Join(l.places.Home, "projects"), filepath.Join(l.places.Home, "work")
-	if err := os.Rename(was, now); err != nil {
-		t.Fatal(err)
-	}
-	link(t, now, was)
+	moveBehindALink(t, filepath.Join(l.places.Home, "projects"), filepath.Join(l.places.Home, "work"))
 	l.exec = nil
 	if r := l.run("", "kpc"); r.code != 0 || len(l.exec) == 0 {
 		t.Errorf("%d %q", r.code, r.err)
@@ -343,6 +410,33 @@ func TestFolderSwappedDuringTheStart(t *testing.T) {
 			if r := l.run("", "kpc", inner, "--read", data); r.code == 0 || !swapped || len(l.exec) != 0 || !strings.Contains(r.err, says) {
 				t.Errorf("%s: %d %q, swapped %v, started %q", at, r.code, r.err, swapped, l.exec)
 			}
+			if left, err := os.ReadDir(private); err != nil || len(left) != 0 {
+				t.Errorf("kingo-pod wrote to the folder behind the link: %v %v", left, err)
+			}
 		})
+	}
+}
+
+// The last look is right before the agent, also when kingo-pod starts
+// OpenCode once more because its port was taken.
+func TestProjectSwappedBeforeTheSecondStart(t *testing.T) {
+	l := newLaptop(t)
+	practice(t, l)
+	installed(t, l, "nono", "opencode")
+	inner := newProject(t, l, "other/inner")
+	newProject(t, l, "other")
+	private := filepath.Join(l.places.Home, "private")
+	mkdirs(t, private)
+	starts := 0
+	l.exitCode = agent.PortTaken
+	l.during = func() {
+		if starts++; starts == 1 {
+			if err := errors.Join(os.Rename(inner, inner+"-away"), os.Symlink(private, inner)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	if r := l.run("", "kpo", inner); r.code == 0 || starts != 1 || !strings.Contains(r.err, "the sandbox did not start: "+inner+isALink) {
+		t.Errorf("%d %q, %d starts", r.code, r.err, starts)
 	}
 }

@@ -89,7 +89,7 @@ func check(want string, env Env, write bool) (Result, error) {
 	}
 	link, dir := walk(want, env.AgentsWrite)
 	if link != "" {
-		return Result{}, fmt.Errorf("%s is a link, and kingo-pod follows no link in a folder where agents work: an agent could have put it there to reach another folder. If you made the link yourself, give the path of the folder it leads to", link)
+		return Result{}, agentsLink(link)
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return Result{}, fmt.Errorf("there is no folder %s", want)
@@ -140,6 +140,19 @@ func check(want string, env Env, write bool) (Result, error) {
 }
 
 func isWindows(p string) bool { return p == "/mnt" || strings.HasPrefix(p, "/mnt/") }
+
+func agentsLink(link string) error {
+	return fmt.Errorf("%s is a link, and kingo-pod follows no link in a folder where agents work: an agent could have put it there to reach another folder. If you made the link yourself, give the path of the folder it leads to", link)
+}
+
+// NoAgentsLink is the rule for links alone (walk), for a folder that
+// kingo-pod itself or an app opens: the full path dir may be missing.
+func NoAgentsLink(dir string, write []string) error {
+	if link, _ := walk(dir, write); link != "" {
+		return agentsLink(link)
+	}
+	return nil
+}
 
 // walk opens the full path as the system does, one step at a time. link is
 // the first link on the way that lies in one of write, the folders that

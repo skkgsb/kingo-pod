@@ -678,6 +678,9 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 // them the version of the course: the next start brings the newest
 // notebooks again (project.Undone).
 func (a *App) restoreFiles(u *undoing, b backup.About) error {
+	if err := a.ownFolder(u.p.Dir); err != nil {
+		return err
+	}
 	if _, err := project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...); err != nil {
 		return err
 	}

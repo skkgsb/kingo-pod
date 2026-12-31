@@ -21,7 +21,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
-	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -502,7 +501,8 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list; none says what to do when there is none.
+// list, with a folder that no agent swapped (ownFolder); none says what to
+// do when there is none.
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
@@ -510,13 +510,16 @@ func (a *App) wantProject(want, none string, pick picker) (*project.List, *proje
 	}
 	if want != "" {
 		if p := a.findProject(l, want); p != nil {
-			return l, p, nil
+			return l, p, a.ownFolder(p.Dir)
 		}
 		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 	}
 	p, err := pick(l, a.cwd())
-	if err != nil || p != nil {
+	if err != nil {
 		return l, p, err
+	}
+	if p != nil {
+		return l, p, a.ownFolder(p.Dir)
 	}
 	return nil, nil, errors.New(none)
 }
@@ -617,13 +620,6 @@ func (a *App) appsUp(ctx context.Context, want string) error {
 	if err != nil {
 		return err
 	}
-	l, err := a.loadProjects()
-	if err != nil {
-		return err
-	}
-	if _, err := folder.Check(c.Dir, a.folderEnv(l)); err != nil { // as kpc does: some apps get the project's folder
-		return err
-	}
 	a.unreadModelsNote(c)
 	m, err := a.courseManager(c, true)
 	if err != nil {
@@ -664,8 +660,12 @@ func loginHint(c apps.Course, where string) string {
 }
 
 // upLocked starts c's apps, with a backup before new versions (manager);
-// Up takes the lock of all apps (up and down).
+// Up takes the lock of all apps (up and down). Some apps get the project's
+// folder (ownFolder).
 func (a *App) upLocked(ctx context.Context, m *apps.Manager, c apps.Course) error {
+	if err := a.ownFolder(c.Dir); err != nil {
+		return err
+	}
 	return m.Up(ctx, c)
 }
 

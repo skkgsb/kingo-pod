@@ -119,6 +119,23 @@ func TestFind(t *testing.T) {
 	if p == nil || !moved || p.Dir != b || l.Projects[0].Dir != b {
 		t.Errorf("moved: %v %v %+v", p, moved, l.Projects)
 	}
+	// moved, and a link left at the old place
+	now := filepath.Join(h, "disk", "practice")
+	os.MkdirAll(filepath.Dir(now), 0o755)
+	if err := errors.Join(os.Rename(b, now), os.Symlink(now, b)); err != nil {
+		t.Fatal(err)
+	}
+	if p, moved := l.Find(now, h); p == nil || !moved || p.Dir != now {
+		t.Errorf("moved behind a link: %v %v", p, moved)
+	}
+	// with other capitals, a Mac opens the same folder: it did not move
+	other := filepath.Join(h, "disk", "Practice")
+	if _, err := os.Stat(other); err != nil {
+		return
+	}
+	if p, moved := l.Find(other, h); p == nil || moved || p.Dir != now {
+		t.Errorf("with other capitals: %v %v", p, moved)
+	}
 }
 
 func TestEnsure(t *testing.T) {

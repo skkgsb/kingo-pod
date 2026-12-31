@@ -304,14 +304,27 @@ func (a *App) folderEnv(l *project.List) folder.Env {
 	}
 }
 
-// agentsWrite are the folders that agents write: that of each project of
-// l, each further folder that a project's agents may change (kp projects,
-// then Folders), and each folder in ~/hermes, where the Hermes of a course
-// or a project works (part V), also of one that is gone. An agent can put a
-// link in them. In ~/hermes itself only the student can: such a link leads
-// to where they moved a Hermes folder, and Hermes works there.
+// ownFolder refuses dir, the folder of a project, when it is or lies behind
+// a link that an agent of another project could have made: before kingo-pod
+// writes there, and before an app gets it. The other rules hold for what an
+// agent gets (folder.Check).
+func (a *App) ownFolder(dir string) error {
+	l, err := a.loadProjects()
+	if err != nil {
+		return err
+	}
+	return folder.NoAgentsLink(dir, a.agentsWrite(l))
+}
+
+// agentsWrite are the folders that agents write, with links resolved: that
+// of each project of l, each further folder that a project's agents may
+// change (kp projects, then Folders), and each folder in ~/hermes, where
+// the Hermes of a course or a project works (part V), also of one that is
+// gone. An agent can put a link in them. In ~/hermes itself only the
+// student can: such a link leads to where they moved a Hermes folder, and
+// Hermes works there.
 func (a *App) agentsWrite(l *project.List) []string {
-	var out []string
+	var out, moved []string
 	hermes := a.Places.Hermes("")
 	entries, _ := os.ReadDir(hermes)
 	for _, e := range entries {
@@ -319,12 +332,28 @@ func (a *App) agentsWrite(l *project.List) []string {
 			out = append(out, real)
 		}
 	}
+	kept := func(dir string) {
+		if errors.Is(folder.Still(dir), folder.ErrLink) {
+			moved = append(moved, dir)
+		} else {
+			out = append(out, dir)
+		}
+	}
 	for i := range l.Projects {
-		out = append(out, l.Projects[i].Dir)
+		kept(l.Projects[i].Dir)
 		for _, f := range l.Projects[i].Folders {
 			if f.Write {
-				out = append(out, f.Dir)
+				kept(f.Dir)
 			}
+		}
+	}
+	// one that lies behind a link by now: the student moved it, and agents
+	// write there; or an agent swapped it, and the folder behind the link
+	// is none of theirs. The folders above come first: they tell which
+	slices.Sort(moved)
+	for _, dir := range moved {
+		if real, err := filepath.EvalSymlinks(dir); err == nil && folder.NoAgentsLink(dir, out) == nil {
+			out = append(out, real)
 		}
 	}
 	return out
@@ -838,7 +867,11 @@ func (a *App) makeProject(l *project.List, np projectToMake) (*project.Project, 
 // commit saves the project's files in git and says what it left out; it
 // never stops a start.
 func (a *App) commit(dir, message string, outOfGit ...string) {
-	s, err := project.Save(dir, message, a.Now(), outOfGit...)
+	err := a.ownFolder(dir)
+	var s project.Saved
+	if err == nil {
+		s, err = project.Save(dir, message, a.Now(), outOfGit...)
+	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "! kingo-pod could not commit your files: %v\n", err)
 		a.Log.Info("commit failed", "error", err.Error())
