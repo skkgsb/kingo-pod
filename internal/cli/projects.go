@@ -1084,7 +1084,7 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if a.searchOn(&p) {
+	if a.searchOn(&p) || len(p.SearchAt) > 0 {
 		parts = append(parts, "document search")
 	}
 	if spec := a.appsSpec(&p); spec != nil {
@@ -1149,7 +1149,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	docs := choice{"Let its agents search documents", "search"}
-	if a.searchOn(p) {
+	if a.searchOn(p) || len(p.SearchAt) > 0 {
 		docs.label = "Choose the documents its agents search"
 	}
 	var rights []choice

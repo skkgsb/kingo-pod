@@ -16,6 +16,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 // keysCmd is `kingo keys`: the list is the menu; direct forms serve
@@ -579,7 +580,7 @@ const keepKeys = "  Your projects keep their keys. To give a project this key, r
 // never use k (Frank, 13 Dec 2026: "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
-	if len(f.Keys) < 2 || err != nil || len(l.Projects) == 0 {
+	if len(modelKeys(f)) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
@@ -648,6 +649,10 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 	for _, k := range list {
 		if k.Keyless() {
 			failed = !a.checkLocalKey(ctx, ms, k) || failed
+			continue
+		}
+		if k.Kind == search.KeyKind {
+			failed = !a.checkSearchKey(ctx, f, k) || failed
 			continue
 		}
 		who := ms.kindName(k, nil)
@@ -841,6 +846,9 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 
 func (a *App) keyLine(k keys.Key, checks keys.Checks, ms *models) string {
 	s := k.Kind + " · " + k.Masked() + " · "
+	if k.Kind == search.KeyKind {
+		return s + "opens a document search on another computer"
+	}
 	km := ms.of(k, nil)
 	switch {
 	case km.From == fromLost:

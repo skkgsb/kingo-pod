@@ -143,6 +143,9 @@ type looked struct {
 	apps *appsLook // the apps of appsOf; nil for none
 	// search: the document search of p; nil when its agents search none
 	search *searchLook
+	// searchAt: the document searches elsewhere that p's agents ask, each
+	// with whether it answers
+	searchAt []string
 
 	wait func() // until the answer from GitHub (and the size) is in
 }
@@ -236,6 +239,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.appsOf, wait) })
 	wg.Go(func() { lk.search = a.lookAtSearch(ctx, lk.p, wait) })
+	wg.Go(func() { lk.searchAt = a.lookAtSearchAt(ctx, lk.p, wait) })
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if lk.rcErr == nil {
@@ -492,6 +496,9 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		if lk.search != nil {
 			row("Documents", a.searchText(lk.search))
 		}
+		for _, at := range lk.searchAt {
+			row("Documents", at)
+		}
 	} else {
 		row("kpc opens", makesPlayground)
 	}
@@ -503,7 +510,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	}
 	if lk.kcLogin {
 		row("AI", "Claude's models with your own Claude account: kpc takes your login here")
-	} else if len(lk.keys.Keys) > 0 {
+	} else if len(modelKeys(lk.keys)) > 0 {
 		switch k := lk.key; {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")

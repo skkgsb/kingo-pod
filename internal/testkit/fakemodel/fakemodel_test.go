@@ -126,6 +126,14 @@ func TestAsk(t *testing.T) {
 	if n := s.Notes(); len(n) != 2 || n[0].Kind != "documents call" || n[1].Kind != "tool call" || !slices.Contains(n[1].Results, "report.pdf, page 2") {
 		t.Errorf("notes %+v", n)
 	}
+	// another search, by its server's name, also with _ for its hyphen
+	s.AskAt = "documents-team"
+	for _, name := range []string{"mcp__documents-team__search", "mcp__documents_team__search"} {
+		if got := msgs(`{"stream":false,"tools":[{"name":"Bash"},{"name":"mcp__documents__search"},{"name":"` + name + `"}],"messages":[{"role":"user","content":"go"}]}`); !strings.Contains(got, `"name":"`+name+`"`) {
+			t.Errorf("%s:\n%s", name, got)
+		}
+	}
+	s.AskAt = ""
 	// OpenCode's name
 	chat := post(t, srv.URL+"/chat/completions", `{"stream":false,"tools":[{"type":"function","function":{"name":"shell"}},{"type":"function","function":{"name":"documents_search"}}],"messages":[{"role":"user","content":"go"}]}`)
 	if !strings.Contains(chat, `"name":"documents_search"`) || !strings.Contains(chat, `When is the report due?`) {

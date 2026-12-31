@@ -334,14 +334,15 @@ func keyNameWidth(list []keys.Key) int {
 // kind, and, with keys of two kinds the agents can use, say which one they
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
-	if len(f.Keys) == 0 {
+	mine := modelKeys(f)
+	if len(mine) == 0 {
 		fmt.Fprintln(a.Out, a.noKeysYet(f))
 		return nil
 	}
 	var list []choice
 	var ticked []string
-	w := keyNameWidth(f.Keys)
-	for _, k := range f.Keys {
+	w := keyNameWidth(mine)
+	for _, k := range mine {
 		list = append(list, choice{keyLabel(k, w), k.ID()})
 		if p.Keys[k.Kind] == k.ID() {
 			ticked = append(ticked, k.ID())

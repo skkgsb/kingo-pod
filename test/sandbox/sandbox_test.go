@@ -564,9 +564,9 @@ func (w *world) modelOnCard() (string, string) {
 	return "", ""
 }
 
-// testCert is a server certificate for ip, signed by a CA made for this
-// test; it returns the CA in PEM.
-func testCert(t *testing.T, ip net.IP) (tls.Certificate, []byte) {
+// testCert is a server certificate for ip, and for names, signed by a CA
+// made for this test; it returns the CA in PEM.
+func testCert(t *testing.T, ip net.IP, names ...string) (tls.Certificate, []byte) {
 	t.Helper()
 	now := time.Now()
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -582,7 +582,7 @@ func testCert(t *testing.T, ip net.IP) (tls.Certificate, []byte) {
 	ca, _ := x509.ParseCertificate(caDER)
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	leaf := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "kingo-pod test model"}, IPAddresses: []net.IP{ip},
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "kingo-pod test model"}, IPAddresses: []net.IP{ip}, DNSNames: names,
 		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}

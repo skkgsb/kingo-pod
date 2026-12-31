@@ -501,6 +501,30 @@ The search needs Podman, as the apps do, a download of about 1.6 GB (3 GB on
 the disk) and up to 4 GB of memory while it reads. `kp projects search off`
 takes it away again, and `kp down` stops it with the apps.
 
+#### A search on another computer
+
+A team can run one document search for everybody, for example on an office
+PC. Your agent then asks that search, and the documents stay there. For it
+you need no Podman, no download and no copy of the documents.
+
+**Ask the person who runs the search for two things:** its address, and a
+search key of your own.
+
+**Add the address** as you add a folder. kingo-pod asks for the key, which
+stays hidden on the screen:
+
+```sh
+kp projects search add https://search.example.org ~/ai-mba-2027
+```
+
+**`kp status` shows** whether the search answers. It may answer only in the
+network of your office or university, or over a VPN. When it does not
+answer, the agent starts without it and kingo-pod says so.
+
+**The person who runs the search can see what your agent asks,** and can
+take your key away. To stop asking there, run the same line with `remove`
+in place of `add`.
+
 #### A cloud folder on a Mac
 
 **Copy the documents into the folder `documents`** of the project, because

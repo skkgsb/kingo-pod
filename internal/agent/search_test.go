@@ -130,6 +130,68 @@ func TestTheDocumentSearch(t *testing.T) {
 		t.Errorf("pi's extension without the search:\n%s", ext)
 	}
 
+	// a search on another computer beside it: a server of its own with a
+	// key of its own, for each agent, called without a question; the
+	// sandbox gets no port for it
+	const at = "https://search.example.org"
+	both := e
+	both.Apps = &Apps{Env: map[string]string{search.TokenVar: "search-secret", search.TokenVarAt(0): "team-secret"}, Ports: []int{3301},
+		MCP: map[string]MCP{
+			search.Server:      {URL: "http://127.0.0.1:3301/mcp", TokenVar: search.TokenVar, OnlyReads: true, Direct: true},
+			"documents-search": {URL: search.MCP(at), TokenVar: search.TokenVarAt(0), OnlyReads: true, Direct: true},
+		}}
+	buildAt := func(agent string, e Env) Plan {
+		t.Helper()
+		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []string{"documents"},
+			SearchAt: []SearchAt{{"documents-search", at}}}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, data := range p.Files {
+			if strings.Contains(string(data), "team-secret") {
+				t.Errorf("%s: %s holds the key", agent, filepath.Base(path))
+			}
+		}
+		if strings.Contains(strings.Join(p.Argv, " "), "team-secret") {
+			t.Errorf("%s: its command line holds the key", agent)
+		}
+		return p
+	}
+	const atNote = "documents that other people share with the student, on another computer: the MCP server documents-search (" + at + ")"
+	p = buildAt("claude", both)
+	if allow, _ := perms(p); !slices.Equal(allow, []string{"mcp__documents", "mcp__documents-search"}) {
+		t.Errorf("Claude Code with a search elsewhere: allow %v", allow)
+	}
+	if mcp := file(p, "kingo-mcp.json"); !strings.Contains(mcp, `"url": "`+at+`/mcp"`) || !strings.Contains(mcp, `"Bearer ${`+search.TokenVarAt(0)+`}"`) {
+		t.Errorf("Claude Code's servers: %s", mcp)
+	}
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, atNote) || !strings.Contains(argv, "They search these folders: documents.") {
+		t.Errorf("Claude Code's note: %q", p.Argv)
+	}
+	p = buildAt("opencode", both)
+	if conf := file(p, "opencode.json"); !strings.Contains(conf, `"url": "`+at+`/mcp"`) || !strings.Contains(conf, `"Bearer {env:`+search.TokenVarAt(0)+`}"`) {
+		t.Errorf("OpenCode's servers: %s", conf)
+	}
+	if start := file(p, "kingo-start.md"); !strings.Contains(start, atNote) {
+		t.Errorf("OpenCode's note: %s", start)
+	}
+	p = buildAt("codex", both)
+	if conf := file(p, "config.toml"); !strings.Contains(conf, at+"/mcp") || !strings.Contains(conf, search.TokenVarAt(0)) {
+		t.Errorf("Codex's servers: %s", conf)
+	}
+	p = buildAt("pi", both)
+	if ext := file(p, "kingo-pod.ts"); !strings.Contains(ext, `const ONLY_READ = ["mcp__documents__","mcp__documents-search__"]`) {
+		t.Errorf("pi's extension:\n%s", ext)
+	}
+	if conf := file(p, "mcp.json"); !strings.Contains(conf, at+"/mcp") {
+		t.Errorf("pi's servers: %s", conf)
+	}
+	// it did not answer: the note says so, and that is all
+	p = buildAt("claude", down)
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, "another computer ("+at+"), but that search did not answer this time") || strings.Contains(argv, atNote) {
+		t.Errorf("no answer: %q", p.Argv)
+	}
+
 	// a project without the search hears nothing of it
 	p, err := Build(Request{Agent: "claude", KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir}, down)
 	if err != nil || strings.Contains(strings.Join(p.Argv, " "), "search the student's documents") {

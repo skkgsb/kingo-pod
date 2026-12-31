@@ -229,7 +229,7 @@ func TestMoreMemoryInTheSearchsMenu(t *testing.T) {
 	l.podman = f
 	a, _ := l.app()
 	has := func() bool {
-		return slices.ContainsFunc(a.searchChoices(nil), func(c choice) bool { return c == choice{moreMemoryChoice, "memory"} })
+		return slices.ContainsFunc(a.searchChoices(searchFolders(&project.Project{Dir: t.TempDir()}), nil), func(c choice) bool { return c == choice{moreMemoryChoice, "memory"} })
 	}
 	if !has() {
 		t.Error("a Mac: no line for more memory")

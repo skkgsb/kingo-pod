@@ -769,6 +769,44 @@ the search.)
   documents in `documents` are files of the project: kingo-pod commits
   them and keeps them in its backups, with its limits for large files.
 
+### A document search on another computer
+
+`kp projects search add <address>` lets a project's agents ask a document
+search that runs elsewhere, such as a team's on an office PC. It is the
+same search (the image above), behind a server with https; how to run it
+there is not a part of kingo-pod yet.
+
+- Nothing starts on the laptop, and the sandbox opens no port. The agent
+  gets one more MCP server, named after the address
+  (`documents-search` for `https://search.example.org`), and reaches it as
+  it reaches the internet. Both tools only read, so the agents call them
+  without a question, as those of the search here.
+- kingo-pod takes only https addresses with the name of a server: no
+  localhost, no IP address, no name of the local network such as
+  `office.local`. It sends the key to that server alone and follows no
+  redirect. Before it asks for the key it looks whether the server
+  refuses a request without one.
+- The key lies in `keys.toml` with the student's other keys, and Touch ID
+  guards it with them. `projects.toml` holds the address and the key's
+  name.
+- The key reaches the agent as a variable
+  (`KINGO_DOCUMENTS_TOKEN_1`), as the token of the search here does, and
+  not as a placeholder like the key for the model. So **an agent can read
+  this key, and could send it elsewhere**, for example when a document
+  misleads it. Whoever has the key can ask the search, where the search
+  can be reached at all, until the person who runs it takes the key away.
+  A search key therefore belongs to one person and opens nothing but the
+  search.
+- What a document says is as little an order here as on the laptop, and
+  the note at the start says so. The person who runs the search can see
+  what is asked, and what the agent finds goes to its model's provider.
+- When the search does not answer, or no longer takes the key, kingo-pod
+  says so and the agent starts without it.
+- The CI tries it on a Mac and under Linux with the real agents
+  (`test/sandbox/searchat_test.go`): Claude Code, OpenCode, Codex and pi
+  each ask a stand-in for the search by https under its name, with the
+  key and without a question, and get its answer.
+
 ## A project's browser: Playwright's MCP server
 
 `kp projects browser on` (or `kp projects`, the project, "Give its agents a
