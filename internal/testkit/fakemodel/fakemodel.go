@@ -31,6 +31,7 @@ package fakemodel
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -77,6 +78,7 @@ type Server struct {
 	Look   []string
 	Browse string // a page for the browser's tool to open first; "" none
 	Ask    string // a question for the document search's tool, before the probe; "" none
+	AskAt  string // the MCP server that Ask asks; "" for documents, the search on this laptop
 	// Models are the IDs its list of models names, as a model server on
 	// this laptop lists its own (part L3); none for Anthropic's key check
 	Models []string
@@ -197,10 +199,14 @@ type mcpCall struct {
 // mcp__browser__browser_navigate, OpenCode's browser_browser_navigate).
 func isNavigate(n string) bool { return strings.HasSuffix(n, "browser_navigate") }
 
-// isDocuments: the document search's tool search (Claude Code's and pi's
-// mcp__documents__search, OpenCode's documents_search).
-func isDocuments(n string) bool {
-	return strings.HasSuffix(n, "documents__search") || strings.HasSuffix(n, "documents_search")
+// isSearch: the tool search of the document search named server (Claude
+// Code's and pi's mcp__documents__search, OpenCode's documents_search). An
+// agent may write _ for a hyphen in the server's name.
+func isSearch(server string) func(string) bool {
+	flat := func(s string) string { return strings.ReplaceAll(s, "-", "_") }
+	return func(n string) bool {
+		return strings.HasSuffix(flat(n), flat(server)+"__search") || strings.HasSuffix(flat(n), flat(server)+"_search")
+	}
 }
 
 // before are the calls the stand-in makes before the probe, in their
@@ -211,7 +217,8 @@ func (s *Server) before() []mcpCall {
 		out = append(out, mcpCall{"browse call", isNavigate, "mcp__browser__browser_navigate", map[string]string{"url": s.Browse}})
 	}
 	if s.Ask != "" {
-		out = append(out, mcpCall{"documents call", isDocuments, "mcp__documents__search", map[string]string{"query": s.Ask}})
+		server := cmp.Or(s.AskAt, "documents")
+		out = append(out, mcpCall{"documents call", isSearch(server), "mcp__" + server + "__search", map[string]string{"query": s.Ask}})
 	}
 	return out
 }

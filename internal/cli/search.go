@@ -50,34 +50,45 @@ func (a *App) searchCmd() *cobra.Command {
 		"document by itself. It needs Podman, about 3 GB on the disk and up to 4 GB of\n" +
 		"memory. What an agent finds goes to its model's provider, as all it reads\n" +
 		"does. A course may turn the search on for its project; what you choose here\n" +
-		"counts over it."
+		"counts over it. add also takes the address of a document search on another\n" +
+		"computer, such as your team's, with the key you got for it."
 	add := &cobra.Command{
 		Use:   "add <documents> [<folder>]",
-		Short: "give its agents one more folder with documents to search",
+		Short: "give its agents one more folder, or a search elsewhere",
 		Long: "Gives the agents of a project one more folder with documents to search, and\n" +
 			"turns the search on. <documents> is that folder, in the project or outside;\n" +
-			"<folder> is the project's, when you are not in it.",
+			"<folder> is the project's, when you are not in it.\n\n" +
+			"<documents> may also be the https address of a document search on another\n" +
+			"computer, such as https://search.example.org. kingo-pod then asks for your\n" +
+			"key for it, and nothing starts on this laptop.",
 		Args: cobra.RangeArgs(1, 2),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(c *cobra.Command, args []string) error {
 			l, p, err := a.switchProject(args[1:], "search add ~/papers")
 			if err != nil {
 				return err
+			}
+			if search.IsAddress(args[0]) {
+				return a.addSearchAt(c.Context(), p, args[0])
 			}
 			return a.addSearchFolder(l, p, args[0])
 		},
 	}
 	remove := &cobra.Command{
 		Use:   "remove <documents> [<folder>]",
-		Short: "take a folder with documents away from its search",
+		Short: "take a folder, or a search elsewhere, away from it",
 		Long: "Takes a folder away from the search of a project: its agents no longer find\n" +
 			"its documents, within seconds. The documents stay as they are. The search\n" +
 			"deletes what it noted of them when it runs next, unless another project\n" +
-			"searches the folder.",
+			"searches the folder. With the address of a search on another computer, the\n" +
+			"agents no longer ask there.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			l, p, err := a.switchProject(args[1:], "search remove ~/papers")
 			if err != nil {
 				return err
+			}
+			if search.IsAddress(args[0]) {
+				return a.removeSearchAt(l, p, args[0])
 			}
 			return a.removeSearchFolder(l, p, args[0])
 		},
@@ -147,7 +158,8 @@ func (a *App) setSearch(ctx context.Context, l *project.List, p *project.Project
 	case had && on:
 		fmt.Fprintf(a.Out, "The agents of %s search your documents already, in %s.\n", p.Name, a.searchNames(folders))
 	case !had && !on:
-		fmt.Fprintf(a.Out, "The agents of %s search no documents. Nothing changed.\n", p.Name)
+		fmt.Fprintf(a.Out, "The agents of %s search no documents%s. Nothing changed.\n", p.Name, here(p))
+		a.saySearchAt(p)
 		if last { // what an earlier off could not delete
 			if err := a.searchEnd(ctx); err != nil {
 				fmt.Fprintf(a.Err, "! kingo-pod could not delete what the search noted of your documents earlier: %v.\n", err)
@@ -165,10 +177,20 @@ func (a *App) setSearch(ctx context.Context, l *project.List, p *project.Project
 		} else if len(list) == 0 {
 			note = ""
 		}
-		fmt.Fprintln(a.Out, strings.TrimSpace(fmt.Sprintf("✓ The agents of %s search no documents any more. Your documents stay as they are. %s", p.Name, note)))
+		fmt.Fprintln(a.Out, strings.TrimSpace(fmt.Sprintf("✓ The agents of %s search no documents%s any more. Your documents stay as they are. %s", p.Name, here(p), note)))
+		a.saySearchAt(p)
 		fmt.Fprintln(a.Out, "  To turn it on again: kp projects search on")
 	}
 	return nil
+}
+
+// here ends a sentence on the search on this laptop, for a project whose
+// agents ask another elsewhere.
+func here(p *project.Project) string {
+	if len(p.SearchAt) > 0 {
+		return " on this laptop"
+	}
+	return ""
 }
 
 // searchLater says what becomes of what the search noted of documents
@@ -388,7 +410,7 @@ func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) 
 // ~/papers.
 func (a *App) removeSearchFolder(l *project.List, p *project.Project, want string) error {
 	if !a.searchOn(p) {
-		return fmt.Errorf("the agents of %s search no documents. Nothing changed", p.Name)
+		return fmt.Errorf("the agents of %s search no documents%s. Nothing changed", p.Name, here(p))
 	}
 	folders := searchFolders(p)
 	full := a.full(want)
@@ -419,9 +441,15 @@ func (a *App) removeSearchFolder(l *project.List, p *project.Project, want strin
 }
 
 // searchChoices are the lines of the search's menu (searchMenu), for a
-// project whose agents search folders.
-func (a *App) searchChoices(folders []search.Folder) []choice {
-	list := []choice{{"+ Add a folder with documents", "+"}}
+// project whose agents search folders, ask searches elsewhere, or both.
+func (a *App) searchChoices(folders []search.Folder, elsewhere []string) []choice {
+	list := []choice{{"+ Add a folder with documents", "+"}, {"+ Add a search on another computer", "+at"}}
+	for _, at := range elsewhere {
+		list = append(list, choice{at + " · stop asking there", at})
+	}
+	if len(folders) == 0 { // only elsewhere
+		return list
+	}
 	if len(folders) > 1 {
 		for _, f := range folders {
 			list = append(list, choice{a.short(f.Dir) + " · take it away", f.Dir})
@@ -434,18 +462,45 @@ func (a *App) searchChoices(folders []search.Folder) []choice {
 	return list
 }
 
-// searchMenu is the menu kp projects, then a project, then the search:
-// its folders, one more, or the search off.
+// searchMenu is the menu kp projects, then a project, then the search: its
+// folders and the searches elsewhere, one more of either, or the search off;
+// for a project without any, which of the two comes first.
 func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Project) error {
-	if !a.searchOn(p) {
-		return a.setSearch(ctx, l, p, true)
+	var folders []search.Folder
+	var in []string
+	if a.searchOn(p) {
+		folders = searchFolders(p)
+		in = append(in, "search your documents in "+a.searchNames(folders))
 	}
-	folders := searchFolders(p)
-	picked, err := a.choose(fmt.Sprintf("The agents of %s search your documents in %s.", p.Name, a.searchNames(folders)), a.searchChoices(folders))
+	at := p.SearchAt
+	if len(at) > 0 {
+		in = append(in, "ask the document search at "+andList(at))
+	}
+	title := "The agents of " + p.Name + " " + strings.Join(in, ", and ") + "."
+	list := a.searchChoices(folders, at)
+	if len(in) == 0 {
+		title = "Where should the agents of " + p.Name + " search documents?"
+		list = []choice{{"In a folder on this laptop, to begin with " + search.Default + " in the project", "on"}, {"With a search on another computer, such as your team's", "+at"}}
+	}
+	picked, err := a.choose(title, list)
 	if err != nil {
 		return err
 	}
+	if search.IsAddress(picked) {
+		return a.removeSearchAt(l, p, picked)
+	}
 	switch picked {
+	case "on":
+		return a.setSearch(ctx, l, p, true)
+	case "+at":
+		want, err := a.askText("The address of the search", "https://search.example.org", nil)
+		if err != nil {
+			return err
+		}
+		if want == "" {
+			return errors.New("you gave no address. Nothing changed")
+		}
+		return a.addSearchAt(ctx, p, want)
 	case "off":
 		return a.setSearch(ctx, l, p, false)
 	case "memory":

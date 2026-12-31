@@ -427,13 +427,13 @@ func (m *models) of(k keys.Key, here *project.Project) keyModel {
 // model; else from the course namedCourse finds, fromCourse with the
 // provider and the model the course names for its agents, or with
 // CourseErr when kp cannot read that course, so the key goes nowhere; the
-// zero keyModel without such a course, or for a key the course does not
-// give the agents. While kp cannot read models.toml, which may name the
+// zero keyModel without such a course, for a key the course does not give
+// the agents, and for the key of a document search, which opens no model. While kp cannot read models.toml, which may name the
 // key's own provider, only a key named after a course goes to that
 // course's (fromBroken for the others): a key never goes where kp cannot
 // say.
 func (m *models) named(k keys.Key, here *project.Project) keyModel {
-	if _, known := provider.Builtin(k.Kind); known {
+	if _, known := provider.Builtin(k.Kind); known || k.Search() != "" {
 		return keyModel{}
 	}
 	if km, ok := m.byAddress(k); ok {

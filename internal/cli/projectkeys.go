@@ -168,6 +168,9 @@ func (m *models) takeErr(p *project.Project, agent string, k keys.Key) error {
 	if m.canUse(agent, p)(k) {
 		return nil
 	}
+	if err := opensNoModel(k); err != nil {
+		return err
+	}
 	if err := m.whyNot(p, agent, k); err != nil {
 		return err
 	}
@@ -176,6 +179,15 @@ func (m *models) takeErr(p *project.Project, agent string, k keys.Key) error {
 		return fmt.Errorf("%s cannot take your key %q. That key works with %s", label, k.Name, andList(with))
 	}
 	return fmt.Errorf("%s cannot take your key %q. kingo-pod does not know where it goes", label, k.Name)
+}
+
+// opensNoModel refuses the key of a document search where a project or an
+// agent takes a key for its model; nil for every other key.
+func opensNoModel(k keys.Key) error {
+	if k.Search() == "" {
+		return nil
+	}
+	return fmt.Errorf("your key %q opens %s, and no model", k.Name, keys.KindName(k.Kind))
 }
 
 // keptKeyErr is takeErr for k, the key kept for the agent in p by --key,
@@ -265,6 +277,9 @@ func (a *App) pickKey(ms *models, f *keys.File, l *project.List, name string, p 
 		if !ok {
 			return nil, a.noKey(f, name)
 		}
+		if err := opensNoModel(k); err != nil {
+			return nil, err
+		}
 		return &k, nil
 	}
 	k, choose := ms.agentKey(f, p, agent)
@@ -334,14 +349,15 @@ func keyNameWidth(list []keys.Key) int {
 // kind, and, with keys of two kinds the agents can use, say which one they
 // take.
 func (a *App) projectKeys(l *project.List, p *project.Project, f *keys.File) error {
-	if len(f.Keys) == 0 {
-		fmt.Fprintln(a.Out, a.noKeysYet(f))
+	mine := f.ForModels()
+	if len(mine) == 0 {
+		fmt.Fprintln(a.Out, "You "+a.noKeyYet(f))
 		return nil
 	}
 	var list []choice
 	var ticked []string
-	w := keyNameWidth(f.Keys)
-	for _, k := range f.Keys {
+	w := keyNameWidth(mine)
+	for _, k := range mine {
 		list = append(list, choice{keyLabel(k, w), k.ID()})
 		if p.Keys[k.Kind] == k.ID() {
 			ticked = append(ticked, k.ID())

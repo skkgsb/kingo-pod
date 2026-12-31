@@ -36,7 +36,7 @@ var ErrNoList = errors.New("the provider answered with no list of models")
 // restricted keys), a 200 that is no list from a web page at a wrong
 // address, and a redirect, which kp does not follow with the key.
 func CheckModels(ctx context.Context, client *http.Client, url, value string, list bool) ([]ModelAt, error) {
-	resp, err := get(ctx, noRedirect(client), url, apiHeader(value)...)
+	resp, err := get(ctx, NoRedirect(client), url, apiHeader(value)...)
 	if err != nil {
 		return nil, err
 	}

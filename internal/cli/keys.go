@@ -237,6 +237,17 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 		return err
 	}
 	old, existed := f.Find(name)
+	if at := old.Search(); at != "" { // the search looks at it, no provider
+		if kind != "" || modelID != "" || tokens != 0 || len(addresses) > 0 {
+			return usageError{fmt.Sprintf("your key %q is for the document search at %s. To replace it: kp keys add %q --replace", old.Name, at, old.Name)}
+		}
+		if !replace {
+			if yes, err := a.confirmReplace(old); err != nil || !yes {
+				return err
+			}
+		}
+		return a.newSearchKey(ctx, f, old, true)
+	}
 	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
 	if local {
 		return a.addLocal(ctx, ms, f, name, kind, modelID, tokens, at, all, replace, added)
@@ -432,6 +443,27 @@ func (a *App) keysAgain(name string, existed bool) (*keys.File, keys.Checks, err
 	return f, checks, nil
 }
 
+// keepKey saves k among the keys as they are now (keysAgain), which it
+// returns; what a check found of a key of this name before goes.
+func (a *App) keepKey(k keys.Key, existed bool) (*keys.File, error) {
+	f, checks, err := a.keysAgain(k.Name, existed)
+	if err != nil {
+		return nil, err
+	}
+	if err := foreignSeal(f); err != nil {
+		return nil, err
+	}
+	if err := f.Put(k); err != nil {
+		return nil, err
+	}
+	if err := f.Save(a.Places.KeysFile()); err != nil {
+		return nil, err
+	}
+	delete(checks, k.ID())
+	checks.Save(a.checksFile())
+	return f, nil
+}
+
 // confirmReplace asks whether the key old may be replaced; without a
 // terminal, it may not. false: nothing changes, which it said.
 func (a *App) confirmReplace(old keys.Key) (bool, error) {
@@ -486,7 +518,7 @@ func (a *App) keyKind(name, value, given string) (string, error) {
 // the key; a new key without one takes nothing there of a key of its name
 // before.
 func (a *App) saveKey(ctx context.Context, ms *models, f *keys.File, checks keys.Checks, k keys.Key, existed bool, own *ownFound) error {
-	if err := foreignSeal(f); err != nil { // every save of a key comes here, keysRemove or touchID
+	if err := foreignSeal(f); err != nil { // every save of a key comes here, keepKey, keysRemove or touchID
 		return err
 	}
 	if err := f.Accepts(k); err != nil {
@@ -579,7 +611,7 @@ const keepKeys = "  Your projects keep their keys. To give a project this key, r
 // never use k (Frank, 13 Dec 2026: "ja, anpassen").
 func (a *App) offerProjects(f *keys.File, k keys.Key) {
 	l, err := a.loadProjects()
-	if len(f.Keys) < 2 || err != nil || len(l.Projects) == 0 {
+	if len(f.ForModels()) < 2 || err != nil || len(l.Projects) == 0 {
 		return
 	}
 	if !a.interactive() {
@@ -648,6 +680,10 @@ func (a *App) keysCheck(ctx context.Context, name string) error {
 	for _, k := range list {
 		if k.Keyless() {
 			failed = !a.checkLocalKey(ctx, ms, k) || failed
+			continue
+		}
+		if k.Search() != "" {
+			failed = !a.checkSearchKey(ctx, f, k) || failed
 			continue
 		}
 		who := ms.kindName(k, nil)
@@ -840,6 +876,9 @@ func (a *App) writeKeys(w io.Writer, f *keys.File, checks keys.Checks, ms *model
 }
 
 func (a *App) keyLine(k keys.Key, checks keys.Checks, ms *models) string {
+	if k.Search() != "" {
+		return "opens " + keys.KindName(k.Kind) + " · " + k.Masked()
+	}
 	s := k.Kind + " · " + k.Masked() + " · "
 	km := ms.of(k, nil)
 	switch {

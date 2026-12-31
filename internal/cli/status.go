@@ -143,6 +143,9 @@ type looked struct {
 	apps *appsLook // the apps of appsOf; nil for none
 	// search: the document search of p; nil when its agents search none
 	search *searchLook
+	// searchAt: whether each document search elsewhere that p's agents ask
+	// answers
+	searchAt []finding
 
 	wait func() // until the answer from GitHub (and the size) is in
 }
@@ -236,6 +239,9 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	}
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.appsOf, wait) })
 	wg.Go(func() { lk.search = a.lookAtSearch(ctx, lk.p, wait) })
+	if !lk.keysBroken {
+		wg.Go(func() { lk.searchAt = a.lookAtSearchAt(ctx, lk.keys, lk.p, wait) })
+	}
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
 	if lk.rcErr == nil {
@@ -279,6 +285,11 @@ func (a *App) problems(lk *looked) []finding {
 	add(a.keyFinding(lk))
 	add(a.courseFinding(lk.c))
 	add(a.appsFinding(lk.apps))
+	for _, f := range lk.searchAt {
+		if f.sign == bad { // no answer is no problem: the student may be outside of its network
+			add(f)
+		}
+	}
 	add(a.machineFinding(lk))
 	add(a.roomFinding(lk.laptop))
 	switch {
@@ -492,6 +503,11 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		if lk.search != nil {
 			row("Documents", a.searchText(lk.search))
 		}
+		for _, f := range lk.searchAt {
+			if f.sign != bad { // said above
+				row("Documents", f.text)
+			}
+		}
 	} else {
 		row("kpc opens", makesPlayground)
 	}
@@ -503,7 +519,7 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	}
 	if lk.kcLogin {
 		row("AI", "Claude's models with your own Claude account: kpc takes your login here")
-	} else if len(lk.keys.Keys) > 0 {
+	} else if len(lk.keys.ForModels()) > 0 {
 		switch k := lk.key; {
 		case k != nil && k.Kind == "anthropic":
 			row("AI", "Claude's models through Anthropic, paid with your key")
@@ -697,9 +713,20 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 		row(r[0], r[1])
 	}
 	rows("Apps", a.appsRows(lk.apps))
+	if len(lk.searchAt) > 0 {
+		var said []string
+		for _, f := range lk.searchAt {
+			said = append(said, f.sign.String()+" "+f.text)
+		}
+		rows("Documents", said)
+	}
 	var keyLines []string
 	for _, k := range lk.keys.Keys {
-		text := fmt.Sprintf("%s (%s) · added %s", k.Name, k.Kind, when(k.Added, now))
+		kind := k.Kind
+		if k.Search() != "" {
+			kind = keys.KindName(k.Kind)
+		}
+		text := fmt.Sprintf("%s (%s) · added %s", k.Name, kind, when(k.Added, now))
 		if c, ok := lk.checks[k.ID()]; ok {
 			text += " · checked " + when(c.Checked, now) + ": "
 			if c.Rejected {

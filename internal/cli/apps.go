@@ -124,8 +124,8 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 // agentApps is the way to the apps of p's course for the agent, once kingo
 // up has set them up, with office to LibreOffice's container (part P), and
 // to the document search that answered at this start (docs; plan 3, part
-// B); nil for none of them.
-func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch) *agent.Apps {
+// B) and to those on other computers (elsewhere); nil for none of them.
+func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesAt) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
@@ -148,6 +148,7 @@ func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch) *
 		out.Ports = append(out.Ports, apps.OfficePort)
 	}
 	docs.agentSearch(out)
+	elsewhere.agentSearch(out)
 	if len(out.Env) == 0 && len(out.Ports) == 0 && out.MCP == nil {
 		return nil
 	}
@@ -563,7 +564,8 @@ func specApps(name string, spec *course.Spec) apps.Course {
 // the course names its kind and says who uses it: then only to the apps it
 // names (for = ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
 // and the apps' containers reach the laptop by another way (plan "Modelle
-// auf dem eigenen Laptop", not in it).
+// auf dem eigenen Laptop", not in it). Nor does the key of a document
+// search, which opens no model.
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
 	if len(p.Keys) == 0 {
 		return nil, nil
@@ -578,7 +580,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
-		if !ok || k.Keyless() {
+		if !ok || k.Keyless() || k.Search() != "" { // the last: chosen for the project with an older kp
 			continue
 		}
 		to := apps.KeyApps(spec.Apps.From)
