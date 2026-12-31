@@ -540,10 +540,20 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 // agentsWrite are the folders that agents write: that of each project of
 // l, each further folder that a project's agents may change (kp projects
 // folders), and ~/hermes, where the Hermes of each course and project
-// works (part V), also that of a project that is gone. An agent can put a
-// link in them.
+// works (part V), also that of a project that is gone, and where the
+// student moved one to and left a link. An agent can put a link in them.
 func (a *App) agentsWrite(l *project.List) []string {
-	out := []string{a.Places.Hermes("")}
+	hermes := a.Places.Hermes("")
+	out := []string{hermes}
+	entries, _ := os.ReadDir(hermes)
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(filepath.Join(hermes, e.Name())); err == nil {
+			out = append(out, real)
+		}
+	}
 	for i := range l.Projects {
 		out = append(out, l.Projects[i].Dir)
 		for _, f := range l.Projects[i].Folders {

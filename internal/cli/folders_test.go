@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 )
 
 func TestSplitStart(t *testing.T) {
@@ -191,5 +193,64 @@ func TestProjectFolders(t *testing.T) {
 	r = l.run("", "kpc", dir)
 	if r.code != 0 || !strings.Contains(r.err, "! kingo-pod leaves out ~/data. There is no folder") || strings.Contains(r.out, "--add-dir") {
 		t.Errorf("gone: %d %s\n%s", r.code, r.err, r.out)
+	}
+}
+
+// What agents write may hold a link to another folder of the student's: one
+// made before the student names the folder, or one that took the place of a
+// folder they gave a project. No start follows it.
+func TestFolderBehindAnAgentsLink(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	other, private, moved := filepath.Join(l.places.Home, "projects", "other"), filepath.Join(l.places.Home, "private"), filepath.Join(l.places.Home, "moved")
+	if r := l.run("", "projects", "new", other); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	hermes := l.places.Hermes("ai-mba") // a link of the student's, to where Hermes then writes
+	for _, d := range []string{private, filepath.Join(moved, "reports"), filepath.Join(other, "data"), filepath.Dir(hermes)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(to, at string) {
+		t.Helper()
+		if err := os.Symlink(to, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(moved, hermes)
+	link(private, filepath.Join(dir, "own"))
+	link(private, filepath.Join(other, "papers"))
+	link(private, filepath.Join(moved, "papers"))
+	const says = "it is a link, or lies behind one"
+	opened := func() bool {
+		return strings.Contains(strings.Join(l.exec, " ")+read(t, profileFile(t, l, "kingo-claude-course-key")), private)
+	}
+
+	for _, at := range []string{filepath.Join(dir, "own"), filepath.Join(other, "papers"), filepath.Join(moved, "papers")} {
+		for _, how := range []string{"--read", "--write"} {
+			if r := l.run("", "kpc", dir, how, at); r.code == 0 || !strings.Contains(r.err, says) {
+				t.Errorf("kpc %s %s: %d %q", how, at, r.code, r.err)
+			}
+		}
+	}
+	// a folder that a project has, swapped for a link
+	list := projects(t, l)
+	list.Projects[0].Folders = []project.Folder{{Dir: filepath.Join(other, "data")}, {Dir: filepath.Join(moved, "reports"), Write: true}}
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		t.Fatal(err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || strings.Contains(r.err, "leaves out") {
+		t.Fatalf("before: %d %q", r.code, r.err)
+	}
+	for _, at := range []string{filepath.Join(other, "data"), filepath.Join(moved, "reports")} {
+		if err := os.Remove(at); err != nil {
+			t.Fatal(err)
+		}
+		link(private, at)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || strings.Count(r.err, "kingo-pod leaves out") != 2 || !strings.Contains(r.err, says) || opened() {
+		t.Errorf("swapped: %d %q, opened %v", r.code, r.err, opened())
 	}
 }

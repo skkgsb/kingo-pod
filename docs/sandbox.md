@@ -45,10 +45,13 @@ locks on this page may not hold; NF1 and NF2 show two of them
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
-  project's folder, plus: not in the project, the project not in it, and
-  no other kingo-pod project to write in. kingo-pod commits only the project, so
-  it keeps no copy of what the agent changes there. The agent learns of
-  them at its start, not from `AGENTS.md`, which lies in git
+  project's folder, plus: not in the project, the project not in it, and no
+  other kingo-pod project to write in, and no link in a folder that agents
+  write (a project, a further folder to change, `~/hermes`): an agent could
+  have put it there, also in the place of a folder that the project has,
+  which kingo-pod then leaves out. kingo-pod commits only the project, so it
+  keeps no copy of what the agent changes there. The agent learns of them at
+  its start, not from `AGENTS.md`, which lies in git
 - the model, through nono's proxy, which adds the key on the way out: the
   project's OpenRouter key (GLM), or for Claude Code its Anthropic key
   (Claude's models, `api.anthropic.com`). Both go out as
@@ -758,7 +761,9 @@ the search.)
   project, in a further folder that a project's agents may change and in
   `~/hermes`; a folder elsewhere that an agent may write for one start
   (`--write`, or the open laptop) is not looked at this way, and
-  `search add` follows a link there. The CI
+  `search add` follows a link there. The same goes for the folder of a
+  project that the student took off kingo-pod's list, with the links its
+  agents left in it. The CI
   tries the look under Linux only, as GitHub's Mac runners have no
   Podman; on a Mac the look was tried by hand, without kingo-pod
   (31 Dec 2026): the same folder got the same number in both containers,

@@ -9,6 +9,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 // More folders for a project (plan of step 3, part 3g): kept with the
@@ -139,9 +140,18 @@ func nonoWord(w string) string {
 }
 
 // moreFolder checks a folder for p: write says the agent may change it.
-// It returns the folder, full and with links resolved.
+// It returns the folder, full and with links resolved. A link in a folder
+// that agents write is refused (search.LinkIn), also at a start with a
+// folder that p has: an agent may have put it in the folder's place.
 func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
 	env := a.folderEnv(a.cwd())
+	full, err := folder.Full(want, env)
+	if err != nil {
+		return "", err
+	}
+	if link, _ := search.LinkIn(full, a.agentsWrite(l)); link != "" {
+		return "", fmt.Errorf("%s cannot be used: %w", a.short(link), search.ErrLink)
+	}
 	check := folder.CheckRead
 	if write {
 		check = folder.Check
