@@ -82,7 +82,14 @@ func (a *App) doctor(ctx context.Context) error {
 	}
 	show(a.packagesFinding(ctx))
 	show(key)
-	for _, f := range slices.Concat(courses, appsF, lk.searchAt) {
+	for _, f := range slices.Concat(courses, appsF) {
+		show(f)
+	}
+	for _, f := range lk.searchAt {
+		if f.sign == warn { // outside of its network it never answers: nothing for the student to do
+			fmt.Fprintf(a.Out, "· %s\n", f.text)
+			continue
+		}
 		show(f)
 	}
 	show(a.roomFinding(lk.laptop))

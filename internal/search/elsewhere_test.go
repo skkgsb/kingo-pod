@@ -22,8 +22,9 @@ func TestAddress(t *testing.T) {
 		"HTTPS://search.example.org/mcp":       "https://search.example.org",
 		"https://search.example.org/mcp/":      "https://search.example.org",
 		"https://search.example.org:8443/team": "https://search.example.org:8443/team",
+		"https://search.example.org/mcp/mcp":   "https://search.example.org/mcp", // behind a proxy, under /mcp
 	} {
-		if at, err := Address(want); err != nil || at != is {
+		if at, err := Address(want); err != nil || at != is || !Kept(at) {
 			t.Errorf("Address(%q) = %q, %v; want %q", want, at, err, is)
 		}
 	}
@@ -76,7 +77,7 @@ func TestAsk(t *testing.T) {
 	}))
 	defer srv.Close()
 	ask := func(path, key string) error {
-		return Ask(context.Background(), srv.Client(), MCP(srv.URL+path), key)
+		return Ask(context.Background(), srv.Client(), MCP(srv.URL+path), key, time.Second)
 	}
 	if err := ask("", "good"); err != nil {
 		t.Errorf("a good key: %v", err)
@@ -114,19 +115,19 @@ func TestAskWaits(t *testing.T) {
 		dial func(context.Context, string, string) (net.Conn, error)
 		wait time.Duration
 	}{
-		{"no connection", func(ctx context.Context, _, _ string) (net.Conn, error) { return nil, never(ctx) }, connectWait},
+		{"no connection", func(ctx context.Context, _, _ string) (net.Conn, error) { return nil, never(ctx) }, 2 * time.Second},
 		{"no answer", func(context.Context, string, string) (net.Conn, error) {
 			here, there := net.Pipe()
 			go io.Copy(io.Discard, there) // it reads, and says nothing
 			return here, nil
-		}, askWait},
+		}, 4 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				way := &http.Transport{DialContext: c.dial}
 				defer way.CloseIdleConnections()
 				from := time.Now()
-				err := Ask(t.Context(), &http.Client{Transport: way}, "http://search.example.org/mcp", "good")
+				err := Ask(t.Context(), &http.Client{Transport: way}, "http://search.example.org/mcp", "good", 2*time.Second)
 				if took := time.Since(from); err == nil || err.Error() != "it did not answer in time" || took != c.wait {
 					t.Errorf("%v after %v, want %v", err, took, c.wait)
 				}

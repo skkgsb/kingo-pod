@@ -794,7 +794,8 @@ there is not a part of kingo-pod yet.
   as one with http, it gets no key.
 - The two kinds of keys stay apart. A key that begins like one of a
   provider, such as OpenRouter's, or that is another of the student's
-  keys, never goes to a search: it was pasted in the wrong place. And no
+  keys, never goes to a search: it was pasted in the wrong place. When a
+  search moves to another address, remove its old key first. And no
   project takes the key of a search as its key for the model, so neither
   a provider nor an app such as Langflow gets it.
 - The key reaches the agent as a variable

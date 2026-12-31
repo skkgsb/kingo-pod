@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
@@ -200,7 +201,7 @@ func TestSearchAtAnAddress(t *testing.T) {
 	if r := l.run("", "status"); !strings.Contains(r.out, "Documents  The document search at "+teamAddress+" does not answer") {
 		t.Errorf("kp status: %q", r.out)
 	}
-	if r := l.run("", "doctor"); !strings.Contains(r.out, "! The document search at "+teamAddress+" does not answer") {
+	if r := l.run("", "doctor"); !strings.Contains(r.out, "· The document search at "+teamAddress+" does not answer") {
 		t.Errorf("kp doctor: %q", r.out)
 	}
 	if r := l.run("", "projects", "search", "remove", teamAddress, dir); r.code != 0 {
@@ -379,6 +380,67 @@ func TestSearchTakesNoOtherKey(t *testing.T) {
 	}
 }
 
+// The search moves to another address and keeps its keys: the key of the old
+// address goes to the new one only once the student took it off the old one.
+func TestSearchMoves(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	f, err := keys.Load(l.places.KeysFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Keys = append(f.Keys, keys.Key{Name: "search at old", Kind: keys.SearchKind("https://old.example.org"), Value: teamKey})
+	if err := f.Save(l.places.KeysFile()); err != nil {
+		t.Fatal(err)
+	}
+	teamSearch(l, teamKey)
+	add := func() result { return l.run(teamKey, "projects", "search", "add", teamAddress, dir) }
+	if r := add(); r.code == 0 || !strings.Contains(r.err, `If that search moved here, remove the key first: kp keys remove "search at old"`) {
+		t.Errorf("before: %d %q", r.code, r.err)
+	}
+	if r := l.run("", "keys", "remove", "search at old", "--yes"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	if r := add(); r.code != 0 || !slices.Equal(projects(t, l).Projects[0].SearchAt, []string{teamAddress}) {
+		t.Errorf("after: %d %q", r.code, r.err)
+	}
+}
+
+// A key without its value, in a file changed by hand, opens nothing: the
+// agent starts without the search.
+func TestSearchKeyWithoutValue(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	teamSearch(l, teamKey)
+	if r := l.run(teamKey, "projects", "search", "add", teamAddress, dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	data, err := os.ReadFile(l.places.KeysFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.Contains(line, teamKey) {
+			kept = append(kept, line)
+		}
+	}
+	if err := os.WriteFile(l.places.KeysFile(), []byte(strings.Join(kept, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := searchLaptop{l, t}
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "The agent starts without it.") || !s.note(teamDown) || s.note(teamUpNote) {
+		t.Errorf("kpc: %d %q", r.code, r.err)
+	}
+	l.cwd = dir
+	if r := l.run("", "status"); !strings.Contains(r.out, "✗ The document search at "+teamAddress+" does not accept your key") || strings.Contains(r.out, "Touch ID guards its key") {
+		t.Errorf("kp status: %q", r.out)
+	}
+}
+
 // An address that kingo-pod would not have written, in a file changed by
 // hand, gets no key, and kp takes it out again.
 func TestSearchAddressChangedByHand(t *testing.T) {
@@ -402,7 +464,7 @@ func TestSearchAddressChangedByHand(t *testing.T) {
 		}
 		a, _ := l.app()
 		a.HTTP = &http.Client{Transport: noRequests{t}}
-		if err := a.askSearchAt(t.Context(), at, teamKey); err == nil || !strings.Contains(err.Error(), "gets no key") {
+		if err := a.askSearchAt(t.Context(), at, teamKey, time.Second); err == nil || !strings.Contains(err.Error(), "gets no key") {
 			t.Errorf("%s: %v", at, err)
 		}
 		if r := l.run("", "kpc", dir); r.code != 0 || envOf(l.execEnv)(search.TokenVarAt(0)) != "" || !strings.Contains(r.err, fmt.Sprintf("! The address %q gets no key", at)) {

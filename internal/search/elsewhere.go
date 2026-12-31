@@ -43,6 +43,12 @@ func Address(want string) (string, error) {
 	return at, nil
 }
 
+// Kept reports whether address is one as Address returns it, and not one
+// that somebody wrote into kingo-pod's files.
+func Kept(address string) bool {
+	return provider.CheckBase(address) == nil && provider.CleanBase("", address) == address
+}
+
 // MCP is the address of the MCP server of the search at address.
 func MCP(address string) string { return address + "/mcp" }
 
@@ -96,22 +102,17 @@ var ErrKey = errors.New("it does not take this key")
 // ErrNoSearch is the error of Ask when something else answers.
 var ErrNoSearch = errors.New("no document search of kingo-pod answers there")
 
-// Outside of its network a search never answers. So Ask waits connectWait
-// for a connection, and askWait for the answer over a slow one.
-const (
-	connectWait = 2 * time.Second
-	askWait     = 4 * time.Second
-)
-
 // Ask asks the search at address (MCP) with key whether it is there and
 // takes the key: the first request of every MCP client. With no key it
 // only looks whether a search is there, which then answers ErrKey: one that
 // opens without a key is not kingo-pod's. It follows no redirect, so that
-// the key goes to no other server.
-func Ask(ctx context.Context, client *http.Client, address, key string) error {
-	ctx, cancel := context.WithTimeout(ctx, askWait)
+// the key goes to no other server. Outside of its network a search never
+// answers: Ask waits wait for a connection, and twice as long for the
+// answer over a slow one.
+func Ask(ctx context.Context, client *http.Client, address, key string, wait time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*wait)
 	defer cancel()
-	late := time.AfterFunc(connectWait, cancel)
+	late := time.AfterFunc(wait, cancel)
 	defer late.Stop()
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { late.Stop() }})
 	err := ask(ctx, client, address, key)
