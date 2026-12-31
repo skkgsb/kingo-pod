@@ -41,9 +41,9 @@ print('test accuracy', round(acc, 3), 'wrong', wrong)`
 
 // A first neural network in a course whose list of packages names
 // TensorFlow, as docs/TEACHER-GUIDE.md says it: Jupyter had an image of its
-// own for this, the variant ml, until v2.0.0-rc.40. The notebook trains in
-// the memory that kingo-pod gives the variant, and once more without the
-// internet, from what stayed in Jupyter's volume.
+// own for this, the variant ml, until v2.0.0-rc.40. A new container has the
+// packages and MNIST from Jupyter's volume, and trains the network within
+// the memory that kingo-pod counts for the variant.
 func TestTensorFlowFromTheListInPodman(t *testing.T) {
 	w := newWorld(t)
 	dir := w.courseApps("ml-2027", "on = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"project-packages\" }\n") // ports +2040
@@ -75,11 +75,6 @@ func TestTensorFlowFromTheListInPodman(t *testing.T) {
 		}
 	}
 	run("the first time")
-	// what the container took at most, against what kingo-pod gives it
-	// (Variant.Memory); cgroup v2, the container's own
-	peak, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.peak")
-	limit, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.max")
-	t.Logf("memory of Jupyter with TensorFlow: peak %s bytes, limit %s", strings.TrimSpace(peak), strings.TrimSpace(limit))
 	// a new container has the packages and MNIST from the volume
 	w.down(t, dir)
 	if _, errOut := w.up(t, dir); strings.Contains(errOut, "! Jupyter") {
@@ -88,7 +83,17 @@ func TestTensorFlowFromTheListInPodman(t *testing.T) {
 	if out, err := w.podman("", "exec", jup, "ls", "/home/jovyan/.keras/datasets"); err != nil || !strings.Contains(out, "mnist.npz") {
 		t.Errorf("MNIST did not stay: %v %s", err, out)
 	}
+	// kingo-pod sets no limit: it makes Podman's machine large enough
+	// (Variant.Memory), so the test sets one
+	jupyter, _ := apps.Lookup("jupyter")
+	w.podmanOut(t, "update", "--memory", fmt.Sprintf("%dm", jupyter.Variants[apps.ProjectPackages].Memory), jup)
 	run("after a new start")
+	peak, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.peak") // cgroup v2, the container's own
+	limit, _ := w.podman("", "exec", jup, "cat", "/sys/fs/cgroup/memory.max")
+	t.Logf("memory of Jupyter with TensorFlow: peak %s bytes, limit %s", strings.TrimSpace(peak), strings.TrimSpace(limit))
+	if strings.TrimSpace(limit) == "max" {
+		t.Error("the limit of memory was not set, so the run proves nothing about it")
+	}
 }
 
 // agentInNotebook opens the notebook at path in the Jupyter of c at url, as
