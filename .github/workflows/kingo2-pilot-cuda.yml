@@ -1,0 +1,38 @@
+name: kingo 2.0 pilot, graphics card
+
+# The trial image with CUDA (images/document-search-docling-qwen/pilot-cuda):
+# that it builds, and that it works on a machine without a card, where all of
+# it runs on the processor. It publishes nothing.
+on:
+  push:
+    branches: ["pilot/graphics-card"]
+
+permissions:
+  contents: read
+
+jobs:
+  cuda:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SEARCH: images/document-search-docling-qwen
+    steps:
+      - uses: actions/checkout@v7
+      - run: test/apps/podman-setup.sh && sudo apt-get install -y -q fonts-nanum && podman --version && df -h /
+      - name: room on the disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - run: podman build -t localhost/document-search-cuda:trial "$SEARCH/pilot-cuda" && podman images
+      - name: what is in it
+        run: |
+          podman run -i --rm --network none --entrypoint python localhost/document-search-cuda:trial - <<'PY'
+          import torch, onnxruntime
+          print("torch", torch.__version__, "CUDA", torch.version.cuda, "a card:", torch.cuda.is_available())
+          print("onnxruntime", onnxruntime.__version__, onnxruntime.get_available_providers())
+          assert torch.version.cuda and "CUDAExecutionProvider" in onnxruntime.get_available_providers()
+          PY
+          podman run --rm --network none --entrypoint sh localhost/document-search-cuda:trial -c '/opt/llama/llama-server --version; /opt/llama/llama-server --list-devices; ldd /opt/llama/libggml-cuda.so | grep -v "=> /"'
+      - name: the whole container, without a card
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx python-pptx openpyxl pillow
+          /tmp/venv/bin/python "$SEARCH/tests/samples.py" /tmp/chair /tmp/course
+          python3 "$SEARCH/tests/whole.py" localhost/document-search-cuda:trial /tmp/chair /tmp/course
