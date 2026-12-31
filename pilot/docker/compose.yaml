@@ -1,0 +1,27 @@
+# A trial, not kingo-pod: the image of the document search under Docker, beside
+# a Caddy, as the user who owns the documents (try.sh).
+name: search-try
+services:
+  caddy:
+    image: caddy:2.11.7@sha256:685ae3d7c34d9b5f8caeddc5d14051db7bbd88ff1f5a2fa0c16bd8ca328fb7af
+    ports: ["127.0.0.1:18443:443"]
+    networks: [default, search]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+  document-search:
+    image: ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen:1.0.0@sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c
+    user: ${WHO}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    memswap_limit: 4g
+    networks: [search]
+    volumes:
+      - {type: bind, source: "${DOCS}", target: /folders/team, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./access, target: /access, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ./index, target: /data, bind: {create_host_path: false}}
+networks:
+  default:
+  search:
+    internal: true

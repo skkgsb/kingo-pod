@@ -1,0 +1,11 @@
+{
+	admin off
+}
+*.example.org {
+	tls internal
+	@search host search.example.org
+	route {
+		reverse_proxy @search document-search:8080
+		abort
+	}
+}

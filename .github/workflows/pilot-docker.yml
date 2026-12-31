@@ -1,0 +1,19 @@
+name: "pilot: search under Docker"
+on:
+  push:
+    branches: [pilot/search-under-docker]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q fonts-nanum
+      - name: made-up documents
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip -q install reportlab python-docx python-pptx openpyxl pillow
+          /tmp/venv/bin/python images/document-search-docling-qwen/tests/samples.py /tmp/chair /tmp/course
+      - run: python3 pilot/docker/try.py /tmp/chair
