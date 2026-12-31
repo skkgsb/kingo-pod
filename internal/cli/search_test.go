@@ -724,78 +724,6 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 // kp uninstall with keys and data promises that what the search noted of
 // the documents goes. While Podman's machine stands still it cannot, and
 // kp says so, with the line that deletes it.
-// A folder with documents in the cloud (part C): a Mac may know a file and
-// not have it, and a container cannot read such a file. kp says so when the
-// folder is added, by the link in the home folder too, and kp status counts
-// them. Under Linux the files are there.
-func TestSearchOfACloudFolder(t *testing.T) {
-	const keep = "To keep the folder on your Mac, right-click it in Finder and choose Always Keep on This Device"
-	l := newLaptop(t)
-	l.goos = "linux"
-	dir := practice(t, l)
-	installed(t, l, "nono", "claude")
-	f := serveSearch(t)
-	l.podman = f
-	drive := filepath.Join(l.places.Home, "Library", "CloudStorage", "OneDrive-School")
-	chair := filepath.Join(drive, "Chair (교수)")
-	os.MkdirAll(chair, 0o755)
-	os.MkdirAll(filepath.Join(drive, "Office"), 0o755)
-	if err := os.Symlink(drive, filepath.Join(l.places.Home, "OneDrive")); err != nil {
-		t.Fatal(err)
-	}
-	r := l.run("", "projects", "search", "add", "~/OneDrive/Office", dir)
-	if r.code != 0 || strings.Contains(r.out+r.err, "cloud") {
-		t.Errorf("under Linux: %d %q %q", r.code, r.out, r.err)
-	}
-	l.goos = "darwin"
-	r = l.run("", "projects", "search", "add", "~/OneDrive/Chair (교수)", dir)
-	if r.code != 0 || r.err != "" || !strings.HasSuffix(r.out, "/Chair (교수) is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. "+keep+".\n") {
-		t.Errorf("on a Mac: %d %q %q", r.code, r.out, r.err)
-	}
-	for top, says := range map[string]string{
-		"Library/Mobile Documents/com~apple~CloudDocs": "choose Keep Downloaded (before macOS 15: Download Now).\n",
-		"Library/CloudStorage/GoogleDrive-me":          "choose the entry that keeps it on your Mac, or makes it available offline.\n",
-	} {
-		at := filepath.Join(l.places.Home, top, "Papers")
-		os.MkdirAll(at, 0o755)
-		if r := l.run("", "projects", "search", "add", at, dir); r.code != 0 || !strings.HasSuffix(r.out, says) {
-			t.Errorf("%s: %d %q %q", top, r.code, r.out, r.err)
-		}
-		if r := l.run("", "projects", "search", "remove", at, dir); r.code != 0 {
-			t.Errorf("%s, removed: %q", top, r.err)
-		}
-	}
-	if got := projects(t, l).Projects[0].SearchFolders; len(got) != 2 || filepath.Base(got[1]) != "Chair (교수)" || strings.Contains(got[1], "/OneDrive/") {
-		t.Errorf("the folders: %q", got)
-	}
-
-	l.goos = "linux"
-	if r := l.run("", "kpc", dir); r.code != 0 {
-		t.Fatalf("kpc: %d %q", r.code, r.err)
-	}
-	l.cwd = dir
-	f.docs = fmt.Sprintf(`{%q: {"looked": true, "closed": {}, "read": 3, "waiting": 0, "unsupported": {}, "errors": [["a.pdf", "no text"]], "online": ["later/", "b.pdf"], "pages": 9},
-		%q: {"looked": true, "closed": {}, "read": 1, "waiting": 0, "unsupported": {}, "errors": [], "online": [], "pages": 1}}`,
-		search.ID(chair), search.ID(filepath.Join(drive, "Office")))
-	const counts = "4 documents read, 1 with a problem, 2 only online in "
-	if r := l.run("", "status"); !strings.Contains(r.out, counts) || strings.Contains(r.out, "Finder") {
-		t.Errorf("status under Linux: %q %q", r.out, r.err)
-	}
-	l.goos = "darwin"
-	if r := l.run("", "status"); !strings.Contains(r.out, counts) || !strings.Contains(r.out, " · "+keep+"\n") {
-		t.Errorf("status on a Mac: %q %q", r.out, r.err)
-	}
-	// the folder itself; and version 1.0.0 of the image, which names none
-	f.docs = fmt.Sprintf(`{%q: {"looked": true, "closed": {}, "read": 0, "waiting": 0, "unsupported": {}, "errors": [], "online": [""], "pages": 0}}`, search.ID(chair))
-	if r := l.run("", "status"); !strings.Contains(r.out, "0 documents read, 1 only online in ") || !strings.Contains(r.out, " · "+keep+"\n") {
-		t.Errorf("status, a folder that is only online: %q %q", r.out, r.err)
-	}
-	f.docs = strings.Replace(f.docs, `"online": [""], `, "", 1)
-	if r := l.run("", "status"); !strings.Contains(r.out, "0 documents read in ") || strings.Contains(r.out, "Finder") {
-		t.Errorf("status with the older image: %q %q", r.out, r.err)
-	}
-}
-
 func TestUninstallSaysWhenSearchNotesStay(t *testing.T) {
 	const stays = "! What the document search noted of your documents stays in Podman, whose machine does not run. To delete it: podman machine start && podman rm -f kingo-pod-document-search && podman volume rm kingo-pod-document-search"
 	l := setupLaptop(t)
@@ -828,5 +756,115 @@ func TestUninstallSaysWhenSearchNotesStay(t *testing.T) {
 	started()
 	if r := l.run("", "uninstall", "--yes", "--keys-and-data"); r.code != 0 || !strings.Contains(r.err, stays) {
 		t.Errorf("with data: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// On a Mac, macOS lets Podman open no cloud folder (part C, tried 31 Dec
+// 2026): kp says so when the folder is added, by the link in the home
+// folder too. Under Linux the files are there.
+func TestSearchOfACloudFolder(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	dir := practice(t, l)
+	drive := filepath.Join(l.places.Home, "Library", "CloudStorage", "OneDrive-School")
+	os.MkdirAll(filepath.Join(drive, "Chair (교수)"), 0o755)
+	if err := os.Symlink(drive, filepath.Join(l.places.Home, "OneDrive")); err != nil {
+		t.Fatal(err)
+	}
+	icloud := filepath.Join(l.places.Home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Papers")
+	os.MkdirAll(icloud, 0o755)
+	l.goos = "darwin"
+	for want, short := range map[string]string{
+		"~/OneDrive/Chair (교수)": "~/Library/CloudStorage/OneDrive-School/Chair (교수)",
+		icloud:                  "~/Library/Mobile Documents/com~apple~CloudDocs/Papers",
+	} {
+		r := l.run("", "projects", "search", "add", want, dir)
+		if r.code == 0 || !strings.Contains(r.err, "the agents cannot search "+short+": it is in a cloud folder, and macOS does not let Podman, where the search runs, open those. Copy the documents to ~/projects/practice/documents, or to another folder outside the cloud") {
+			t.Errorf("%s on a Mac: %d %q %q", want, r.code, r.out, r.err)
+		}
+	}
+	if p := projects(t, l).Projects[0]; p.Search == "on" || len(p.SearchFolders) != 0 {
+		t.Errorf("a folder that was refused turned the search on: %+v", p)
+	}
+	l.goos = "linux"
+	if r := l.run("", "projects", "search", "add", "~/OneDrive/Chair (교수)", dir); r.code != 0 || strings.Contains(r.out+r.err, "cloud") {
+		t.Errorf("under Linux: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// Podman makes no container when it may not open one of the folders, and
+// the search's is the one of every project: it starts without that folder,
+// and the start of its project says so. A container that runs so is kept;
+// after kp down the folder is tried again.
+func TestSearchWithoutAFolderPodmanMayNotOpen(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	s := searchLaptop{l, t}
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	f := serveSearch(t)
+	l.podman = f
+	docs := filepath.Join(dir, "documents")
+	papers := filepath.Join(l.places.Home, "papers")
+	deep := filepath.Join(papers, "deep")
+	other := filepath.Join(l.places.Home, "projects", "other")
+	os.MkdirAll(deep, 0o755)
+	for _, line := range [][]string{{"projects", "new", other}, {"projects", "search", "on", other}, {"projects", "search", "on", dir},
+		{"projects", "search", "add", papers, dir}, {"projects", "search", "add", deep, dir}} {
+		if r := l.run("", line...); r.code != 0 {
+			t.Fatalf("%v: %d %q", line, r.code, r.err)
+		}
+	}
+	mount := func(dir string) string { return dir + ":/folders/" + search.ID(dir) + ":ro" }
+	made := func() int { return f.called("run", "-d", "--name", apps.SearchContainer) }
+	says := func(folder, why string) string {
+		return "! The search of practice leaves out " + folder + ": " + why + ". Copy the documents to another folder. To try this one again: kp down, then start the agent. To take it off the list: kp projects search remove " + folder + " ~/projects/practice\n"
+	}
+	const why = "Podman, where the search runs, may not open it"
+
+	// the one in the other, then the other: each is left out
+	f.shut = []string{deep, papers}
+	r := l.run("", "kpc", dir)
+	if r.code != 0 || !s.note(searchUpNote) || made() != 3 || !strings.Contains(r.err, says("~/papers", why)) || !strings.Contains(r.err, says("~/papers/deep", why)) {
+		t.Fatalf("the first start: %d %q, made %d times", r.code, r.err, made())
+	}
+	want := sorted([]string{mount(docs), mount(filepath.Join(other, "documents"))})
+	if got := sorted(mounts(f)); !slices.Equal(got, want) {
+		t.Errorf("its folders: %q, want %q", got, want)
+	}
+	if slices.Contains(f.openAtRun, true) {
+		t.Errorf("the list was there while the container started: %v", f.openAtRun)
+	}
+	// it runs on, and the project hears it again; the other one does not
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || made() != 3 || !strings.Contains(r.err, says("~/papers", why)) {
+		t.Errorf("the second start: %d %q, made %d times", r.code, r.err, made())
+	}
+	if r := l.run("", "kpc", other); r.code != 0 || !s.note(searchUpNote) || made() != 3 || strings.Contains(r.err, "leaves out") {
+		t.Errorf("the other project: %d %q, made %d times", r.code, r.err, made())
+	}
+	// one may be opened now: tried again after kp down
+	f.shut = []string{papers}
+	r = l.run("", "down")
+	if r.code != 0 || !strings.Contains(r.out, "Start them again with: kp up\n  The document search for the agents stopped too. The next start of an agent that uses it starts it again.\n") {
+		t.Errorf("down: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || made() != 5 || strings.Contains(r.err, says("~/papers/deep", why)) || !strings.Contains(r.err, says("~/papers", why)) {
+		t.Errorf("after kp down: %d %q, made %d times", r.code, r.err, made())
+	}
+	if got := mounts(f); !slices.Contains(got, mount(deep)) || slices.Contains(got, mount(papers)) {
+		t.Errorf("its folders after kp down: %q", got)
+	}
+
+	// none it may open: no search, and the agent starts without it
+	f.shut = []string{docs, papers, deep, filepath.Join(other, "documents")}
+	l.run("", "down")
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || s.access() != nil ||
+		!strings.Contains(r.err, says("~/projects/practice/documents", why)) || !strings.Contains(r.err, "! The document search for the agents did not start: ") {
+		t.Errorf("none: %d %q %v", r.code, r.err, s.access())
+	}
+	// another error of Podman's is no folder's fault
+	f.shut, f.runFails = nil, errors.New("exit status 125")
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || strings.Contains(r.err, "leaves out") {
+		t.Errorf("another error: %d %q", r.code, r.err)
 	}
 }

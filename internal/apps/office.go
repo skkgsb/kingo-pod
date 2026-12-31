@@ -99,7 +99,7 @@ func (m *Manager) OfficeUp(ctx context.Context) error {
 
 // OfficeStop stops LibreOffice's container, when it runs: at kp down,
 // beside StopAll.
-func (m *Manager) OfficeStop(ctx context.Context) error { return m.sideStop(ctx, officeSide) }
+func (m *Manager) OfficeStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, officeSide) }
 
 // OfficeRemove deletes LibreOffice's container and network, at kp
 // uninstall; they hold no data. Its image goes with RemoveImages. While

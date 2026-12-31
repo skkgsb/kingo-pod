@@ -911,13 +911,25 @@ func (a *App) appsDown(ctx context.Context) error {
 	if err := m.StopAll(ctx); err != nil {
 		return err
 	}
-	if err := m.OfficeStop(ctx); err != nil { // LibreOffice's container too (part P)
+	office, err := m.OfficeStop(ctx) // LibreOffice's container too (part P)
+	if err != nil {
 		return err
 	}
-	if err := m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
+	docs, err := m.SearchStop(ctx) // and the document search's (plan 3, part B)
+	if err != nil {
 		return err
 	}
 	fmt.Fprintln(a.Out, "✓ The apps are stopped now. Your data in the apps stays. Start them again with: kp up")
+	var too []string
+	if office {
+		too = append(too, "LibreOffice")
+	}
+	if docs {
+		too = append(too, "the document search")
+	}
+	if len(too) > 0 {
+		fmt.Fprintf(a.Out, "  %s for the agents stopped too. The next start of an agent that uses it starts it again.\n", upper(strings.Join(too, " and ")))
+	}
 	return nil
 }
 

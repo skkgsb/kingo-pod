@@ -68,6 +68,7 @@ type sideIs struct {
 	runs     bool     // it runs, made this way
 	there    bool     // a container of its name is there
 	replaced bool     // made another way: it goes, and one is made anew
+	now      *psRow   // that container; nil: none
 	line     []string // its whole podman run line
 }
 
@@ -80,7 +81,7 @@ func (m *Manager) sideLook(ctx context.Context, s side, run, command []string) (
 	}
 	tail := slices.Concat([]string{s.image.Ref()}, command)
 	sum := configSum(slices.Concat(run, tail))
-	is := sideIs{line: slices.Concat(run, []string{"--label", labelConfig + "=" + sum}, tail)}
+	is := sideIs{now: now, line: slices.Concat(run, []string{"--label", labelConfig + "=" + sum}, tail)}
 	if now != nil {
 		is.there, is.replaced = true, now.Labels[labelConfig] != sum
 		is.runs = !is.replaced && now.State == "running"
@@ -189,18 +190,18 @@ func (m *Manager) sideNetwork(ctx context.Context, s side) error {
 }
 
 // sideStop stops a side container, when it runs: at kp down, beside
-// StopAll.
-func (m *Manager) sideStop(ctx context.Context, s side) error {
+// StopAll. It reports whether it ran.
+func (m *Manager) sideStop(ctx context.Context, s side) (bool, error) {
 	release, err := m.Hold()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer release()
 	if runs, err := m.sideRuns(ctx, s); err != nil || !runs {
-		return err
+		return false, err
 	}
 	_, err = output(ctx, m.Podman, nil, "stop", "-t", s.app.wait(), s.name)
-	return err
+	return err == nil, err
 }
 
 // sideRuns reports whether a side container runs; without Podman's

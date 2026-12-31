@@ -503,11 +503,10 @@ takes it away again, and `kp down` stops it with the apps.
 
 #### A cloud folder on a Mac
 
-**Keep the folder on your Mac first,** because the search cannot read files
-that are only online. Right-click the folder in Finder and choose **Always
-Keep on This Device** (OneDrive) or **Keep Downloaded** (iCloud Drive; before
-macOS 15, **Download Now**). Google Drive and Dropbox have an entry that
-makes a folder available offline. Then add the folder, as above.
+**Copy the documents into the folder `documents`** of the project, because
+macOS does not let the search open a folder of OneDrive, iCloud Drive,
+Google Drive or Dropbox. When a document changes in the cloud, copy it
+again.
 
 #### Your documents on Windows
 

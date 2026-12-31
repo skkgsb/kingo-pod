@@ -46,6 +46,10 @@ const SearchContainer = "kingo-pod-document-search"
 // labelSearch marks its container and its network.
 const labelSearch = "io.kp.search"
 
+// labelSearchLeft names, on its container, the IDs of the folders it runs
+// without, because Podman may not open them.
+const labelSearchLeft = "io.kp.search.left"
+
 // searchImage is Docling with RapidOCR, llama.cpp with Qwen3-Embedding and
 // kingo-pod's own server (images/document-search-docling-qwen), by the
 // digest of its index: 1.64 GB to download on amd64, 1.56 GB on arm64
@@ -78,13 +82,19 @@ type SearchFolder struct{ Dir, ID, Root, Path string }
 // capabilities, no new privileges, a file system it can only read (Podman
 // puts a folder in memory on /tmp); the volume with the indexes; the
 // folder access with kp's list, as a folder, because kp writes a new file
-// and renames it; and each of folders, only to read.
-func searchRun(access string, folders []SearchFolder) []string {
+// and renames it; and each of folders, only to read, but those of the IDs
+// left (labelSearchLeft).
+func searchRun(access string, folders []SearchFolder, left []string) []string {
 	args := searchSide.runLine("--memory", "4g", "--memory-swap", "4g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Search.wait(),
 		"-v", SearchContainer+":/data", "-v", access+":/access:ro")
 	for _, f := range folders {
-		args = append(args, "-v", f.Dir+":/folders/"+f.ID+":ro")
+		if !slices.Contains(left, f.ID) {
+			args = append(args, "-v", f.Dir+":/folders/"+f.ID+":ro")
+		}
+	}
+	if len(left) > 0 {
+		args = append(args, "--label", labelSearchLeft+"="+strings.Join(left, ","))
 	}
 	return args
 }
@@ -102,6 +112,9 @@ type SearchList interface {
 	Shut() error
 	// Open writes that list.
 	Open() error
+	// Left is what to tell the student of the folders with these IDs,
+	// which Podman may not open: the search goes on without them.
+	Left(ids []string) []string
 }
 
 // SearchUp starts the document search's container, making what is missing
@@ -135,22 +148,16 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 		if err != nil {
 			return err
 		}
-		is, err := m.sideLook(ctx, searchSide, searchRun(access, folders), nil)
+		is, left, err := m.searchStart(ctx, access, folders, list.Shut)
+		if len(left) > 0 {
+			for _, line := range list.Left(left) {
+				m.say("%s", line)
+			}
+		}
 		if err != nil {
 			return err
 		}
-		if !is.runs {
-			if err := m.sideClear(ctx, searchSide, is); err != nil {
-				return err
-			}
-			if err := list.Shut(); err != nil {
-				return err
-			}
-			if err := m.sideStart(ctx, searchSide, is); err != nil {
-				return err
-			}
-		}
-		err = m.searchSame(ctx, folders)
+		err = m.searchSame(ctx, slices.DeleteFunc(slices.Clone(folders), func(f SearchFolder) bool { return slices.Contains(left, f.ID) }))
 		if err == nil {
 			if err := list.Open(); err != nil {
 				return err
@@ -171,6 +178,76 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 			return fmt.Errorf("%w. kingo-pod removed the container. Start the agent again", err)
 		}
 	}
+}
+
+// searchStart makes the search's container run with folders, after shut.
+// Podman makes no container at all when it may not open one of them: on a
+// Mac, macOS keeps the folders of OneDrive and iCloud Drive closed to it
+// (tried 31 Dec 2026). The one container is for every project, so it
+// starts without such a folder; left has their IDs, in the order of
+// folders. A container that runs without some keeps doing so; a new
+// start, as after kp down, tries them again.
+func (m *Manager) searchStart(ctx context.Context, access string, folders []SearchFolder, shut func() error) (is sideIs, left []string, err error) {
+	look := func() (sideIs, error) {
+		return m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil)
+	}
+	if is, err = look(); err != nil || is.runs {
+		return is, nil, err
+	}
+	if is.now != nil && is.now.State == "running" && is.now.Labels[labelSearchLeft] != "" {
+		left = strings.Split(is.now.Labels[labelSearchLeft], ",")
+		if is, err := look(); err != nil || is.runs {
+			return is, left, err
+		}
+		left = nil
+	}
+	for {
+		if err := m.sideClear(ctx, searchSide, is); err != nil {
+			return is, left, err
+		}
+		if err := shut(); err != nil {
+			return is, left, err
+		}
+		failed := m.sideStart(ctx, searchSide, is)
+		if failed == nil {
+			return is, left, nil
+		}
+		id := notOpened(failed, folders, left)
+		if id == "" {
+			return is, left, failed
+		}
+		before := left
+		left = nil
+		for _, f := range folders {
+			if f.ID == id || slices.Contains(before, f.ID) {
+				left = append(left, f.ID)
+			}
+		}
+		if len(left) == len(folders) {
+			return is, left, failed
+		}
+		if is, err = look(); err != nil {
+			return is, left, err
+		}
+	}
+}
+
+// notOpened is the ID of the folder, of folders but those of the IDs
+// left, that Podman names in err as the one it cannot open ("statfs
+// <folder>: operation not permitted"); "" for another error. Of a folder
+// and one in it, it is the one in it.
+func notOpened(err error, folders []SearchFolder, left []string) string {
+	var said *PodmanError
+	if !errors.As(err, &said) {
+		return ""
+	}
+	id, dir := "", ""
+	for _, f := range folders {
+		if !slices.Contains(left, f.ID) && strings.Contains(said.Said, f.Dir) && len(f.Dir) > len(dir) {
+			id, dir = f.ID, f.Dir
+		}
+	}
+	return id
 }
 
 // otherFolder is the error of searchSame: the search's container holds
@@ -306,7 +383,7 @@ func (m *Manager) searchSame(ctx context.Context, folders []SearchFolder) error 
 
 // SearchStop stops the document search's container, when it runs: at kp
 // down, beside StopAll.
-func (m *Manager) SearchStop(ctx context.Context) error { return m.sideStop(ctx, searchSide) }
+func (m *Manager) SearchStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, searchSide) }
 
 // SearchRemove deletes the document search's container and its network,
 // and with data the volume with its indexes too, which hold the text of
@@ -338,10 +415,6 @@ type SearchIndex struct {
 	Waiting     int            `json:"waiting"`
 	Unsupported map[string]int `json:"unsupported"`
 	Errors      [][]string     `json:"errors"`
-	// Online are the files and folders, "" for the folder itself, that a
-	// Mac did not download from the cloud: a container cannot read them.
-	// The image names them since version 1.1.0.
-	Online []string `json:"online"`
 }
 
 // SearchStatus asks the document search what its indexes hold, by the

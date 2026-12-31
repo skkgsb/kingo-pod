@@ -68,6 +68,9 @@ type fakePodman struct {
 	mail string
 	// docs: what the document search says of its indexes (search.status)
 	docs string
+	// shut: folders that Podman may not open, so that podman run fails with
+	// them (macOS, a folder of OneDrive)
+	shut []string
 	// swapNext: the next container made for the document search gets
 	// another folder than the one at its place, as when an agent put a
 	// link there while Podman mounted it; searchWrong: the one that is
@@ -120,7 +123,7 @@ func (f *fakePodman) sameLines(out io.Writer, args []string) {
 	}
 }
 
-func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, args ...string) error {
+func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, args ...string) error {
 	if slices.Contains(args, "pg_dump") {
 		return f.pgDump(ctx, out, args)
 	}
@@ -225,6 +228,12 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, _ io.Writer, ar
 		}
 		if f.runFails != nil {
 			return f.runFails
+		}
+		for _, dir := range f.shut {
+			if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, dir+":") }) {
+				fmt.Fprintf(errOut, "Error: statfs %s: operation not permitted\n", dir)
+				return exitError(125)
+			}
 		}
 		if slices.Contains(args, apps.SearchContainer) {
 			f.searchWrong, f.swapNext = f.swapNext, false

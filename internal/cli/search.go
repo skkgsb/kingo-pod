@@ -262,23 +262,25 @@ func (a *App) searchFoldersReady(p *project.Project, folders []search.Folder, st
 		case strict:
 			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w", a.short(f.Dir), err)
 		default:
-			a.saySearchLeft(p, f, err)
+			fmt.Fprintln(a.Err, a.searchLeftOut(p, f, strings.TrimPrefix(err.Error(), "it ")))
 		}
 	}
 	return nil
 }
 
-// saySearchLeft says that the search goes on without the folder f of p.
-func (a *App) saySearchLeft(p *project.Project, f search.Folder, err error) {
-	fmt.Fprintf(a.Err, "! The search of %s leaves out %s: %s. To take it off the list: kp projects search remove %s %s\n",
-		p.Name, a.short(f.Dir), strings.TrimPrefix(err.Error(), "it "), quoteArg(a.short(f.Dir)), quoteArg(a.short(p.Dir)))
+// searchLeftOut says that the search goes on without the folder f of p,
+// and why.
+func (a *App) searchLeftOut(p *project.Project, f search.Folder, why string) string {
+	return fmt.Sprintf("! The search of %s leaves out %s: %s. To take it off the list: kp projects search remove %s %s",
+		p.Name, a.short(f.Dir), why, quoteArg(a.short(f.Dir)), quoteArg(a.short(p.Dir)))
 }
 
 // searchFolder is the folder want, as the student typed it, for the
 // search of p: it must be there and pass the rules of a folder an agent
 // reads (folder.CheckRead), and may not hold the project. What the rules
 // warn of in a cloud folder, sessions that break, does not happen in a
-// folder of documents (keepOnMac). A link in a
+// folder of documents; but on a Mac, macOS lets Podman open none
+// (apps.searchStart). A link in a
 // project of l on the way to it is refused (search.LinkIn): an agent may
 // have put it there, for the student to add. And the rules must have
 // opened the folder that walk ended at, or the way changed in between.
@@ -299,6 +301,9 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 	if res.Dir != end {
 		return search.Folder{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
 	}
+	if a.GOOS == "darwin" && folder.Cloud(res.Dir, a.Places.Home) != "" {
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: it is in a cloud folder, and macOS does not let Podman, where the search runs, open those. Copy the documents to %s, or to another folder outside the cloud", a.short(res.Dir), a.short(filepath.Join(p.Dir, search.Default)))
+	}
 	if rel, in := folder.Inside(p.Dir, res.Dir); in && rel != "" {
 		return search.Folder{}, fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(res.Dir), p.Name)
 	}
@@ -311,22 +316,6 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(f.Dir), err)
 	}
 	return f, nil
-}
-
-// keepOnMac says how a student gets the files of the folder dir onto a
-// Mac, in the words of its cloud: a container cannot read those that are
-// only online (part C of the document search). Under Linux a cloud folder
-// holds the files themselves. Keep Downloaded came with macOS 15.
-func (a *App) keepOnMac(dir string) string {
-	choose := "Always Keep on This Device"
-	switch top := filepath.Base(folder.Cloud(dir, a.Places.Home)); {
-	case strings.HasPrefix(top, "OneDrive"):
-	case top == "com~apple~CloudDocs" || top == ".": // iCloud keeps Desktop and Documents too
-		choose = "Keep Downloaded (before macOS 15: Download Now)"
-	default:
-		choose = "the entry that keeps it on your Mac, or makes it available offline"
-	}
-	return "To keep the folder on your Mac, right-click it in Finder and choose " + choose
 }
 
 // addSearchFolder gives the search of p one more folder, and turns the
@@ -360,9 +349,6 @@ func (a *App) addSearchFolder(l *project.List, p *project.Project, want string) 
 		return err
 	}
 	a.saySearchOn(p, !had)
-	if a.GOOS == "darwin" && folder.Cloud(f.Dir, a.Places.Home) != "" {
-		fmt.Fprintf(a.Out, "  %s is in a cloud folder. The search reads the files that are on your Mac, not those that are only online. %s.\n", a.short(f.Dir), a.keepOnMac(f.Dir))
-	}
 	return nil
 }
 
@@ -627,6 +613,30 @@ func (d searchDoor) Open() error {
 	return err
 }
 
+// Left names those of the folders that the project starting searches; the
+// start of another project names that one's.
+func (d searchDoor) Left(ids []string) []string {
+	l, err := d.a.loadProjects()
+	if err != nil {
+		return nil
+	}
+	p := l.ByID(d.starting)
+	if p == nil {
+		return nil
+	}
+	why := "Podman, where the search runs, may not open it"
+	if d.a.GOOS == "darwin" {
+		why = "macOS does not let Podman, where the search runs, open it"
+	}
+	var out []string
+	for _, f := range searchFolders(p) {
+		if slices.Contains(ids, f.ID) {
+			out = append(out, d.a.searchLeftOut(p, f, why+". Copy the documents to another folder. To try this one again: kp down, then start the agent"))
+		}
+	}
+	return out
+}
+
 // documentSearch is the document search at one start of an agent in a
 // project that has it.
 type documentSearch struct {
@@ -693,7 +703,7 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 	}
 	d.token = list[i].token
 	for _, left := range left {
-		a.saySearchLeft(p, left.f, left.err)
+		fmt.Fprintln(a.Err, a.searchLeftOut(p, left.f, strings.TrimPrefix(left.err.Error(), "it ")))
 	}
 	access := a.Places.SearchAccess()
 	d.side = &sideStart{what: "the document search",
@@ -769,17 +779,14 @@ func (a *App) searchText(sl *searchLook) string {
 	case !sl.running:
 		return in + " · the search starts with the agent"
 	}
-	looked, closed, read, waiting, kinds, problems, online, keep := true, 0, 0, 0, 0, 0, 0, ""
+	looked, closed, read, waiting, kinds, problems := true, 0, 0, 0, 0, 0
 	for _, f := range sl.folders {
 		ix, ok := sl.indexes[f.ID]
 		looked = looked && ok && ix.Looked
 		if _, shut := ix.Closed[""]; shut {
 			closed++
 		}
-		read, waiting, problems, online = read+ix.Read, waiting+ix.Waiting, problems+len(ix.Errors), online+len(ix.Online)
-		if len(ix.Online) > 0 && keep == "" && a.GOOS == "darwin" {
-			keep = " · " + a.keepOnMac(f.Dir)
-		}
+		read, waiting, problems = read+ix.Read, waiting+ix.Waiting, problems+len(ix.Errors)
 		for _, n := range ix.Unsupported {
 			kinds += n
 		}
@@ -794,9 +801,6 @@ func (a *App) searchText(sl *searchLook) string {
 	if problems > 0 {
 		parts = append(parts, fmt.Sprintf("%d with a problem", problems))
 	}
-	if online > 0 {
-		parts = append(parts, fmt.Sprintf("%d only online", online))
-	}
 	text := strings.Join(parts, ", ") + " " + in
 	switch {
 	case closed > 0:
@@ -804,5 +808,5 @@ func (a *App) searchText(sl *searchLook) string {
 	case !looked:
 		text += " · it is looking at them now"
 	}
-	return text + keep
+	return text
 }
