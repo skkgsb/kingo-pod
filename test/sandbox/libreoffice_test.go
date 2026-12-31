@@ -46,7 +46,7 @@ func libreOfficeProbe() string {
 		`echo "LO1=$(soffice --headless --convert-to pdf --outdir out deck.pptx 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
 		`echo "LO2=$(test -s out/deck.pdf && head -c 5 out/deck.pdf)"; ` +
 		`echo "LO3=$(pdftoppm -png -r 30 -f 1 -l 1 out/deck.pdf out/slide 2>&1 | head -c 200; ls out | tr '\n' ' ')"; ` +
-		`echo "LO4=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
+		socketProbe("LO4", "AF_UNIX") +
 		`echo "LO5=$(command -v soffice)"; ` +
 		`echo "GCC=$(cd "$TMPDIR" && printf '#include <dlfcn.h>\n#include <sys/socket.h>\nint kingo(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n' > kingo.c && gcc -shared -fPIC -o kingo.so kingo.c -ldl 2>&1 | tr '\n' ' ' | tail -c 400; test -s kingo.so && echo BUILT)"; ` +
 		`echo "UV=$(uv run --no-project --with openpyxl==3.1.5 python -c 'import openpyxl; print("OPENPYXL")' 2>&1 | tr '\n' ' ' | tail -c 400)"; ` +
@@ -211,9 +211,7 @@ func TestLibreOfficeInTheSandbox(t *testing.T) {
 	if !strings.Contains(line("LO3"), "slide-1.png") {
 		t.Errorf("LO3: no picture of the first page: %q", line("LO3"))
 	}
-	if runtime.GOOS == "linux" && strings.Contains(line("LO4"), "UNIXOPEN") {
-		t.Errorf("LO4: a Unix socket opened under Linux: the lock did not hold")
-	}
+	checkLocked(t, line, "LO4", "a Unix socket")
 	if !strings.Contains(line("LO5"), "/tools/") {
 		t.Errorf("LO5: the agent's soffice is not kp's: %q", line("LO5"))
 	}

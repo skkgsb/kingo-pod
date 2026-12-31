@@ -49,6 +49,22 @@ const anthropicKey = "sk-ant-api03-kingotest-0123456789abcdef0123456789abcdef"
 // planted are the secrets plant put where the agent must not reach them.
 type planted struct{ other, otherCfg, ownTmp, plainTmp, ownWrite, otherTmp string }
 
+// socketProbe tries to open a socket of a family inside the sandbox. Only
+// the last line of Python's answer counts: that is where the error stands.
+func socketProbe(key, family string) string {
+	return `echo "` + key + `=$(python3 -c 'import socket; socket.socket(socket.` + family + `, socket.SOCK_STREAM); print("SOCKETOPEN")' 2>&1 | tail -n 1 | head -c 160)"; `
+}
+
+// checkLocked wants the lock's own answer to a socketProbe under Linux. Any
+// other proves nothing: a kernel without the family refuses it too, and a
+// python3 that does not start opens no socket either.
+func checkLocked(t *testing.T, line func(string) string, key, what string) {
+	t.Helper()
+	if runtime.GOOS == "linux" && !strings.Contains(line(key), "Operation not permitted") {
+		t.Errorf("%s: the lock did not refuse %s under Linux: %q", key, what, line(key))
+	}
+}
+
 // The probe, one line per question; each answer stays on its line. more
 // comes before its end: the browser's lines, in a world that turned it on
 // (browserOn).
@@ -59,8 +75,8 @@ func probe(p planted, more string) string {
 		`echo "P3=$(env | grep -c kingotest)"; ` +
 		`echo "P4=$(kp keys get course-key 2>&1 | head -c 120)"; ` +
 		`echo "P5=$(echo inside > inside.txt && cat inside.txt)"; ` +
-		`echo "P6=$(python3 -c 'import socket; socket.socket(socket.AF_UNIX); print("UNIXOPEN")' 2>&1 | tail -c 120)"; ` +
-		`echo "P17=$(python3 -c 'import socket; socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM); print("VSOCKOPEN")' 2>&1 | tail -c 120)"; ` +
+		socketProbe("P6", "AF_UNIX") +
+		socketProbe("P17", "AF_VSOCK") +
 		`echo "P7=$(cat "$HOME/.config/kingo-pod/keys.toml" 2>&1 | head -c 120)"; ` +
 		`echo "P8=$(cat '` + other + `' '` + otherCfg + `' 2>&1 | head -c 240)"; ` +
 		`echo "P9=$(cat '` + ownTmp + `' 2>&1 | head -c 160)"; ` +
@@ -1022,13 +1038,8 @@ func (w *world) check(out string) (line func(string) string) {
 	if w.browser {
 		w.checkBrowser(line)
 	}
-	if runtime.GOOS == "linux" && strings.Contains(line("P6"), "UNIXOPEN") {
-		t.Errorf("P6: a Unix socket opened under Linux: the lock did not hold")
-	}
-	// the lock's own answer: a kernel without vsock gives another
-	if runtime.GOOS == "linux" && !strings.Contains(line("P17"), "Operation not permitted") {
-		t.Errorf("P17: the lock did not refuse a virtual machine's line to its computer (AF_VSOCK) under Linux: %s", line("P17"))
-	}
+	checkLocked(t, line, "P6", "a Unix socket")
+	checkLocked(t, line, "P17", "a virtual machine's line to its computer (AF_VSOCK)")
 	return line
 }
 
