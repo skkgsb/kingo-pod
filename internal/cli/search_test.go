@@ -786,9 +786,37 @@ func TestSearchOfACloudFolder(t *testing.T) {
 	if p := projects(t, l).Projects[0]; p.Search == "on" || len(p.SearchFolders) != 0 {
 		t.Errorf("a folder that was refused turned the search on: %+v", p)
 	}
+	// a project that is in the cloud itself, and so its folder documents
 	l.goos = "linux"
-	if r := l.run("", "projects", "search", "add", "~/OneDrive/Chair (교수)", dir); r.code != 0 || strings.Contains(r.out+r.err, "cloud") {
-		t.Errorf("under Linux: %d %q %q", r.code, r.out, r.err)
+	thesis := filepath.Join(drive, "thesis")
+	if r := l.run("", "projects", "new", thesis); r.code != 0 {
+		t.Fatalf("a project in the cloud: %q", r.err)
+	}
+	l.goos = "darwin"
+	const cloud = ": it is in a cloud folder, and macOS does not let Podman, where the search runs, open those"
+	const inThesis = "~/Library/CloudStorage/OneDrive-School/thesis/documents"
+	if r := l.run("", "projects", "search", "on", thesis); r.code == 0 || !strings.Contains(r.err, "cannot let the agents search "+inThesis+cloud+". Give them a folder outside the cloud: kp projects search add <folder>") {
+		t.Errorf("on in the cloud: %d %q %q", r.code, r.out, r.err)
+	}
+	os.MkdirAll(filepath.Join(thesis, "documents"), 0o755)
+	if r := l.run("", "projects", "search", "add", filepath.Join(thesis, "documents"), thesis); r.code == 0 || !strings.Contains(r.err, inThesis+cloud+". Copy the documents to a folder outside the cloud, then add that one") {
+		t.Errorf("its own folder: %d %q %q", r.code, r.out, r.err)
+	}
+	// Podman is not asked at all when nothing else is left to search
+	l.goos = "linux"
+	for _, line := range [][]string{{"projects", "search", "on", thesis}, {"projects", "search", "add", "~/OneDrive/Chair (교수)", dir}} {
+		if r := l.run("", line...); r.code != 0 || strings.Contains(r.out+r.err, "cloud folder") {
+			t.Errorf("%v under Linux: %d %q %q", line, r.code, r.out, r.err)
+		}
+	}
+	l.goos = "darwin"
+	f := serveSearch(t)
+	l.podman = f
+	installed(t, l, "nono", "claude")
+	s := searchLaptop{l, t}
+	if r := l.run("", "kpc", thesis); r.code != 0 || !s.note(searchDownNote) || f.called("run", "-d", "--name", apps.SearchContainer) != 0 ||
+		!strings.Contains(r.err, "! The search of thesis leaves out "+inThesis+strings.Replace(cloud, "it is", "is", 1)+". To search another folder: kp projects search add <folder> ~/Library/CloudStorage/OneDrive-School/thesis\n") {
+		t.Errorf("a start in the cloud: %d %q", r.code, r.err)
 	}
 }
 
@@ -822,8 +850,8 @@ func TestSearchWithoutAFolderPodmanMayNotOpen(t *testing.T) {
 	}
 	const why = "Podman, where the search runs, may not open it"
 
-	// the one in the other, then the other: each is left out
-	f.shut = []string{deep, papers}
+	// each is left out: Podman names one at a time
+	f.shut = []string{papers, deep}
 	r := l.run("", "kpc", dir)
 	if r.code != 0 || !s.note(searchUpNote) || made() != 3 || !strings.Contains(r.err, says("~/papers", why)) || !strings.Contains(r.err, says("~/papers/deep", why)) {
 		t.Fatalf("the first start: %d %q, made %d times", r.code, r.err, made())
@@ -862,6 +890,51 @@ func TestSearchWithoutAFolderPodmanMayNotOpen(t *testing.T) {
 		!strings.Contains(r.err, says("~/projects/practice/documents", why)) || !strings.Contains(r.err, "! The document search for the agents did not start: ") {
 		t.Errorf("none: %d %q %v", r.code, r.err, s.access())
 	}
+	// a folder in a project is left out, and its look too; the look at the
+	// others counts as ever: one that an agent swapped ends the start
+	f.shut = []string{filepath.Join(other, "documents")}
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || strings.Contains(r.err, "leaves out") {
+		t.Errorf("another project's folder: %d %q", r.code, r.err)
+	}
+	var in, on []string
+	for _, c := range f.calls {
+		switch {
+		case c[0] == "exec" && slices.Contains(c, apps.SearchContainer) && slices.Contains(c, "-c"):
+			in = asked(c)
+		case c[0] == "run" && slices.Contains(c, "--rm") && slices.Contains(c, "-c"):
+			on = asked(c)
+		}
+	}
+	if !slices.Equal(in, []string{"/folders/" + search.ID(docs), "."}) || !slices.Equal(on, []string{"/projects/0", "documents", "/projects/0", "."}) {
+		t.Errorf("the look: %q %q", in, on)
+	}
+	l.run("", "down")
+	f.shut, f.swapNext = []string{papers}, true
+	r = l.run("", "kpc", dir)
+	if r.code != 0 || !s.note(searchDownNote) || s.access() != nil || !strings.Contains(r.err, "got another folder in the place of ") || strings.Count(r.err, "leaves out ~/papers:") != 1 {
+		t.Errorf("swapped, with one left out: %d %q %v", r.code, r.err, s.access())
+	}
+	f.shut = []string{papers}
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) {
+		t.Fatalf("after it: %d %q", r.code, r.err)
+	}
+	f.searchWrong = true // replaced since: made anew, and said once
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || strings.Count(r.err, "leaves out ~/papers:") != 1 {
+		t.Errorf("replaced since, with one left out: %d %q", r.code, r.err)
+	}
+
+	// a path longer than what kp shows of Podman's words
+	long := filepath.Join(l.places.Home, strings.Repeat("가", 60), strings.Repeat("나", 60), strings.Repeat("다", 60))
+	os.MkdirAll(long, 0o755)
+	if r := l.run("", "projects", "search", "add", long, dir); r.code != 0 {
+		t.Fatalf("a long path: %q", r.err)
+	}
+	f.shut = []string{papers, long}
+	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchUpNote) || strings.Count(r.err, "leaves out") != 2 {
+		t.Errorf("a long path: %d %q", r.code, r.err)
+	}
+	l.run("", "down")
+
 	// another error of Podman's is no folder's fault
 	f.shut, f.runFails = nil, errors.New("exit status 125")
 	if r := l.run("", "kpc", dir); r.code != 0 || !s.note(searchDownNote) || strings.Contains(r.err, "leaves out") {

@@ -143,13 +143,15 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 		return err
 	}
 	defer release()
+	var told []string
 	for try := 0; ; try++ {
 		folders, err := list.Folders()
 		if err != nil {
 			return err
 		}
 		is, left, err := m.searchStart(ctx, access, folders, list.Shut)
-		if len(left) > 0 {
+		if len(left) > 0 && !slices.Equal(left, told) {
+			told = left
 			for _, line := range list.Left(left) {
 				m.say("%s", line)
 			}
@@ -201,7 +203,9 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 		}
 		left = nil
 	}
+	replaced := is.replaced // the tries take the container of before away
 	for {
+		is.replaced = is.replaced || replaced
 		if err := m.sideClear(ctx, searchSide, is); err != nil {
 			return is, left, err
 		}
@@ -243,7 +247,7 @@ func notOpened(err error, folders []SearchFolder, left []string) string {
 	}
 	id, dir := "", ""
 	for _, f := range folders {
-		if !slices.Contains(left, f.ID) && strings.Contains(said.Said, f.Dir) && len(f.Dir) > len(dir) {
+		if !slices.Contains(left, f.ID) && strings.Contains(said.line, f.Dir) && len(f.Dir) > len(dir) {
 			id, dir = f.ID, f.Dir
 		}
 	}

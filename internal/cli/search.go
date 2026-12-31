@@ -249,6 +249,25 @@ func (a *App) saySearchOn(p *project.Project, first bool) {
 	fmt.Fprintln(a.Out, "  To turn it off again: kp projects search off")
 }
 
+// errCloud is why the search cannot have a cloud folder on a Mac: not
+// even a file that is there (apps.searchStart).
+var errCloud = errors.New("it is in a cloud folder, and macOS does not let Podman, where the search runs, open those")
+
+// inCloud reports whether dir is in a cloud folder, on a Mac: under Linux
+// Podman opens those as any other.
+func (a *App) inCloud(dir string) bool {
+	return a.GOOS == "darwin" && folder.Cloud(dir, a.Places.Home) != ""
+}
+
+// searchReal is search.Real for the folder f of p, and refuses a cloud
+// folder on a Mac.
+func (a *App) searchReal(p *project.Project, f search.Folder, make bool) error {
+	if a.inCloud(f.Dir) {
+		return errCloud
+	}
+	return search.Real(p.Dir, f, make)
+}
+
 // searchFoldersReady makes sure that the folders of p's search can be
 // mounted (search.Real), making one in the project that is missing. The
 // folder the search begins with must be right (strict): the student chose
@@ -256,9 +275,11 @@ func (a *App) saySearchOn(p *project.Project, first bool) {
 // and the search goes on without it.
 func (a *App) searchFoldersReady(p *project.Project, folders []search.Folder, strict bool) error {
 	for _, f := range folders {
-		err := search.Real(p.Dir, f, true)
+		err := a.searchReal(p, f, true)
 		switch {
 		case err == nil:
+		case strict && errors.Is(err, errCloud):
+			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w. Give them a folder outside the cloud: kp projects search add <folder>", a.short(f.Dir), err)
 		case strict:
 			return fmt.Errorf("kingo-pod cannot let the agents search %s: %w", a.short(f.Dir), err)
 		default:
@@ -269,10 +290,13 @@ func (a *App) searchFoldersReady(p *project.Project, folders []search.Folder, st
 }
 
 // searchLeftOut says that the search goes on without the folder f of p,
-// and why.
+// and why. The only folder cannot be taken off the list.
 func (a *App) searchLeftOut(p *project.Project, f search.Folder, why string) string {
-	return fmt.Sprintf("! The search of %s leaves out %s: %s. To take it off the list: kp projects search remove %s %s",
-		p.Name, a.short(f.Dir), why, quoteArg(a.short(f.Dir)), quoteArg(a.short(p.Dir)))
+	todo := "To take it off the list: kp projects search remove " + quoteArg(a.short(f.Dir)) + " " + quoteArg(a.short(p.Dir))
+	if len(searchFolders(p)) == 1 {
+		todo = "To search another folder: kp projects search add <folder> " + quoteArg(a.short(p.Dir))
+	}
+	return fmt.Sprintf("! The search of %s leaves out %s: %s. %s", p.Name, a.short(f.Dir), why, todo)
 }
 
 // searchFolder is the folder want, as the student typed it, for the
@@ -301,8 +325,12 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 	if res.Dir != end {
 		return search.Folder{}, fmt.Errorf("the way to %s changed while kingo-pod looked at it. Nothing changed. Try again", a.short(res.Dir))
 	}
-	if a.GOOS == "darwin" && folder.Cloud(res.Dir, a.Places.Home) != "" {
-		return search.Folder{}, fmt.Errorf("the agents cannot search %s: it is in a cloud folder, and macOS does not let Podman, where the search runs, open those. Copy the documents to %s, or to another folder outside the cloud", a.short(res.Dir), a.short(filepath.Join(p.Dir, search.Default)))
+	if a.inCloud(res.Dir) {
+		to := "a folder outside the cloud, then add that one"
+		if !a.inCloud(p.Dir) {
+			to = a.short(filepath.Join(p.Dir, search.Default)) + ", or to another folder outside the cloud"
+		}
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w. Copy the documents to %s", a.short(res.Dir), errCloud, to)
 	}
 	if rel, in := folder.Inside(p.Dir, res.Dir); in && rel != "" {
 		return search.Folder{}, fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(res.Dir), p.Name)
@@ -493,7 +521,7 @@ func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.Sear
 			continue
 		}
 		for _, f := range searchFolders(p) {
-			if err := search.Real(p.Dir, f, p.ID == starting); err != nil {
+			if err := a.searchReal(p, f, p.ID == starting); err != nil {
 				if p.ID == starting {
 					left = append(left, searchLeft{f, err})
 				}
@@ -704,6 +732,9 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 	d.token = list[i].token
 	for _, left := range left {
 		fmt.Fprintln(a.Err, a.searchLeftOut(p, left.f, strings.TrimPrefix(left.err.Error(), "it ")))
+	}
+	if len(left) == len(d.folders) { // nothing to search: no download for it either
+		return d
 	}
 	access := a.Places.SearchAccess()
 	d.side = &sideStart{what: "the document search",
