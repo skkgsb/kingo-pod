@@ -1,5 +1,6 @@
 ---
 import { Font } from "astro:assets";
+import AskAI from "../components/AskAI.astro";
 import "../styles/site.css";
 
 interface Props {
@@ -74,6 +75,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     </header>
 
     <slot />
+
+    <AskAI page={title && canonical.href} />
 
     <footer>
       <div class="wrap">

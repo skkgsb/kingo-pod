@@ -1,0 +1,32 @@
+---
+import { HOME, question } from "../lib/knowledge.mjs";
+
+// The reader's own AI, with the guides as background. ChatGPT and Claude
+// take the question from the address (the parameters are those of Vercel's
+// ai-elements, open-in-chat.tsx). Gemini takes none, so its button copies
+// the question before it opens (src/scripts/common.js).
+interface Props {
+  /** The address of the page, for a guide. */
+  page?: string;
+}
+
+const text = question(Astro.props.page);
+const chats = [
+  ["ChatGPT", `https://chatgpt.com/?${new URLSearchParams({ hints: "search", prompt: text })}`],
+  ["Claude", `https://claude.ai/new?${new URLSearchParams({ q: text })}`],
+];
+---
+
+<section class="ask" id="ask" aria-labelledby="ask-h">
+  <div class="wrap">
+    <h2 id="ask-h">Ask an AI about kingo-pod</h2>
+    <p>Open a chat with your own account. The first message tells the AI where to find the guides.</p>
+    <div class="btns">
+      {chats.map(([name, href]) => <a class="btn" href={href} target="_blank" rel="noopener">{name} ↗</a>)}
+      <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener" data-copy={text}>Gemini ↗</a>
+      <button class="btn plain" type="button" data-copy-file={`${HOME}llms-full.txt`}>Copy all guides</button>
+    </div>
+    <p class="small" role="status" data-ask-note>For Gemini, the button copies the first message: paste it into the chat. For any other AI, copy all guides and paste them, or upload <a href={`${HOME}llms-full.txt`} download="kingo-pod-guides.txt">the file</a>.</p>
+    <p class="small">An AI can be wrong; the guides decide. Never paste a key into a chat.</p>
+  </div>
+</section>

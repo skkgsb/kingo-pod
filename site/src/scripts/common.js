@@ -45,6 +45,31 @@ const follow = () => {
 addEventListener("hashchange", follow);
 follow();
 
+// Ask an AI (src/components/AskAI.astro): Gemini's button copies the first
+// message, and the last one copies all guides. The text of the file goes to
+// the clipboard as a promise, since Safari lets a click write there only at
+// once.
+const note = document.querySelector("[data-ask-note]");
+document.querySelector("[data-copy]").addEventListener("click", (e) => {
+  navigator.clipboard.writeText(e.currentTarget.dataset.copy).then(
+    () => (note.textContent = "The first message is copied. Paste it into Gemini."),
+    () => (note.textContent = `Your browser did not copy the message. Type it into Gemini: ${e.target.dataset.copy}`),
+  );
+});
+document.querySelector("[data-copy-file]").addEventListener("click", async (e) => {
+  const file = new URL(e.currentTarget.dataset.copyFile).pathname;
+  const text = fetch(file).then(async (r) => {
+    if (!r.ok) throw new Error(r.status);
+    return new Blob([await r.text()], { type: "text/plain" });
+  });
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+    note.textContent = "All guides are copied. Paste them into a chat with your AI, then ask your question.";
+  } catch (err) {
+    location.href = file;
+  }
+});
+
 // Copy: the command in the same box, on the landing page and in the guides
 // (src/lib/guides.mjs makes their boxes).
 document.querySelectorAll(".cmd button").forEach((b) =>
