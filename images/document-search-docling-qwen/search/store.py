@@ -48,6 +48,7 @@ class Store:
         self.version, self.lock, self.cached = 0, threading.Lock(), None
         self.broken = False  # the worker makes it anew
         self.seen = None  # the files at the last look
+        self.tried = set()  # what could not be opened, until it gets another try: {(its row, changed)}
         self.db = None
         try:
             self.db = self.open()

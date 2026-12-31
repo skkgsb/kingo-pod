@@ -127,7 +127,7 @@ class Worker(threading.Thread):
             store.seen = None
             return store.say(True, closed)
         if again:
-            store.db.execute("UPDATE files SET state = 'waiting' WHERE state = 'closed'")
+            store.tried.clear()
         before, store.seen = store.seen, found
         if before is None:
             return
@@ -166,16 +166,17 @@ class Worker(threading.Thread):
     # ---- reading
 
     def next(self):
-        """The newest document that waits, (its store, its row)."""
+        """The newest document that waits, (its store, its row). One that could
+        not be opened comes after those, and stays closed until it is open."""
         waiting = [(store, row) for store in self.stores.values() if not store.broken and (row := self.on(self.newest, store))]
-        return max(waiting, key=lambda w: w[1][0], default=None)
+        return max(waiting, key=lambda w: w[1][:2], default=None)
 
     def newest(self, store):
-        rows = store.db.execute("SELECT changed, id, name, sha, upto FROM files WHERE live >= 0 AND state = 'waiting' ORDER BY changed DESC, name")
-        return next((row for row in rows if row[2] in (store.seen or {})), None)
+        rows = store.db.execute("SELECT state = 'waiting', changed, id, name, sha, upto FROM files WHERE live >= 0 AND state IN ('waiting', 'closed') ORDER BY 1 DESC, changed DESC, name")
+        return next((row for row in rows if (row[2], row[1]) not in store.tried and row[3] in (store.seen or {})), None)
 
     def step(self, store, row):
-        _, file, name, _, upto = row
+        *_, file, name, _, upto = row
         now = self.now
         if now is None or now.store is not store or now.row != file:
             self.drop()
@@ -198,18 +199,22 @@ class Worker(threading.Thread):
 
     def begin(self, store, row):
         """Copies the document, so that it stays the same while it is read."""
-        _, file, name, before, _ = row
+        _, changed, file, name, before, _ = row
         kind = kind_of(name)
         to = self.data / f"reading{kind}"
         try:
             sha = f"{READER} {kind} {F.copy(self.folders / store.id, store.seen[name].path, to)}"
         except OSError as e:
             to.unlink(missing_ok=True)
-            return store.write("UPDATE files SET state = 'closed', note = ?, sha = NULL WHERE id = ?", (f"it could not be opened: {F.why(e)}", file))
+            store.tried.add((file, changed))
+            note = f"it could not be opened: {F.why(e)}"
+            if store.db.execute("SELECT 1 FROM files WHERE id = ? AND state = 'closed' AND note = ?", (file, note)).fetchone():
+                return None  # as before: many files of a cloud may be only online
+            return store.write("UPDATE files SET state = 'closed', note = ?, sha = NULL WHERE id = ?", (note, file))
         if sha != before:  # not the one that it began to read before a stop
             with store.change() as db:
                 db.execute("DELETE FROM pages WHERE file = ?", (file,))
-                db.execute("UPDATE files SET sha = ?, upto = 0, note = '' WHERE id = ?", (sha, file))
+                db.execute("UPDATE files SET state = 'waiting', sha = ?, upto = 0, note = '' WHERE id = ?", (sha, file))
         if same := store.db.execute("SELECT id, note, count FROM files WHERE sha = ? AND id != ? AND live != 0 AND state = 'read'", (sha, file)).fetchone():
             to.unlink()
             source, note, count = same

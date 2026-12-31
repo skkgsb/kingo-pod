@@ -442,7 +442,7 @@ class Search(unittest.TestCase):
             if found == "question":
                 self.worker.look()
                 self.assertIn("damaged", self.ask("guests"))
-            self.settle(3)
+            self.settle(4)  # the second look meets the damage, the third makes it anew
             self.assertIn("Course.md", self.ask(f"after {damaged}", "both"))
             self.assertIn("open.md", self.ask("guests"))
 
@@ -544,7 +544,7 @@ class Search(unittest.TestCase):
         self.put("open.md", "The guests park in lot C")
         self.put("cloud.md", "The key is at the gate")
         self.put("later/deep.md", "The spare key is in room 7")
-        really, online = {"copy": worker.F.copy, "open": os.open}, [True]
+        really, online, shut = {"copy": worker.F.copy, "open": os.open}, [True], ["later"]
 
         def copy(root, path, to):
             if path == "cloud.md" and online[0]:
@@ -552,7 +552,7 @@ class Search(unittest.TestCase):
             return really["copy"](root, path, to)
 
         def opened(path, *args, **more):
-            if path == "later" and online[0]:
+            if str(path) in shut and online[0]:
                 raise OSError(errno.EDEADLK, "Resource deadlock avoided", path)
             return really["open"](path, *args, **more)
 
@@ -566,11 +566,40 @@ class Search(unittest.TestCase):
         self.assertIn("2 only online, so not on this computer: later/, cloud.md. The user can have the cloud service", said)
         self.assertNotIn("deadlock", said)
         self.assertIn(text.ONLY_ONLINE, self.read("cloud.md"))
+        # another try, behind a new document: it stays in the list meanwhile
+        self.put("new.md", "The gate opens at seven")
+        self.worker.again = 0
+        self.look()
+        self.look()
+        s = self.state()
+        self.assertEqual((s["waiting"], s["online"]), (1, ["later/", "cloud.md"]))
+        self.assertEqual(self.worker.next()[1][3], "new.md")
+        self.settle(3)
+        self.assertEqual((self.state()["waiting"], self.state()["online"]), (0, ["later/", "cloud.md"]))
+        # the folder of a document that is read goes online, with one that waits
+        self.put("away/read.md", "The bicycles stand in the yard")
+        self.settle(3)
+        self.put("away/wait.md", "The scooters too")
+        self.look()
+        shut.append("away")
+        self.settle(3)
+        self.worker.again = 0
+        self.settle(3)
+        s = self.state()
+        self.assertEqual((s["waiting"], s["online"]), (0, ["away/", "later/", "cloud.md"]))
+        self.assertIn("read.md", self.ask("bicycles"))
+        # the folder itself
+        shut.append(str(self.root / "folders/a"))
+        self.settle(3)
+        s = self.state()
+        self.assertEqual((s["waiting"], s["online"], s["closed"], s["errors"]), (0, [""], {}, []))
+        self.assertIn("1 only online, so not on this computer: the folder itself.", self.ask("bicycles"))
         online[0] = False  # the student keeps them on the Mac: the files stay as they were
         self.worker.again = 0
         self.settle(3)
         self.assertIn("cloud.md", self.ask("gate"))
         self.assertIn("later/deep.md", self.ask("room"))
+        self.assertIn("wait.md", self.ask("scooters"))
         self.assertEqual((self.state()["online"], self.state()["errors"], self.state()["closed"]), ([], [], {}))
         self.assertNotIn("Not in the index", self.ask("guests"))
 
