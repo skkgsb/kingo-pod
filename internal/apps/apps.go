@@ -424,20 +424,17 @@ func VariantsOf(from, app string) []string {
 	return out
 }
 
-// GoneVariant reports whether an earlier kingo-pod had this variant of app
-// and this one does not. A course or a project may still name it: both stay
-// readable, and only their apps do not start (Image). ml was Jupyter with
-// TensorFlow and the MNIST data, until v2.0.0-rc.40; the variant
-// project-packages gets TensorFlow from the project's list (Frank, 31 Dec
-// 2026: "ml entfernen").
-func GoneVariant(app, variant string) bool { return app == "jupyter" && variant == "ml" }
-
-// goneVariant says what to do in place of the variant ml.
-func (c Course) goneVariant() error {
-	if c.Shown != "" {
-		return fmt.Errorf("%s has Jupyter with TensorFlow (jupyter:ml), which kingo-pod no longer brings. Run: kp projects apps add jupyter:%s. Then ask your agent to add TensorFlow to the project", c.Whose(), ProjectPackages)
+// VariantNow is the variant of app that this kingo-pod runs for the one a
+// course or a project names. ml was Jupyter with TensorFlow and the MNIST
+// data, until v2.0.0-rc.40 (Frank, 31 Dec 2026: "ml entfernen"). A course on
+// a laptop and a project may still name it: they get project-packages, whose
+// notebooks have the packages of the project's pyproject.toml, so that kp
+// up, pack and undo go on as before.
+func VariantNow(app, variant string) string {
+	if app == "jupyter" && variant == "ml" {
+		return ProjectPackages
 	}
-	return fmt.Errorf("%s has Jupyter with TensorFlow (the variant ml), which kingo-pod no longer brings. Ask your teacher for a new version of the course. It needs the variant %s, and TensorFlow in its pyproject.toml", c.Whose(), ProjectPackages)
+	return variant
 }
 
 // Course is what kingo needs of a course to run its apps.
@@ -452,9 +449,8 @@ type Course struct {
 	Offset int      // port-offset
 	On     []string // the chosen apps, without PostgreSQL
 	From   string   // the set of versions
-	// Variants are the variants the course chose, by app: "jupyter":
-	// "project-packages"
-	// (App.Variants).
+	// Variants are the variants the course chose, by app
+	// (App.Variants): "jupyter": "project-packages"
 	Variants map[string]string
 	Dir      string // the course's project: files-for-apps/ is in it
 	Keys     []Key  // the project's keys for the apps
@@ -626,9 +622,6 @@ func (c Course) Image(app string) (Image, error) {
 	}
 	if v := c.Variants[app]; v != "" {
 		img, ok := set[app+":"+v]
-		if GoneVariant(app, v) {
-			return Image{}, c.goneVariant()
-		}
 		if !ok { // the course was checked by another kingo-pod (code review of 6m)
 			return Image{}, fmt.Errorf("%s chooses the variant %s of %s, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update", c.Whose(), v, app)
 		}

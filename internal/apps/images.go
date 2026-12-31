@@ -73,8 +73,8 @@ var formerImages = []string{
 
 // Pinned are the images this kingo-pod downloads for a course on the newest
 // set, by their names in apps.toml ("jupyter:project-packages"), and
-// LibreOffice's as "libreoffice". docs/IMAGES-GUIDE.md lists them, and its test reads them
-// here.
+// LibreOffice's as "libreoffice". docs/IMAGES-GUIDE.md lists them, and its
+// test reads them here.
 func Pinned() map[string]Image {
 	pinned := maps.Clone(sets[Latest()])
 	pinned["libreoffice"] = officeImage
@@ -197,9 +197,6 @@ func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 			continue
 		}
 		for _, a := range c.Apps() {
-			if GoneVariant(a.Name, c.Variants[a.Name]) {
-				continue // nothing starts it any more
-			}
 			img, err := c.Image(a.Name)
 			if err != nil { // app versions this kingo-pod does not know
 				return

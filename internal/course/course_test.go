@@ -305,7 +305,8 @@ func TestCheckName(t *testing.T) {
 }
 
 // A variant that an earlier kingo-pod had: the teacher's folder is refused,
-// with the line to write, and a course that a student has stays readable.
+// with the line to write, and a course that a student has gets the one in
+// its place.
 func TestGoneVariant(t *testing.T) {
 	const spec = "title = \"T\"\nversion = \"1.0.0\"\nchanges = \"First version\"\nport-offset = 2028\n[apps]\non = [\"jupyter\"]\nfrom = \"2.0.0\"\nvariants = { jupyter = \"ml\" }\n"
 	courses := t.TempDir()
@@ -317,7 +318,7 @@ func TestGoneVariant(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if c, err := At(courses, "ml-2027", "1.0.0"); err != nil || c.Apps.Variants["jupyter"] != "ml" {
+	if c, err := At(courses, "ml-2027", "1.0.0"); err != nil || c.Apps.Variants["jupyter"] != "project-packages" {
 		t.Errorf("the installed course: %+v %v", c, err)
 	}
 	if _, err := Load(src); err == nil || !strings.Contains(err.Error(), `on line 8 of kingo-pod-course.toml, variants in [apps] chooses the variant "ml" of "jupyter", which kingo-pod no longer has. Write variants = { jupyter = "project-packages" }`) {

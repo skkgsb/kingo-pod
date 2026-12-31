@@ -59,9 +59,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 	var said []string
 	m := newManager(t, f)
 	m.Say = func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
-	m.Needed = func() ([]Course, error) { // PostgreSQL, and a variant that is gone holds nothing
-		return []Course{{Name: "om-2027", From: "2.0.0", On: []string{"jupyter"}, Variants: map[string]string{"jupyter": "ml"}}}, nil
-	}
+	m.Needed = func() ([]Course, error) { return []Course{{Name: "om-2027", From: "2.0.0"}}, nil } // PostgreSQL
 	m.pruneOld(context.Background())
 	if got := f.called("rmi"); !slices.EqualFunc(got, [][]string{{"rmi", "old"}, {"rmi", "busy"}, {"rmi", "two"}}, slices.Equal) {
 		t.Errorf("rmi: %v", got)

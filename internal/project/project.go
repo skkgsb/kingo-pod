@@ -257,6 +257,11 @@ func parseList(data []byte) (*List, error) {
 	for i := range l.Projects {
 		p := &l.Projects[i]
 		p.PermissionsInApps, p.RightsInApps = apps.FromRC32(p.PermissionsInApps, p.RightsInApps), ""
+		if p.Apps != nil {
+			for app, v := range p.Apps.Variants {
+				p.Apps.Variants[app] = apps.VariantNow(app, v)
+			}
+		}
 	}
 	return l, nil
 }

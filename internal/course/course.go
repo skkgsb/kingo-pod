@@ -143,6 +143,7 @@ type Apps struct {
 	// Variants chooses an app's variant, by app:
 	// jupyter = "project-packages" (part 6m; apps.App.Variants).
 	Variants map[string]string `toml:"variants"`
+	gone     string            // the variant that the file names, where Variants has the one in its place (apps.VariantNow)
 	// MetabaseAI turns Metabase's AI on, Metabot (Frank, 19 Dec 2026:
 	// "Kurszeile"); a key of the course's for "metabase" goes into it.
 	MetabaseAI bool `toml:"metabase-ai"`
@@ -373,12 +374,10 @@ func Load(dir string) (*Course, error) {
 	if err != nil {
 		return nil, err
 	}
-	// only here, not in Parse: an installed course that names it stays
-	// readable, with its key and its commands
-	for _, a := range slices.Sorted(maps.Keys(s.Apps.Variants)) {
-		if v := s.Apps.Variants[a]; apps.GoneVariant(a, v) {
-			return nil, positions(data).fail(fmt.Sprintf(`variants in [apps] chooses the variant %q of %q, which kingo-pod no longer has. Write variants = { %s = %q }. Then add TensorFlow to the course's packages, in the course folder: uv add tensorflow "numpy<2.6"`, v, a, a, apps.ProjectPackages), "apps", "variants")
-		}
+	// only here, not in Parse: a course that a student has goes on, and its
+	// teacher learns what to write at the next build or preview
+	if s.Apps.gone != "" {
+		return nil, positions(data).fail(fmt.Sprintf(`variants in [apps] chooses the variant %q of "jupyter", which kingo-pod no longer has. Write variants = { jupyter = %q }, and name every package that your notebooks import in pyproject.toml, such as tensorflow and "numpy<2.6". The guide says how: https://skkgsb.github.io/kingo-pod/teacher-guide/a-course-with-python-notebooks/`, s.Apps.gone, apps.ProjectPackages), "apps", "variants")
 	}
 	// the name of a named provider goes into the name of the course key,
 	// which kp numbers when it is taken ("… key 2"): it must fit there
@@ -522,6 +521,11 @@ func Parse(data []byte) (Spec, error) {
 		}
 	}
 
+	for a, v := range s.Apps.Variants {
+		if now := apps.VariantNow(a, v); now != v {
+			s.Apps.Variants[a], s.Apps.gone = now, v
+		}
+	}
 	if err := checkApps(s, lines); err != nil {
 		return s, err
 	}
@@ -604,7 +608,6 @@ func checkApps(s Spec, lines lineMap) error {
 		switch {
 		case !slices.Contains(s.Apps.On, a):
 			return fail(fmt.Sprintf("variants in [apps] chooses a variant of %q, but on does not name that app", a), "apps", "variants")
-		case apps.GoneVariant(a, v): // Load says what to write instead
 		case len(have) == 0:
 			return fail(fmt.Sprintf("variants in [apps] chooses the variant %q of %q, but the app versions of kingo-pod %s have no variants of that app", v, a, s.Apps.From), "apps", "variants")
 		case !slices.Contains(have, v):

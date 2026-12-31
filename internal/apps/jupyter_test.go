@@ -102,16 +102,6 @@ func TestJupyterVariant(t *testing.T) {
 		err.Error() != "the course ml-2027 chooses the variant gpu of jupyter, and this kingo-pod does not know it. Get a newer kingo-pod with: kp update" {
 		t.Errorf("an unknown variant: %v", err)
 	}
-	// one that an earlier kingo-pod had: what to do instead, for a course
-	// and for a project of the student's own
-	gone := Course{Name: "ml-2027", From: "2.0.0", Variants: map[string]string{"jupyter": "ml"}}
-	if _, err := gone.Image("jupyter"); err == nil || !strings.Contains(err.Error(), "the course ml-2027 has Jupyter with TensorFlow (the variant ml), which kingo-pod no longer brings. Ask your teacher") {
-		t.Errorf("a course with the variant ml: %v", err)
-	}
-	gone.Name, gone.Shown = "own--1", "thesis"
-	if _, err := gone.Image("jupyter"); err == nil || !strings.Contains(err.Error(), "the project thesis has Jupyter with TensorFlow (jupyter:ml), which kingo-pod no longer brings. Run: kp projects apps add jupyter:project-packages") {
-		t.Errorf("a project with the variant ml: %v", err)
-	}
 	if img.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages" || plain.Repo != "ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt" {
 		t.Errorf("images: %+v, without the variant %+v", img, plain)
 	}
