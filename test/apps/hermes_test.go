@@ -217,16 +217,20 @@ func TestHermesInPodman(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	base := fmt.Sprintf("http://host.containers.internal:%d/v1", ln.Addr().(*net.TCPAddr).Port)
 	set([2]string{"model.provider", "custom"}, [2]string{"model.base_url", base}, [2]string{"model.default", "fake-model"}, [2]string{"model.api_key", "fake-key-123"})
-	// a cron job, due every minute. Made before the restart, it waits for
-	// the gateway's next look while the chat below runs.
-	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
-		t.Fatalf("cron create: %s", e)
-	}
-	// right after a start: kp hermes waits for the gateway before a chat
+	// right after a start: kp hermes waits for the gateway, before a chat
+	// and before a cron job, which the gateway that runs must notice. Both
+	// at once, as the job waits for the next minutes then.
 	w.podmanOut(t, "restart", "-t", "30", box)
-	if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
-		t.Errorf("chat: %d %s %s", code, out, e)
+	var chat sync.WaitGroup
+	chat.Go(func() {
+		if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
+			t.Errorf("chat: %d %s %s", code, out, e)
+		}
+	})
+	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
+		t.Errorf("cron create: %s", e)
 	}
+	chat.Wait()
 	if !fake.saw("Bearer fake-key-123 /v1/chat/completions") {
 		t.Errorf("the model was not asked: %q", fake.asked)
 	}

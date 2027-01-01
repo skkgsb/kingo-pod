@@ -28,7 +28,8 @@ import (
 // before it left. The course has the apps whose data a backup takes: n8n,
 // Langflow and Qdrant, and Mail with its tables in classroom. Of
 // CloudBeaver and Jupyter it takes nothing (see the table in internal/apps),
-// so they stay out, and their images need no download here.
+// so they stay out, and their images need no download here. A program that
+// stays connected to classroom stands in for CloudBeaver (connected).
 func TestAppsDataInPodman(t *testing.T) {
 	w := newWorld(t)
 	dir := w.course("apps-2027", "n8n", "langflow", "qdrant", "mail")
@@ -169,6 +170,7 @@ func TestAppsDataInPodman(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "undo.md"), []byte("changed"), 0o644)
 		qdrantCall(sec, "DELETE", "/collections/undo_me", "")
 		newCollection(t, sec, "later", 1)
+		w.connected(t, pg)
 
 		code, out, errOut := w.kingo(dir, "undo", "--to", saved, "--what", "everything")
 		if code != 0 || !strings.Contains(out, "✓ kingo-pod brought back ") {
@@ -341,6 +343,7 @@ func TestAppsDataInPodman(t *testing.T) {
 		if code, out, errOut := w.kingo(w.home, "course", "preview", src); code != 0 || !strings.Contains(out, "course-data/ changed") {
 			t.Fatalf("preview: %d %s %s", code, out, errOut)
 		}
+		w.connected(t, pg)
 		code, out, errOut := w.kingo(dir, "undo", "--to", "beginning", "--what", "everything")
 		if code != 0 || !strings.Contains(out, "✓ kingo-pod started n8n, Langflow, Qdrant and course data anew, as at the start of the course.") {
 			t.Fatalf("everything: %d %s %s", code, out, errOut)
@@ -390,7 +393,8 @@ func TestAppsDataInPodman(t *testing.T) {
 // someData puts something into every app of the course c before its first
 // backup: a run of a workflow in n8n, a collection in Qdrant, tables with
 // serial ids of the course's and of the agent's, a function of the agent's
-// and a mail proposed in classroom, and a notebook in the project.
+// and a mail proposed in classroom, and a notebook in the project. And a
+// program that is connected to classroom all the time (connected).
 func (w *world) someData(t *testing.T, dir, c string) {
 	t.Helper()
 	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
@@ -406,14 +410,38 @@ func (w *world) someData(t *testing.T, dir, c string) {
 	}
 	newCollection(t, sec, "notes", 3)
 	pg := box(c, "postgres")
+	// what Langflow writes by itself a moment after its first start: an MCP
+	// server for its Starter Project, with a key. Before the first backup,
+	// or the second one finds it (CI run 53098214257).
+	for end := time.Now().Add(time.Minute); w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "langflow", "-qAtc", "SELECT count(*) FROM mcp_server") == "0"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Langflow made no MCP server for its Starter Project")
+		}
+	}
 	w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qc",
 		"CREATE TABLE public.orders (id serial PRIMARY KEY, x int); INSERT INTO public.orders (x) VALUES (1); "+
 			"INSERT INTO n8n_workshop_mail.outbox (mode, to_addrs, subject, body) VALUES ('send', ARRAY['student@example.org'], 'Hello', 'A test')")
 	w.podmanOut(t, "exec", "-e", "PGPASSWORD="+sec.Postgres.Agent, pg, "psql", "-h", "127.0.0.1", "-U", "agent", "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qc",
 		"CREATE TABLE project.mine (id serial PRIMARY KEY, x int); INSERT INTO project.mine (x) VALUES (1); "+
 			"CREATE FUNCTION project.k7(i int) RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN i > 0 THEN i END; END")
+	w.podmanOut(t, "exec", "-d", "-e", "PGPASSWORD="+sec.Postgres.Student, pg, "sh", "-c",
+		`while :; do psql -h 127.0.0.1 -U student -d classroom -c "SELECT pg_sleep(600)"; sleep 1; done`)
 	os.MkdirAll(filepath.Join(dir, "notebooks"), 0o755)
 	if err := os.WriteFile(filepath.Join(dir, "notebooks", "week-1.ipynb"), []byte(notebook("python3", "python", "print('kingo')")), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// connected waits until the program of someData has its session in
+// classroom. As CloudBeaver and a student's own programs do, it connects
+// again when kp undo ends that session to put another classroom in place.
+func (w *world) connected(t *testing.T, pg string) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "postgres", "-qAtc",
+			"SELECT count(*) FROM pg_stat_activity WHERE datname = 'classroom' AND usename = 'student' AND query LIKE '%pg_sleep%'") != "0" {
+			return
+		}
+	}
+	t.Error("no program is connected to classroom")
 }
