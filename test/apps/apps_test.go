@@ -200,7 +200,7 @@ var allApps = slices.DeleteFunc(apps.Choosable("2.0.0"), func(a string) bool { r
 // smallJupyter is a line of [apps]: Jupyter with the project's packages,
 // whose image takes 0.5 GB on the disk, not 4.6 as the one with Julia. Both
 // start the same Jupyter with the same token, so it will do for a test that
-// asks no more of it: about a minute less at the first up.
+// asks no more of it, and the first up has 4 GB less to unpack and copy.
 const smallJupyter = "variants = { jupyter = \"project-packages\" }\n"
 
 // startAllApps makes the course apps-2027 with every app (ports +2028), as
@@ -696,7 +696,7 @@ func newestBackup(t *testing.T, dir string) backup.About {
 
 // dumpDiff says where the dump part of two backups differs, in the lines
 // their sums count with noisy (backup.Counted, as App.Noise and App.Logs):
-// for a row whose first column is in both, the columns that differ; else
+// for a row whose first column is in both, the cells that differ; else
 // the rows in one only; and the other lines. What is left is why the
 // backups differ.
 func dumpDiff(t *testing.T, a, b backup.About, part string, noisy ...string) string {
@@ -747,7 +747,7 @@ func dumpDiff(t *testing.T, a, b backup.About, part string, noisy ...string) str
 		var which []string
 		for i := range min(len(fa), len(fb)) {
 			if fa[i] != fb[i] && i < len(cols[r.table]) {
-				which = append(which, cols[r.table][i])
+				which = append(which, fmt.Sprintf("%s %.60q → %.60q", cols[r.table][i], fa[i], fb[i]))
 			}
 		}
 		diff = append(diff, fmt.Sprintf("~ %s %q: %s", r.table, r.key[:min(len(r.key), 40)], strings.Join(which, ", ")))

@@ -233,9 +233,15 @@ func TestOwnAppsInPodman(t *testing.T) {
 // workflows, Langflow its database; the keys to the credentials and
 // variables are gone, and kp says so.
 func TestOwnAppsFromBeforeInPodman(t *testing.T) {
-	o := startOwnApps(t, "n8n", "langflow")
-	flows := fmt.Sprintf("http://127.0.0.1:%d/api/v1/flows/", 7860+o.own().Apps.Offset)
+	o := startOwnApps(t, "n8n")
 	o.makeWorkflow()
+	// Langflow comes to apps that run and have data: to a PostgreSQL
+	// without a database for it
+	o.add("langflow")
+	if code, _, errOut := o.kingo(o.dir, "up"); code != 0 || !o.there() {
+		t.Fatalf("up with one more app: %d %s", code, errOut)
+	}
+	flows := fmt.Sprintf("http://127.0.0.1:%d/api/v1/flows/", 7860+o.own().Apps.Offset)
 	code, body := call(http.DefaultClient, "POST", flows, `{"name":"Mine","data":{"nodes":[],"edges":[]}}`, "x-api-key", o.keys().Langflow.APIKey)
 	var flow struct{ ID string }
 	if json.Unmarshal([]byte(body), &flow); code/100 != 2 || flow.ID == "" {

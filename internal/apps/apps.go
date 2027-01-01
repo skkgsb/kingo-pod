@@ -175,10 +175,11 @@ var table = []App{
 		// makes anew at each start, with new IDs; they belong to no user.
 		// A flow's time alone does not count, nor does what Langflow does
 		// for MCP ten seconds after its start (delayed_init_mcp_servers in
-		// its main.py): a server and a login for the project it made for
-		// the student (CI run 53098214257).
+		// its main.py): a server for the project it made for the student,
+		// and the usual login, without a secret, for each project that has
+		// none (CI run 53098214257). Another login counts.
 		Noise: []string{"apikey", "user", "trigger_lease", `flow.user_id=\N`, "flow.updated_at",
-			"mcp_server.name=lf-starter_project", "folder.auth_settings"}},
+			"mcp_server.name=lf-starter_project", "folder.auth_settings~null", `folder.auth_settings~{"auth_type": "apikey"}`}},
 	// n8n's Code node runs here, not in n8n (external mode; part 6b): code
 	// that broke out of its sandbox would find n8n's database and the key
 	// of its credentials there (n8n Docs, "Set up task runners"). Here its
