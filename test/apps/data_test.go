@@ -410,14 +410,6 @@ func (w *world) someData(t *testing.T, dir, c string) {
 	}
 	newCollection(t, sec, "notes", 3)
 	pg := box(c, "postgres")
-	// what Langflow writes by itself a moment after its first start: an MCP
-	// server for its Starter Project, with a key. Before the first backup,
-	// or the second one finds it (CI run 53098214257).
-	for end := time.Now().Add(time.Minute); w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "langflow", "-qAtc", "SELECT count(*) FROM mcp_server") == "0"; time.Sleep(time.Second) {
-		if time.Now().After(end) {
-			t.Fatal("Langflow made no MCP server for its Starter Project")
-		}
-	}
 	w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qc",
 		"CREATE TABLE public.orders (id serial PRIMARY KEY, x int); INSERT INTO public.orders (x) VALUES (1); "+
 			"INSERT INTO n8n_workshop_mail.outbox (mode, to_addrs, subject, body) VALUES ('send', ARRAY['student@example.org'], 'Hello', 'A test')")

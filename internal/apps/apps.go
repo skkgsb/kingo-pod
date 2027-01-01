@@ -173,8 +173,12 @@ var table = []App{
 		// Langflow 1.13.2 (CI runs 46858599710, 46860816784): its key's
 		// last use, its scheduler's leases, and its examples, which it
 		// makes anew at each start, with new IDs; they belong to no user.
-		// A flow's time alone does not count.
-		Noise: []string{"apikey", "user", "trigger_lease", `flow.user_id=\N`, "flow.updated_at"}},
+		// A flow's time alone does not count, nor does what Langflow does
+		// for MCP ten seconds after its start (delayed_init_mcp_servers in
+		// its main.py): a server and a login for the project it made for
+		// the student (CI run 53098214257).
+		Noise: []string{"apikey", "user", "trigger_lease", `flow.user_id=\N`, "flow.updated_at",
+			"mcp_server.name=lf-starter_project", "folder.auth_settings"}},
 	// n8n's Code node runs here, not in n8n (external mode; part 6b): code
 	// that broke out of its sandbox would find n8n's database and the key
 	// of its credentials there (n8n Docs, "Set up task runners"). Here its
