@@ -21,6 +21,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/share"
@@ -130,8 +131,8 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 // agentApps is the way to the apps of p's course for the agent, once kingo
 // up has set them up, with office to LibreOffice's container (part P), and
 // to the document search that answered at this start (docs; plan 3, part
-// B); nil for none of them.
-func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch) *agent.Apps {
+// B) and to those on other computers (elsewhere); nil for none of them.
+func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesAt) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
@@ -154,6 +155,7 @@ func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch) *
 		out.Ports = append(out.Ports, apps.OfficePort)
 	}
 	docs.agentSearch(out)
+	elsewhere.agentSearch(out)
 	if len(out.Env) == 0 && len(out.Ports) == 0 && out.MCP == nil {
 		return nil
 	}
@@ -346,6 +348,7 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	// a backup before new versions, whatever starts the apps: kp up, kc,
 	// kp mailbox forget, a new login of CloudBeaver (code review of step 6)
 	m.BeforeNewVersions = func(ctx context.Context, was apps.Course) error { return a.backupBeforeNewVersions(ctx, was, m) }
+	m.Folder = a.ownFolder
 	m.Needed = a.neededCourses
 	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
@@ -507,23 +510,69 @@ func (a *App) noCourse(l *project.List, p *project.Project, named bool) error {
 func noApps(p *project.Project) string { return whose(p) + " has no apps" }
 
 // wantProject is the project want names, else the one pick takes, in its
-// list; none says what to do when there is none.
+// list; none says what to do when there is none. The list keeps the new
+// folder of a project that moved (movedFrom).
 func (a *App) wantProject(want, none string, pick picker) (*project.List, *project.Project, error) {
 	l, err := a.loadProjects()
 	if err != nil {
 		return nil, nil, err
 	}
+	before := slices.Clone(l.Projects)
+	var p *project.Project
 	if want != "" {
-		if p := a.findProject(l, want); p != nil {
-			return l, p, nil
+		if p = a.findProject(l, want); p == nil {
+			return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
 		}
-		return nil, nil, fmt.Errorf("%s is not a kingo-pod project. You can see your projects with: kp projects", a.short(a.full(want)))
-	}
-	p, err := pick(l, a.cwd())
-	if err != nil || p != nil {
+	} else if p, err = pick(l, a.cwd()); err != nil {
 		return l, p, err
 	}
-	return nil, nil, errors.New(none)
+	if p == nil {
+		return nil, nil, errors.New(none)
+	}
+	if slices.ContainsFunc(before, func(q project.Project) bool { return q.ID == p.ID && q.Dir != p.Dir && a.movedFrom(q.Dir, p.Dir) }) {
+		fmt.Fprintf(a.Err, "kingo-pod found the project %s in its new folder, %s.\n", p.Name, a.short(p.Dir))
+		if err := a.saveProjects(l); err != nil {
+			return nil, nil, err
+		}
+	}
+	return l, p, nil
+}
+
+// movedFrom reports whether a project moved from the folder was to now, as
+// List.Find found it: was is a link to now, or gone from the home folder.
+// Else now may be a copy, whose original is on a drive that is away, or
+// lost its first line of AGENTS.md: only the start of an agent there makes
+// the copy the project.
+func (a *App) movedFrom(was, now string) bool {
+	if _, err := os.Lstat(was); !errors.Is(err, fs.ErrNotExist) {
+		return project.SameFolder(was, now)
+	}
+	// the nearest folder around it that is there: a link to a drive that is
+	// away leads out of the home folder too
+	around := filepath.Dir(was)
+	for around != filepath.Dir(around) {
+		if _, err := os.Lstat(around); err == nil {
+			break
+		}
+		around = filepath.Dir(around)
+	}
+	real, err1 := filepath.EvalSymlinks(around)
+	home, err2 := filepath.EvalSymlinks(a.Places.Home)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	_, in := folder.Inside(real, home)
+	return in
+}
+
+// wantFolder is wantProject for a command that reads or writes the
+// project's files (ownFolder).
+func (a *App) wantFolder(want, none string, pick picker) (*project.List, *project.Project, error) {
+	l, p, err := a.wantProject(want, none, pick)
+	if err != nil {
+		return l, p, err
+	}
+	return l, p, a.ownFolder(p.Dir)
 }
 
 // projectApps are the apps of the project p (appsFrom), with the project's
@@ -569,7 +618,8 @@ func specApps(name string, spec *course.Spec) apps.Course {
 // the course names its kind and says who uses it: then only to the apps it
 // names (for = ["agents", "n8n"]). A model on this laptop goes to none: it has no key,
 // and the apps' containers reach the laptop by another way (plan "Modelle
-// auf dem eigenen Laptop", not in it).
+// auf dem eigenen Laptop", not in it). Nor does the key of a document
+// search, which opens no model.
 func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error) {
 	if len(p.Keys) == 0 {
 		return nil, nil
@@ -584,7 +634,7 @@ func (a *App) appKeys(p *project.Project, spec *course.Spec) ([]apps.Key, error)
 	var out []apps.Key
 	for _, kind := range slices.Sorted(maps.Keys(p.Keys)) {
 		k, ok := f.Find(p.Keys[kind])
-		if !ok || k.Keyless() {
+		if !ok || k.Keyless() || k.Search() != "" { // the last: chosen for the project with an older kp
 			continue
 		}
 		to := apps.KeyApps(spec.Apps.From)

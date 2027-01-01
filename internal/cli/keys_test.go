@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -99,6 +100,7 @@ type laptop struct {
 	listed    string                                                                 // the list of models of a provider that a course or the student names; "" for the usual one
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
+	team      atomic.Pointer[http.HandlerFunc]                                       // a document search on another computer; nil: none (teamIs)
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -167,6 +169,10 @@ func newLaptop(t *testing.T) *laptop {
 				return
 			}
 			fmt.Fprint(w, cmp.Or(lap.listed, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`))
+			return
+		}
+		if team := lap.team.Load(); team != nil && (r.URL.Path == "/search.example.org/mcp" || r.URL.Path == "/search.example.org/mcp/mcp") { // searchat_test.go
+			(*team)(w, r)
 			return
 		}
 		if r.URL.Path == "/v1/models" { // Anthropic's

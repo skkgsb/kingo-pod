@@ -141,12 +141,11 @@ func nonoWord(w string) string {
 // moreFolder checks a folder for p: write says the agent may change it.
 // It returns the folder, full and with links resolved.
 func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
-	env := a.folderEnv(a.cwd())
 	check := folder.CheckRead
 	if write {
 		check = folder.Check
 	}
-	res, err := check(want, env)
+	res, err := check(want, a.folderEnv(l))
 	if err != nil {
 		return "", err
 	}
@@ -172,18 +171,21 @@ func (a *App) moreFolder(l *project.List, p *project.Project, want string, write
 
 // startFolders are the more folders of this start: the project's, and
 // those of kc --read and --write. A folder of the project that is gone,
-// or no longer passes the rules, kc leaves out and says so.
+// is a link now, or no longer passes the rules, kc leaves out and says so.
 func (a *App) startFolders(l *project.List, p *project.Project, read, write []string) (r, w []string, err error) {
 	for _, f := range p.Folders {
-		dir, err := a.moreFolder(l, p, f.Dir, f.Write)
+		err := folder.Still(f.Dir)
+		if !errors.Is(err, folder.ErrLink) {
+			_, err = a.moreFolder(l, p, f.Dir, f.Write)
+		}
 		if err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod leaves out %s. %s. To take it off the list, run kp projects and choose %s, then Give its agents more folders.\n", a.short(f.Dir), upper(err.Error()), p.Name)
 			continue
 		}
 		if f.Write {
-			w = append(w, dir)
+			w = append(w, f.Dir)
 		} else {
-			r = append(r, dir)
+			r = append(r, f.Dir)
 		}
 	}
 	for _, want := range read {

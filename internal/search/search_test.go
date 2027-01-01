@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 )
 
 func home(t *testing.T) string {
@@ -116,14 +118,14 @@ func TestReal(t *testing.T) {
 	// what an agent could do in its project: a link in the folder's place,
 	// or on its way
 	os.Symlink(secrets, filepath.Join(project, "documents"))
-	if err := Real(project, in("documents"), true); !errors.Is(err, ErrLink) {
+	if err := Real(project, in("documents"), true); !errors.Is(err, folder.ErrLink) {
 		t.Errorf("a link in its place: %v", err)
 	}
 	if fi, err := os.Lstat(filepath.Join(project, "documents")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("kingo-pod touched the link: %v", err)
 	}
 	os.Symlink(secrets, filepath.Join(project, "way"))
-	if err := Real(project, in("way/in"), true); !errors.Is(err, ErrLink) {
+	if err := Real(project, in("way/in"), true); !errors.Is(err, folder.ErrLink) {
 		t.Errorf("a link on its way: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(secrets, "in")); err == nil {
@@ -145,7 +147,7 @@ func TestReal(t *testing.T) {
 		t.Error("kingo-pod made a folder outside the project")
 	}
 	os.Symlink(secrets, filepath.Join(h, "linked"))
-	if err := Real(project, out(filepath.Join(h, "linked")), false); !errors.Is(err, ErrLink) {
+	if err := Real(project, out(filepath.Join(h, "linked")), false); !errors.Is(err, folder.ErrLink) {
 		t.Errorf("a link outside: %v", err)
 	}
 	os.MkdirAll(filepath.Join(h, "a:b"), 0o755)
@@ -250,88 +252,4 @@ func TestWriteAccess(t *testing.T) {
 	if fi, err := os.Stat(fresh); err != nil || !fi.IsDir() {
 		t.Errorf("Shut did not make the folder: %v", err)
 	}
-}
-
-// A link in a project on the way to a folder: an agent may have put it
-// there for the student to add. One outside the projects is the
-// student's own, as a cloud folder in the home folder is; it is followed
-// one step at a time, since it may lead to a link in a project. Without
-// a link in a project, the walk ends at the folder with no link left.
-func TestLinkIn(t *testing.T) {
-	home := home(t)
-	project := filepath.Join(home, "projects", "practice")
-	second := filepath.Join(home, "projects", "thesis")
-	taxes := filepath.Join(home, "Documents", "Taxes")
-	for _, dir := range []string{filepath.Join(project, "documents", "sub"), second, taxes, filepath.Join(home, "cloud-real", "papers")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	link := func(target, at string) string {
-		t.Helper()
-		if err := os.Symlink(target, at); err != nil {
-			t.Fatal(err)
-		}
-		return at
-	}
-	papers := link(taxes, filepath.Join(project, "papers"))
-	all := link(filepath.Join(home, "Documents"), filepath.Join(project, "documents", "all"))
-	up := link("../../../Documents", filepath.Join(project, "documents", "up")) // by a path from where it is
-	inSecond := link(taxes, filepath.Join(second, "taxes"))
-	link(filepath.Join(home, "cloud-real"), filepath.Join(home, "Cloud"))
-	link("Cloud", filepath.Join(home, "Cloud2")) // a link to a link, by a path from where it is
-	link(project, filepath.Join(home, "p"))      // the project by another way
-	link(papers, filepath.Join(home, "shortcut"))
-	link("loop", filepath.Join(home, "loop"))
-	projects := []string{project, second}
-	type ends struct{ link, end string }
-	cases := map[string]ends{
-		filepath.Join(project, "documents"):        {"", filepath.Join(project, "documents")},
-		filepath.Join(project, "documents") + "/":  {"", filepath.Join(project, "documents")},
-		filepath.Join(project, "documents", "sub"): {"", filepath.Join(project, "documents", "sub")},
-		papers: {papers, ""},
-		filepath.Join(project, "documents", "all/Taxes"): {all, ""},
-		filepath.Join(up, "Taxes"):                       {up, ""},
-		inSecond:                                         {inSecond, ""},
-		filepath.Join(home, "Cloud", "papers"):           {"", filepath.Join(home, "cloud-real", "papers")},
-		filepath.Join(home, "Cloud2", "papers"):          {"", filepath.Join(home, "cloud-real", "papers")},
-		filepath.Join(home, "p", "papers"):               {papers, ""},
-		filepath.Join(home, "p") + "/./documents//sub":   {"", filepath.Join(project, "documents", "sub")},
-		// a link outside the projects that leads to the link in the project
-		filepath.Join(home, "shortcut"): {papers, ""},
-		// the system goes to the link first, then up: Documents/Taxes/..
-		project + "/papers/../Taxes": {papers, ""},
-		// up from a folder that is no link: nothing of the project's
-		project + "/documents/sub/../../../../Documents/Taxes": {"", taxes},
-		// up from a link outside the projects: from where it leads
-		home + "/Cloud/../Documents/Taxes": {"", taxes},
-		// a step that is missing: the system opens nothing there, whatever
-		// comes after it; kingo-pod's rules take such a path only cleaned
-		// (folder.Full), and then it is the link
-		project + "/nope/../papers":                    {"", ""},
-		filepath.Join(project, "nope", "..", "papers"): {papers, ""},
-		filepath.Join(project, "missing"):              {"", ""},
-		filepath.Join(home, "loop", "x"):               {"", ""},
-		taxes:                                          {"", taxes},
-	}
-	// a Mac takes Practice for practice: the link is in the project all
-	// the same
-	if other := filepath.Join(home, "projects", "Practice"); isThere(other) {
-		cases[filepath.Join(other, "papers")] = ends{filepath.Join(other, "papers"), ""}
-		cases[filepath.Join(other, "documents")] = ends{"", filepath.Join(other, "documents")}
-	}
-	for dir, want := range cases {
-		if link, end := LinkIn(dir, projects); link != want.link || end != want.end {
-			t.Errorf("LinkIn(%s) = %q, %q, want %q, %q", dir, link, end, want.link, want.end)
-		}
-		// where the walk ends is where the system ends, link by link
-		if real, err := filepath.EvalSymlinks(dir); want.end != "" && (err != nil || real != want.end) {
-			t.Errorf("%s: the system ends at %q (%v), the walk at %q", dir, real, err, want.end)
-		}
-	}
-}
-
-func isThere(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

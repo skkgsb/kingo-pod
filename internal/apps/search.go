@@ -71,9 +71,9 @@ func SearchMCP() string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", SearchPo
 // SearchFolder is a folder with documents: Dir on the laptop, the full
 // path with links resolved, and ID, its name in the container
 // (/folders/<ID>) and of its index, of small letters and digits. A folder
-// in a project, where an agent can write, has Root, the folder of the
-// outermost project that holds it, and Path, its path from there
-// (searchSame); one in no project has neither.
+// where an agent can write, in a project or elsewhere, has Root, the
+// outermost folder that agents write and that holds it, and Path, its path
+// from there (searchSame); any other has neither.
 type SearchFolder struct{ Dir, ID, Root, Path string }
 
 // searchRun is its podman run line up to the image, as the image's own

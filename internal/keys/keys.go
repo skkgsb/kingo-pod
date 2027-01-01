@@ -51,7 +51,43 @@ func KindName(kind string) string {
 	if p, ok := provider.Builtin(kind); ok {
 		return p.Name
 	}
+	if at, ok := strings.CutPrefix(kind, searchKind); ok {
+		return "the document search at " + at
+	}
 	return kind
+}
+
+// searchKind begins the kind of a key for a document search on another
+// computer (kp projects search add <address>); the search's address
+// follows. So the key itself says where it goes, whatever its name is, and
+// kingo-pod sends it to no other server.
+const searchKind = "document-search@"
+
+// SearchKind is the kind of a key for the document search at address.
+func SearchKind(address string) string { return searchKind + address }
+
+// Search is the address of the document search that k opens; "" for every
+// other key.
+func (k Key) Search() string {
+	at, ok := strings.CutPrefix(k.Kind, searchKind)
+	if !ok {
+		return ""
+	}
+	return at
+}
+
+// ForSearch is the key for the document search at address.
+func (f *File) ForSearch(address string) (Key, bool) {
+	if l := f.OfKind(SearchKind(address)); len(l) > 0 {
+		return l[0], true
+	}
+	return Key{}, false
+}
+
+// ForModels are the keys of f that open a model: all but those of document
+// searches, which kingo-pod gives to no agent as its key, and to no app.
+func (f *File) ForModels() []Key {
+	return slices.DeleteFunc(slices.Clone(f.Keys), func(k Key) bool { return k.Search() != "" })
 }
 
 // KindOf is the kind of a key by its beginning (provider.ByPrefix), or ""
@@ -316,8 +352,10 @@ func (f *File) Accepts(k Key) error {
 	if err := CheckName(k.Name); err != nil {
 		return err
 	}
-	if err := CheckKind(k.Kind); err != nil {
-		return err
+	if k.Search() == "" {
+		if err := CheckKind(k.Kind); err != nil {
+			return err
+		}
 	}
 	_, known := provider.Builtin(k.Kind) // its keys go to its own address
 	if value := strings.TrimSpace(k.Value); !k.Keyless() || known {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -118,6 +119,23 @@ func TestFind(t *testing.T) {
 	p, moved := l.Find(b, h)
 	if p == nil || !moved || p.Dir != b || l.Projects[0].Dir != b {
 		t.Errorf("moved: %v %v %+v", p, moved, l.Projects)
+	}
+	// moved, and a link left at the old place
+	now := filepath.Join(h, "disk", "practice")
+	os.MkdirAll(filepath.Dir(now), 0o755)
+	if err := errors.Join(os.Rename(b, now), os.Symlink(now, b)); err != nil {
+		t.Fatal(err)
+	}
+	if p, moved := l.Find(now, h); p == nil || !moved || p.Dir != now {
+		t.Errorf("moved behind a link: %v %v", p, moved)
+	}
+	// with other capitals, a Mac opens the same folder: it did not move
+	other := filepath.Join(h, "disk", "Practice")
+	if _, err := os.Stat(other); err != nil {
+		return
+	}
+	if p, moved := l.Find(other, h); p == nil || moved || p.Dir != now {
+		t.Errorf("with other capitals: %v %v", p, moved)
 	}
 }
 
@@ -706,5 +724,29 @@ func TestListSaveClash(t *testing.T) {
 		if tc.clash != errors.Is(err, ErrClash) || !tc.clash && err != nil || tc.clash != bytes.Equal(before, after) {
 			t.Errorf("%s: %v\n%s", name, err, after)
 		}
+	}
+}
+
+// An agent can write AGENTS.md: a pipe or a line without an end there does
+// not hold kingo-pod up.
+func TestReadIDOfWhatIsNone(t *testing.T) {
+	dir := t.TempDir()
+	at := filepath.Join(dir, "AGENTS.md")
+	if err := syscall.Mkfifo(at, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if id := ReadID(dir); id != "" {
+		t.Errorf("a pipe: %q", id)
+	}
+	os.Remove(at)
+	if err := errors.Join(os.WriteFile(at, nil, 0o644), os.Truncate(at, 64<<30)); err != nil { // it takes no room on the disk
+		t.Skip(err)
+	}
+	if id := ReadID(dir); id != "" {
+		t.Errorf("no line: %q", id)
+	}
+	os.WriteFile(at, []byte(Header(NewID())+"\nmore"), 0o644)
+	if ReadID(dir) == "" {
+		t.Error("a project's own")
 	}
 }

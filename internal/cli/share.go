@@ -157,10 +157,11 @@ func sharedWith(people []share.Person) string {
 // of who: it passes the rules of a folder that agents search, holds no
 // project, and is no project's own or a hidden one in it (search.Keep).
 func (a *App) shareFolder(l *project.List, who, want string) (string, error) {
-	dir, err := a.documentsDir(l, want, who)
+	res, err := folder.CheckRead(want, a.folderEnv(l))
 	if err != nil {
 		return "", err
 	}
+	dir := res.Dir
 	for i := range l.Projects {
 		p := &l.Projects[i]
 		if err := a.holdsProject(dir, p); err != nil {
@@ -370,6 +371,10 @@ func notShared(s *share.List, name string) error {
 
 // shareRemove is kp share remove.
 func (a *App) shareRemove(ctx context.Context, name string, wants []string) error {
+	l, err := a.loadProjects()
+	if err != nil {
+		return err
+	}
 	gone := false
 	s, err := a.changeShare(func(s *share.List) error {
 		p := s.Find(name)
@@ -378,7 +383,7 @@ func (a *App) shareRemove(ctx context.Context, name string, wants []string) erro
 		}
 		for _, want := range wants {
 			i := slices.Index(p.Folders, a.full(want))
-			if real, err := folder.CheckRead(want, a.folderEnv(a.cwd())); i < 0 && err == nil {
+			if real, err := folder.CheckRead(want, a.folderEnv(l)); i < 0 && err == nil {
 				i = slices.Index(p.Folders, real.Dir)
 			}
 			if i < 0 {

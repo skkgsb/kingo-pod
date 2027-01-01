@@ -321,7 +321,7 @@ func TestProjectsSearch(t *testing.T) {
 	// give the agents the folder it leads to
 	for _, want := range []string{"~/projects/practice/documents", "~/projects/practice/documents/2026"} {
 		if r := l.run("", "projects", "search", "add", want, dir); r.code == 0 ||
-			!strings.Contains(r.err, "the agents cannot search ~/projects/practice/documents: it is a link, or lies behind one, and kingo-pod follows no link here") {
+			!strings.Contains(r.err, "/projects/practice/documents"+isALink) {
 			t.Errorf("add %s, a link in the project: %d %q", want, r.code, r.err)
 		}
 	}
@@ -670,25 +670,23 @@ func TestSearchGetsItsOwnFolders(t *testing.T) {
 	}
 }
 
-// A further folder that a project's agents may change (kp projects
-// folders) is a place where an agent can put a link, like the project
-// itself: search add follows no link there, and the look after a start
-// asks for a folder in it.
-func TestSearchInAFolderAgentsChange(t *testing.T) {
+// A further folder that a project's agents may change, and a course's
+// folder in ~/hermes, are places where an agent can put a link, like the
+// project itself: search add follows no link there, and the look after a
+// start asks for a folder in them.
+func TestSearchWhereAgentsWrite(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
-	shared, private := filepath.Join(l.places.Home, "shared"), filepath.Join(l.places.Home, "private")
-	os.MkdirAll(filepath.Join(shared, "papers"), 0o755)
-	os.MkdirAll(private, 0o755)
-	if err := os.Symlink(private, filepath.Join(shared, "link")); err != nil {
-		t.Fatal(err)
-	}
+	shared, hermes, private := filepath.Join(l.places.Home, "shared"), l.places.Hermes("ai-mba"), filepath.Join(l.places.Home, "private")
+	mkdirs(t, filepath.Join(shared, "papers"), filepath.Join(hermes, "papers"), private)
+	link(t, private, filepath.Join(shared, "link"))
+	link(t, private, filepath.Join(hermes, "link"))
 	f := serveSearch(t)
 	l.podman = f
 	// while the agents may only read it, a link in it is the student's
-	if r := l.run("", "projects", "search", "add", "~/shared/link", dir); r.code != 0 {
+	if r := l.run("", "projects", "search", "add", filepath.Join(shared, "link"), dir); r.code != 0 {
 		t.Fatalf("a link in a folder that no agent changes: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "projects", "search", "off", dir); r.code != 0 {
@@ -696,28 +694,34 @@ func TestSearchInAFolderAgentsChange(t *testing.T) {
 	}
 	a, _ := l.app()
 	list := projects(t, l)
-	if err := a.addFolder(list, list.ByID(list.Projects[0].ID), "~/shared", true); err != nil {
+	if err := a.addFolder(list, list.ByID(list.Projects[0].ID), shared, true); err != nil {
 		t.Fatal(err)
 	}
-	if r := l.run("", "projects", "search", "add", "~/shared/link", dir); r.code == 0 ||
-		!strings.Contains(r.err, "the agents cannot search ~/shared/link: it is a link, or lies behind one") {
-		t.Errorf("a link in a folder that the agents change: %d %q", r.code, r.err)
-	}
-	if r := l.run("", "projects", "search", "add", "~/shared/papers", dir); r.code != 0 {
-		t.Fatalf("a folder in it: %d %q", r.code, r.err)
-	}
-	if r := l.run("", "kpc", dir); r.code != 0 {
-		t.Fatalf("kpc: %d %q", r.code, r.err)
-	}
-	var looks [][]string
-	for _, c := range f.calls {
-		if c[0] == "run" && slices.Contains(c, "--rm") {
-			looks = append(looks, c)
+	for _, top := range []string{shared, hermes} {
+		at, papers := filepath.Join(top, "link"), filepath.Join(top, "papers")
+		if r := l.run("", "projects", "search", "add", at, dir); r.code == 0 || !strings.Contains(r.err, at+isALink) {
+			t.Errorf("add %s: %d %q", at, r.code, r.err)
 		}
-	}
-	if len(looks) != 1 || !slices.Contains(looks[0], shared+":/projects/0:ro") ||
-		!slices.Equal(asked(looks[0]), []string{"/projects/0", "papers", "/projects/0", "."}) {
-		t.Errorf("the look at a folder in a folder that the agents change: %q", looks)
+		if r := l.run("", "projects", "search", "add", papers, dir); r.code != 0 {
+			t.Fatalf("add %s: %d %q", papers, r.code, r.err)
+		}
+		f.calls = nil
+		if r := l.run("", "kpc", dir); r.code != 0 {
+			t.Fatalf("kpc: %d %q", r.code, r.err)
+		}
+		var looks [][]string
+		for _, c := range f.calls {
+			if c[0] == "run" && slices.Contains(c, "--rm") {
+				looks = append(looks, c)
+			}
+		}
+		if len(looks) != 1 || !slices.Contains(looks[0], top+":/projects/0:ro") ||
+			!slices.Equal(asked(looks[0]), []string{"/projects/0", "papers", "/projects/0", "."}) {
+			t.Errorf("the look at %s: %q", papers, looks)
+		}
+		if r := l.run("", "projects", "search", "remove", papers, dir); r.code != 0 {
+			t.Fatalf("remove %s: %d %q", papers, r.code, r.err)
+		}
 	}
 }
 

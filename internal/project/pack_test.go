@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,17 @@ func TestSnap(t *testing.T) {
 	}
 	if i := slices.Index(names, "src/app.py"); i < 0 || !s.Files[i].Exec {
 		t.Error("app.py lost its x")
+	}
+
+	// another folder in its place by now, with files of the same names
+	if err := errors.Join(os.Rename(dir, dir+"-away"), os.Mkdir(dir, 0o755), os.WriteFile(filepath.Join(dir, "notes.md"), []byte("private"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Pack(dir, io.Discard); err == nil || !strings.Contains(err.Error(), "is another folder now than a moment ago") {
+		t.Errorf("another folder: %v", err)
+	}
+	if err := errors.Join(os.RemoveAll(dir), os.Rename(dir+"-away", dir)); err != nil {
+		t.Fatal(err)
 	}
 
 	var buf bytes.Buffer

@@ -98,7 +98,7 @@ func (u *undoing) backUp(why string, executions bool) toBackUp {
 }
 
 func (a *App) undo(ctx context.Context, want, to, what string, executions bool) error {
-	l, p, err := a.wantProject(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
+	l, p, err := a.wantFolder(want, backupsBelong, a.asking("Go back in which project?", a.pick, nil))
 	if err != nil {
 		return err
 	}
@@ -678,6 +678,9 @@ func (a *App) bringBack(ctx context.Context, u *undoing, b backup.About, sel und
 // them the version of the course: the next start brings the newest
 // notebooks again (project.Undone).
 func (a *App) restoreFiles(u *undoing, b backup.About) error {
+	if err := a.ownFolder(u.p.Dir); err != nil { // the menus, the backup and the other parts took their time
+		return err
+	}
 	if _, err := project.Back(u.p.Dir, func() (io.ReadCloser, error) { return b.Open(backup.Files) }, b.When, u.outOfGit...); err != nil {
 		return err
 	}
@@ -772,6 +775,9 @@ func (a *App) restoreItem(ctx context.Context, u *undoing, b backup.About, sel u
 	}
 	defer r.Close()
 	if sel.kind == partFiles {
+		if err := a.ownFolder(u.p.Dir); err != nil {
+			return err
+		}
 		return project.BackFile(u.p.Dir, r, sel.id)
 	}
 	return u.m.PutItem(ctx, *u.c, sel.kind, r)

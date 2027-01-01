@@ -146,7 +146,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # KINGO_TEST_HOSTS: the test of a document search on another computer
+      # (test/sandbox/searchat_test.go) gives that computer a name in
+      # /etc/hosts.
       - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
+        env:
+          KINGO_TEST_HOSTS: "1"
 
   # LibreOffice for the agents (parts P and S,
   # test/sandbox/libreoffice_test.go): kp starts LibreOffice's container

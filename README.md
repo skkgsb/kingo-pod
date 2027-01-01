@@ -158,6 +158,8 @@ page: `kp projects search on`, or `search = true` under `[agents]` in a
 course's `kingo-pod-course.toml`. The search runs in one container for the
 laptop, with no way out of its network; a token per project opens only the
 folders of that project (`docs/sandbox.md`, "A project's document search").
+`kp projects search add https://…` has the agents ask such a search on
+another computer, with a key for it.
 
 Under Linux, on a computer that is always on, the student can share that
 search: `kp share add <person> <documents>` gives a person a token for some

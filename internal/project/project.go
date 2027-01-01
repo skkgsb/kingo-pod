@@ -97,6 +97,11 @@ type Project struct {
 	// project's token for the search is made of it (search.Token), so that
 	// off and on again gives a new token.
 	SearchRound int `toml:"search-round,omitempty"`
+	// SearchAt are the addresses of document searches on other computers
+	// that the agents ask too (Frank, 31 Dec 2026), whether Search is on
+	// or off: that one is the search on this laptop. The key for each lies
+	// with the student's keys, by the address (keys.File.ForSearch).
+	SearchAt []string `toml:"search-at,omitempty"`
 	// PermissionsInApps is what the agents may do in the course's apps:
 	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.
@@ -452,11 +457,19 @@ func (l *List) Remove(id string) {
 	l.Projects = slices.DeleteFunc(l.Projects, func(p Project) bool { return p.ID == id })
 }
 
+// SameFolder reports whether the paths a and b lead to the same folder.
+func SameFolder(a, b string) bool {
+	fa, err1 := os.Stat(a)
+	fb, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
+}
+
 // Find is the project that holds dir: the nearest folder at or above dir,
 // below home, that is a project on the list. A folder whose AGENTS.md names
 // a project on the list that no longer is at its old place is that project,
-// moved; the list follows it (moved is true). A copy, whose original still
-// carries the same ID, is no project.
+// moved; the list follows it (moved is true), also when the student left a
+// link at the old place. A copy, whose original still carries the same ID,
+// is no project.
 func (l *List) Find(dir, home string) (p *Project, moved bool) {
 	for d := dir; d != home && d != filepath.Dir(d); d = filepath.Dir(d) {
 		for i := range l.Projects {
@@ -468,7 +481,16 @@ func (l *List) Find(dir, home string) (p *Project, moved bool) {
 		if id == "" {
 			continue
 		}
-		if q := l.ByID(id); q != nil && ReadID(q.Dir) != id {
+		q := l.ByID(id)
+		switch {
+		case q == nil:
+		case ReadID(q.Dir) != id:
+			q.Dir = d
+			return q, true
+		case SameFolder(q.Dir, d):
+			if real, err := filepath.EvalSymlinks(q.Dir); err == nil && real == q.Dir {
+				return q, false // d is written with other capitals, on a Mac
+			}
 			q.Dir = d
 			return q, true
 		}

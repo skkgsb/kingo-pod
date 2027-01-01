@@ -24,7 +24,9 @@ func sharingLaptop(t *testing.T) (s searchLaptop, f *fakePodman, papers, rules s
 	l.podman = f
 	l.output = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		// loginctl show-user says yes once enable-linger ran
-		if name == "loginctl" && slices.ContainsFunc(l.commands, func(c []string) bool { return slices.Equal(c, []string{"loginctl", "enable-linger", strconv.Itoa(os.Getuid())}) }) {
+		if name == "loginctl" && slices.ContainsFunc(l.commands, func(c []string) bool {
+			return slices.Equal(c, []string{"loginctl", "enable-linger", strconv.Itoa(os.Getuid())})
+		}) {
 			return []byte("yes\n"), nil
 		}
 		return []byte("no\n"), nil
@@ -222,7 +224,7 @@ func TestSearchSharedRefuses(t *testing.T) {
 		{"kim", "~/projects", "holds the project practice"},
 		{"kim", dir, "it is the project's own folder"},
 		{"kim", filepath.Join(dir, ".git"), "it is hidden"},
-		{"kim", filepath.Join(dir, "documents"), "it is a link"},
+		{"kim", filepath.Join(dir, "documents"), "is a link, and kingo-pod follows no link"},
 	} {
 		if r := s.run("", "share", "add", c.name, c.folder); r.code == 0 || !strings.Contains(r.err, c.want) {
 			t.Errorf("%s %s: %d %q", c.name, c.folder, r.code, r.err)

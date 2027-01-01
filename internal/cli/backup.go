@@ -79,7 +79,11 @@ func (a *App) startBackup(ctx context.Context, t toBackUp) (*backingUp, error) {
 	dbErr := func() error { return nil }
 	if t.dir != "" { // beside the apps' part: the agent waits for the longer, not for both
 		files.Go(func() {
-			snap, err := project.Snap(t.dir, t.outOfGit...)
+			var snap project.Snapshot
+			err := a.ownFolder(t.dir)
+			if err == nil {
+				snap, err = project.Snap(t.dir, t.outOfGit...)
+			}
 			if err == nil {
 				err = mk.PartSummed(backup.Files, snap.Sum, func(w io.Writer) error { return snap.Pack(t.dir, w) })
 			}
@@ -270,7 +274,7 @@ func (a *App) backupBeforeNewVersions(ctx context.Context, c apps.Course, m *app
 		if p := l.ByApps(c.Name); p != nil {
 			pc, _ := a.projectCourse(p)
 			t.course, t.id = p.Course, p.ID
-			t.version, t.dir, t.outOfGit = p.CourseVersion, p.Dir, pc.OutOfGit()
+			t.version, t.dir, t.outOfGit = p.CourseVersion, cmp.Or(c.Dir, p.Dir), pc.OutOfGit()
 		}
 	}
 	if project.IsOwnApps(c.Name) && t.id == "" {
@@ -307,7 +311,7 @@ func (a *App) backupCmd() *cobra.Command {
 }
 
 func (a *App) backupNow(ctx context.Context, want string, executions bool) error {
-	_, p, err := a.wantProject(want, backupsBelong, quiet(a.pick))
+	_, p, err := a.wantFolder(want, backupsBelong, quiet(a.pick))
 	if err != nil {
 		return err
 	}

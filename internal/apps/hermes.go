@@ -347,8 +347,7 @@ func (m *Manager) hermesEnv(ctx context.Context, name, set, key string, drop ...
 // .env anew.
 func (m *Manager) hermesRestart(ctx context.Context, c Course) error {
 	hermes, _ := Lookup("hermes")
-	_, err := output(ctx, m.Podman, nil, "restart", "-t", hermes.wait(), c.Container("hermes"))
-	return err
+	return m.starting(ctx, c, "restart", "-t", hermes.wait(), c.Container("hermes"))
 }
 
 // hermesWait is how long WaitForHermes waits at most, and hermesEvery
