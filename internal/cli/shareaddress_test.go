@@ -304,12 +304,34 @@ func TestShareAddressTrouble(t *testing.T) {
 	}
 
 	// a certificate that ends soon: no new one came
-	s.address = func(string) (share.Certificate, error) {
+	soon := func(string) (share.Certificate, error) {
 		return share.Certificate{Until: time.Date(2027, 3, 5, 0, 0, 0, 0, time.Local), Late: time.Date(2027, 2, 20, 0, 0, 0, 0, time.Local)}, nil
 	}
-	f.logs = strings.ReplaceAll(failed, "tls.obtain", "tls.renew")
+	s.address = soon
+	log = strings.ReplaceAll(failed, "tls.obtain", "tls.renew")
+	f.logs = log
 	if r := s.run("", "share"); !strings.Contains(r.out, "! Its certificate is good only until 5 Mar 2027, and no new one came: HTTP 403 - the token may not read the zone\n") {
 		t.Errorf("a certificate that ends: %q", r.out)
+	}
+	made = servers(f)
+	if r := s.run("", "share", "on"); r.code != 0 || servers(f) != made || strings.Contains(r.err, "!") {
+		t.Errorf("on with a certificate that ends: %d %q, made %d times", r.code, r.err, servers(f)-made)
+	}
+	// the same line makes another container, which tries at once, and waits
+	// for what comes of it
+	if r := s.run("\n", "share", "address", "search.example.org"); r.code == 0 || servers(f) != made+1 ||
+		!strings.Contains(r.err, "the search answers at https://search.example.org, but its certificate is good only until 5 Mar 2027, and no new one came: HTTP 403 - the token may not read the zone. kingo-pod goes on trying, and kp share says how it is\n") {
+		t.Errorf("no new certificate: %d %q, made %d times", r.code, r.err, servers(f)-made)
+	}
+	asked, log = 0, began
+	s.address = func(name string) (share.Certificate, error) {
+		if asked++; asked < 4 {
+			return soon(name)
+		}
+		return good(name)
+	}
+	if r := s.run("\n", "share", "address", "search.example.org"); r.code != 0 || servers(f) != made+2 || !strings.Contains(r.out, "Its certificate is good until 21 May 2027, and a new one comes by itself.") {
+		t.Errorf("a new certificate: %d %q %q, made %d times", r.code, r.out, r.err, servers(f)-made)
 	}
 
 	// the web server ended by itself

@@ -68,6 +68,9 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 			return 0, fmt.Errorf("kingo-pod could not ask Cloudflare about this API token: %w", errors.Unwrap(err))
 		}
 		defer res.Body.Close()
+		if res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests {
+			return 0, fmt.Errorf("Cloudflare does not answer now whether this API token is good (HTTP %d). Try again later", res.StatusCode)
+		}
 		says.Result, says.Errors = nil, nil
 		json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&says) // what is no JSON says nothing
 		return res.StatusCode, nil
@@ -81,12 +84,10 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 	}
 	for domain := name; strings.Contains(domain, "."); _, domain, _ = strings.Cut(domain, ".") {
 		status, err := ask(http.MethodGet, "/zones?name="+url.QueryEscape(domain))
-		switch {
-		case err != nil:
+		if err != nil {
 			return err
-		case status >= 500 || status == http.StatusTooManyRequests:
-			return fmt.Errorf("Cloudflare does not answer now whether this API token is good (HTTP %d). Try again later", status)
-		case status != http.StatusOK:
+		}
+		if status != http.StatusOK {
 			return refused()
 		}
 		if len(says.Result) == 0 {

@@ -60,6 +60,10 @@ func TestCheckKey(t *testing.T) {
 	no("another domain", check("search.example.org", oneKey), "this API token does not open the DNS of search.example.org"+needs)
 	change = 403
 	no("it may not change the DNS", check("search.example.co.kr", oneKey), "this API token does not open the DNS of search.example.co.kr (Cloudflare: Authentication error)"+needs)
+	change = 503
+	no("Cloudflare is down halfway", check("search.example.co.kr", oneKey), "Cloudflare does not answer now whether this API token is good (HTTP 503). Try again later")
+	change = 429
+	no("too many questions halfway", check("search.example.co.kr", oneKey), "Cloudflare does not answer now whether this API token is good (HTTP 429). Try again later")
 	zones = 400
 	no("no key of Cloudflare's", check("search.example.co.kr", oneKey), "this API token does not open the DNS of search.example.co.kr (Cloudflare: error 400)"+needs)
 	zones = 503

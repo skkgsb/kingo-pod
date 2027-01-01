@@ -134,8 +134,13 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 	err = cmp.Or(m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}), a.shareService("start"))
 	var cert share.Certificate
 	if err == nil {
-		_, silent := a.AskAddress(ctx, name) // then its web server starts anew, and tries at once
-		cert, err = a.addressStart(ctx, m, name, silent != nil, addressWait)
+		// without an answer, or with a late certificate, its web server
+		// starts anew: it tries at once then, with what is right by now
+		was, silent := a.AskAddress(ctx, name)
+		cert, err = a.addressStart(ctx, m, name, silent != nil || a.late(was), addressWait)
+	}
+	if err != nil && !cert.Until.IsZero() { // it answers, with the certificate of before
+		return fmt.Errorf("the search answers at %s, but its certificate is good only until %s, and no new one came: %w. kingo-pod goes on trying, and kp share says how it is", at.URL(), cert.Until.Format("2 Jan 2006"), err)
 	}
 	if err != nil {
 		return fmt.Errorf("the search does not answer at %s yet: %w. kingo-pod goes on trying, and kp share says how it is", at.URL(), err)
@@ -189,9 +194,16 @@ func (a *App) askCloudflareKey(ctx context.Context, name string) error {
 	return share.KeepKey(dir, key)
 }
 
+// late reports whether a new certificate should have come by now in the
+// place of cert.
+func (a *App) late(cert share.Certificate) bool { return !a.Now().Before(cert.Late) }
+
+// seeWhy is where to look when the web server says nothing of what is wrong.
+const seeWhy = "see why with podman logs " + apps.AddressContainer
+
 // addressStart starts the container of the address name (apps.AddressUp),
 // and waits until the search answers there, with a certificate that other
-// computers trust, at most limit.
+// computers trust, at most limit; with again, until that one is not late.
 func (a *App) addressStart(ctx context.Context, m *apps.Manager, name string, again bool, limit time.Duration) (share.Certificate, error) {
 	if err := m.AddressUp(ctx, a.addressFiles, again); err != nil {
 		return share.Certificate{}, err
@@ -199,7 +211,10 @@ func (a *App) addressStart(ctx context.Context, m *apps.Manager, name string, ag
 	for end := time.Now().Add(limit); ; {
 		cert, err := a.AskAddress(ctx, name)
 		if err == nil {
-			return cert, nil
+			if !again || !a.late(cert) {
+				return cert, nil
+			}
+			err = errors.New(seeWhy)
 		}
 		if runs, rerr := m.AddressRuns(ctx, a.addressFiles); rerr != nil {
 			return cert, rerr
@@ -299,7 +314,7 @@ func (a *App) checkAddress(ctx context.Context, at *share.Address) {
 		return
 	}
 	cert, err := a.AskAddress(ctx, at.Name)
-	if err == nil && a.Now().Before(cert.Late) {
+	if err == nil && !a.late(cert) {
 		return
 	}
 	trouble := ""
@@ -310,7 +325,7 @@ func (a *App) checkAddress(ctx context.Context, at *share.Address) {
 		fmt.Fprintf(a.Out, "! The search does not answer there: %s\n", cmp.Or(trouble, err.Error()))
 		return
 	}
-	fmt.Fprintf(a.Out, "! Its certificate is good only until %s, and no new one came: %s\n", cert.Until.Format("2 Jan 2006"), cmp.Or(trouble, "see why with podman logs "+apps.AddressContainer))
+	fmt.Fprintf(a.Out, "! Its certificate is good only until %s, and no new one came: %s\n", cert.Until.Format("2 Jan 2006"), cmp.Or(trouble, seeWhy))
 }
 
 // addressLook starts the container of the address again when it does not
