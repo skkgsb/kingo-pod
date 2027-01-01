@@ -251,12 +251,17 @@ func (a *App) shareAdd(ctx context.Context, name string, wants []string) error {
 // list, the service ends at once.
 func (a *App) shareReady() error {
 	unit := a.Places.UserUnit(share.Service)
+	was, none := os.ReadFile(unit)
 	if err := fsx.WriteFile(unit, []byte(share.Unit(a.Places.Program(), a.shareEnv())), 0o644, 0o755); err != nil {
 		return err
 	}
 	for _, do := range []string{"daemon-reload", "enable"} {
 		if err := a.shareService(do); err != nil {
-			os.Remove(unit)
+			if none != nil {
+				os.Remove(unit)
+			} else { // the one of before keeps the search running after a restart
+				fsx.WriteFile(unit, was, 0o644, 0o755)
+			}
 			return fmt.Errorf("%w. Nothing changed", err)
 		}
 	}
@@ -437,6 +442,7 @@ func (a *App) shareRemove(ctx context.Context, name string, wants []string) erro
 	}
 	if len(s.People) == 0 {
 		fmt.Fprintln(a.Out, "Nobody is on your list now, so kingo-pod stopped sharing the search.")
+		a.sayAddressStays(s.Address)
 		a.sayLingers(ctx)
 	}
 	return nil
@@ -543,6 +549,7 @@ func (a *App) shareList(ctx context.Context) error {
 	}
 	if len(s.People) == 0 {
 		fmt.Fprintln(a.Out, "You share the document search with nobody. To let a person search a folder: kp share add <person> <documents>")
+		a.sayAddressStays(s.Address)
 		return nil
 	}
 	if s.On {
@@ -592,7 +599,7 @@ func (a *App) shareKeep(ctx context.Context) error {
 	for {
 		people, err := share.Load(a.Places.ShareFile())
 		if err == nil && len(people.Now()) == 0 {
-			return a.syncSearch(ctx)
+			return cmp.Or(a.syncSearch(ctx), a.addressEnd(ctx))
 		}
 		if _, werr := a.writeSearchList(false); err == nil {
 			if err = werr; err == nil {

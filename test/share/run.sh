@@ -78,16 +78,51 @@ $kp share
 
 # The name is made up, so Let's Encrypt gives no certificate for it: Caddy
 # makes one itself (issuer = "internal"), and this computer trusts its root.
+# A stand-in for Cloudflare answers what kp asks about the token.
 step "an address for other computers"
 at=search.example.org
 mine=$(hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.')
 token=abcdefghijklmnopqrstuvwxyz0123456789_-AB # looks like one of Cloudflare's, and is none
+cat >/tmp/cloudflare.py <<EOF
+import http.server, json
+class Cloudflare(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers["Authorization"] != "Bearer $token":
+            self.say(403, {"errors": [{"code": 9109, "message": "Invalid access token"}]})
+        else:
+            self.say(200, {"result": [{"id": "z1"}] if self.path == "/zones?name=example.org" else []})
+    def do_DELETE(self):
+        self.say(404, {"errors": [{"code": 81044, "message": "Record does not exist."}]})
+    def say(self, status, what):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(json.dumps(what).encode())
+http.server.HTTPServer(("127.0.0.1", 18443), Cloudflare).serve_forever()
+EOF
+python3 /tmp/cloudflare.py 2>/dev/null &
+export KINGO_CLOUDFLARE_URL=http://127.0.0.1:18443
 address() { $kp share address $at "$@" 2>&1 | tee /tmp/address; }
 # only root may open port 443 at first: kp says the line that changes it
 if echo $token | address; then fail "an address without port 443"; fi
 line=$(sed -n 's/^  \(echo .*sysctl --system\)$/\1/p' /tmp/address)
 [ -n "$line" ] || fail "kp does not say how to open port 443"
 eval "$line" >/dev/null
+# On some machines with Ubuntu 24.04, a proxy of GitHub's holds the port
+# (egress-outbound-proxy.service at 127.0.0.2, seen 1 Jan 2027). There kp has
+# to refuse, and the other machines test the address; with 26.04 none has it.
+with_address=yes
+if sudo ss -ltnpH 'sport = :443' | tee /tmp/443 | grep .; then
+	with_address=
+	grep -q outbound-proxy /tmp/443 && grep -q 'VERSION_ID="24.04"' /etc/os-release || fail "another program holds port 443 on this machine"
+	echo "::warning::GitHub's own proxy holds port 443 on this machine: the steps with the address are left out"
+	if echo $token | address; then fail "an address at a port that another program holds"; fi
+	grep -q "needs port 443, which another program on this computer holds" /tmp/address || fail "kp does not say that port 443 is taken"
+	! grep -q '^\[address\]' ~/.config/kingo-pod/share.toml || fail "kp kept an address that it refused"
+fi
+
+if [ $with_address ]; then
+if echo "x$token" | address; then fail "an address with a token that Cloudflare refuses"; fi
+grep -q "does not open the DNS of $at (Cloudflare: Invalid access token)" /tmp/address || fail "kp does not say what Cloudflare said"
 image=$(tr -d '\n' <internal/apps/address.go | sed -n 's/.*addressImage = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p')
 podman run --rm --network none -v $web:/data "$image" sh -c '
 	caddy reverse-proxy --from https://made.up:8443 --to 127.0.0.1:1 --internal-certs >/dev/null 2>&1 &
@@ -127,6 +162,7 @@ step "a crash of the web server"
 podman kill $web >/dev/null
 [ "$(ask "$kim" x)" = 000 ] || fail "the address answers without its web server"
 says "$kim" 200 90 || fail "the address did not come back after a crash"
+fi # with_address
 
 step "a crash"
 podman kill $name >/dev/null
@@ -157,8 +193,13 @@ grep -q "goes on running, because you share it with kim" /tmp/down || fail "kp d
 $kp down --all
 sleep 70 # more than one look of the service
 [ "$(ask "$kim" x)" = 000 ] || fail "the service started it again after kp down --all"
-$kp share on
-finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 60 || fail "no answer after kp share on"
+if [ $with_address ]; then # which starts the search and the service too
+	echo | address || fail "no address after kp down --all"
+	systemctl --user is-active --quiet $name.service || fail "the service does not run after kp share address"
+else
+	$kp share on
+fi
+finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 60 || fail "no answer after kp down --all"
 
 step "a second person, and kim goes"
 $kp share add park ~/rules >/tmp/park
@@ -179,14 +220,17 @@ $kp share on
 finds "$park" "Where is the key of the bicycle cellar?" KINGO-BICYCLE-CELLAR 60 || fail "kp share off lost what the search had read"
 chmod 755 ~/rules
 
+if [ $with_address ]; then
 step "the address goes, the search stays"
-$kp share address off
+$kp share address off | tee /tmp/off
+grep -q "sudo rm /etc/sysctl.d/90-kingo-pod.conf && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024" /tmp/off || fail "kp does not say how to close the ports again"
 [ "$(ask "$park" x)" = 000 ] || fail "the address still answers"
 [ -z "$(podman ps -aq --filter name=$web)" ] || fail "the web server stays"
 ! podman volume exists $web || fail "the certificate stays"
 [ ! -e ~/.config/kingo-pod/share-address ] || fail "the key for the DNS stays"
 mcp=http://127.0.0.1:3301/mcp
 [ "$(ask "$park" x)" = 200 ] || fail "the search went with its address"
+fi # with_address
 
 step "nobody is left"
 $kp share remove park

@@ -112,18 +112,17 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 	if err := a.mayOpenPort(ctx, m); err != nil {
 		return err
 	}
-	if err := a.askCloudflareKey(name); err != nil {
+	if err := a.askCloudflareKey(ctx, name); err != nil {
 		return err
 	}
 	s, err = a.changeShare(func(s *share.List) error {
-		now := share.Address{Name: name, From: networks}
-		if was := s.Address; was != nil && was.Name == name {
-			now.Issuer = was.Issuer
-			if len(from) == 0 {
-				now.From = was.From
-			}
+		if s.Address == nil {
+			s.Address = &share.Address{}
 		}
-		s.Address = &now
+		s.Address.Name = name
+		if len(from) > 0 { // without --from the networks stay, also for another name
+			s.Address.From = networks
+		}
 		return nil
 	})
 	if err != nil {
@@ -131,9 +130,14 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 	}
 	at := s.Address
 	fmt.Fprintf(a.Err, "kingo-pod starts a web server for %s and waits for its certificate, %.0f minutes at most …\n", at.Name, addressWait.Minutes())
-	cert, err := a.addressStart(ctx, m, addressWait)
+	// after kp down --all, neither the search nor the service runs
+	err = cmp.Or(m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}), a.shareService("start"))
+	var cert share.Certificate
+	if err == nil {
+		cert, err = a.addressStart(ctx, m, addressWait)
+	}
 	if err != nil {
-		return fmt.Errorf("the search does not answer at %s yet: %w. kingo-pod goes on trying, and kp share says how it is. With another API token: kp share address %s", at.URL(), err, at.Name)
+		return fmt.Errorf("the search does not answer at %s yet: %w. kingo-pod goes on trying, and kp share says how it is", at.URL(), err)
 	}
 	fmt.Fprintf(a.Out, "✓ The document search has an address for other computers: %s\n", at.URL())
 	fmt.Fprintf(a.Out, "  It lets in %s. Its certificate is good until %s, and a new one comes by itself.\n", letsIn(at), cert.Until.Format("2 Jan 2006"))
@@ -150,7 +154,7 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 func (a *App) mayOpenPort(ctx context.Context, m *apps.Manager) error {
 	if text, err := os.ReadFile(a.PortStart); err == nil {
 		if first, err := strconv.Atoi(strings.TrimSpace(string(text))); err == nil && first > share.AddressPort {
-			return fmt.Errorf("an https address needs port %[1]d, and on this computer only root may open it. This line lets all your programs open the ports from %[1]d up. Type it, then kp share address again. Nothing changed\n\n  echo 'net.ipv4.ip_unprivileged_port_start=%[1]d' | sudo tee /etc/sysctl.d/90-kingo-pod.conf && sudo sysctl --system\n", share.AddressPort)
+			return fmt.Errorf("an https address needs port %[1]d, and on this computer only root may open it. This line lets all your programs open the ports from %[1]d up. Type it, then kp share address again. Nothing changed\n\n  echo 'net.ipv4.ip_unprivileged_port_start=%[1]d' | sudo tee %[2]s && sudo sysctl --system\n", share.AddressPort, a.PortFile)
 		}
 	}
 	if on, err := m.AddressOn(ctx); err != nil || on || !apps.PortTaken(share.AddressPort) {
@@ -163,9 +167,9 @@ func (a *App) mayOpenPort(ctx context.Context, m *apps.Manager) error {
 var errPortTaken = fmt.Errorf("an https address needs port %[1]d, which another program on this computer holds, most likely a web server. To see which one: sudo ss -ltnp 'sport = :%[1]d'", share.AddressPort)
 
 // askCloudflareKey asks for the API token that lets the web server write
-// into the DNS of name's domain, and keeps it. Enter alone keeps the one of
-// before.
-func (a *App) askCloudflareKey(name string) error {
+// into the DNS of name's domain, and keeps it once Cloudflare takes it.
+// Enter alone keeps the one of before.
+func (a *App) askCloudflareKey(ctx context.Context, name string) error {
 	dir := a.Places.ShareAddress()
 	has := share.HasKey(dir)
 	ask := fmt.Sprintf("Paste the API token of Cloudflare for the domain of %s (Zone: Read, DNS: Edit), then press Enter.", name)
@@ -181,14 +185,18 @@ func (a *App) askCloudflareKey(name string) error {
 	case key == "":
 		return errors.New("without an API token of Cloudflare, the address gets no certificate. Nothing changed")
 	}
+	if err := share.CheckKey(ctx, a.HTTP, a.CloudflareURL, name, key); err != nil {
+		return fmt.Errorf("%w. Nothing changed", err)
+	}
 	return share.KeepKey(dir, key)
 }
 
-// addressStart starts the container of the address and waits until the
-// search answers there with a certificate that other computers trust, at
-// most limit.
+// addressStart starts the container of the address, again when the search
+// does not answer there, and waits until it does, with a certificate that
+// other computers trust, at most limit.
 func (a *App) addressStart(ctx context.Context, m *apps.Manager, limit time.Duration) (share.Certificate, error) {
-	if err := a.addressUp(ctx, m); err != nil {
+	_, silent := a.askAddress(ctx)
+	if err := a.addressUp(ctx, m, silent != nil); err != nil {
 		return share.Certificate{}, err
 	}
 	for end := time.Now().Add(limit); ; {
@@ -214,8 +222,8 @@ func (a *App) addressStart(ctx context.Context, m *apps.Manager, limit time.Dura
 }
 
 // addressUp starts the container of the address (apps.AddressUp).
-func (a *App) addressUp(ctx context.Context, m *apps.Manager) error {
-	err := m.AddressUp(ctx, a.addressFiles)
+func (a *App) addressUp(ctx context.Context, m *apps.Manager, again bool) error {
+	err := m.AddressUp(ctx, a.addressFiles, again)
 	if port := (*apps.PortError)(nil); errors.As(err, &port) {
 		return errPortTaken
 	}
@@ -352,7 +360,7 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 		return err
 	}
 	trouble := m.AddressTrouble(ctx)
-	if err := a.addressUp(ctx, m); err != nil || trouble == "" {
+	if err := a.addressUp(ctx, m, false); err != nil || trouble == "" {
 		return err
 	}
 	return fmt.Errorf("the web server of the address ended: %s", trouble)
@@ -398,9 +406,28 @@ func (a *App) shareAddressOff(ctx context.Context) error {
 	}
 	if was == nil {
 		fmt.Fprintln(a.Out, "The document search has no address for other computers.")
-		return nil
+	} else {
+		fmt.Fprintf(a.Out, "✓ The search does not answer at %s any more. kingo-pod deleted the certificate and the API token of Cloudflare.\n", was.URL())
+		fmt.Fprintln(a.Out, "  At Cloudflare, the record in the DNS and the API token are still there. Delete them if nothing else uses them.")
 	}
-	fmt.Fprintf(a.Out, "✓ The search does not answer at %s any more. kingo-pod deleted the certificate and the API token of Cloudflare.\n", was.URL())
-	fmt.Fprintln(a.Out, "  At Cloudflare, the record in the DNS and the API token are still there. Delete them if nothing else uses them.")
+	a.sayPortsOpen()
 	return nil
+}
+
+// sayPortsOpen names what may stay open after the address: the line that kp
+// share address showed (mayOpenPort) lets all programs open its port, and
+// only root can take it back.
+func (a *App) sayPortsOpen() {
+	if _, err := os.Stat(a.PortFile); err != nil {
+		return
+	}
+	fmt.Fprintf(a.Out, "  All programs on this computer may still open the ports from %d up, as the address of the search needed it. If nothing else does: sudo rm %s && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024\n", share.AddressPort, a.PortFile)
+}
+
+// sayAddressStays says what stays of the address at while nobody is on the
+// list.
+func (a *App) sayAddressStays(at *share.Address) {
+	if at != nil {
+		fmt.Fprintf(a.Out, "  Its address %s and the API token of Cloudflare stay for the next person. To delete them: kp share address off\n", at.URL())
+	}
 }

@@ -253,6 +253,22 @@ func (a *App) searchEnd(ctx context.Context) error {
 	return os.RemoveAll(a.Places.SearchAccess())
 }
 
+// searchRests reports whether the search only waits for kp share on: kp share
+// off left people on the list, and its container does not run. Then an
+// agent's start has nothing to end, and must not wait for the lock of the
+// apps, which a download in another window holds for minutes (searchEnd).
+func (a *App) searchRests(ctx context.Context) bool {
+	if s := a.shared(); s.On || len(s.People) == 0 {
+		return false
+	}
+	m, err := a.manager("")
+	if err != nil {
+		return false
+	}
+	on, err := m.SearchOn(ctx)
+	return err == nil && !on
+}
+
 // syncSearch brings kingo-pod's list for the document search in line with
 // the projects and with kp share, after a change that may have taken a
 // search away without kp projects search off: its token leaves the list,
@@ -828,7 +844,7 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 	if !a.searchOn(p) {
 		// off without kp projects search off, as when the course's new
 		// version has no search any more
-		if !a.DryRun() && isDir(a.Places.SearchAccess()) {
+		if !a.DryRun() && isDir(a.Places.SearchAccess()) && !a.searchRests(ctx) {
 			// quiet while Podman's machine stands still: a later start tries again
 			if err := a.syncSearch(ctx); err != nil && !errors.Is(err, apps.ErrMachineStopped) {
 				fmt.Fprintf(a.Err, "! %v\n", err)

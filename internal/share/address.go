@@ -5,12 +5,10 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,31 +82,11 @@ func CheckNetworks(wants []string) ([]string, error) {
 
 // What lies in the folder of the address (places.ShareAddress), which the
 // container reads: how Caddy answers, and the key with which it writes into
-// the domain's DNS at Cloudflare.
+// the domain's DNS at Cloudflare (cloudflare.go).
 const (
 	caddyFile     = "Caddyfile"
 	cloudflareKey = "cloudflare-key"
 )
-
-// cloudflareKeys is how the keys look that Caddy's module takes
-// (caddy-dns/cloudflare v0.2.4, validCloudflareToken). Of another one Caddy
-// says that it is wrong, and writes it into its log with that: so none
-// other ever gets there.
-var cloudflareKeys = regexp.MustCompile(`^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$`)
-
-// KeepKey keeps the key for Cloudflare in the folder dir.
-func KeepKey(dir, key string) error {
-	if !cloudflareKeys.MatchString(key) {
-		return errors.New("this does not look like an API token of Cloudflare. Nothing changed")
-	}
-	return fsx.WriteFile(filepath.Join(dir, cloudflareKey), []byte(key), 0o600, 0o700)
-}
-
-// HasKey reports whether the folder dir has a key for Cloudflare.
-func HasKey(dir string) bool {
-	key, err := os.ReadFile(filepath.Join(dir, cloudflareKey))
-	return err == nil && cloudflareKeys.Match(key)
-}
 
 // Write writes Caddy's file for the address into the folder dir, unless it
 // is there, for a search at port of this computer, and returns the sum of
@@ -187,12 +165,8 @@ func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (Certificat
 		return Certificate{}, err
 	}
 	res, err := client.Do(req)
-	var with *url.Error // names the address again
-	if errors.As(err, &with) {
-		err = with.Err
-	}
 	if err != nil {
-		return Certificate{}, err
+		return Certificate{}, withoutURL(err)
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {

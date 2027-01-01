@@ -590,6 +590,7 @@ func (a *App) uninstall(yes, all bool) error {
 	if signing := a.Places.CourseKeys(); isDir(signing) {
 		fmt.Fprintf(a.Out, "  Your signing keys for courses stay in %s. Keep them, because without them no new version of a course reaches your students.\n", a.short(signing))
 	}
+	a.sayPortsOpen()
 	fmt.Fprintln(a.Out, "  This terminal keeps the shortcuts until you close it.")
 	return nil
 }

@@ -416,6 +416,10 @@ func (m *Manager) searchSame(ctx context.Context, folders []SearchFolder) error 
 	return nil
 }
 
+// SearchOn reports whether the search's container runs, whatever its
+// folders.
+func (m *Manager) SearchOn(ctx context.Context) (bool, error) { return m.sideRuns(ctx, searchSide) }
+
 // SearchStop stops the document search's container, when it runs: at kp
 // down, beside StopAll.
 func (m *Manager) SearchStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, searchSide) }

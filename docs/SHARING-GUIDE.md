@@ -134,9 +134,10 @@ kp share address search.example.org
 root open it. The line lets all programs on the computer open the ports from
 443 up.
 
-kingo-pod waits for the certificate, 3 minutes at most, and says when the
-search answers at the address. It also says when the name does not lead to
-this computer yet, and which address the record needs.
+kingo-pod asks Cloudflare whether the token is good. Then it waits for the
+certificate, 3 minutes at most, and says when the search answers at the
+address. It also says when the name does not lead to this computer yet, and
+which address the record needs.
 
 ### 4. Open the firewall
 
@@ -202,7 +203,8 @@ stops it too, until the next start of the computer or `kp share on`.
 | What you see | What to do |
 |---|---|
 | `kp share` says that the search does not run | Run `kp share on`. `kp share` also names the log that says what went wrong |
-| `kp share address` gets no certificate | Check at Cloudflare that the token has both permissions, for this domain. With a new token, run the line again |
+| `kp share address` does not take the token | Check at Cloudflare that the token has both permissions, for this domain |
+| `kp share` says that no new certificate came | The token may be gone at Cloudflare, or changed. Make a new one, and run `kp share address` with your name again |
 | A laptop gets no answer | The laptop has to be in your network, for example over its VPN. Check the record in the DNS and the firewall |
 | A laptop is refused (HTTP 403) | Its network is not in your list: run `kp share address` with its network after `--from`, and repeat the networks you had |
 | A laptop's search key is not accepted | Compare it with `kp share show kim` |
@@ -214,9 +216,10 @@ address does not answer. Your list of people stays. `kp share on` starts all
 of it again, with the same search keys.
 
 **To take only the address away,** run `kp share address off`. It deletes the
-certificate and the token on your computer. Then delete the record and the
-token at Cloudflare too.
+certificate and the token on your computer, and shows the line that closes
+the ports from 443 up again. Then delete the record and the token at
+Cloudflare too.
 
-**To end it for good,** take each person off the list. With the last one,
-kingo-pod stops the search and deletes what the search noted of the
-documents, unless a project of yours searches them too.
+**To end it for good,** take the address away first, and then each person off
+the list. With the last one, kingo-pod stops the search and deletes what the
+search noted of the documents, unless a project of yours searches them too.

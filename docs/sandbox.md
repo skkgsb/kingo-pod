@@ -884,7 +884,8 @@ computers (`internal/share/address.go`, `internal/apps/address.go`,
 - Port 443 is root's under Linux. kp changes nothing about that itself: it
   shows a line with sudo that lets programs without root open the ports from
   443 up (`net.ipv4.ip_unprivileged_port_start`). From then on, every program
-  of every user of this computer may.
+  of every user of this computer may. `kp share address off` and
+  `kp uninstall` show the line that takes this back.
 - Every computer that reaches this one gets an answer there: 401 without a
   search key. `--from <network>` lets in only the computers of that network
   and this one; others get 403.
@@ -897,7 +898,9 @@ computers (`internal/share/address.go`, `internal/apps/address.go`,
   `~/.config/kingo-pod/share-address/cloudflare-key` (only the student can
   read it, no sandbox can), which the container reads. It is in no command,
   no variable and no log: kp refuses one of another form, since Caddy would
-  write that one into its log.
+  write that one into its log. Before kp keeps a token, it asks Cloudflare
+  whether the token opens the domain: otherwise a wrong one in place of a good
+  one would show only when the certificate ends.
 - The service `kp share keep` starts the web server again too. It ends with
   the sharing and at `kp down --all`. `kp share address off` deletes the
   token, the certificate and its private key.

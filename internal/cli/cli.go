@@ -112,10 +112,14 @@ type App struct {
 	// AskAddress asks the search at its address for other computers
 	// (share.Ask); LookUp is where a name leads in the DNS; PortStart is the
 	// file of the kernel with the first port that programs without root may
-	// open, "" for none. Tests: their own.
-	AskAddress func(ctx context.Context, name string) (share.Certificate, error)
-	LookUp     func(ctx context.Context, name string) ([]netip.Addr, error)
-	PortStart  string
+	// open, "" for none; PortFile is where the student's line for it is kept;
+	// CloudflareURL is asked about the API token (share.CheckKey). Tests:
+	// their own.
+	AskAddress    func(ctx context.Context, name string) (share.Certificate, error)
+	LookUp        func(ctx context.Context, name string) ([]netip.Addr, error)
+	PortStart     string
+	PortFile      string
+	CloudflareURL string
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
 	// Mac's Secure Enclave, through age-plugin-se (App.enclave).
 	Enclave keys.Enclave
@@ -183,6 +187,8 @@ func Main() int {
 		AppsMailSync:  20 * time.Second,
 		ShareEvery:    time.Minute,
 		PortStart:     "/proc/sys/net/ipv4/ip_unprivileged_port_start",
+		PortFile:      "/etc/sysctl.d/90-kingo-pod.conf",
+		CloudflareURL: testURL(os.Getenv, "KINGO_CLOUDFLARE_URL", share.CloudflareURL),
 
 		// nono starts kp login store without the environment: no test URL
 		ClaudeTokenURL: login.TokenURL,

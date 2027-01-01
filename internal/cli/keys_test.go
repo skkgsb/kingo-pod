@@ -107,6 +107,8 @@ type laptop struct {
 	address   func(name string) (share.Certificate, error)                           // the shared search at its address for other computers
 	leads     []netip.Addr                                                           // where a name leads in the DNS
 	portStart string                                                                 // App.PortStart
+	portFile  string                                                                 // App.PortFile
+	cloud     string                                                                 // App.CloudflareURL
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -358,6 +360,8 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		AskAddress:       func(_ context.Context, name string) (share.Certificate, error) { return l.address(name) },
 		LookUp:           func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
 		PortStart:        l.portStart,
+		PortFile:         l.portFile,
+		CloudflareURL:    l.cloud,
 	}
 	a.DiskEncrypted = a.diskCheck()
 	return a

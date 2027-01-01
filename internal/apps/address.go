@@ -60,28 +60,33 @@ func (m *Manager) addressLook(ctx context.Context, files AddressFiles) (sideIs, 
 	return m.sideLook(ctx, addressSide, run, nil)
 }
 
-// AddressUp starts the container of the address, making what is missing,
-// and anew when it reads other files than before: it asks for them under
-// the lock of the apps, so that a start behind a kp share off finds none.
-// It does not wait until the address answers: the first certificate takes
-// a while.
-func (m *Manager) AddressUp(ctx context.Context, files AddressFiles) error {
+// AddressUp starts the container of the address unless it runs with these
+// files, and with again in any case: Caddy, which waits longer and longer
+// between two tries for a certificate, then tries at once. Each start
+// makes a container of its own, so that its log tells of this start alone
+// (AddressTrouble); what Caddy has to keep is in the volume. It asks for the
+// files under the lock of the apps, so that a start behind a kp share off
+// finds none. It does not wait until the address answers: the first
+// certificate takes a while.
+func (m *Manager) AddressUp(ctx context.Context, files AddressFiles, again bool) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
 	is, err := m.addressLook(ctx, files)
-	if err != nil || is.runs {
+	if err != nil || is.runs && !again {
 		return err
 	}
+	old := is.replaced // its image may be old now
+	is.replaced = is.there
 	if err := m.sideClear(ctx, addressSide, is); err != nil {
 		return err
 	}
 	if err := m.sideStart(ctx, addressSide, is); err != nil {
 		return err
 	}
-	if is.replaced {
+	if old {
 		m.pruneOld(ctx)
 	}
 	return nil
@@ -110,9 +115,9 @@ func (m *Manager) AddressRemove(ctx context.Context, data bool) error {
 	return m.sideRemove(ctx, addressSide)
 }
 
-// AddressTrouble is what Caddy wrote last into its log of a certificate that
-// did not come, or of why it ended; "" when nothing is wrong there. Caddy
-// tries again by itself, at first after a minute.
+// AddressTrouble is what Caddy wrote last into its log, since its start, of
+// a certificate that did not come, or of why it ended; "" when nothing is
+// wrong there. Caddy tries again by itself, at first after a minute.
 func (m *Manager) AddressTrouble(ctx context.Context) string {
 	var log bytes.Buffer
 	if err := m.Podman.Run(ctx, nil, &log, &log, "logs", "--tail", "200", AddressContainer); err != nil {

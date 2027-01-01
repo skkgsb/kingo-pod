@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/share"
 )
@@ -228,9 +229,25 @@ func TestSearchSharedBesideAProject(t *testing.T) {
 		f.called("stop", "-t", "10", apps.SearchContainer) != stopped+1 || f.called("volume", "rm", apps.SearchContainer) != 0 {
 		t.Errorf("the project's search off after that: %d %q %q, the list: %v", r.code, r.out, r.err, s.access())
 	}
-	// an agent's start does not start it for them either
+	// an agent's start does not start it for them either, and waits for
+	// nothing, also while another kp works on the apps
+	a, _ := s.app()
+	m, err := a.manager("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := fsx.Lock(m.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := time.AfterFunc(5*time.Second, release)
 	if r := s.run("", "kpc", dir); r.code != 0 || s.token() != "" {
 		t.Errorf("kpc after that: %d %q", r.code, r.err)
+	}
+	if !late.Stop() {
+		t.Error("the start of an agent waited for another kp")
+	} else {
+		release()
 	}
 }
 
@@ -314,6 +331,14 @@ func TestSearchSharedFails(t *testing.T) {
 	kim := keyIn(r.out)
 	if r.code != 0 || kim == "" || !strings.Contains(r.err, "! The search ends when you log out: exit status 1. To let it run on, type: sudo loginctl enable-linger $USER") {
 		t.Errorf("without lingering: %d %q %q", r.code, r.out, r.err)
+	}
+	// without systemd now, the service of before stays: it starts the
+	// search after a restart
+	service := read(t, unit)
+	refuse("systemctl", "--user", "daemon-reload")
+	s.env["PATH"] = "/opt/other/bin" // which the new service would have
+	if r := s.run("", "share", "add", "park", "~/papers"); r.code == 0 || !strings.Contains(r.err, "Nothing changed") || read(t, unit) != service {
+		t.Errorf("a second person without systemd: %d %q, the service:\n%s", r.code, r.err, read(t, unit))
 	}
 	refuse("systemctl", "--user", "stop")
 	if r := s.run("", "down", "--all"); r.code != 0 || !strings.Contains(r.err, "So the search starts again within a minute. To end the sharing: kp share off") || !strings.Contains(r.out, "✓ The apps are stopped now.") || f.called("stop", "-t", "10", apps.SearchContainer) != 1 {
