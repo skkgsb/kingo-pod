@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -30,6 +32,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/share"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
@@ -106,6 +109,14 @@ type App struct {
 	// document search; tests: less.
 	ShareEvery time.Duration
 	shareSaid  sync.Once // the list of kp share cannot be read (App.shared)
+	// AskAddress asks the search at its address for other computers, and
+	// returns until when the certificate is good (share.Ask); LookUp is
+	// where a name leads in the DNS; PortStart is the file of the kernel
+	// with the first port that programs without root may open, "" for
+	// none. Tests: their own.
+	AskAddress func(ctx context.Context, name string) (time.Time, error)
+	LookUp     func(ctx context.Context, name string) ([]netip.Addr, error)
+	PortStart  string
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
 	// Mac's Secure Enclave, through age-plugin-se (App.enclave).
 	Enclave keys.Enclave
@@ -172,9 +183,16 @@ func Main() int {
 		AppsSettle:    3 * time.Second,
 		AppsMailSync:  20 * time.Second,
 		ShareEvery:    time.Minute,
+		PortStart:     "/proc/sys/net/ipv4/ip_unprivileged_port_start",
 
 		// nono starts kp login store without the environment: no test URL
 		ClaudeTokenURL: login.TokenURL,
+	}
+	a.AskAddress = func(ctx context.Context, name string) (time.Time, error) {
+		return share.Ask(ctx, name, fmt.Sprintf("127.0.0.1:%d", share.AddressPort), nil)
+	}
+	a.LookUp = func(ctx context.Context, name string) ([]netip.Addr, error) {
+		return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
 	}
 	a.Open = a.openFolder
 	a.DiskEncrypted = a.diskCheck()

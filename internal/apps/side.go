@@ -10,16 +10,21 @@ import (
 )
 
 // side is a container of kingo-pod's own beside the apps of the courses,
-// one for the whole laptop: LibreOffice (office.go) and the document
-// search (search.go). What they share: a network with no way out
-// (--internal), a port on 127.0.0.1 only, an image by its digest, and no
-// course label, so that neither ever counts as another course's app
-// (others). kp down stops them with the apps.
+// one for the whole laptop: LibreOffice (office.go), the document search
+// (search.go) and, where it is shared, the search's address (address.go).
+// What they share: an image by its digest, and no course label, so that
+// none ever counts as another course's app (others). The first two have a
+// network with no way out (--internal) and a port on 127.0.0.1 only; the
+// address is there for other computers (host). kp down stops them with the
+// apps, unless the search is shared.
 type side struct {
 	app   App    // its label, its port inside, its health address, its room on the disk
 	name  string // of its container and of its network
 	label string // marks both
 	port  int    // on the laptop
+	// host: it is in the computer's own network, and answers other
+	// computers at its port
+	host  bool
 	image Image
 	// what kp says while the image comes, with the image's tag:
 	// "LibreOffice for the agents (%s, about 390 MB)"
@@ -31,8 +36,11 @@ type side struct {
 // runLine is its podman run line up to the image: the name, the label, the
 // network and the port, then flags, which say what else holds it in.
 func (s side) runLine(flags ...string) []string {
-	return slices.Concat([]string{"run", "-d", "--name", s.name, "--label", s.label + "=1",
-		"--network", s.name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", s.port, s.app.Port)}, flags)
+	net := []string{"--network", s.name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", s.port, s.app.Port)}
+	if s.host {
+		net = []string{"--network", "host"}
+	}
+	return slices.Concat([]string{"run", "-d", "--name", s.name, "--label", s.label + "=1"}, net, flags)
 }
 
 // sideUp starts a side container, making what is missing: the network,
@@ -109,15 +117,21 @@ func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 // sideStart starts a side container after sideClear: the one that is
 // there, or a new one, with its network.
 func (m *Manager) sideStart(ctx context.Context, s side, is sideIs) error {
-	if err := m.freePort(ctx, s.app, s.port); err != nil {
+	if s.host {
+		if PortTaken(s.port) {
+			return &PortError{App: s.app.Label, Port: s.port}
+		}
+	} else if err := m.freePort(ctx, s.app, s.port); err != nil {
 		return err
 	}
 	if is.there && !is.replaced {
 		_, err := output(ctx, m.Podman, nil, "start", s.name)
 		return err
 	}
-	if err := m.sideNetwork(ctx, s); err != nil {
-		return err
+	if !s.host {
+		if err := m.sideNetwork(ctx, s); err != nil {
+			return err
+		}
 	}
 	if _, err := output(ctx, m.Podman, nil, is.line...); err != nil {
 		healed, herr := m.healGhost(ctx, s.name)

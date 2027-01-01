@@ -51,23 +51,39 @@ func TestCommandsFigureHasEveryShortcut(t *testing.T) {
 // turns on Ubuntu, is a command of the guide for students too: when a
 // command of the guide changes, the quickstart's must change with it.
 func TestQuickstartCommandsAreTheGuides(t *testing.T) {
-	quick, err := os.ReadFile("STUDENT-QUICKSTART.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	commands := command.FindAllStringSubmatch(string(quick), -1)
-	if len(commands) == 0 {
-		t.Fatal("STUDENT-QUICKSTART.md has no command: this test checks nothing")
-	}
+	commands := commandsOf(t, "STUDENT-QUICKSTART.md")
 	lines := strings.Split(studentGuide, "\n")
 	for i := range lines {
 		lines[i] = strings.TrimSpace(lines[i]) // a command in a list is indented
 	}
 	for _, c := range commands {
-		if !slices.Contains(lines, c[1]) {
-			t.Errorf("STUDENT-QUICKSTART.md has %q, which STUDENT-GUIDE.md does not have", c[1])
+		if !slices.Contains(lines, c) {
+			t.Errorf("STUDENT-QUICKSTART.md has %q, which STUDENT-GUIDE.md does not have", c)
 		}
 	}
+	// the line that installs kingo-pod is in the guide to sharing too
+	if !slices.ContainsFunc(commandsOf(t, "SHARING-GUIDE.md"), func(c string) bool {
+		return strings.HasPrefix(c, "curl ") && slices.Contains(lines, c)
+	}) {
+		t.Error("SHARING-GUIDE.md does not have the line of STUDENT-GUIDE.md that installs kingo-pod")
+	}
+}
+
+// commandsOf are the lines in the shell blocks of a guide.
+func commandsOf(t *testing.T, file string) []string {
+	t.Helper()
+	guide, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, c := range command.FindAllStringSubmatch(string(guide), -1) {
+		out = append(out, c[1])
+	}
+	if len(out) == 0 {
+		t.Fatalf("%s has no command: this test checks nothing", file)
+	}
+	return out
 }
 
 var command = regexp.MustCompile("(?m)^```(?:sh|powershell)\\n(.*)\\n```$")

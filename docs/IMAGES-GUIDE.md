@@ -32,6 +32,7 @@ for and how much room it takes on a laptop.
 | `hermes` | `v1.0.4` | Nous Research: [`nousresearch/hermes-agent`](https://hub.docker.com/r/nousresearch/hermes-agent) on Docker Hub |
 | LibreOffice for the agents | `9.14.0-kingo3` | kingo-pod: [LibreOffice for the agents](#libreoffice-for-the-agents) |
 | The document search for the agents | `1.0.0` | kingo-pod: [The document search](#the-document-search) |
+| The address of a shared document search | `2.11.9-kingo1` | kingo-pod: [The address of a shared document search](#the-address-of-a-shared-document-search) |
 
 **Where the last column names the app's maker, the image comes
 unchanged.** kingo-pod takes it as its maker publishes it on Docker Hub.
@@ -56,9 +57,11 @@ alone.** A digest is a checksum over the whole image, a long number after
 are part of kingo-pod itself, in
 [`internal/apps/apps.toml`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/apps.toml),
 LibreOffice's in
-[`internal/apps/office.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/office.go)
-and the document search's in
-[`internal/apps/search.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/search.go).
+[`internal/apps/office.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/office.go),
+the document search's in
+[`internal/apps/search.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/search.go)
+and the one of its address in
+[`internal/apps/address.go`](https://github.com/skkgsb/kingo-pod/blob/main/internal/apps/address.go).
 So every laptop with the same kingo-pod runs the same images, and neither
 kingo-pod nor the app's maker can put another image under a version's name
 later.
@@ -310,8 +313,8 @@ address with this image,** such as `https://search.example.org`. In it is
 the address from Let's Encrypt and passes each request on to the search. For
 the certificate, Caddy has to show that the domain is yours, with an entry in
 the domain's DNS. Caddy's own image cannot write one, so kingo-pod builds
-Caddy with the module for Cloudflare's DNS. kingo-pod does not use this image
-yet.
+Caddy with the module for Cloudflare's DNS. kingo-pod downloads this image
+only for [`kp share address`](SHARING-GUIDE.md).
 
 | What | Version | Where it comes from |
 |---|---|---|
@@ -399,6 +402,7 @@ ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:84419ecb1af0001cc2a2dde4e1
 docker.io/nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
 ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:3d19ce7e202df698414cd086e0e2d5970c8c0a008c0bdb48ec1ea13c2447a565
 ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen@sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c
+ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare@sha256:0000000000000000000000000000000000000000000000000000000000000000
 ```
 
 **An image of kingo-pod's on your laptop that is not in this list** comes

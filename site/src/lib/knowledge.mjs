@@ -16,6 +16,7 @@ const ABOUT = {
   "student-guide": "everything for students: install, start an agent, the apps of a course, keys and models, what to do for each error, hand in, uninstall",
   "teacher-quickstart": "the steps to a first course on one page",
   "teacher-guide": "everything for teachers: make, fill, build and publish a course, keys and the model, apps, new versions, the signing key",
+  "sharing-guide": "for the person who runs one document search for a team, on a computer that is always on: let people search folders, give the search an https address, what to do when it does not work",
   "images-guide": "the container images of the apps: what is in them and how they are built",
 };
 

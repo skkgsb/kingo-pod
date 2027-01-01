@@ -499,13 +499,15 @@ reads does. The documents and the search itself stay on your laptop.
 
 The search needs Podman, as the apps do, a download of about 1.6 GB (3 GB on
 the disk) and up to 4 GB of memory while it reads. `kp projects search off`
-takes it away again, and `kp down` stops it with the apps.
+takes it away again, and `kp down` stops it with the apps, unless you
+[share it with other people](SHARING-GUIDE.md).
 
 #### A search on another computer
 
 A team can run one document search for everybody, for example on an office
 PC. Your agent then asks that search, and the documents stay there. For it
 you need no Podman, no download and no copy of the documents.
+[The guide to sharing](SHARING-GUIDE.md) says how to run one.
 
 **Ask the person who runs the search for two things:** its address, and a
 search key of your own.

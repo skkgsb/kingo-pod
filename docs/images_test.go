@@ -52,6 +52,7 @@ var pinnedRows = []struct{ name, app string }{
 	{"hermes", "`hermes`"},
 	{"libreoffice", "LibreOffice for the agents"},
 	{"document-search", "The document search for the agents"},
+	{"address", "The address of a shared document search"},
 }
 
 // makers says who makes an image that kingo-pod takes as it is, by its

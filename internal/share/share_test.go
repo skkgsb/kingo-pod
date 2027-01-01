@@ -32,6 +32,7 @@ func TestListComesBack(t *testing.T) {
 		t.Fatalf("no file: %+v %v", l, err)
 	}
 	l.On, l.People = true, []Person{{ID: "abcdefghij", Name: "kim", Folders: []string{"/home/f/papers"}}}
+	l.Address = &Address{Name: "search.example.org", From: []string{"192.0.2.0/24"}}
 	if err := l.Save(file); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +40,8 @@ func TestListComesBack(t *testing.T) {
 		t.Errorf("the file: %v %v", fi.Mode(), err)
 	}
 	got, err := Load(file)
-	if err != nil || !got.On || len(got.Now()) != 1 || got.Find("kim") == nil || got.Find("park") != nil || !slices.Equal(got.People[0].Folders, l.People[0].Folders) {
+	if err != nil || !got.On || len(got.Now()) != 1 || got.Find("kim") == nil || got.Find("park") != nil || !slices.Equal(got.People[0].Folders, l.People[0].Folders) ||
+		got.Address == nil || got.Address.URL() != "https://search.example.org" || !slices.Equal(got.Address.From, l.Address.From) {
 		t.Errorf("back: %+v %v", got, err)
 	}
 	if got.On = false; got.Now() != nil {

@@ -75,14 +75,14 @@ var formerImages = []string{
 // (side.go), by the names Pinned gives them: no apps.toml names them, and
 // every list of kingo-pod's images takes them from here.
 func sideImages() map[string]Image {
-	return map[string]Image{"libreoffice": officeImage, "document-search": searchImage}
+	return map[string]Image{"libreoffice": officeImage, "document-search": searchImage, "address": addressImage}
 }
 
 // Pinned are the images this kingo-pod downloads for a course on the newest
 // set, by their names in apps.toml ("jupyter:project-packages"), and those
-// of its own containers beside the apps, as "libreoffice" and
-// "document-search". docs/IMAGES-GUIDE.md lists them, and its test reads
-// them here.
+// of its own containers beside the apps, as "libreoffice",
+// "document-search" and "address". docs/IMAGES-GUIDE.md lists them, and its
+// test reads them here.
 func Pinned() map[string]Image {
 	pinned := maps.Clone(sets[Latest()])
 	maps.Copy(pinned, sideImages())
@@ -191,9 +191,9 @@ func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
 }
 
 // pruneOld deletes the images that nothing on this laptop needs any more:
-// all but those of kingo-pod's own containers beside the apps (LibreOffice
-// and the document search, which a project turns on with one word) and
-// those of the courses Needed names (rule 3), without gone, whose data is
+// all but those of kingo-pod's own containers beside the apps (LibreOffice,
+// the document search and its address, which one word turns on) and those
+// of the courses Needed names (rule 3), without gone, whose data is
 // deleted. Without Needed, or when it cannot tell, nothing goes.
 func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 	if m.Needed == nil {

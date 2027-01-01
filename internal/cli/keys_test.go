@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,9 @@ type laptop struct {
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
 	team      atomic.Pointer[http.HandlerFunc]                                       // a document search on another computer; nil: none (teamIs)
+	address   func(name string) (time.Time, error)                                   // the shared search at its address for other computers
+	leads     []netip.Addr                                                           // where a name leads in the DNS
+	portStart string                                                                 // App.PortStart
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -350,6 +354,9 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Enclave:          l.enclave,
 		KeyPeer:          func(int) error { return nil }, // the test asks from its own process
 		KeySockets:       l.sockets,
+		AskAddress:       func(_ context.Context, name string) (time.Time, error) { return l.address(name) },
+		LookUp:           func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
+		PortStart:        l.portStart,
 	}
 	a.DiskEncrypted = a.diskCheck()
 	return a

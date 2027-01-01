@@ -847,8 +847,8 @@ and this comes with it:
   container before each start as described above. The search reads nothing
   hidden and follows no link, so a person finds no agent's login and nothing
   of git there.
-- The search answers on 127.0.0.1 only. A person needs a login on this
-  computer, or a tunnel through SSH. kp opens no port to the network.
+- The search answers on 127.0.0.1 only, and kp opens no port to the network
+  unless the student gives the search an address (`kp share address`, below).
 - `kingo-pod-document-search.service`, a service of the user's own systemd
   (`~/.config/systemd/user`), runs `kp share keep` from the start of the
   computer on. It looks each minute and starts the search when it does not
@@ -865,6 +865,42 @@ and this comes with it:
   these folders, so it is a password. And the rights that a cloud folder gives its
   members do not count here: the person finds every file of the folder that
   this computer holds.
+
+`kp share address <name>` gives the shared search an https address for other
+computers (`internal/share/address.go`, `internal/apps/address.go`,
+`internal/cli/shareaddress.go`; for the reader,
+[the guide to sharing](SHARING-GUIDE.md)):
+
+- Caddy, a web server, runs in a container of its own, `kingo-pod-address`. It
+  alone listens in the network, on port 443, and passes each request on to
+  the search on 127.0.0.1:3301. Nothing else of this computer is behind it:
+  its file has one name and one place to pass on to, no port for changing it
+  (`admin off`), none for http and none for HTTP/3.
+- The container is in the computer's own network (`--network host`). In a
+  network of its own, rootless Podman would hide from which computer a
+  request comes, and `--from` could not work. So Caddy could reach every port
+  of 127.0.0.1, as any program of the student's can. It has no capability, a
+  read-only file system and no folder of the student's but its own.
+- Port 443 is root's under Linux. kp changes nothing about that itself: it
+  shows a line with sudo that lets programs without root open the ports from
+  443 up (`net.ipv4.ip_unprivileged_port_start`). From then on, every program
+  of every user of this computer may.
+- Every computer that reaches this one gets an answer there: 401 without a
+  search key. `--from <network>` lets in only the computers of that network
+  and this one; others get 403.
+- The certificate is from Let's Encrypt. Caddy proves that the name is the
+  student's with a record in the domain's DNS at Cloudflare (DNS-01), so
+  nothing on the internet has to reach this computer. The name stands in the
+  public lists of certificates.
+- For that record, Caddy needs an API token of Cloudflare. It can change
+  every record of its domain. kp asks for it hidden, and keeps it in
+  `~/.config/kingo-pod/share-address/cloudflare-key` (only the student can
+  read it, no sandbox can), which the container reads. It is in no command,
+  no variable and no log: kp refuses one of another form, since Caddy would
+  write that one into its log.
+- The service `kp share keep` starts the web server again too. It ends with
+  the sharing and at `kp down --all`. `kp share address off` deletes the
+  token, the certificate and its private key.
 
 ## A project's browser: Playwright's MCP server
 

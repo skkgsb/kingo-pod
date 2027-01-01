@@ -177,6 +177,11 @@ func (p Places) SearchSecret() string { return filepath.Join(p.Config, "search-s
 // computer (kp share): beside the keys, where no agent reaches it.
 func (p Places) ShareFile() string { return filepath.Join(p.Config, "share.toml") }
 
+// ShareAddress is the folder with what the address of the shared search
+// needs (kp share address): Caddy's file, and the key for the domain's DNS.
+// The container of the address reads it.
+func (p Places) ShareAddress() string { return filepath.Join(p.Config, "share-address") }
+
 // UserUnit is the file of the service name of the user's own systemd, which
 // does not see the XDG_CONFIG_HOME of a shell.
 func (p Places) UserUnit(name string) string {

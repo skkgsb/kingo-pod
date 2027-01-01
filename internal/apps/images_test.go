@@ -53,6 +53,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 		row("theirs", "docker.io/library/alpine@sha256:"+strings.Repeat("a", 64)), // not kingo-pod's (1)
 		row("office", officeImage.Ref()),                                          // LibreOffice's of now
 		row("search", searchImage.Ref()),                                          // the document search's of now
+		row("address", addressImage.Ref()),                                        // the web server's for its address
 		row("busy", formerImages[3]),                                              // rmi fails: taken since
 		other,                                                                     // someone else's name too (1)
 		two,                                                                       // goes
@@ -138,7 +139,7 @@ func TestTagged(t *testing.T) {
 }
 
 // pinFiles are the files of this package that pin images.
-var pinFiles = []string{"apps.toml", "office.go", "search.go"}
+var pinFiles = []string{"apps.toml", "office.go", "search.go", "address.go"}
 
 // pinned are the images a version of pinFiles pins.
 var pinned = []*regexp.Regexp{

@@ -12,6 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 name=kingo-pod-document-search
+web=kingo-pod-address
 mcp=http://127.0.0.1:3301/mcp
 fail() {
 	echo "FAIL: $*" >&2
@@ -19,6 +20,7 @@ fail() {
 	journalctl --user -u $name.service --no-pager | tail -40 || true
 	podman ps -a || true
 	podman logs --tail 30 $name || true
+	podman logs --tail 30 $web || true
 	exit 1
 }
 # ask <search key> <question>: the HTTP status, and the answer in /tmp/answer
@@ -55,8 +57,11 @@ printf '# The colloquium\n\nThe colloquium on tidal mills is on 14 March in room
 printf '# The house rules\n\nThe key of the bicycle cellar hangs behind the blue door. KINGO-BICYCLE-CELLAR\n' >~/rules/cellar.md
 # as on a computer without kp: somebody is logged in, and nothing lingers
 sudo systemd-run -q --unit=somebody -p User="$(id -un)" -p PAMName=login sleep 3000
-for _ in $(seq 1 20); do loginctl list-sessions --no-legend | grep -q "$(id -un)" && break; sleep 1; done
-loginctl list-sessions | tee /dev/stderr | grep -q "$(id -un)" || fail "nobody is logged in"
+# beside the session "manager" that Ubuntu 26.04 lists for the user's systemd
+logged_in() { loginctl list-sessions --no-legend | grep "$(id -un)" | grep -qv manager; }
+for _ in $(seq 1 20); do logged_in && break; sleep 1; done
+loginctl list-sessions
+logged_in || fail "nobody is logged in"
 sudo loginctl disable-linger "$(id -un)"
 $kp share add kim ~/papers | tee /tmp/kim
 kim=$(sed -n 's/^  Search key  *//p' /tmp/kim)
@@ -69,6 +74,58 @@ ask "$kim" "Where is the key of the bicycle cellar?" >/dev/null
 [ "$(ask "$(printf 0%.0s $(seq 64))" x)" = 401 ] || fail "another key is let in"
 podman port $name | grep -qv '127\.0\.0\.1:3301' && fail "a port beside 127.0.0.1" || true
 $kp share
+
+# The name is made up, so Let's Encrypt gives no certificate for it: Caddy
+# makes one itself (issuer = "internal"), and this computer trusts its root.
+step "an address for other computers"
+at=search.example.org
+mine=$(hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.')
+token=abcdefghijklmnopqrstuvwxyz0123456789_-AB # looks like one of Cloudflare's, and is none
+address() { $kp share address $at "$@" 2>&1 | tee /tmp/address; }
+# only root may open port 443 at first: kp says the line that changes it
+if echo $token | address; then fail "an address without port 443"; fi
+line=$(sed -n 's/^  \(echo .*sysctl --system\)$/\1/p' /tmp/address)
+[ -n "$line" ] || fail "kp does not say how to open port 443"
+eval "$line" >/dev/null
+image=$(tr -d '\n' <internal/apps/address.go | sed -n 's/.*addressImage = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p')
+podman run --rm --network none -v $web:/data "$image" sh -c '
+	caddy reverse-proxy --from https://made.up:8443 --to 127.0.0.1:1 --internal-certs >/dev/null 2>&1 &
+	root=/data/caddy/pki/authorities/local/root.crt
+	for _ in $(seq 50); do [ -s $root ] && break; sleep 0.2; done
+	cat $root' >/tmp/root.crt
+cat /etc/ssl/certs/ca-certificates.crt /tmp/root.crt >/tmp/roots.pem
+export SSL_CERT_FILE=/tmp/roots.pem # for kp and for curl
+printf '\n[address]\nname = "%s"\nissuer = "internal"\n' $at >>~/.config/kingo-pod/share.toml
+echo $token | address || fail "no address"
+grep -q "✓ The document search has an address for other computers: https://$at" /tmp/address || fail "kp does not name the address"
+grep -q "^! $at does not lead to any computer yet.* and the address $mine," /tmp/address || fail "kp does not say where the name has to lead"
+echo "$mine $at" | sudo tee -a /etc/hosts
+echo | address --from "$mine" || fail "no address for this computer alone"
+! grep -q '^!' /tmp/address || fail "kp finds something wrong"
+mcp=https://$at/mcp # from here on, everything is asked there
+finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 30 || fail "kim finds nothing at the address"
+[ "$(ask "$(printf 0%.0s $(seq 64))" x)" = 401 ] || fail "another key is let in at the address"
+$kp share | tee /tmp/list
+grep -q "Address: https://$at" /tmp/list && ! grep -q '^!' /tmp/list || fail "kp share finds something wrong"
+ss -ltnH 'sport = :80 or sport = :2019' | grep . && fail "Caddy opens another port" || true
+
+step "a colleague's kingo-pod takes the address"
+mkdir /tmp/colleague
+colleague() { env -i HOME=/tmp/colleague PATH="$PATH" LANG=C.UTF-8 SSL_CERT_FILE=$SSL_CERT_FILE "$kp" "$@"; }
+colleague projects new /tmp/colleague/work </dev/null
+echo "$kim" | colleague projects search add https://$at /tmp/colleague/work 2>&1 | tee /tmp/colleague.txt
+grep -q "ask the document search at https://$at from their next start" /tmp/colleague.txt || fail "the colleague's kp does not take it"
+
+step "only computers of a network"
+echo | address --from 192.0.2.0/24
+[ "$(ask "$kim" x)" = 403 ] || fail "a computer of another network gets in"
+echo | address --from all
+[ "$(ask "$kim" x)" = 200 ] || fail "not every computer gets in"
+
+step "a crash of the web server"
+podman kill $web >/dev/null
+[ "$(ask "$kim" x)" = 000 ] || fail "the address answers without its web server"
+says "$kim" 200 90 || fail "the address did not come back after a crash"
 
 step "a crash"
 podman kill $name >/dev/null
@@ -120,6 +177,15 @@ chmod 000 ~/rules # what the search noted must do
 $kp share on
 finds "$park" "Where is the key of the bicycle cellar?" KINGO-BICYCLE-CELLAR 60 || fail "kp share off lost what the search had read"
 chmod 755 ~/rules
+
+step "the address goes, the search stays"
+$kp share address off
+[ "$(ask "$park" x)" = 000 ] || fail "the address still answers"
+[ -z "$(podman ps -aq --filter name=$web)" ] || fail "the web server stays"
+! podman volume exists $web || fail "the certificate stays"
+[ ! -e ~/.config/kingo-pod/share-address ] || fail "the key for the DNS stays"
+mcp=http://127.0.0.1:3301/mcp
+[ "$(ask "$park" x)" = 200 ] || fail "the search went with its address"
 
 step "nobody is left"
 $kp share remove park

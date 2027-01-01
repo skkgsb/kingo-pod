@@ -68,6 +68,8 @@ type fakePodman struct {
 	mail string
 	// docs: what the document search says of its indexes (search.status)
 	docs string
+	// logs: what podman logs shows
+	logs string
 	// shut: folders that Podman may not open, so that podman run fails with
 	// them (macOS, a folder of OneDrive)
 	shut []string
@@ -151,6 +153,8 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Write
 			}
 			f.sameLines(out, args)
 		}
+	case "logs":
+		io.WriteString(errOut, f.logs)
 	case "network":
 		if args[1] == "inspect" {
 			io.WriteString(out, "10.89.3.0/24 \n")
@@ -273,6 +277,13 @@ func (f *fakePodman) images() string {
 		}
 	}
 	return "[" + strings.Join(rows, ",") + "]"
+}
+
+// runs reports whether the container of this name runs (live).
+func (f *fakePodman) runs(name string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.stopped[name] && slices.ContainsFunc(f.made, func(run []string) bool { return slices.Contains(run, name) })
 }
 
 // livePS is ps's JSON of the containers made, with the label that args

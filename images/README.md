@@ -48,7 +48,7 @@ downloads after `kp update`.
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
 | `document-search-docling-qwen` | none: `kp projects search on`, or a course's `[agents] search = true` | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
-| `address-caddy-cloudflare` | none, and nothing uses it yet: it is for the address of a document search that other people use too | [The address of a shared document search](../docs/IMAGES-GUIDE.md#the-address-of-a-shared-document-search) |
+| `address-caddy-cloudflare` | none: `kp share address` | [The address of a shared document search](../docs/IMAGES-GUIDE.md#the-address-of-a-shared-document-search) |
 
 
 ## Licences

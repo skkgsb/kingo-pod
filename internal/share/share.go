@@ -32,10 +32,12 @@ type Person struct {
 	Folders []string `toml:"folders"`
 }
 
-// List is the people, and whether the search is shared with them now.
+// List is the people, whether the search is shared with them now, and the
+// address for other computers, when it has one.
 type List struct {
-	On     bool     `toml:"on"`
-	People []Person `toml:"person"`
+	On      bool     `toml:"on"`
+	Address *Address `toml:"address,omitempty"`
+	People  []Person `toml:"person"`
 	// Broken: its file cannot be read, and nobody is on it.
 	Broken bool `toml:"-"`
 }

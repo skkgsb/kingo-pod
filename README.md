@@ -19,6 +19,9 @@ to your first course on one page.
 names every image of the apps, who makes it, what is in it in which
 version, and how to check it.
 
+**One document search for a team:** [docs/SHARING-GUIDE.md](docs/SHARING-GUIDE.md)
+says how a computer that is always on shares it with other people.
+
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:
 
@@ -164,8 +167,10 @@ another computer, with a key for it.
 Under Linux, on a computer that is always on, the student can share that
 search: `kp share add <person> <documents>` gives a person a search key for
 some folders, and a service of the user's systemd keeps the search running, also
-after a logout and after a restart (`docs/sandbox.md`, "The document search
-for other people"). The search still answers on 127.0.0.1 only.
+after a logout and after a restart. The search itself answers on 127.0.0.1
+only; `kp share address <name>` puts a web server in front of it, Caddy, with
+an https address for other computers (`docs/sandbox.md`, "The document search
+for other people").
 
 The agents get Python and JavaScript packages as with plain Claude Code:
 kp puts uv, pnpm and Node.js with npm, in fixed versions, on their PATH.

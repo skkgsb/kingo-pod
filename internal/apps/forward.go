@@ -3,10 +3,12 @@ package apps
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"regexp"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +37,17 @@ func PortFree(port int) bool {
 	}
 	l.Close()
 	return true
+}
+
+// PortTaken reports whether another program holds port at any address of
+// this computer. One that this user may not open is not taken.
+func PortTaken(port int) bool {
+	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return errors.Is(err, syscall.EADDRINUSE)
+	}
+	l.Close()
+	return false
 }
 
 // freePort fails when another program holds a's port on 127.0.0.1. On a

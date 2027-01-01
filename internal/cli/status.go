@@ -510,8 +510,12 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	} else {
 		row("kpc opens", makesPlayground)
 	}
-	if people := a.shared().Now(); len(people) > 0 {
-		row("Shared", "the document search, with "+sharedWith(people)+" · who may search what: kp share")
+	if s := a.shared(); len(s.Now()) > 0 {
+		at := ""
+		if s.Address != nil {
+			at = ", at " + s.Address.URL()
+		}
+		row("Shared", "the document search, with "+sharedWith(s.People)+at+" · who may search what: kp share")
 	}
 	if lk.c != lk.p {
 		courseLines()

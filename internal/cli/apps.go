@@ -984,6 +984,9 @@ func (a *App) appsDown(ctx context.Context, all bool) error {
 		if docs, err = m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
 			return err
 		}
+		if err := a.addressEnd(ctx); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(a.Out, "✓ The apps are stopped now. Your data in the apps stays. Start them again with: kp up")
 	var too []string
@@ -1139,6 +1142,11 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 		}
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The document search's container for the agents stays in Podman: %v\n", err)
+	}
+	if isDir(a.Places.ShareAddress()) {
+		if err := m.AddressRemove(ctx, all); err != nil {
+			fmt.Fprintf(a.Err, "! The web server for the address of the document search stays in Podman: %v\n", err)
+		}
 	}
 	a.stopCourses(ctx, m, all)
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines

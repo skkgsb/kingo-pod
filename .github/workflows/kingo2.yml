@@ -237,6 +237,13 @@ jobs:
           go-version-file: go.mod
       - name: Podman
         run: test/apps/podman-setup.sh
+      # until its image is published: the one of this branch
+      - name: the image of the address
+        run: |
+          test/apps/build-image.sh address-caddy-cloudflare
+          digest=$(podman image inspect --format '{{.Digest}}' localhost/address-caddy-cloudflare:ci)
+          sed -i "s|ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare|localhost/address-caddy-cloudflare|; s|sha256:0\{64\}|$digest|" internal/apps/address.go
+          grep -A1 "addressImage = " internal/apps/address.go
       - run: test/share/run.sh
 
   # Python and JavaScript packages for the agents (part T,
