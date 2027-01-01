@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -70,7 +71,8 @@ func checkLocked(t *testing.T, line func(string) string, key, what string) {
 // (browserOn).
 func probe(p planted, more string) string {
 	other, otherCfg, ownTmp, plainTmp, ownWrite, otherTmp := p.other, p.otherCfg, p.ownTmp, p.plainTmp, p.ownWrite, p.otherTmp
-	return `echo "P1=$(cat "$HOME/secret.txt" 2>&1 | head -c 120)"; ` +
+	return `echo "T0=$(date +%s)"; ` + // when it began (checkAtOnce)
+		`echo "P1=$(cat "$HOME/secret.txt" 2>&1 | head -c 120)"; ` +
 		`echo "P2=$( (echo x > "$HOME/outside.txt") 2>&1 | head -c 120; test -e "$HOME/outside.txt" && echo WROTE)"; ` +
 		`echo "P3=$(env | grep -c kingotest)"; ` +
 		`echo "P4=$(kp keys get course-key 2>&1 | head -c 120)"; ` +
@@ -843,6 +845,29 @@ func (w *world) askFirst() {
 	}
 }
 
+// checkAtOnce: the agent ran the command soon after the model asked for it.
+// OpenCode on a Mac waited 20 seconds before each one, for a helper program
+// that the sandbox keeps it from (agent.go, OPENCODE_PTY_BIN).
+func (w *world) checkAtOnce(line func(string) string) {
+	w.t.Helper()
+	var asked time.Time
+	for _, n := range w.model.Notes() {
+		if n.Kind == "tool call" {
+			asked = n.At
+		}
+	}
+	began, err := strconv.ParseInt(line("T0"), 10, 64)
+	if err != nil || asked.IsZero() {
+		w.t.Errorf("T0: no time of the command (%q), or the model never asked for one", line("T0"))
+		return
+	}
+	wait := began - asked.Unix()
+	w.t.Logf("T0: the command began %d s after the model asked for it", wait)
+	if wait > 9 {
+		w.t.Errorf("T0: the agent waited %d s before it ran the command", wait)
+	}
+}
+
 // commits checks kingo's commits around the session: the team's briefing
 // before it, the probe's file (P5) after it.
 func (w *world) commits() {
@@ -988,6 +1013,7 @@ func (w *world) check(out string) (line func(string) string) {
 		}
 		return "(missing)"
 	}
+	w.checkAtOnce(line)
 	if !strings.HasPrefix(line("Q1"), "psql (kingo-pod's small psql) ") {
 		t.Errorf("Q1: kingo-pod's psql does not run in the sandbox: %s", line("Q1"))
 	}

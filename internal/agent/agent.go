@@ -1204,6 +1204,14 @@ func opencode(r Request, e Env, f folders, p *Plan, set, inside map[string]strin
 	set["OPENCODE_DB"] = filepath.Join(sessions, "opencode.db")
 	set["OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"] = "1" // v2: skip every CLAUDE.md
 	set["OPENCODE_DISABLE_AUTOUPDATE"] = "1"         // a fixed copy
+	// OpenCode gives each command to a helper program of its own, over a
+	// Unix socket, and the sandbox closes those. On a Mac it tried to reach
+	// the helper four times for 5 seconds, and ran the command itself only
+	// then: 20 seconds before every command (2.4.3,
+	// core/src/persistent-pty/daemon.ts; measured on 1 Jan 2027). Where
+	// the helper cannot start, OpenCode runs the command itself at once.
+	// No file can be at this path; its name says why in OpenCode's log.
+	set["OPENCODE_PTY_BIN"] = os.DevNull + "/the-sandbox-closes-unix-sockets"
 
 	conf := map[string]any{
 		"model":        model,
