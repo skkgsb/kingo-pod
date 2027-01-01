@@ -135,14 +135,20 @@ func TestHermesInPodman(t *testing.T) {
 		t.Errorf("the key in .env: %s %v", n, err)
 	}
 	// the lines of model in Hermes' config.yaml, as kp hermes config get
-	// says them: provider, model and address ("" for one not set)
+	// says them: provider, model and address ("" for one not set). All three
+	// at once: each call starts Hermes' program, which takes 7 seconds.
 	model := func() string {
 		t.Helper()
-		var got []string
-		for _, key := range []string{"model.provider", "model.default", "model.base_url"} {
-			_, out, _ := w.kingo(dir, "hermes", "config", "get", key)
-			got = append(got, strings.TrimSpace(out))
+		lines := []string{"model.provider", "model.default", "model.base_url"}
+		got := make([]string, len(lines))
+		var wg sync.WaitGroup
+		for i, line := range lines {
+			wg.Go(func() {
+				_, out, _ := w.kingo(dir, "hermes", "config", "get", line)
+				got[i] = strings.TrimSpace(out)
+			})
 		}
+		wg.Wait()
 		return strings.Join(got, " ")
 	}
 	// set sets each line with kp hermes config set
@@ -211,6 +217,11 @@ func TestHermesInPodman(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	base := fmt.Sprintf("http://host.containers.internal:%d/v1", ln.Addr().(*net.TCPAddr).Port)
 	set([2]string{"model.provider", "custom"}, [2]string{"model.base_url", base}, [2]string{"model.default", "fake-model"}, [2]string{"model.api_key", "fake-key-123"})
+	// a cron job, due every minute. Made before the restart, it waits for
+	// the gateway's next look while the chat below runs.
+	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
+		t.Fatalf("cron create: %s", e)
+	}
 	// right after a start: kp hermes waits for the gateway before a chat
 	w.podmanOut(t, "restart", "-t", "30", box)
 	if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
@@ -218,9 +229,6 @@ func TestHermesInPodman(t *testing.T) {
 	}
 	if !fake.saw("Bearer fake-key-123 /v1/chat/completions") {
 		t.Errorf("the model was not asked: %q", fake.asked)
-	}
-	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
-		t.Fatalf("cron create: %s", e)
 	}
 	ran := false
 	for end := time.Now().Add(3 * time.Minute); !ran && time.Now().Before(end); time.Sleep(5 * time.Second) {

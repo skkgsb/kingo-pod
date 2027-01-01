@@ -161,7 +161,15 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	home, _ = filepath.EvalSymlinks(home)
-	t.Cleanup(func() { exec.Command("chmod", "-R", "u+w", home).Run(); os.RemoveAll(home) })
+	t.Cleanup(func() {
+		// with the apps' images in it (sandbox-apps), this took 50 seconds
+		// in the CI, whose machine goes anyway
+		if _, err := os.Stat(filepath.Join(home, ".local", "share", "containers")); err == nil && os.Getenv("CI") != "" {
+			return
+		}
+		exec.Command("chmod", "-R", "u+w", home).Run()
+		os.RemoveAll(home)
+	})
 
 	bin := filepath.Join(home, ".local", "bin")
 	os.MkdirAll(bin, 0o755)
