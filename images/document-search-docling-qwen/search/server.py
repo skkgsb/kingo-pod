@@ -1,6 +1,8 @@
 """The server for the agents: MCP over HTTP at /mcp, with the token of the
-project, and /health for kp. Two tools, search and read; both only read, and
-only in the folders that the token opens."""
+project or the search key of a person. Two tools, search and read; both only
+read, and only in the folders that the token opens. Its address may name some
+of them (/mcp?folder=Chair&folder=Course): then only in those. For kp there
+are /health and, for a kp on another computer, /folders."""
 
 import re
 import signal
@@ -18,7 +20,7 @@ from starlette.responses import JSONResponse
 from .access import Access
 from .embedder import Embedder
 from .find import search
-from .status import summary
+from .status import NOTHING, summary
 from .store import broken
 from .text import nfc
 from .worker import Worker
@@ -45,13 +47,32 @@ def token(headers):
 
 def places(ctx, folder):
     """The folders to search, [(name, Store)], and what to say when there are
-    none. A folder of somebody else is one that does not exist."""
-    mine = [(name, worker.stores[id]) for name, id in (access.of(token(ctx.headers)) or {}).items() if id in worker.stores]
+    none. A folder of somebody else is one that does not exist, and so is one
+    that the address leaves out."""
+    request = ctx.request_context.request
+    only = {nfc(name) for name in request.query_params.getlist("folder")}
+    opened = access.of(token(request.headers)) or {}
+    mine = [(name, worker.stores[id]) for name, id in opened.items() if id in worker.stores and (not only or name in only)]
     chosen = [(name, store) for name, store in mine if folder in ("", name)]
     if chosen:
         return chosen, ""
     names = ", ".join(name for name, _ in mine)
-    return [], f"There is no folder {folder!r}. The folders are: {names}" if names else "This project has no folder with documents to search. The user chooses them with: kp projects"
+    return [], f"There is no folder {folder!r}. The folders are: {names}" if names else "There is no folder with documents to search now. The user sees why, and chooses them, with: kp search"
+
+
+def opened_by(key):
+    """The folders that a token opens, and how far each one is read."""
+    out = []
+    for name, id in (access.of(key) or {}).items():
+        s = NOTHING  # not looked at yet, or damaged and soon made anew
+        if store := worker.stores.get(id):
+            try:
+                with store.reader() as db:
+                    s = summary(db)
+            except sqlite3.DatabaseError:
+                pass
+        out.append({"name": name, "looked": s["looked"], "closed": "" in s["closed"], "read": s["read"], "waiting": s["waiting"]})
+    return out
 
 
 def where(folder, file, unit, number, of=0):
@@ -181,7 +202,7 @@ async def read_tool(file: str, ctx: Context, pages: str = "") -> str:
 
 
 class Token:
-    """Lets nobody to /mcp without a token of the list."""
+    """Lets nobody in without a token of the list, but to /health."""
 
     def __init__(self, app):
         self.app = app
@@ -196,6 +217,11 @@ class Token:
 @mcp.custom_route("/health", methods=["GET"])
 async def health(_):
     return JSONResponse({"status": "ok"})
+
+
+@mcp.custom_route("/folders", methods=["GET"])
+async def folders(request):
+    return JSONResponse({"folders": await anyio.to_thread.run_sync(opened_by, token(request.headers))})
 
 
 def main():

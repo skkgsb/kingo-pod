@@ -12,10 +12,20 @@ passage, the file and the page.
 | `/folders/<id>`, only to read | a folder with documents; the id is of small letters and digits |
 | `/access/access.json`, only to read | who may search what (below). Mount the folder, not the file: kp writes a new file and renames it |
 | `/data`, a volume | the indexes, one SQLite file for each folder. They can be made again from the documents, so nobody backs them up |
-| port 8080 | `/mcp` for the agents, `/health` for kp |
+| port 8080 | `/mcp` for the agents, `/folders` for kp on another computer, `/health` for kp on this one |
 
 ```json
 {"tokens": {"<sha256 of a project's token>": {"Chair": "k3x9", "Course": "p2m7"}}}
+```
+
+A token is the one of a project, or the search key of a person on another
+computer (`Authorization: Bearer …`). An address may name folders,
+`/mcp?folder=Chair&folder=Course`: then the agent searches only in those of
+the folders that its token opens. `/folders` says what a token opens, and how
+far each folder is read:
+
+```json
+{"folders": [{"name": "Chair", "looked": true, "closed": false, "read": 412, "waiting": 3}]}
 ```
 
 The server looks at the list at every question, so a change counts within

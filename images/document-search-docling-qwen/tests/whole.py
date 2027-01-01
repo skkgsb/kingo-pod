@@ -52,6 +52,15 @@ def post(token, method, params=None):
         return 0, {"error": str(e)}
 
 
+def folders(token):
+    """What kp on another computer asks first: what its key opens."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/folders", headers={"Authorization": f"Bearer {token}"}), timeout=20) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def call(token, tool, **arguments):
     status, answer = post(token, "tools/call", {"name": tool, "arguments": arguments})
     if status != 200 or "result" not in answer:
@@ -178,6 +187,9 @@ try:
     ok("nor when it asks for it", call("chair-token", "search", query="excursion", folder="Course") == "There is no folder 'Course'. The folders are: Chair")
     ok("nor when it reads", "no document" in call("chair-token", "read", file="Course.pptx") and "no document" in call("chair-token", "read", file="../c2/Course.pptx"))
     ok("both for who has both", "Course.pptx" in call("both-token", "search", query="excursion Incheon harbour"))
+    both = folders("both-token")
+    ok("a key tells what it opens", [(f["name"], f["looked"], f["closed"], f["read"] > 0, f["waiting"]) for f in both["folders"]] == [("Chair", True, False, True, 0), ("Course", True, False, True, 0)], both)
+    ok("and the wrong one nothing", folders("wrong") == 401)
 
     # ---- no way out, nothing to write
     out = podman("exec", NAME, "python", "-c", "import socket\nfor a in ('1.1.1.1', 'huggingface.co'):\n  try: socket.create_connection((a, 443), 5); print('OUT', a)\n  except OSError as e: print('no way', a)")
@@ -195,9 +207,15 @@ async def main():
     async with Client(streamable_http_client("http://127.0.0.1:8080/mcp", http_client=http)) as c:
         print([t.name for t in (await c.list_tools()).tools])
         print((await c.call_tool("search", {"query": "night in Busan"})).content[0].text)
+    http = httpx2.AsyncClient(headers={"Authorization": "Bearer both-token"}, timeout=60)
+    async with Client(streamable_http_client("http://127.0.0.1:8080/mcp?folder=Course&folder=%EC%95%88%EB%82%B4", http_client=http)) as c:
+        print("ONLY", (await c.call_tool("search", {"query": "night in Busan", "folder": "Chair"})).content[0].text)
+        print((await c.call_tool("search", {"query": "excursion harbour"})).content[0].text)
 asyncio.run(main())"""
     out = podman("exec", NAME, "python", "-c", code, check=False)
-    ok("the official client", "['search', 'read']" in out.stdout and "Travel rules 2026.pdf, page 2" in out.stdout, out.stdout[-800:] + out.stderr[-1500:])
+    every, _, only = out.stdout.partition("ONLY ")
+    ok("the official client", "['search', 'read']" in every and "Travel rules 2026.pdf, page 2" in every, out.stdout[-800:] + out.stderr[-1500:])
+    ok("only the folders that its address names", only.startswith("There is no folder 'Chair'. The folders are: Course\n") and "Course.pptx, slide 3" in only and "Chair /" not in only, only[:1500])
 
     # ---- new, changed, gone, a link to the other folder
     (chair / "Coffee.md").write_text("The coffee machine on the third floor takes only coins.")

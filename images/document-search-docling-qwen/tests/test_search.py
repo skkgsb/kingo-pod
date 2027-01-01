@@ -13,10 +13,12 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 import numpy as np
 import pypdfium2
 from PIL import Image
+from starlette.requests import Request
 
 from search import find, reader, server, store, text, worker
 from search.access import Access
@@ -109,11 +111,14 @@ class Search(unittest.TestCase):
         self.look(looks)
         self.worker.work()
 
-    def places(self, token, folder=""):
-        return server.places(SimpleNamespace(headers={"authorization": f"Bearer {token}"}), folder)
+    def places(self, token, folder="", only=()):
+        """only: the folders that the address names, /mcp?folder=…"""
+        query = urlencode([("folder", name) for name in only]).encode()
+        request = Request({"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())], "query_string": query})
+        return server.places(SimpleNamespace(request_context=SimpleNamespace(request=request)), folder)
 
-    def ask(self, question, token="one", folder="", results=8):
-        chosen, problem = self.places(token, folder)
+    def ask(self, question, token="one", folder="", results=8, only=()):
+        chosen, problem = self.places(token, folder, only)
         return problem or server.careful(server.find, chosen, question, results)
 
     def read(self, file, pages="", token="both"):
@@ -171,7 +176,7 @@ class Search(unittest.TestCase):
         self.assertNotIn("open.md", self.ask("guests", "both", "Course"))
         # a folder of somebody else looks like one that does not exist
         self.assertEqual(self.ask("guests", "one", "Course"), "There is no folder 'Course'. The folders are: Chair")
-        self.assertIn("no folder with documents", self.ask("guests", "none"))
+        self.assertIn("no folder with documents to search now", self.ask("guests", "none"))
         self.assertIsNone(self.access.of("nobody"))
         self.assertIsNone(self.access.of(""))
         # taken away: at once, and the index goes when nobody uses it
@@ -183,6 +188,41 @@ class Search(unittest.TestCase):
         (self.root / "access.json").write_text("{")
         self.worker.look()
         self.assertIn("open.md", self.ask("guests"))
+
+    def test_the_folders_of_an_address(self):
+        """An address that names folders leaves out the others that its key
+        opens, and never adds one."""
+        self.allow({"one": {"Chair": "a"}, "both": {"Chair": "a", "출장 안내": "b"}})
+        self.put("open.md", "The guests park in lot C")
+        self.put("trip.md", "The guests pay for the trip", "b")
+        self.settle()
+        for only, found in {(): "ab", ("Chair",): "a", ("출장 안내",): "b", (unicodedata.normalize("NFD", "출장 안내"),): "b", ("Chair", "출장 안내", "Nothing"): "ab"}.items():
+            answer = self.ask("guests", "both", only=only)
+            self.assertEqual(("open.md" in answer, "trip.md" in answer), ("a" in found, "b" in found), only)
+        self.assertEqual(self.ask("guests", "both", "Chair", only=["출장 안내"]), "There is no folder 'Chair'. The folders are: 출장 안내")
+        for only in (["출장 안내"], ["Nothing"], [""]):  # not its own, or not there
+            self.assertIn("no folder with documents to search now", self.ask("guests", "one", only=only))
+
+    def test_what_a_key_opens(self):
+        """kp on another computer shows it, with how far each folder is."""
+        self.put("open.md", "The guests park in lot C")
+        self.put("Two.pdf", ["A", "B"])
+        nothing = {"looked": False, "closed": False, "read": 0, "waiting": 0}
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing}])  # before the first look
+        self.look()
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing, "looked": True, "waiting": 2}])
+        self.settle()
+        both = server.opened_by("both")
+        self.assertEqual(both, [{"name": "Chair", **nothing, "looked": True, "read": 2}, {"name": "Course", **nothing, "looked": True}])
+        self.assertEqual((server.opened_by("none"), server.opened_by("nobody")), ([], []))
+        (self.root / "folders/b").rmdir()
+        self.look(3)
+        self.assertEqual([f["closed"] for f in server.opened_by("both")], [False, True])
+        for s in self.worker.stores.values():
+            s.close()
+        for p in (self.root / "data").glob("a.sqlite*"):
+            p.write_bytes(b"no database at all" * 100)
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing}])
 
     def test_changes(self):
         old = self.put("Prices.pdf", ["The caterer costs 500 won", "Second page"])
