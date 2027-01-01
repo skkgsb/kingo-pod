@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,7 +200,7 @@ func TestSecretAndToken(t *testing.T) {
 func TestWriteAccess(t *testing.T) {
 	dir := filepath.Join(home(t), "state", "search", "access")
 	thesis := Folders("/home/a/thesis", []string{"documents", "/home/a/OneDrive/Chair"})
-	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}); err != nil {
+	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "access.json"))
@@ -220,14 +221,30 @@ func TestWriteAccess(t *testing.T) {
 	// the same list again: the file stays the one it is, so the search
 	// does not read it again
 	before, _ := os.Stat(filepath.Join(dir, "access.json"))
-	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}); err != nil {
+	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.Stat(filepath.Join(dir, "access.json")); !os.SameFile(before, after) {
 		t.Error("the same list was written again")
 	}
+	// folders that nobody searches now: the search keeps what it noted of
+	// them, and no token opens them
+	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis[:1]}, thesis); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(filepath.Join(dir, "access.json"))
+	got.Tokens = nil
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if kept := got.Tokens["kept"]; len(got.Tokens) != 2 || len(kept) != len(thesis) || kept[thesis[1].ID] != thesis[1].ID {
+		t.Errorf("with folders kept: %s", data)
+	}
+	if ids := Listed(dir); len(ids) != 1+len(thesis) || !slices.ContainsFunc(ids, func(f Folder) bool { return f.ID == thesis[1].ID }) {
+		t.Errorf("the folders listed: %+v", ids)
+	}
 	// nobody: the search then deletes every index
-	if err := WriteAccess(dir, nil); err != nil {
+	if err := WriteAccess(dir, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "access.json")); !strings.Contains(string(data), `"tokens": {}`) {

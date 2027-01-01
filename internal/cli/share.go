@@ -3,14 +3,16 @@ package cli
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -25,11 +27,11 @@ import (
 )
 
 // The document search for other people (Frank, 31 Dec 2026: "Die Suche mit
-// Kollegen teilen", steps 1 and 2): each person has a token and folders of
-// their own (package share), and a service of the user's systemd keeps the
-// search running for them, without an agent, after a logout and after a
-// restart. The search still answers on this computer only (127.0.0.1): a
-// way in from other computers is step 3.
+// Kollegen teilen"; 1 Jan 2027: all of it in kp): each person has a search
+// key and folders of their own (package share), and a service of the user's
+// systemd keeps the search running for them, without an agent, after a
+// logout and after a restart. The search answers on this computer only
+// (127.0.0.1).
 
 // shareCmd is kp share.
 func (a *App) shareCmd() *cobra.Command {
@@ -37,27 +39,21 @@ func (a *App) shareCmd() *cobra.Command {
 		Use:   "share",
 		Short: "let other people search your documents",
 		Long: "Lets other people search folders with documents on this computer, with agents of\n" +
-			"their own. Each person gets a token, and searches only the folders you name for\n" +
-			"them. The search then runs all the time: without an agent, after you log out,\n" +
-			"and after a restart. It needs Linux, on a computer that is always on.\n\n" +
+			"their own. Each person gets a search key, and searches only the folders you name\n" +
+			"for them. The search then runs all the time: without an agent, after you log\n" +
+			"out, and after a restart. It needs Linux, on a computer that is always on.\n\n" +
 			"The search answers on this computer only. From another one, a person needs a\n" +
 			"login here, and a tunnel through SSH.\n\n" +
 			"Without a word after it, kp share shows who may search what.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return a.shareList(c.Context()) },
 	}
-	list := &cobra.Command{
-		Use:   "list",
-		Short: "show who may search what",
-		Args:  cobra.NoArgs,
-		RunE:  func(c *cobra.Command, _ []string) error { return a.shareList(c.Context()) },
-	}
 	add := &cobra.Command{
 		Use:   "add <person> <documents>...",
 		Short: "let a person search a folder with documents",
 		Long: "Lets a person search one more folder with documents, or several. A new person\n" +
-			"gets a token, which kp share add shows with the settings for their agent. Give\n" +
-			"a folder only to people who may read everything in it.",
+			"gets a search key, which kp share add shows. Give a folder only to people who\n" +
+			"may read everything in it.",
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(c *cobra.Command, args []string) error { return a.shareAdd(c.Context(), args[0], args[1:]) },
 	}
@@ -65,13 +61,14 @@ func (a *App) shareCmd() *cobra.Command {
 		Use:   "remove <person> [<documents>...]",
 		Short: "take a folder away from a person, or the person off the list",
 		Long: "Takes folders away from a person; without a folder, the person off the list:\n" +
-			"their token opens nothing any more, at once. Your documents stay as they are.",
+			"their search key opens nothing any more, at once. Your documents stay as they\n" +
+			"are.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error { return a.shareRemove(c.Context(), args[0], args[1:]) },
 	}
 	show := &cobra.Command{
 		Use:   "show <person>",
-		Short: "show a person's token again, with the settings for their agent",
+		Short: "show a person's search key again",
 		Args:  cobra.ExactArgs(1),
 		RunE:  func(_ *cobra.Command, args []string) error { return a.shareShow(args[0]) },
 	}
@@ -93,7 +90,7 @@ func (a *App) shareCmd() *cobra.Command {
 		Args:   cobra.NoArgs,
 		RunE:   func(c *cobra.Command, _ []string) error { return a.shareKeep(c.Context()) },
 	}
-	cmd.AddCommand(add, remove, list, show, on, off, keep)
+	cmd.AddCommand(add, remove, show, on, off, keep)
 	return cmd
 }
 
@@ -115,15 +112,15 @@ func (a *App) changeShare(change func(*share.List) error) (*share.List, error) {
 	return s, s.Save(a.Places.ShareFile())
 }
 
-// sharedFolders are the folders of the people who may search now, each
-// once; none for a list that cannot be read, which stops a start of the
-// search anyway (searchTokens).
-func (a *App) sharedFolders() []search.Folder {
+// shared is the list of people for everything beside kp share itself: one
+// that cannot be read lets nobody in, and kp says so once.
+func (a *App) shared() *share.List {
 	s, err := share.Load(a.Places.ShareFile())
 	if err != nil {
-		return nil
+		a.shareSaid.Do(func() { fmt.Fprintf(a.Err, "! %v. Until it can, nobody on that list searches your documents.\n", err) })
+		return &share.List{Broken: true}
 	}
-	return foldersOf(s.Now())
+	return s
 }
 
 func foldersOf(people []share.Person) []search.Folder {
@@ -154,34 +151,29 @@ func sharedWith(people []share.Person) string {
 }
 
 // shareFolder is the folder want, as the student typed it, for the search
-// of who: it passes the rules of a folder that agents search, holds no
-// project, and is no project's own or a hidden one in it (search.Keep).
+// of who: it passes the rules of a folder that agents read, and nothing of
+// its path is hidden. It may be a project or hold one, such as a team's
+// folder in which an agent works too: the search reads nothing hidden, so
+// no agent's login and nothing of git, and it follows no link.
 func (a *App) shareFolder(l *project.List, who, want string) (string, error) {
 	res, err := folder.CheckRead(want, a.folderEnv(l))
 	if err != nil {
 		return "", err
 	}
-	dir := res.Dir
-	for i := range l.Projects {
-		p := &l.Projects[i]
-		if err := a.holdsProject(dir, p); err != nil {
-			return "", err
-		}
-		if _, err := search.Keep(p.Dir, dir); err != nil {
-			return "", fmt.Errorf("%s cannot search %s: %w", who, a.short(dir), err)
-		}
+	if _, err = search.Keep(a.Places.Home, res.Dir); err == nil {
+		err = search.Real("", search.Folders("", []string{res.Dir})[0], false)
 	}
-	if err := search.Real("", search.Folders("", []string{dir})[0], false); err != nil {
-		return "", fmt.Errorf("%s cannot search %s: %w", who, a.short(dir), err)
+	if err != nil {
+		return "", fmt.Errorf("%s cannot search %s: %w", who, a.short(res.Dir), err)
 	}
-	return dir, nil
+	return res.Dir, nil
 }
 
-// canShare is nil where the search can run all the time: under Linux, with
-// Podman.
+// canShare is nil where the search can run all the time: under Linux on
+// the computer itself (WSL ends with its last window), with Podman.
 func (a *App) canShare() (*apps.Manager, error) {
-	if a.GOOS != "linux" {
-		return nil, errors.New("kp share needs a computer with Linux that is always on. This one is a Mac. Nothing changed")
+	if a.GOOS != "linux" || a.WSL {
+		return nil, errors.New("kp share needs a computer that runs Linux itself and is always on, such as an office PC. Nothing changed")
 	}
 	m, err := a.manager("")
 	if errors.Is(err, apps.ErrNoPodman) {
@@ -214,6 +206,13 @@ func (a *App) shareAdd(ctx context.Context, name string, wants []string) error {
 	var who share.Person
 	added := false
 	s, err := a.changeShare(func(s *share.List) error {
+		// the first person turns the sharing on; after kp share off, a new
+		// one must not let the others in again
+		if s.On = s.On || len(s.People) == 0; s.On {
+			if err := a.shareReady(); err != nil {
+				return err
+			}
+		}
 		p := s.Find(name)
 		if p == nil {
 			s.People = append(s.People, share.Person{ID: project.NewID(), Name: name})
@@ -224,47 +223,62 @@ func (a *App) shareAdd(ctx context.Context, name string, wants []string) error {
 				p.Folders = append(p.Folders, dir)
 			}
 		}
-		s.On, who = true, *p
+		who = *p
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if err := a.shareStart(ctx, m, s); err != nil {
-		return fmt.Errorf("%s is on the list now, but the search does not run yet: %w. To try again: kp share on", name, err)
+	folders := a.searchNames(foldersOf([]share.Person{who}))
+	if !s.On {
+		fmt.Fprintf(a.Out, "✓ %s is on your list, for %s. You do not share the search now. To share it again: kp share on\n", name, folders)
+		return nil
 	}
-	fmt.Fprintf(a.Out, "✓ %s can search %s.\n", name, a.searchNames(foldersOf([]share.Person{who})))
+	if err := a.shareStart(ctx, m); err != nil {
+		return fmt.Errorf("%s is on your list now, but the search does not run yet: %w. kingo-pod tries again every minute, and kp share says how it is. %s's search key: kp share show %s", name, err, name, quoteArg(name))
+	}
+	fmt.Fprintf(a.Out, "✓ %s can search %s.\n", name, folders)
+	a.sayShareLeft(a.Err, []share.Person{who})
 	if !added {
-		fmt.Fprintf(a.Out, "  The token stays the same. To see it again: kp share show %s\n", quoteArg(name))
+		fmt.Fprintf(a.Out, "  The search key stays the same. To see it again: kp share show %s\n", quoteArg(name))
 		return nil
 	}
 	return a.sayAccess(who)
 }
 
-// shareStart starts the search with the people on the list, and then the
-// service that keeps it running. The start is kp's own, so that the
-// download and what goes wrong show here, not in the service's log.
-func (a *App) shareStart(ctx context.Context, m *apps.Manager, s *share.List) error {
-	if err := m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}); err != nil {
-		return err
-	}
+// shareReady makes the service that keeps the search running, before the
+// list of people changes: without it, nothing does. While nobody is on the
+// list, the service ends at once.
+func (a *App) shareReady() error {
 	unit := a.Places.UserUnit(share.Service)
 	if err := fsx.WriteFile(unit, []byte(share.Unit(a.Places.Program(), a.shareEnv())), 0o644, 0o755); err != nil {
 		return err
 	}
-	for _, do := range []string{"daemon-reload", "enable", "restart"} {
+	for _, do := range []string{"daemon-reload", "enable"} {
 		if err := a.shareService(do); err != nil {
-			return err
+			os.Remove(unit)
+			return fmt.Errorf("%w. Nothing changed", err)
 		}
 	}
-	return a.shareLinger(ctx, s)
+	return nil
 }
 
-// shareEnv are the variables that tell kingo-pod where its files are, when
-// this terminal has them: the service's systemd may not.
+// shareStart starts the search with the people on the list, and then the
+// service that keeps it running: kp does the start itself, so that the
+// download and what goes wrong show here, not in the service's log. After
+// one that failed, the service tries again.
+func (a *App) shareStart(ctx context.Context, m *apps.Manager) error {
+	err := m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a})
+	service := a.shareService("restart")
+	a.shareLinger(ctx)
+	return cmp.Or(err, service)
+}
+
+// shareEnv are the variables that tell kingo-pod where its files and the
+// programs are, when this terminal has them: the service's systemd may not.
 func (a *App) shareEnv() []string {
 	var out []string
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+	for _, name := range []string{"PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
 		if v := a.Getenv(name); filepath.IsAbs(v) {
 			out = append(out, name+"="+v)
 		}
@@ -289,9 +303,9 @@ func (a *App) shareService(do string, flags ...string) error {
 // turn it on for themselves. With the user's number: without it, loginctl
 // asks for the session of this terminal, and not each one has one (tried
 // 31 Dec 2026: "No such device or address").
-func (a *App) shareLinger(ctx context.Context, s *share.List) error {
+func (a *App) shareLinger(ctx context.Context) {
 	if a.lingers(ctx) {
-		return nil
+		return
 	}
 	err := a.Command("loginctl", "enable-linger", strconv.Itoa(os.Getuid()))
 	if err == nil && !a.lingers(ctx) {
@@ -299,13 +313,7 @@ func (a *App) shareLinger(ctx context.Context, s *share.List) error {
 	}
 	if err != nil {
 		fmt.Fprintf(a.Err, "! The search ends when you log out: %v. To let it run on, type: sudo loginctl enable-linger $USER\n", err)
-		return nil
 	}
-	if s.Linger {
-		return nil
-	}
-	_, err = a.changeShare(func(s *share.List) error { s.Linger = true; return nil })
-	return err
 }
 
 func (a *App) lingers(ctx context.Context) bool {
@@ -316,28 +324,29 @@ func (a *App) lingers(ctx context.Context) bool {
 	return err == nil && strings.TrimSpace(string(out)) == "yes"
 }
 
-// sayAccess says what p needs to search: for the student to pass on.
+// sayAccess says what p needs to search, for the student to pass on: what
+// kp projects search add takes, and any other program for MCP.
 func (a *App) sayAccess(p share.Person) error {
 	secret, err := search.Secret(a.Places.SearchSecret())
 	if err != nil {
 		return err
 	}
-	token := search.PersonToken(secret, p.ID)
-	entry, err := json.MarshalIndent(map[string]any{"mcp": map[string]any{"servers": map[string]any{search.Server: map[string]any{
-		"type": "remote", "url": apps.SearchMCP(), "oauth": false, "codemode": false,
-		"headers": map[string]string{"Authorization": "Bearer " + token},
-	}}}}, "  ", "  ")
-	if err != nil {
-		return err
-	}
 	fmt.Fprintf(a.Out, "\nWhat %s needs:\n", p.Name)
-	fmt.Fprintf(a.Out, "  Address  %s\n  Token    %s\n", apps.SearchMCP(), token)
-	fmt.Fprintf(a.Out, "\nFor OpenCode, in opencode.jsonc:\n  %s\n", entry)
-	fmt.Fprintf(a.Out, "\nFor Claude Code, one line in the terminal:\n  claude mcp add --transport http %s %s --header \"Authorization: Bearer %s\"\n", search.Server, apps.SearchMCP(), token)
-	fmt.Fprintf(a.Out, "\n• The token is a password: whoever has it searches these folders. To take it back: kp share remove %s\n", quoteArg(p.Name))
+	fmt.Fprintf(a.Out, "  Address     %s\n  Search key  %s\n", apps.SearchMCP(), search.PersonToken(secret, p.ID))
+	fmt.Fprintln(a.Out, "\n• The address is an MCP server (HTTP). It takes the key in the header Authorization, after the word Bearer. It answers on this computer only.")
+	fmt.Fprintf(a.Out, "• The search key is a password: whoever has it searches these folders. To take it back: kp share remove %s\n", quoteArg(p.Name))
 	fmt.Fprintln(a.Out, "• What the agent finds goes to the provider of its model. This computer cannot see which one that is, so agree on it.")
-	fmt.Fprintf(a.Out, "• The address answers on this computer only. From another one, with a login here, this line opens the way as long as it runs:\n  ssh -N -L %[1]d:127.0.0.1:%[1]d <your name>@<this computer>\n", apps.SearchPort)
 	return nil
+}
+
+// sayShareLeft says which folders of people the search goes on without,
+// and why: one that is gone, or that became a link.
+func (a *App) sayShareLeft(w io.Writer, people []share.Person) {
+	for _, f := range foldersOf(people) {
+		if err := search.Real("", f, false); err != nil {
+			fmt.Fprintf(w, "! The search leaves out %s: %v.\n", a.short(f.Dir), err)
+		}
+	}
 }
 
 // shareShow is kp share show.
@@ -394,25 +403,28 @@ func (a *App) shareRemove(ctx context.Context, name string, wants []string) erro
 		if gone = len(wants) == 0 || len(p.Folders) == 0; gone {
 			s.People = slices.DeleteFunc(s.People, func(q share.Person) bool { return q.ID == p.ID })
 		}
+		s.On = s.On && len(s.People) > 0
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if len(s.People) == 0 && s.On {
-		if err := a.shareEnd(ctx); err != nil {
-			return err
-		}
-	} else if err := a.syncSearch(ctx); err != nil {
+	if len(s.People) == 0 {
+		err = a.shareEnd(ctx)
+	} else {
+		err = a.syncSearch(ctx)
+	}
+	if err != nil {
 		return err
 	}
 	if gone {
-		fmt.Fprintf(a.Out, "✓ %s cannot search your documents any more: the token opens nothing now. Your documents stay as they are.\n", name)
+		fmt.Fprintf(a.Out, "✓ %s cannot search your documents any more: the search key opens nothing now. Your documents stay as they are.\n", name)
 	} else {
 		fmt.Fprintf(a.Out, "✓ %s can search only %s now.\n", name, a.searchNames(foldersOf([]share.Person{*s.Find(name)})))
 	}
 	if len(s.People) == 0 {
-		a.sayShareEnded(s, "Nobody is on your list now, so kingo-pod stopped sharing the search.")
+		fmt.Fprintln(a.Out, "Nobody is on your list now, so kingo-pod stopped sharing the search.")
+		a.sayLingers(ctx)
 	}
 	return nil
 }
@@ -428,46 +440,45 @@ func (a *App) shareOn(ctx context.Context) error {
 			return notShared(s, "")
 		}
 		s.On = true
-		return nil
+		return a.shareReady()
 	})
 	if err != nil {
 		return err
 	}
-	if err := a.shareStart(ctx, m, s); err != nil {
-		return err
+	if err := a.shareStart(ctx, m); err != nil {
+		return fmt.Errorf("you share the search again, but it does not run yet: %w. kingo-pod tries again every minute, and kp share says how it is", err)
 	}
 	fmt.Fprintf(a.Out, "✓ You share the document search with %s. It runs all the time now, also after a restart of this computer. To stop: kp share off\n", sharedWith(s.People))
+	a.sayShareLeft(a.Err, s.People)
 	return nil
 }
 
-// shareOff is kp share off.
+// shareOff is kp share off. It does all its steps also when the list says
+// that the search is not shared: one before may have ended halfway.
 func (a *App) shareOff(ctx context.Context) error {
-	s, err := share.Load(a.Places.ShareFile())
-	if err != nil {
-		return err
-	}
-	if !s.On {
-		fmt.Fprintln(a.Out, "You do not share the document search. Nothing changed.")
-		return nil
-	}
+	was := a.shared()
 	if err := a.shareEnd(ctx); err != nil {
 		return err
 	}
-	a.sayShareEnded(s, fmt.Sprintf("✓ You do not share the document search any more. The list stays, with %s. To share it again: kp share on", sharedWith(s.People)))
+	if !was.On {
+		fmt.Fprintln(a.Out, "You do not share the document search.")
+		return nil
+	}
+	fmt.Fprintf(a.Out, "✓ You do not share the document search any more. The list stays, with %s, and so does what the search noted of the documents. To share it again: kp share on\n", sharedWith(was.People))
+	a.sayLingers(ctx)
 	return nil
 }
 
-// shareEnd ends the sharing: first nobody on the list can search any more,
-// then the service goes, and last the search itself, when no project of
-// this computer uses it (syncSearch). What goes wrong with the service
-// does not keep the search open.
+// shareEnd ends the sharing: nobody on the list can search any more, the
+// search stops when no project uses it (syncSearch), and the service goes.
+// What goes wrong at one step does not hold up the next, and each can be
+// done again.
 func (a *App) shareEnd(ctx context.Context) error {
-	if _, err := a.changeShare(func(s *share.List) error { s.On = false; return nil }); err != nil {
-		return err
+	var off error
+	if s, err := share.Load(a.Places.ShareFile()); err != nil || s.On {
+		_, off = a.changeShare(func(s *share.List) error { s.On = false; return nil })
 	}
-	_, shut := a.writeSearchList(false)
-	service := a.removeShareService()
-	return cmp.Or(shut, service, a.syncSearch(ctx))
+	return cmp.Or(off, a.syncSearch(ctx), a.removeShareService())
 }
 
 // removeShareService takes the service away.
@@ -476,36 +487,41 @@ func (a *App) removeShareService() error {
 	if _, err := os.Lstat(unit); err != nil {
 		return nil
 	}
-	err := a.shareService("disable", "--now")
+	disabled := a.shareService("disable", "--now")
 	if err := os.Remove(unit); err != nil {
 		return err
 	}
-	return cmp.Or(err, a.shareService("daemon-reload"))
+	return cmp.Or(disabled, a.shareService("daemon-reload"))
 }
 
-func (a *App) sayShareEnded(s *share.List, line string) {
-	fmt.Fprintln(a.Out, line)
-	if s.Linger {
-		fmt.Fprintln(a.Out, "  Programs of yours may still run on this computer after you log out, which kingo-pod turned on for the search. To turn it off: loginctl disable-linger")
+// sayLingers names what may stay after the sharing: kp cannot tell whether
+// another program of the student needs it too.
+func (a *App) sayLingers(ctx context.Context) {
+	if a.lingers(ctx) {
+		fmt.Fprintln(a.Out, "  Your programs may still run on this computer after you log out, as the search needed it. If nothing else of yours does: loginctl disable-linger")
 	}
 }
 
 // uninstallShare ends the sharing at kp uninstall: a kingo-pod that comes
 // again shares nothing until kp share on. The list of people goes with
 // kingo-pod's data only.
-func (a *App) uninstallShare() {
-	if s, err := share.Load(a.Places.ShareFile()); err == nil && s.On {
-		if _, err := a.changeShare(func(s *share.List) error { s.On = false; return nil }); err != nil {
-			fmt.Fprintf(a.Err, "! %v\n", err)
-		}
-		a.sayShareEnded(s, fmt.Sprintf("✓ You do not share the document search with %s any more.", sharedWith(s.People)))
+func (a *App) uninstallShare(ctx context.Context) {
+	_, noList := os.Lstat(a.Places.ShareFile())
+	_, noUnit := os.Lstat(a.Places.UserUnit(share.Service))
+	if noList != nil && noUnit != nil {
+		return // it never shared
 	}
-	if err := a.removeShareService(); err != nil {
-		fmt.Fprintf(a.Err, "! The service that keeps the document search running stays: %v\n", err)
+	was := a.shared()
+	if err := a.shareEnd(ctx); err != nil {
+		fmt.Fprintf(a.Err, "! %v\n", err)
+	}
+	if was.On {
+		fmt.Fprintf(a.Out, "✓ You do not share the document search with %s any more.\n", sharedWith(was.People))
+		a.sayLingers(ctx)
 	}
 }
 
-// shareList is kp share, and kp share list.
+// shareList is kp share.
 func (a *App) shareList(ctx context.Context) error {
 	s, err := share.Load(a.Places.ShareFile())
 	if err != nil {
@@ -525,12 +541,13 @@ func (a *App) shareList(ctx context.Context) error {
 		fmt.Fprintf(w, "  %s\t%s\n", p.Name, a.searchNames(foldersOf([]share.Person{p})))
 	}
 	w.Flush()
+	a.sayShareLeft(a.Out, s.People)
 	if !s.On {
 		return nil
 	}
 	sl := a.lookAtFolders(ctx, foldersOf(s.People), 10*time.Second)
 	if sl.err == nil && sl.done && !sl.running {
-		fmt.Fprintln(a.Out, "! The search does not run now. To start it: kp share on")
+		fmt.Fprintf(a.Out, "! The search does not run now. To start it: kp share on. What went wrong before: journalctl --user -u %s\n", share.Service)
 		return nil
 	}
 	fmt.Fprintf(a.Out, "Documents: %s\n", a.searchText(sl))
@@ -543,18 +560,28 @@ func (a *App) shareList(ctx context.Context) error {
 // after a restart of the computer, after a crash, and with a folder that
 // was not there at first, such as one of a cloud that comes later. One
 // that runs and does not answer, at shareSilent looks in a row, starts
-// anew. It ends once the search is not shared any more.
+// anew. Each look also brings the list of who may search what in line: a
+// kp share off that ended halfway is done then. It ends once the search is
+// not shared any more, and at systemd's word after the look it is at, so
+// that no start of a container goes on behind a stop. While the list
+// cannot be read, nobody on it searches, and it waits.
 func (a *App) shareKeep(ctx context.Context) error {
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM)
+	defer signal.Stop(stop)
+	a.shareSaid.Do(func() {}) // this loop says itself what is wrong with the list
 	program := a.Places.Program()
 	was, _ := os.Stat(program)
 	said, silent := "", 0
 	for {
-		s, err := share.Load(a.Places.ShareFile())
-		if err == nil && len(s.Now()) == 0 {
-			return nil
+		people, err := share.Load(a.Places.ShareFile())
+		if err == nil && len(people.Now()) == 0 {
+			return a.syncSearch(ctx)
 		}
-		if err == nil {
-			err = a.shareLook(ctx, &silent)
+		if _, werr := a.writeSearchList(false); err == nil {
+			if err = werr; err == nil {
+				err = a.shareLook(ctx, &silent)
+			}
 		}
 		say := "The document search runs."
 		if err != nil {
@@ -565,6 +592,8 @@ func (a *App) shareKeep(ctx context.Context) error {
 			said = say
 		}
 		select {
+		case <-stop:
+			return nil
 		case <-ctx.Done():
 			return nil
 		case <-time.After(a.ShareEvery):

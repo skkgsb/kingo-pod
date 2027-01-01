@@ -78,6 +78,7 @@ type laptop struct {
 	exitCode  int    // and how it ends
 	opened    string // the folder kingo showed
 	commands  [][]string
+	refuses   func(command []string) error // a command of the system that fails; nil: none does
 	root      bool
 	machine   machine.Info
 	finder    uint64                                                                 // the room the Finder shows on a Mac; 0: it says none
@@ -309,6 +310,11 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Root: func() bool { return l.root },
 		Command: func(name string, args ...string) error {
 			l.commands = append(l.commands, append([]string{name}, args...))
+			if l.refuses != nil {
+				if err := l.refuses(l.commands[len(l.commands)-1]); err != nil {
+					return err
+				}
+			}
 			if name == "/usr/bin/defaults" && len(args) == 3 && args[0] == "import" && args[1] == "pbs" {
 				data, err := os.ReadFile(args[2])
 				if err != nil {

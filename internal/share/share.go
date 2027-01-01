@@ -22,9 +22,9 @@ import (
 
 // Person is somebody who may search.
 type Person struct {
-	// ID is what the person's token is made of (search.PersonToken): new
-	// for each person added, so that a person who was removed and is added
-	// again gets another token, and the old one opens nothing.
+	// ID is what the person's search key is made of (search.PersonToken):
+	// new for each person added, so that a person who was removed and is
+	// added again gets another key, and the old one opens nothing.
 	ID   string `toml:"id"`
 	Name string `toml:"name"`
 	// Folders are the folders the person searches: full paths, links
@@ -34,11 +34,10 @@ type Person struct {
 
 // List is the people, and whether the search is shared with them now.
 type List struct {
-	On bool `toml:"on"`
-	// Linger: kingo-pod let this user's programs run without a login
-	// (loginctl enable-linger); it was off before.
-	Linger bool     `toml:"linger,omitempty"`
+	On     bool     `toml:"on"`
 	People []Person `toml:"person"`
+	// Broken: its file cannot be read, and nobody is on it.
+	Broken bool `toml:"-"`
 }
 
 const header = "# Who may search the document search of this computer. kingo-pod writes this file; change it with: kp share\n\n"

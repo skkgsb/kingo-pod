@@ -162,8 +162,8 @@ folders of that project (`docs/sandbox.md`, "A project's document search").
 another computer, with a key for it.
 
 Under Linux, on a computer that is always on, the student can share that
-search: `kp share add <person> <documents>` gives a person a token for some
-folders, and a service of the user's systemd keeps the search running, also
+search: `kp share add <person> <documents>` gives a person a search key for
+some folders, and a service of the user's systemd keeps the search running, also
 after a logout and after a restart (`docs/sandbox.md`, "The document search
 for other people"). The search still answers on 127.0.0.1 only.
 

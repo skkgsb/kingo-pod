@@ -177,9 +177,10 @@ func (p Places) SearchSecret() string { return filepath.Join(p.Config, "search-s
 // computer (kp share): beside the keys, where no agent reaches it.
 func (p Places) ShareFile() string { return filepath.Join(p.Config, "share.toml") }
 
-// UserUnit is the file of the service name of the user's own systemd.
+// UserUnit is the file of the service name of the user's own systemd, which
+// does not see the XDG_CONFIG_HOME of a shell.
 func (p Places) UserUnit(name string) string {
-	return filepath.Join(filepath.Dir(p.Config), "systemd", "user", name)
+	return filepath.Join(p.Home, ".config", "systemd", "user", name)
 }
 
 // SearchAccess is the folder with kingo-pod's list of who may search which

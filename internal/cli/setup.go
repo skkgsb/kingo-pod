@@ -513,7 +513,7 @@ func (a *App) uninstall(yes, all bool) error {
 			}
 		}
 	}
-	a.uninstallShare()
+	a.uninstallShare(context.Background())
 	a.uninstallApps(context.Background(), all)
 	for _, rc := range a.rcFiles() {
 		res, err := shell.Write(rc, "", a.Now())

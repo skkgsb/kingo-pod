@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Env is what the rules look at besides the folder itself.
@@ -222,6 +223,21 @@ func Still(dir string) error {
 // folders, not names"; found again on 31 Dec 2026, when a folder typed
 // with other capitals passed the rules for a place with keys).
 func below(p, top string) (string, bool) { return asked{}.below(p, top) }
+
+// Number is the number of the folder that is at dir now, its disk's and its
+// own ("2049:131073"); "" when there is none. Another folder that takes its
+// place has another number.
+func Number(dir string) string {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return ""
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
+}
 
 // asked keeps what the folders said (os.Stat) while the rules look at
 // one folder: they ask about the same folders, and the folders above

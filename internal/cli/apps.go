@@ -24,7 +24,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
-	"github.com/skkgsb/kingo-pod/v2/internal/share"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 )
 
@@ -959,15 +958,10 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 // its people do not work with the apps, and do not see this terminal
 // (Frank, 31 Dec 2026: "ok, aber mit hinweis und kp down --all").
 func (a *App) appsDown(ctx context.Context, all bool) error {
-	var people []share.Person
-	if shared, err := share.Load(a.Places.ShareFile()); err != nil {
-		fmt.Fprintf(a.Err, "! %v\n", err) // the apps stop all the same, and the search too
-	} else {
-		people = shared.Now()
-	}
+	people := a.shared().Now()
 	if len(people) > 0 && all {
-		if err := a.shareService("stop"); err != nil {
-			return err // it would start the search again within a minute
+		if err := a.shareService("stop"); err != nil { // the apps stop all the same
+			fmt.Fprintf(a.Err, "! %v. So the search starts again within a minute. To end the sharing: kp share off\n", err)
 		}
 	}
 	m, err := a.manager("")

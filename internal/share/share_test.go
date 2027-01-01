@@ -9,7 +9,7 @@ import (
 )
 
 func TestCheckName(t *testing.T) {
-	for _, name := range []string{"kim", "min-ji", "Yanbo.W", "k2", "김민지", "k"} {
+	for _, name := range []string{"kim", "min-ji", "Lee.M", "k2", "김민지", "k"} {
 		if got, err := CheckName(name); err != nil || got != name {
 			t.Errorf("%q: %q %v", name, got, err)
 		}

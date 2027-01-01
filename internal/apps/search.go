@@ -50,6 +50,10 @@ const labelSearch = "io.kp.search"
 // without, because Podman may not open them.
 const labelSearchLeft = "io.kp.search.left"
 
+// labelSearchIs names, on its container, which folder each place outside
+// the projects held when it was made (SearchFolder.Is).
+const labelSearchIs = "io.kp.search.is"
+
 // searchImage is Docling with RapidOCR, llama.cpp with Qwen3-Embedding and
 // kingo-pod's own server (images/document-search-docling-qwen), by the
 // digest of its index: 1.64 GB to download on amd64, 1.56 GB on arm64
@@ -73,8 +77,11 @@ func SearchMCP() string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", SearchPo
 // (/folders/<ID>) and of its index, of small letters and digits. A folder
 // where an agent can write, in a project or elsewhere, has Root, the
 // outermost folder that agents write and that holds it, and Path, its path
-// from there (searchSame); any other has neither.
-type SearchFolder struct{ Dir, ID, Root, Path string }
+// from there (searchSame). Any other has Is instead, the number of the
+// folder that is at that place now: a container that runs keeps the folder
+// it was given, also when another took its place since, as with a disk that
+// came later or a cloud's program that made its folder anew.
+type SearchFolder struct{ Dir, ID, Root, Path, Is string }
 
 // searchRun is its podman run line up to the image, as the image's own
 // test starts it (tests/whole.py): at most 4 GB of memory and no swap
@@ -88,10 +95,17 @@ func searchRun(access string, folders []SearchFolder, left []string) []string {
 	args := searchSide.runLine("--memory", "4g", "--memory-swap", "4g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Search.wait(),
 		"-v", SearchContainer+":/data", "-v", access+":/access:ro")
+	var is []string
 	for _, f := range folders {
 		if !slices.Contains(left, f.ID) {
 			args = append(args, "-v", f.Dir+":/folders/"+f.ID+":ro")
+			if f.Is != "" {
+				is = append(is, f.ID+"="+f.Is)
+			}
 		}
+	}
+	if len(is) > 0 { // in the run line, so that another folder makes the container anew
+		args = append(args, "--label", labelSearchIs+"="+strings.Join(is, ","))
 	}
 	if len(left) > 0 {
 		args = append(args, "--label", labelSearchLeft+"="+strings.Join(left, ","))

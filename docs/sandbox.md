@@ -826,23 +826,27 @@ there is not a part of kingo-pod yet.
   each ask a stand-in for the search by https under its name, with the
   key and without a question, and get its answer.
 
-
 ## The document search for other people
 
 `kp share add <person> <documents>...` lets a person search folders with
 documents on this computer, with an agent of their own (`internal/share`,
-`internal/cli/share.go`). It needs Linux and a computer that is always on.
-Everything above holds for it too, and this comes with it:
+`internal/cli/share.go`). It needs a computer that runs Linux itself and is
+always on: WSL ends with its last window. Everything above holds for it too,
+and this comes with it:
 
-- Each person has a token of their own, which kp derives from the same
+- Each person has a search key of their own, which kp derives from the same
   secret with a random ID of the person. It opens the folders named for
   that person, and no project's. `kp share remove` closes them at the next
-  request, and a person who is added again gets another token.
+  request, and a person who is added again gets another key.
 - The list of people is `~/.config/kingo-pod/share.toml`. No sandbox can
-  read or write it, so no agent lets anybody in. kp refuses a folder that is
-  a project or holds one, what is hidden in a project, and a link that an
-  agent can have made; for a folder in a project, it looks at the container
-  before each start as described above.
+  read or write it, so no agent lets anybody in. While kp cannot read it,
+  nobody on it searches.
+- A folder may be a project or hold one, such as the folder of a team in
+  which an agent works too. kp refuses what is hidden, and a link that an
+  agent can have made; for a folder where an agent writes, it looks at the
+  container before each start as described above. The search reads nothing
+  hidden and follows no link, so a person finds no agent's login and nothing
+  of git there.
 - The search answers on 127.0.0.1 only. A person needs a login on this
   computer, or a tunnel through SSH. kp opens no port to the network.
 - `kingo-pod-document-search.service`, a service of the user's own systemd
@@ -852,10 +856,13 @@ Everything above holds for it too, and this comes with it:
   (`loginctl enable-linger`): the user's programs then run without a login.
 - `kp down` leaves the search running and says so; `kp down --all` stops it
   until `kp share on` or the next start of the computer. `kp share off`
-  ends it: the service goes, and nobody on the list can search.
+  ends it: the service goes, and nobody on the list can search. The list and
+  what the search noted of the documents stay for `kp share on`. With the
+  last person off the list, that goes too, unless a project searches the
+  folder.
 - **What kp cannot see:** which model a person's agent uses. The passages it
-  finds go to that model's provider. Whoever has the token searches these
-  folders, so it is a password. And the rights that a cloud folder gives its
+  finds go to that model's provider. Whoever has the search key searches
+  these folders, so it is a password. And the rights that a cloud folder gives its
   members do not count here: the person finds every file of the folder that
   this computer holds.
 

@@ -23,7 +23,6 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
-	"github.com/skkgsb/kingo-pod/v2/internal/share"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
 	"github.com/skkgsb/kingo-pod/v2/internal/update"
@@ -511,8 +510,8 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 	} else {
 		row("kpc opens", makesPlayground)
 	}
-	if s, err := share.Load(a.Places.ShareFile()); err == nil && len(s.Now()) > 0 {
-		row("Shared", "the document search, with "+sharedWith(s.Now())+" · who may search what: kp share")
+	if people := a.shared().Now(); len(people) > 0 {
+		row("Shared", "the document search, with "+sharedWith(people)+" · who may search what: kp share")
 	}
 	if lk.c != lk.p {
 		courseLines()

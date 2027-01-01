@@ -241,15 +241,40 @@ func Shut(dir string) error {
 	return nil
 }
 
+// Listed are the folders on the list in the folder dir, by their IDs alone.
+func Listed(dir string) (out []Folder) {
+	data, _ := os.ReadFile(filepath.Join(dir, accessFile))
+	var list struct {
+		Tokens map[string]map[string]string `json:"tokens"`
+	}
+	if json.Unmarshal(data, &list) != nil {
+		return nil
+	}
+	for _, opens := range list.Tokens {
+		for _, id := range opens {
+			out = append(out, Folder{ID: id})
+		}
+	}
+	return out
+}
+
 // WriteAccess writes the list of who may search what into the folder dir,
 // as access.json: for each token the folders it opens, by their names for
 // the agent. The file holds each token's SHA-256, not the token: the
 // container that reads it learns no token from it. A new file takes the
 // place of the old one at once, and the search reads it again within
-// seconds; an index whose folder no token opens any more, it deletes. A
-// list that says the same as the file is not written again.
-func WriteAccess(dir string, byToken map[string][]Folder) error {
+// seconds; an index whose folder is not in the list any more, it deletes.
+// So kept stays in it, folders nobody searches now and may again (kp share
+// off): under a name that is no SHA-256, which no token opens. A list that
+// says the same as the file is not written again.
+func WriteAccess(dir string, byToken map[string][]Folder, kept []Folder) error {
 	tokens := map[string]map[string]string{}
+	if len(kept) > 0 {
+		tokens["kept"] = map[string]string{}
+		for _, f := range kept { // by its ID: two people's folders may have one name
+			tokens["kept"][f.ID] = f.ID
+		}
+	}
 	for token, folders := range byToken {
 		sum := sha256.Sum256([]byte(token))
 		opens := map[string]string{}

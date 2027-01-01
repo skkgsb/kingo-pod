@@ -105,6 +105,7 @@ type App struct {
 	// ShareEvery is how long kp share keep waits between two looks at the
 	// document search; tests: less.
 	ShareEvery time.Duration
+	shareSaid  sync.Once // the list of kp share cannot be read (App.shared)
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
 	// Mac's Secure Enclave, through age-plugin-se (App.enclave).
 	Enclave keys.Enclave
