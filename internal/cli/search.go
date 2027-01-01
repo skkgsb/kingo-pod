@@ -111,8 +111,12 @@ func (a *App) searchOn(p *project.Project) bool {
 	return a.courseAgents(p).Search
 }
 
-// searchFolders are the folders p's agents search, when its search is on.
+// searchFolders are the folders p's agents search, when its search is on:
+// without a list, search.Default in the project.
 func searchFolders(p *project.Project) []search.Folder {
+	if len(p.SearchFolders) == 0 {
+		return search.Folders(p.Dir, []string{search.Default})
+	}
 	return search.Folders(p.Dir, p.SearchFolders)
 }
 
@@ -131,7 +135,7 @@ func (a *App) searchNames(folders []search.Folder) string {
 // begins with, so that the student sees where the documents go, and the
 // project gets a new token (project.SearchRound). With off in the last
 // project that searched, the search's container and what it noted go
-// (searchEnd).
+// (endIdleSearch).
 func (a *App) setSearch(ctx context.Context, l *project.List, p *project.Project, on bool) error {
 	had := a.searchOn(p)
 	folders := searchFolders(p)
@@ -153,34 +157,25 @@ func (a *App) setSearch(ctx context.Context, l *project.List, p *project.Project
 	if err != nil {
 		return err
 	}
-	idle := !anyoneSearches(list) && isDir(a.Places.SearchAccess()) // the search's container may be there, for nobody
-	last := idle && len(list) == 0                                  // and what the search noted goes too: nobody searches it again
+	noted := isDir(a.Places.SearchAccess())
+	if err := a.endIdleSearch(ctx, list); err != nil { // also what an earlier off could not do
+		fmt.Fprintf(a.Err, "! %v.\n", err)
+	}
 	switch {
 	case had && on:
 		fmt.Fprintf(a.Out, "The agents of %s search your documents already, in %s.\n", p.Name, a.searchNames(folders))
 	case !had && !on:
 		fmt.Fprintf(a.Out, "The agents of %s search no documents%s. Nothing changed.\n", p.Name, here(p))
 		a.saySearchAt(p)
-		if idle { // what an earlier off could not do
-			if err := a.searchEnd(ctx); err != nil {
-				fmt.Fprintf(a.Err, "! kingo-pod could not delete what the search noted of your documents earlier: %v.\n", err)
-			}
-		}
 	case on:
 		a.saySearchOn(p, true)
 	default:
 		note := searchLater
-		if last {
-			note = "No project searches documents now, so kingo-pod deleted the search's container and what it noted of them."
-			if err := a.searchEnd(ctx); err != nil {
-				note = fmt.Sprintf("kingo-pod could not delete what the search noted of them: %v. To try again: kp projects search off", err)
-			}
-		} else if idle {
-			if err := a.searchEnd(ctx); err != nil {
-				fmt.Fprintf(a.Err, "! kingo-pod could not stop the document search: %v.\n", err)
-			}
-		} else if len(list) == 0 {
+		if len(list) == 0 { // and nobody searches them again
 			note = ""
+			if noted && !isDir(a.Places.SearchAccess()) {
+				note = "No project searches documents now, so kingo-pod deleted the search's container and what it noted of them."
+			}
 		}
 		fmt.Fprintln(a.Out, strings.TrimSpace(fmt.Sprintf("✓ The agents of %s search no documents%s any more. Your documents stay as they are. %s", p.Name, here(p), note)))
 		a.saySearchAt(p)
@@ -272,12 +267,17 @@ func (a *App) searchRests(ctx context.Context) bool {
 // syncSearch brings kingo-pod's list for the document search in line with
 // the projects and with kp share, after a change that may have taken a
 // search away without kp projects search off: its token leaves the list,
-// and with nobody left who searches, the search ends (searchEnd).
+// and with nobody left who searches, the search ends (endIdleSearch).
 func (a *App) syncSearch(ctx context.Context) error {
 	list, err := a.writeSearchList(false)
 	if err != nil {
 		return fmt.Errorf("kingo-pod could not write its list for the document search: %w", err)
 	}
+	return a.endIdleSearch(ctx, list)
+}
+
+// endIdleSearch ends the search (searchEnd) when nobody on list searches.
+func (a *App) endIdleSearch(ctx context.Context, list []search.Row) error {
 	if anyoneSearches(list) || !isDir(a.Places.SearchAccess()) {
 		return nil
 	}
@@ -312,13 +312,15 @@ func (a *App) inCloud(dir string) bool {
 	return a.GOOS == "darwin" && folder.Cloud(dir, a.Places.Home) != ""
 }
 
-// searchReal is search.Real for the folder f of p, and refuses a cloud
-// folder on a Mac.
+// searchReal is search.Real for the folder f of p (nil: of a person), and
+// refuses a cloud folder on a Mac.
 func (a *App) searchReal(p *project.Project, f search.Folder, make bool) error {
-	if a.inCloud(f.Dir) {
+	switch {
+	case a.inCloud(f.Dir):
 		return errCloud
-	}
-	if f.Inside() {
+	case p == nil:
+		return search.Real("", f, false)
+	case f.Inside():
 		if err := a.ownFolder(p.Dir); err != nil {
 			return err
 		}
@@ -357,14 +359,6 @@ func (a *App) searchLeftOut(p *project.Project, f search.Folder, why string) str
 	return fmt.Sprintf("! The search of %s leaves out %s: %s. %s", p.Name, a.short(f.Dir), why, todo)
 }
 
-// holdsProject is the error for the folder dir when it holds the project p.
-func (a *App) holdsProject(dir string, p *project.Project) error {
-	if rel, in := folder.Inside(p.Dir, dir); in && rel != "" {
-		return fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(dir), p.Name)
-	}
-	return nil
-}
-
 // searchFolder is the folder want, as the student typed it, for the
 // search of p: it must be there and pass the rules of a folder an agent
 // reads (folder.CheckRead), and may not hold the project. What the rules
@@ -376,20 +370,19 @@ func (a *App) searchFolder(l *project.List, p *project.Project, want string) (se
 	if err != nil {
 		return search.Folder{}, err
 	}
-	dir := res.Dir
-	if a.inCloud(dir) {
+	if a.inCloud(res.Dir) {
 		to := "a folder outside the cloud, then add that one"
 		if !a.inCloud(p.Dir) {
 			to = a.short(filepath.Join(p.Dir, search.Default)) + ", or to another folder outside the cloud"
 		}
-		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w. Copy the documents to %s", a.short(dir), errCloud, to)
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w. Copy the documents to %s", a.short(res.Dir), errCloud, to)
 	}
-	if err := a.holdsProject(dir, p); err != nil {
-		return search.Folder{}, err
+	if rel, in := folder.Inside(p.Dir, res.Dir); in && rel != "" {
+		return search.Folder{}, fmt.Errorf("%s holds the project %s. Choose a folder in it or beside it", a.short(res.Dir), p.Name)
 	}
-	kept, err := search.Keep(p.Dir, dir)
+	kept, err := search.Keep(p.Dir, res.Dir)
 	if err != nil {
-		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(dir), err)
+		return search.Folder{}, fmt.Errorf("the agents cannot search %s: %w", a.short(res.Dir), err)
 	}
 	f := search.Folders(p.Dir, []string{kept})[0]
 	if err := search.Real(p.Dir, f, false); err != nil {
@@ -559,60 +552,37 @@ func (a *App) searchMenu(ctx context.Context, l *project.List, p *project.Projec
 	return a.removeSearchFolder(l, p, picked)
 }
 
-// searchToken is a project whose agents search, or a person on the list of
-// kp share, with the token and the folders: a row of kingo-pod's list of
-// who may search what.
-type searchToken struct {
-	project string // its ID; "" for a person
-	// token opens the folders; "" opens nothing: a person's, while the
-	// search is not shared (kp share off). The search then keeps what it
-	// noted of the folders, for kp share on.
-	token   string
-	folders []search.Folder
-}
-
 // anyoneSearches reports whether a row of list opens folders.
-func anyoneSearches(list []searchToken) bool {
-	return slices.ContainsFunc(list, func(t searchToken) bool { return t.token != "" })
+func anyoneSearches(list []search.Row) bool {
+	return slices.ContainsFunc(list, func(r search.Row) bool { return r.Token != "" })
 }
 
 // searchTokens are the projects of l whose agents search, and the people
 // on the list of kp share. A folder that cannot be mounted now stays with
 // its token: the search keeps its index, and tells the agent that it
 // cannot be opened.
-func (a *App) searchTokens(l *project.List) ([]searchToken, error) {
+func (a *App) searchTokens(l *project.List) (out []search.Row, err error) {
 	shared := a.shared()
-	var out []searchToken
 	if shared.Broken { // it does not say whose folders they are: the search keeps what it noted of all
-		out = append(out, searchToken{folders: search.Listed(a.Places.SearchAccess())})
+		out = append(out, search.Row{Folders: search.Listed(a.Places.SearchAccess())})
 	}
-	var secret []byte
-	add := func(id string, token func() string, folders []search.Folder) (err error) {
-		if secret == nil {
-			if secret, err = search.Secret(a.Places.SearchSecret()); err != nil {
-				return err
-			}
-		}
-		out = append(out, searchToken{id, token(), folders})
-		return nil
+	projects := slices.DeleteFunc(slices.Clone(l.Projects), func(p project.Project) bool { return !a.searchOn(&p) || !project.ValidID(p.ID) })
+	if len(projects)+len(shared.People) == 0 {
+		return out, nil // no secret where nobody searches
 	}
-	for i := range l.Projects {
-		p := &l.Projects[i]
-		if !a.searchOn(p) || !project.ValidID(p.ID) {
-			continue
-		}
-		if err := add(p.ID, func() string { return search.Token(secret, p.ID, p.SearchRound) }, searchFolders(p)); err != nil {
-			return nil, err
-		}
+	secret, err := search.Secret(a.Places.SearchSecret())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range projects {
+		out = append(out, search.Row{Project: p.ID, Token: search.Token(secret, p.ID, p.SearchRound), Folders: searchFolders(&p)})
 	}
 	for _, who := range shared.People {
-		token := func() string { return "" }
+		r := search.Row{Folders: search.Folders("", who.Folders)}
 		if shared.On {
-			token = func() string { return search.PersonToken(secret, who.ID) }
+			r.Token = search.PersonToken(secret, who.ID)
 		}
-		if err := add("", token, search.Folders("", who.Folders)); err != nil {
-			return nil, err
-		}
+		out = append(out, r)
 	}
 	return out, nil
 }
@@ -623,43 +593,27 @@ type searchLeft struct {
 	err error
 }
 
-// searchMounts are the folders that the search's container mounts: of
-// every project of l whose agents search, and of the people the search is
-// shared with, each folder once that can be mounted now (search.Real), by
-// its ID. A folder of the project starting (an ID; "": none, kp share) is
-// made when it is missing in the project, and left names its folders that
-// cannot be mounted, with why; for kp share, those of the people.
-func (a *App) searchMounts(l *project.List, starting string) (mounts []apps.SearchFolder, left []searchLeft) {
+// searchMounts are the folders that the search's container mounts: those
+// that a row of list opens (searchTokens, of the projects l), each once that
+// can be mounted now (search.Real), by its ID. A folder of the project
+// starting (an ID; "": none, kp share) is made when it is missing in the
+// project, and left names its folders that cannot be mounted, with why.
+func (a *App) searchMounts(l *project.List, list []search.Row, starting string) (mounts []apps.SearchFolder, left []searchLeft) {
 	write := a.agentsWrite(l)
-	add := func(f search.Folder) {
-		if !slices.ContainsFunc(mounts, func(m apps.SearchFolder) bool { return m.ID == f.ID }) {
-			m := apps.SearchFolder{Dir: f.Dir, ID: f.ID}
-			if m.Root, m.Path = writtenAbove(write, f.Dir); m.Root == "" {
-				m.Is = folder.Number(f.Dir)
+	for _, r := range list {
+		starts := r.Project != "" && r.Project == starting
+		for _, f := range r.Folders {
+			if r.Token == "" || slices.ContainsFunc(mounts, func(m apps.SearchFolder) bool { return m.ID == f.ID }) {
+				continue
 			}
-			mounts = append(mounts, m)
-		}
-	}
-	for _, f := range foldersOf(a.shared().Now()) {
-		if err := search.Real("", f, false); err == nil {
-			add(f)
-		} else if starting == "" {
-			left = append(left, searchLeft{f, err})
-		}
-	}
-	for i := range l.Projects {
-		p := &l.Projects[i]
-		if !a.searchOn(p) || !project.ValidID(p.ID) {
-			continue
-		}
-		for _, f := range searchFolders(p) {
-			if err := a.searchReal(p, f, p.ID == starting); err != nil {
-				if p.ID == starting {
+			if err := a.searchReal(l.ByID(r.Project), f, starts); err != nil {
+				if starts {
 					left = append(left, searchLeft{f, err})
 				}
 				continue
 			}
-			add(f)
+			root, rel := writtenAbove(write, f.Dir)
+			mounts = append(mounts, apps.SearchFolder{Dir: f.Dir, ID: f.ID, Root: root, Path: rel, Is: folder.Number(f.Dir)})
 		}
 	}
 	slices.SortFunc(mounts, func(x, y apps.SearchFolder) int { return cmp.Compare(x.ID, y.ID) })
@@ -687,14 +641,14 @@ func writtenAbove(write []string, dir string) (root, rel string) {
 // start of the search: under the lock of the list of projects, read from
 // the disk, so that two kingo-pods that change projects at once leave the
 // list of the later one. The search reads it within seconds, also while
-// it runs. It returns the projects whose agents search.
+// it runs.
 //
 // Only a list that is there is written anew, unless open says to write
 // it in any case: it is not there on a laptop where no project ever
 // searched, and from the start of the search's container until
 // kingo-pod has looked at the folders it got (apps.SearchUp), which
 // alone opens it.
-func (a *App) writeSearchList(open bool) ([]searchToken, error) {
+func (a *App) writeSearchList(open bool) ([]search.Row, error) {
 	unlock, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
 		return nil, err
@@ -708,15 +662,7 @@ func (a *App) writeSearchList(open bool) ([]searchToken, error) {
 	if err != nil || !open && !search.IsOpen(a.Places.SearchAccess()) {
 		return list, err
 	}
-	byToken, kept := map[string][]search.Folder{}, []search.Folder(nil)
-	for _, t := range list {
-		if t.token == "" {
-			kept = append(kept, t.folders...)
-		} else {
-			byToken[t.token] = t.folders
-		}
-	}
-	return list, search.WriteAccess(a.Places.SearchAccess(), byToken, kept)
+	return list, search.WriteAccess(a.Places.SearchAccess(), list)
 }
 
 // searchDoor is kingo-pod's list for the document search at the start of
@@ -748,7 +694,7 @@ func (d searchDoor) Folders() ([]apps.SearchFolder, error) {
 	if !anyoneSearches(list) {
 		return nil, errors.New("no project searches documents any more")
 	}
-	mounts, _ := d.a.searchMounts(l, d.starting)
+	mounts, _ := d.a.searchMounts(l, list, d.starting)
 	return mounts, nil
 }
 
@@ -776,7 +722,7 @@ func (d searchDoor) Open() error {
 func (d searchDoor) Left(ids []string) []string {
 	if d.starting == "" {
 		var out []string
-		for _, f := range foldersOf(d.a.shared().Now()) {
+		for _, f := range foldersOf(d.a.shared().Now()...) {
 			if slices.Contains(ids, f.ID) {
 				out = append(out, fmt.Sprintf("! The search leaves out %s: Podman, where it runs, may not open it", d.a.short(f.Dir)))
 			}
@@ -857,12 +803,12 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 		return d
 	}
 	list, err := a.writeSearchList(false)
-	i := slices.IndexFunc(list, func(t searchToken) bool { return t.project == p.ID })
+	i := slices.IndexFunc(list, func(r search.Row) bool { return r.Project == p.ID })
 	var left []searchLeft
 	if err == nil && i >= 0 {
 		var l *project.List
 		if l, err = a.loadProjects(); err == nil {
-			_, left = a.searchMounts(l, p.ID)
+			_, left = a.searchMounts(l, list, p.ID)
 		}
 	}
 	switch {
@@ -872,7 +818,7 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 	case i < 0: // another kingo-pod turned it off just now
 		return nil
 	}
-	d.token = list[i].token
+	d.token = list[i].Token
 	for _, left := range left {
 		fmt.Fprintln(a.Err, a.searchLeftOut(p, left.f, strings.TrimPrefix(left.err.Error(), "it ")))
 	}

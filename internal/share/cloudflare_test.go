@@ -24,7 +24,7 @@ func TestCheckKey(t *testing.T) {
 		switch {
 		case r.Method != http.MethodGet:
 			w.WriteHeader(change)
-			io.WriteString(w, `{"errors":[{"message":"Authentication error"}],"result":null}`)
+			io.WriteString(w, `{"errors":[{"message":"Authentication\u0007\nerror."}],"result":null}`)
 		case zones != 200:
 			w.WriteHeader(zones)
 			fmt.Fprintf(w, `{"errors":[{"message":"error %d"}],"result":null}`, zones)

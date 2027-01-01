@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,11 +37,7 @@ func sharingLaptop(t *testing.T) (s searchLaptop, f *fakePodman, papers, rules s
 		return []byte("no\n"), nil
 	}
 	papers, rules = filepath.Join(l.places.Home, "papers"), filepath.Join(l.places.Home, "rules")
-	for _, dir := range []string{papers, rules} {
-		if err := os.Mkdir(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mkdirs(t, papers, rules)
 	return searchLaptop{l, t}, f, papers, rules
 }
 
@@ -54,11 +51,51 @@ func keyIn(out string) string {
 // kept are the folders whose indexes the search keeps, for nobody now.
 func (s searchLaptop) kept() []string { return slices.Sorted(maps.Values(s.access()["kept"])) }
 
+// often is how often kp share keep looks in most tests.
+const often = 20 * time.Millisecond
+
+// keep runs kp share keep as the service does, with a look every so often,
+// and gives the func that waits for its end.
+func (s searchLaptop) keep(every time.Duration) (wait func() int) {
+	a, _ := s.app()
+	a.ShareEvery = every
+	done := make(chan int, 1)
+	go func() { done <- a.Run([]string{"share", "keep"}) }()
+	return func() int {
+		s.t.Helper()
+		select {
+		case code := <-done:
+			return code
+		case <-time.After(20 * time.Second):
+			s.t.Fatal("kp share keep did not end")
+			return 0
+		}
+	}
+}
+
+// until waits for ok, which the service brings about.
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%s did not come", what)
+		}
+	}
+}
+
+// systemctlStop is how systemd ends the service.
+func systemctlStop(t *testing.T) {
+	t.Helper()
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ran counts the commands of the system that began with words.
 func (l *laptop) ran(words ...string) int {
 	n := 0
 	for _, c := range l.commands {
-		if len(c) >= len(words) && slices.Equal(c[:len(words)], words) {
+		if begins(c, words) {
 			n++
 		}
 	}
@@ -184,8 +221,9 @@ func TestSearchShared(t *testing.T) {
 	// the last person: the sharing ends by itself, and what the search
 	// noted goes
 	s.run("", "share", "remove", "park")
+	networks := f.called("network", "rm", apps.SearchContainer)
 	if r := s.run("", "share", "remove", "kim"); r.code != 0 || !strings.Contains(r.out, "Nobody is on your list now, so kingo-pod stopped sharing the search.") ||
-		exists(unit) || s.access() != nil || f.called("volume", "rm", apps.SearchContainer) != 1 {
+		exists(unit) || s.access() != nil || f.called("volume", "rm", apps.SearchContainer) != 1 || f.called("network", "rm", apps.SearchContainer) != networks+1 {
 		t.Errorf("the last one: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -223,6 +261,11 @@ func TestSearchSharedBesideAProject(t *testing.T) {
 	if r := s.run("", "share", "off"); r.code != 0 || s.opens(kim) != nil || s.opens(s.token()) == nil || f.called("stop", "-t", "10", apps.SearchContainer) != stopped {
 		t.Errorf("share off: %d %q %q", r.code, r.out, r.err)
 	}
+	// the next start of the agent leaves their folders out
+	if r := s.run("", "kpc", dir); r.code != 0 || len(mounts(f)) != 1 || s.opens(s.token()) == nil {
+		t.Errorf("kpc while it is off: %d %q, mounted %v", r.code, r.err, mounts(f))
+	}
+	stopped = f.called("stop", "-t", "10", apps.SearchContainer)
 	// the last one that searches stops it, and leaves what it noted for
 	// the people on the list
 	if r := s.run("", "projects", "search", "off", dir); r.code != 0 || !slices.Equal(s.kept(), []string{search.ID(papers)}) ||
@@ -255,13 +298,9 @@ func TestSearchSharedBesideAProject(t *testing.T) {
 func TestSearchSharedRefuses(t *testing.T) {
 	s, f, papers, _ := sharingLaptop(t)
 	dir := practice(t, s.laptop)
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mkdirs(t, filepath.Join(dir, ".git"))
 	// as an agent would, to reach another folder
-	if err := os.Symlink(papers, filepath.Join(dir, "documents")); err != nil {
-		t.Fatal(err)
-	}
+	link(t, papers, filepath.Join(dir, "documents"))
 	for _, c := range []struct{ name, folder, want string }{
 		{"min ji", "~/papers", "cannot be a person's name"},
 		{"kim", "~/nothing", "there is no folder"},
@@ -315,7 +354,7 @@ func TestSearchSharedFails(t *testing.T) {
 	unit := s.places.UserUnit(share.Service)
 	refuse := func(words ...string) {
 		s.refuses = func(c []string) error {
-			if len(c) >= len(words) && slices.Equal(c[:len(words)], words) {
+			if begins(c, words) {
 				return errors.New("exit status 1")
 			}
 			return nil
@@ -387,6 +426,24 @@ func TestSearchSharedFails(t *testing.T) {
 	}
 }
 
+// Another program holds the port of the search.
+func TestSearchSharedPortTaken(t *testing.T) {
+	s, f, _, _ := sharingLaptop(t)
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(apps.SearchPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.run("", "share", "add", "kim", "~/papers")
+	l.Close()
+	if r.code == 0 || f.runs(apps.SearchContainer) ||
+		!strings.Contains(r.err, "the search does not run yet: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute") {
+		t.Errorf("add: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := s.run("", "share", "on"); r.code != 0 || !f.runs(apps.SearchContainer) {
+		t.Errorf("on, with the port free: %d %q", r.code, r.err)
+	}
+}
+
 // A folder that is gone is named and left out; another folder that took
 // its place since, as when a cloud's program made its own anew, is mounted
 // at the next start.
@@ -409,20 +466,14 @@ func TestSearchSharedFolderGoes(t *testing.T) {
 	if err := os.Rename(rules, rules+"-old"); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{papers, rules} {
-		if err := os.Mkdir(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mkdirs(t, papers, rules)
 	if s.run("", "share", "on"); made() != 3 || len(mounts(f)) != 2 {
 		t.Errorf("both are there again: made %d times, mounted %v", made(), mounts(f))
 	}
 	if err := os.Rename(rules, rules+"-older"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(rules, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mkdirs(t, rules)
 	if s.run("", "share", "on"); made() != 4 {
 		t.Errorf("another folder in the place of one: made %d times", made())
 	}
@@ -433,18 +484,14 @@ func TestSearchSharedFolderBecomesALink(t *testing.T) {
 	s, f, papers, rules := sharingLaptop(t)
 	dir := practice(t, s.laptop)
 	shared := filepath.Join(dir, "shared")
-	if err := os.Mkdir(shared, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mkdirs(t, shared)
 	if r := s.run("", "share", "add", "kim", shared, rules); r.code != 0 || len(mounts(f)) != 2 {
 		t.Fatalf("add: %d %q", r.code, r.err)
 	}
 	if err := os.Remove(shared); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(papers, shared); err != nil {
-		t.Fatal(err)
-	}
+	link(t, papers, shared)
 	if r := s.run("", "share", "on"); r.code != 0 || !slices.Equal(mounts(f), []string{rules + ":/folders/" + search.ID(rules) + ":ro"}) {
 		t.Errorf("on: %d %q, mounted %v", r.code, r.err, mounts(f))
 	}
@@ -458,9 +505,7 @@ func TestSearchSharedKeeps(t *testing.T) {
 	program := s.places.Program()
 	put := func() {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		mkdirs(t, filepath.Dir(program))
 		if err := os.WriteFile(program+".new", nil, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -475,43 +520,20 @@ func TestSearchSharedKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	keep := func() (wait func() int) {
-		a, _ := s.app()
-		a.ShareEvery = 20 * time.Millisecond
-		done := make(chan int, 1)
-		go func() { done <- a.Run([]string{"share", "keep"}) }()
-		return func() int {
-			select {
-			case code := <-done:
-				return code
-			case <-time.After(20 * time.Second):
-				t.Fatal("kp share keep did not end")
-				return 0
-			}
-		}
-	}
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("%s did not come: mounted %v", what, mounts(f))
-			}
-		}
-	}
 	made := func() int { return f.called("run", "-d", "--name", apps.SearchContainer) }
 	// also past a start, which waits until the search answers
 	moreLooks := func() {
 		t.Helper()
 		looks := f.called("ps")
-		until("some more looks", func() bool { return f.called("ps") > looks+5 })
+		until(t, "some more looks", func() bool { return f.called("ps") > looks+5 })
 	}
 
-	ended := keep()
-	until("the search without the folder that is away", func() bool { return len(mounts(f)) == 1 && s.opens(kim) != nil })
+	ended := s.keep(often)
+	until(t, "the search without the folder that is away", func() bool { return len(mounts(f)) == 1 && s.opens(kim) != nil })
 	if err := os.Rename(away, rules); err != nil {
 		t.Fatal(err)
 	}
-	until("the search with the folder that is back", func() bool { return len(mounts(f)) == 2 && s.opens(kim) != nil })
+	until(t, "the search with the folder that is back", func() bool { return len(mounts(f)) == 2 && s.opens(kim) != nil })
 	moreLooks()
 	n := made()
 	moreLooks()
@@ -520,11 +542,11 @@ func TestSearchSharedKeeps(t *testing.T) {
 	}
 	// as a crash, or podman rm by hand
 	f.Run(t.Context(), nil, nil, nil, "rm", "-f", apps.SearchContainer)
-	until("the search after a crash", func() bool { return made() == n+1 && s.opens(kim) != nil })
+	until(t, "the search after a crash", func() bool { return made() == n+1 && s.opens(kim) != nil })
 	moreLooks()
 	// it runs, and its port is dead
 	f.onStop(apps.SearchContainer)
-	until("the search that did not answer", func() bool {
+	until(t, "the search that did not answer", func() bool {
 		return f.called("start", apps.SearchContainer) == 1 && s.opens(kim) != nil
 	})
 	put() // kp update
@@ -537,26 +559,70 @@ func TestSearchSharedKeeps(t *testing.T) {
 	if err := os.WriteFile(s.places.ShareFile(), []byte("on = maybe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ended = keep()
-	until("a list with nobody", func() bool { return s.opens(kim) == nil })
+	ended = s.keep(often)
+	until(t, "a list with nobody", func() bool { return s.opens(kim) == nil })
 	if err := os.WriteFile(s.places.ShareFile(), []byte(list), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	until("the search with the list that is back", func() bool { return s.opens(kim) != nil })
-	// systemctl stop
-	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
+	until(t, "the search with the list that is back", func() bool { return s.opens(kim) != nil })
+	systemctlStop(t)
 	if code := ended(); code != 0 || s.opens(kim) == nil {
 		t.Errorf("after systemd's stop: %d, the list: %v", code, s.access())
 	}
 
-	ended = keep()
+	ended = s.keep(often)
 	if r := s.run("", "share", "off"); r.code != 0 {
 		t.Errorf("off: %d %q", r.code, r.err)
 	}
 	if code := ended(); code != 0 || s.opens(kim) != nil || len(s.kept()) != 2 {
 		t.Errorf("after off: %d, the list: %v", code, s.access())
+	}
+}
+
+// Another folder took the place of one in a project, as when an agent
+// deleted it and made it again: the service gives the search that one.
+func TestSearchSharedKeepsAFolderInAProject(t *testing.T) {
+	s, f, _, _ := sharingLaptop(t)
+	shared := filepath.Join(practice(t, s.laptop), "shared")
+	mkdirs(t, shared)
+	s.run("", "share", "add", "kim", shared)
+	ended := s.keep(often)
+	if err := os.Rename(shared, shared+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	mkdirs(t, shared)
+	until(t, "the search with the new folder", func() bool {
+		return f.called("run", "-d", "--name", apps.SearchContainer) == 2 && f.runs(apps.SearchContainer)
+	})
+	systemctlStop(t)
+	if code := ended(); code != 0 {
+		t.Errorf("it ended with %d", code)
+	}
+}
+
+// A look that failed, as at a start of the computer while Podman does not
+// answer yet: the next one comes soon.
+func TestSearchSharedKeepsSoon(t *testing.T) {
+	s, f, _, _ := sharingLaptop(t)
+	s.run("", "share", "add", "kim", "~/papers")
+	f.Run(t.Context(), nil, nil, nil, "rm", "-f", apps.SearchContainer)
+	podman := func(err error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.psFails = err
+	}
+	podman(errors.New("exit status 125"))
+	looks, began := f.called("ps"), time.Now()
+	ended := s.keep(8 * time.Second)
+	until(t, "a look that fails", func() bool { return f.called("ps") > looks })
+	podman(nil)
+	until(t, "the search", func() bool { return f.runs(apps.SearchContainer) })
+	if took := time.Since(began); took > 4*time.Second {
+		t.Errorf("the next look came after %s", took)
+	}
+	systemctlStop(t)
+	if code := ended(); code != 0 {
+		t.Errorf("it ended with %d", code)
 	}
 }
 

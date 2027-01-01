@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -35,9 +36,6 @@ type Address struct {
 	// (test/share/run.sh): a made-up name gets none from Let's Encrypt.
 	Issuer string `toml:"issuer,omitempty"`
 }
-
-// AddressPort is the port of an https address.
-const AddressPort = 443
 
 // URL is the address as a browser takes it, and kp projects search add.
 func (a Address) URL() string { return "https://" + a.Name }
@@ -101,9 +99,10 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	if err != nil {
 		return "", err
 	}
+	key, _ := os.ReadFile(filepath.Join(dir, cloudflareKey)) // none with an issuer of its own
 	cert := "internal"
 	if a.Issuer != cert {
-		if !HasKey(dir) {
+		if !cloudflareKeys.Match(key) {
 			return "", fmt.Errorf("the API token of Cloudflare for it is gone. Type it again: kp share address %s", name)
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
@@ -114,12 +113,9 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	}
 	file := filepath.Join(dir, caddyFile)
 	text := fmt.Sprintf(caddyText, name, cert, only, port)
-	if was, err := os.ReadFile(file); err != nil || string(was) != text {
-		if err := fsx.WriteFile(file, []byte(text), 0o600, 0o700); err != nil {
-			return "", err
-		}
+	if err := fsx.WriteChanged(file, []byte(text), 0o600, 0o700); err != nil {
+		return "", err
 	}
-	key, _ := os.ReadFile(filepath.Join(dir, cloudflareKey)) // none with an issuer of its own
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(text+string(key)))), nil
 }
 
@@ -166,7 +162,7 @@ func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (Certificat
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return Certificate{}, withoutURL(err)
+		return Certificate{}, errors.Unwrap(err) // without the address
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {

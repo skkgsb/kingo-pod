@@ -29,9 +29,12 @@ func home(t *testing.T) string {
 // name that is taken gets a number; the ID is of the place, so two
 // projects with the same folder share an index.
 func TestFolders(t *testing.T) {
-	got := Folders("/home/a/thesis", nil)
+	if got := Folders("", nil); got != nil {
+		t.Errorf("no folders: %+v", got)
+	}
+	got := Folders("/home/a/thesis", []string{Default})
 	if len(got) != 1 || got[0].Kept != "documents" || got[0].Dir != "/home/a/thesis/documents" || got[0].Name != "documents" || !got[0].Inside() {
-		t.Errorf("without a list: %+v", got)
+		t.Errorf("one in the project: %+v", got)
 	}
 	got = Folders("/home/a/thesis", []string{"papers/2026", "/home/a/OneDrive/Chair", "/home/a/old/Chair", "/home/b/Chair"})
 	var names []string
@@ -49,7 +52,7 @@ func TestFolders(t *testing.T) {
 		t.Errorf("the same folder in two projects: %s and %s; another folder: %s", other[0].ID, got[1].ID, got[2].ID)
 	}
 	// a folder that one project has in it and another names from outside
-	if in, out := Folders("/home/a/thesis", nil)[0], Folders("/home/a/admin", []string{"/home/a/thesis/documents"})[0]; in.ID != out.ID {
+	if in, out := Folders("/home/a/thesis", []string{Default})[0], Folders("/home/a/admin", []string{"/home/a/thesis/documents"})[0]; in.ID != out.ID {
 		t.Errorf("in one project, outside for another: %s and %s", in.ID, out.ID)
 	}
 }
@@ -155,7 +158,7 @@ func TestReal(t *testing.T) {
 	if err := Real(project, out(filepath.Join(h, "a:b")), false); err == nil || !strings.Contains(err.Error(), "colon") {
 		t.Errorf("a colon: %v", err)
 	}
-	if err := Real(filepath.Join(h, "no-project"), Folders(filepath.Join(h, "no-project"), nil)[0], true); !errors.Is(err, ErrGone) {
+	if err := Real(filepath.Join(h, "no-project"), Folders(filepath.Join(h, "no-project"), []string{Default})[0], true); !errors.Is(err, ErrGone) {
 		t.Errorf("a project whose folder is gone: %v", err)
 	}
 }
@@ -200,7 +203,7 @@ func TestSecretAndToken(t *testing.T) {
 func TestWriteAccess(t *testing.T) {
 	dir := filepath.Join(home(t), "state", "search", "access")
 	thesis := Folders("/home/a/thesis", []string{"documents", "/home/a/OneDrive/Chair"})
-	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}, nil); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "access.json"))
@@ -221,7 +224,7 @@ func TestWriteAccess(t *testing.T) {
 	// the same list again: the file stays the one it is, so the search
 	// does not read it again
 	before, _ := os.Stat(filepath.Join(dir, "access.json"))
-	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis, "token-of-admin": nil}, nil); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.Stat(filepath.Join(dir, "access.json")); !os.SameFile(before, after) {
@@ -229,7 +232,7 @@ func TestWriteAccess(t *testing.T) {
 	}
 	// folders that nobody searches now: the search keeps what it noted of
 	// them, and no token opens them
-	if err := WriteAccess(dir, map[string][]Folder{"token-of-thesis": thesis[:1]}, thesis); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis[:1]}, {Folders: thesis}}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(filepath.Join(dir, "access.json"))
@@ -244,7 +247,7 @@ func TestWriteAccess(t *testing.T) {
 		t.Errorf("the folders listed: %+v", ids)
 	}
 	// nobody: the search then deletes every index
-	if err := WriteAccess(dir, nil, nil); err != nil {
+	if err := WriteAccess(dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "access.json")); !strings.Contains(string(data), `"tokens": {}`) {

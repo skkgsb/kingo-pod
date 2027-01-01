@@ -4,6 +4,11 @@
 # test/apps/podman-setup.sh ran before it (job "share" in kingo2.yml).
 # Never run it on a computer that you use: it stops all of the user's
 # programs in the middle.
+#
+# It runs in a network of its own, and so does the user's systemd, which
+# starts the service: a network without a way out, in which no program holds a
+# port. On more and more of GitHub's machines, a proxy of GitHub's holds port
+# 443 (egress-outbound-proxy.service, seen from 1 Jan 2027 on).
 set -euo pipefail
 [ "${CI:-}" = true ] || {
 	echo "only for the CI: it stops all of the user's programs" >&2
@@ -11,13 +16,36 @@ set -euo pipefail
 }
 cd "$(dirname "$0")/../.."
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+kp=~/.local/bin/kp
+mine=10.77.0.2 # this computer's address in that network
+# pinned <variable> <file>: the image that kp takes
+pinned() {
+	tr -d '\n' <"internal/apps/$2" | sed -n 's/.*'"$1"' = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p'
+}
+if [ "${1:-}" != inside ]; then
+	mkdir -p ~/.local/bin
+	go build -o $kp ./cmd/kp
+	podman pull -q "$(pinned searchImage search.go)"
+	sudo ip netns add kp
+	sudo ip -n kp link set lo up
+	sudo ip -n kp link add card type dummy # as a network card with its cable in
+	sudo ip -n kp address add $mine/24 dev card
+	sudo ip -n kp link set card up
+	sudo ip -n kp route add default via 10.77.0.1
+	sudo mkdir -p /etc/systemd/system/user@.service.d
+	printf '[Service]\nNetworkNamespacePath=/run/netns/kp\nPrivateMounts=no\n' | sudo tee /etc/systemd/system/user@.service.d/network.conf
+	sudo systemctl daemon-reload
+	sudo systemctl restart "user@$(id -u)"
+	exec sudo nsenter --net=/run/netns/kp sudo -u "$(id -un)" env CI=true HOME="$HOME" PATH="$PATH" "$PWD/test/share/run.sh" inside
+fi
 name=kingo-pod-document-search
 web=kingo-pod-address
+service=kingo-pod.service
 mcp=http://127.0.0.1:3301/mcp
 fail() {
 	echo "FAIL: $*" >&2
-	systemctl --user status $name.service --no-pager || true
-	journalctl --user -u $name.service --no-pager | tail -40 || true
+	systemctl --user status $service --no-pager || true
+	journalctl --user -u $service --no-pager | tail -40 || true
 	podman ps -a || true
 	podman logs --tail 30 $name || true
 	podman logs --tail 30 $web || true
@@ -51,9 +79,7 @@ says() {
 step() { echo "== $* ($(date +%T))"; }
 
 step "kp share add"
-mkdir -p ~/.local/bin ~/papers ~/rules
-go build -o ~/.local/bin/kp ./cmd/kp
-kp=~/.local/bin/kp
+mkdir -p ~/papers ~/rules
 printf '# The colloquium\n\nThe colloquium on tidal mills is on 14 March in room B 204. KINGO-TIDAL-MILLS\n' >~/papers/colloquium.md
 printf '# The house rules\n\nThe key of the bicycle cellar hangs behind the blue door. KINGO-BICYCLE-CELLAR\n' >~/rules/cellar.md
 # as on a computer without kp: somebody is logged in, and nothing lingers
@@ -81,7 +107,6 @@ $kp share
 # A stand-in for Cloudflare answers what kp asks about the token.
 step "an address for other computers"
 at=search.example.org
-mine=$(hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.')
 token=abcdefghijklmnopqrstuvwxyz0123456789_-AB # looks like one of Cloudflare's, and is none
 cat >/tmp/cloudflare.py <<EOF
 import http.server, json
@@ -90,7 +115,7 @@ class Cloudflare(http.server.BaseHTTPRequestHandler):
         if self.headers["Authorization"] != "Bearer $token":
             self.say(403, {"errors": [{"code": 9109, "message": "Invalid access token"}]})
         else:
-            self.say(200, {"result": [{"id": "z1"}] if self.path == "/zones?name=example.org" else []})
+            self.say(200, {"result": [{"id": "z1"}] if self.path == "/api.cloudflare.com/client/v4/zones?name=example.org" else []})
     def do_DELETE(self):
         self.say(404, {"errors": [{"code": 81044, "message": "Record does not exist."}]})
     def say(self, status, what):
@@ -100,31 +125,22 @@ class Cloudflare(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", 18443), Cloudflare).serve_forever()
 EOF
 python3 /tmp/cloudflare.py 2>/dev/null &
-export KINGO_CLOUDFLARE_URL=http://127.0.0.1:18443
-address() { $kp share address $at "$@" 2>&1 | tee /tmp/address; }
+address() { KINGO_PROVIDER_URL=http://127.0.0.1:18443 $kp share address $at "$@" 2>&1 | tee /tmp/address; }
 # only root may open port 443 at first: kp says the line that changes it
 if echo $token | address; then fail "an address without port 443"; fi
 line=$(sed -n 's/^  \(echo .*sysctl --system\)$/\1/p' /tmp/address)
 [ -n "$line" ] || fail "kp does not say how to open port 443"
 eval "$line" >/dev/null
-# On some machines with Ubuntu 24.04, a proxy of GitHub's holds the port
-# (egress-outbound-proxy.service at 127.0.0.2, seen 1 Jan 2027). There kp has
-# to refuse, and the other machines test the address; with 26.04 none has it.
-with_address=yes
-if sudo ss -ltnpH 'sport = :443' | tee /tmp/443 | grep .; then
-	with_address=
-	grep -q outbound-proxy /tmp/443 && grep -q 'VERSION_ID="24.04"' /etc/os-release || fail "another program holds port 443 on this machine"
-	echo "::warning::GitHub's own proxy holds port 443 on this machine: the steps with the address are left out"
-	if echo $token | address; then fail "an address at a port that another program holds"; fi
-	grep -q "needs port 443, which another program on this computer holds" /tmp/address || fail "kp does not say that port 443 is taken"
-	! grep -q '^\[address\]' ~/.config/kingo-pod/share.toml || fail "kp kept an address that it refused"
-fi
-
-if [ $with_address ]; then
+python3 -c 'import socket, time; s = socket.create_server(("127.0.0.2", 443)); time.sleep(99)' & # as another web server
+other=$!
+for _ in $(seq 50); do ss -ltnH 'sport = :443' | grep -q . && break; sleep 0.1; done
+if echo $token | address; then fail "an address at a port that another program holds"; fi
+grep -q "port 443, which an https address needs, is taken by another program" /tmp/address || fail "kp does not say that port 443 is taken"
+kill $other
 if echo "x$token" | address; then fail "an address with a token that Cloudflare refuses"; fi
 grep -q "does not open the DNS of $at (Cloudflare: Invalid access token)" /tmp/address || fail "kp does not say what Cloudflare said"
-image=$(tr -d '\n' <internal/apps/address.go | sed -n 's/.*addressImage = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p')
-podman run --rm --network none -v $web:/data "$image" sh -c '
+! grep -q '^\[address\]' ~/.config/kingo-pod/share.toml || fail "kp kept an address that it refused"
+podman run --rm --network none -v $web:/data "$(pinned addressImage address.go)" sh -c '
 	caddy reverse-proxy --from https://made.up:8443 --to 127.0.0.1:1 --internal-certs >/dev/null 2>&1 &
 	root=/data/caddy/pki/authorities/local/root.crt
 	for _ in $(seq 50); do [ -s $root ] && break; sleep 0.2; done
@@ -158,26 +174,23 @@ echo | address --from 192.0.2.0/24
 echo | address --from all
 [ "$(ask "$kim" x)" = 200 ] || fail "not every computer gets in"
 
-step "a crash of the web server"
-podman kill $web >/dev/null
-[ "$(ask "$kim" x)" = 000 ] || fail "the address answers without its web server"
-says "$kim" 200 90 || fail "the address did not come back after a crash"
-fi # with_address
+sudo systemctl stop somebody # from here on, nobody is logged in
+out=$SECONDS
 
 step "a crash"
-podman kill $name >/dev/null
+podman kill $name $web >/dev/null
+[ "$(ask "$kim" x)" = 000 ] || fail "something answers without the containers"
 finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 150 || fail "the search did not come back after a crash"
 
 step "a restart of the service leaves the container alone"
 before=$(podman inspect -f '{{.State.StartedAt}}' $name)
-systemctl --user restart $name.service
+systemctl --user restart $service
 sleep 5
 [ "$(podman inspect -f '{{.State.StartedAt}} {{.State.Running}}' $name)" = "$before true" ] || fail "the restart of the service ended the container"
 finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 30 || fail "no answer after the restart of the service"
 
 step "a logout"
-sudo systemctl stop somebody
-sleep 20 # logind ends the programs of a user without a login after 10 s
+while [ $((SECONDS - out)) -lt 20 ]; do sleep 1; done # logind ends the programs of a user without a login after 10 s
 [ "$(ask "$kim" x)" = 200 ] || fail "the search ended with the login"
 
 step "all of the user's programs end, and nobody logs in"
@@ -185,20 +198,17 @@ sudo systemctl stop "user@$(id -u)"
 [ "$(ask "$kim" x)" = 000 ] || fail "the search runs on"
 sudo systemctl start "user@$(id -u)" # what lingering does when the computer starts
 finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 240 || fail "the search did not come back"
+journalctl --user -u $service -t kp --no-pager | tail -4 # what the first looks found
 
 step "kp down leaves it, kp down --all stops it"
 $kp down | tee /tmp/down
 grep -q "goes on running, because you share it with kim" /tmp/down || fail "kp down says nothing of kim"
 [ "$(ask "$kim" x)" = 200 ] || fail "kp down stopped the search"
 $kp down --all
-sleep 70 # more than one look of the service
-[ "$(ask "$kim" x)" = 000 ] || fail "the service started it again after kp down --all"
-if [ $with_address ]; then # which starts the search and the service too
-	echo | address || fail "no address after kp down --all"
-	systemctl --user is-active --quiet $name.service || fail "the service does not run after kp share address"
-else
-	$kp share on
-fi
+! systemctl --user is-active --quiet $service || fail "the service runs on after kp down --all, and starts it again"
+[ "$(ask "$kim" x)" = 000 ] || fail "the search runs on after kp down --all"
+echo | address || fail "no address after kp down --all" # it starts the search and the service too
+systemctl --user is-active --quiet $service || fail "the service does not run after kp share address"
 finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 60 || fail "no answer after kp down --all"
 
 step "a second person, and kim goes"
@@ -213,14 +223,13 @@ says "$park" 200 60 || fail "park is shut out too"
 step "kp share off, and on again: nothing is read anew"
 $kp share off
 [ "$(ask "$park" x)" = 000 ] || fail "the search runs on after kp share off"
-[ ! -e ~/.config/systemd/user/$name.service ] || fail "the service stays"
-! systemctl --user is-active --quiet $name.service || fail "the service runs on"
+[ ! -e ~/.config/systemd/user/$service ] || fail "the service stays"
+! systemctl --user is-active --quiet $service || fail "the service runs on"
 chmod 000 ~/rules # what the search noted must do
 $kp share on
 finds "$park" "Where is the key of the bicycle cellar?" KINGO-BICYCLE-CELLAR 60 || fail "kp share off lost what the search had read"
 chmod 755 ~/rules
 
-if [ $with_address ]; then
 step "the address goes, the search stays"
 $kp share address off | tee /tmp/off
 grep -q "sudo rm /etc/sysctl.d/90-kingo-pod.conf && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024" /tmp/off || fail "kp does not say how to close the ports again"
@@ -230,12 +239,11 @@ grep -q "sudo rm /etc/sysctl.d/90-kingo-pod.conf && sudo sysctl net.ipv4.ip_unpr
 [ ! -e ~/.config/kingo-pod/share-address ] || fail "the key for the DNS stays"
 mcp=http://127.0.0.1:3301/mcp
 [ "$(ask "$park" x)" = 200 ] || fail "the search went with its address"
-fi # with_address
 
 step "nobody is left"
 $kp share remove park
 [ "$(ask "$park" x)" = 000 ] || fail "the search runs on for nobody"
 [ -z "$(podman ps -aq --filter name=$name)" ] || fail "the container stays"
 ! podman volume exists $name || fail "what the search noted stays"
-[ ! -e ~/.config/systemd/user/$name.service ] || fail "the service stays"
+[ ! -e ~/.config/systemd/user/$service ] || fail "the service stays"
 echo "PASS"

@@ -31,6 +31,14 @@ func WriteFile(path string, data []byte, perm, dirPerm os.FileMode) error {
 	return Write(path, bytes.NewReader(data), perm, dirPerm)
 }
 
+// WriteChanged is WriteFile for data that differs from the file there.
+func WriteChanged(path string, data []byte, perm, dirPerm os.FileMode) error {
+	if was, err := os.ReadFile(path); err == nil && bytes.Equal(was, data) {
+		return nil
+	}
+	return WriteFile(path, data, perm, dirPerm)
+}
+
 // Write is WriteFile for what r gives, without holding it all in memory (a
 // program of 100 MB). If reading r fails, path stays as it was.
 func Write(path string, r io.Reader, perm, dirPerm os.FileMode) error {

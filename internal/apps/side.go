@@ -68,7 +68,7 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 			return err
 		}
 	}
-	return m.sideWait(ctx, s, is)
+	return m.sideWait(ctx, s)
 }
 
 // sideIs is how a side container stands against how it should be made.
@@ -99,7 +99,8 @@ func (m *Manager) sideLook(ctx context.Context, s side, run, command []string) (
 
 // sideClear gets the image for a side container that is made anew
 // (sideLook), and only then takes the one of before away: without the
-// image, that one runs on. After it, no container of the name runs.
+// image, that one runs on. After it, no container of the name runs, and
+// the image of that one is gone when nothing needs it any more (part U).
 func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 	if is.there && !is.replaced {
 		return nil
@@ -108,8 +109,10 @@ func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 		return err
 	}
 	if is.replaced {
-		_, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name)
-		return err
+		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name); err != nil {
+			return err
+		}
+		m.pruneOld(ctx)
 	}
 	return nil
 }
@@ -145,13 +148,10 @@ func (m *Manager) sideStart(ctx context.Context, s side, is sideIs) error {
 }
 
 // sideWait waits until a side container answers, for its wait at most.
-func (m *Manager) sideWait(ctx context.Context, s side, is sideIs) error {
+func (m *Manager) sideWait(ctx context.Context, s side) error {
 	wait := min(m.Wait, s.wait)
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, s.port, s.app.Health) }) {
 		return fmt.Errorf("%s did not answer within %s. See what it does with: podman logs %s", s.app.Label, wait, s.name)
-	}
-	if is.replaced {
-		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
 	}
 	return nil
 }
@@ -228,10 +228,11 @@ func (m *Manager) sideRuns(ctx context.Context, s side) (bool, error) {
 	return err == nil && k != nil && k.State == "running", err
 }
 
-// sideRemove deletes a side container, its network and the volumes named.
-// Its image goes with RemoveImages. While Podman's machine stands still
-// on a Mac, nothing can go: ErrMachineStopped.
-func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) error {
+// sideRemove deletes a side container and its network, and with data its
+// volume too: all of one name. Its image goes with RemoveImages. While
+// Podman's machine stands still on a Mac, nothing can go:
+// ErrMachineStopped.
+func (m *Manager) sideRemove(ctx context.Context, s side, data bool) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -254,18 +255,15 @@ func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) err
 			return err
 		}
 	}
-	if ok, err := exists(ctx, m.Podman, "network", s.name); err != nil {
-		return err
-	} else if ok {
-		if _, err := output(ctx, m.Podman, nil, "network", "rm", s.name); err != nil {
-			return err
-		}
+	rest := []string{"network"}
+	if data {
+		rest = append(rest, "volume")
 	}
-	for _, v := range volumes {
-		if ok, err := exists(ctx, m.Podman, "volume", v); err != nil {
+	for _, what := range rest {
+		if ok, err := exists(ctx, m.Podman, what, s.name); err != nil {
 			return err
 		} else if ok {
-			if _, err := output(ctx, m.Podman, nil, "volume", "rm", v); err != nil {
+			if _, err := output(ctx, m.Podman, nil, what, "rm", s.name); err != nil {
 				return err
 			}
 		}

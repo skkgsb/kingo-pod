@@ -118,14 +118,15 @@ func (e *OtherCourseError) Error() string {
 	return fmt.Sprintf("the apps of %s are running now. Only the apps of one course or project can run at a time", strings.Join(e.Courses, " and "))
 }
 
-// PortError: a port the course needs is taken by another program.
+// PortError: another program holds a port that App needs. What to type once
+// it is free says the command that wanted it.
 type PortError struct {
 	App  string
 	Port int
 }
 
 func (e *PortError) Error() string {
-	return fmt.Sprintf("port %d, which %s needs, is taken by another program on this laptop. Stop that program, then start the apps again", e.Port, e.App)
+	return fmt.Sprintf("port %d, which %s needs, is taken by another program on this computer. Stop that program first", e.Port, e.App)
 }
 
 // others are the other courses whose apps run now.

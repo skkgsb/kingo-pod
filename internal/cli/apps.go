@@ -872,12 +872,9 @@ func (a *App) startApps(ctx context.Context, p *project.Project, sides ...*sideS
 // saySideDown says why one of kingo-pod's own containers for the agents
 // (what: "LibreOffice", "the document search") did not start (err).
 func (a *App) saySideDown(what string, err error) {
-	var port *apps.PortError
 	switch {
 	case errors.Is(err, apps.ErrNoPodman):
 		fmt.Fprintf(a.Err, "! %s for the agents runs in Podman, which is not on this laptop. Get it with %s. The agent starts without %s.\n", upper(what), a.podmanHow(), what)
-	case errors.As(err, &port):
-		fmt.Fprintf(a.Err, "! Port %d, which %s for the agents needs, is taken by another program on this laptop. The agent starts without %s. Stop that program, then start the agent again.\n", port.Port, what, what)
 	default:
 		fmt.Fprintf(a.Err, "! %s for the agents did not start: %v. The agent starts without it.\n", upper(what), err)
 	}

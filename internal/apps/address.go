@@ -21,7 +21,7 @@ import (
 // root, Caddy would not see which computer asks. It opens port 443 alone.
 
 // Address is its container as an app. Its image takes 90 MB on the disk.
-var Address = App{Name: "address", Label: "the address of the document search", Port: 443, Disk: 200}
+var Address = App{Name: "address", Label: "an https address", Port: 443, Disk: 200}
 
 // AddressContainer is the name of its container, and of the volume with
 // its certificate.
@@ -78,18 +78,11 @@ func (m *Manager) AddressUp(ctx context.Context, files AddressFiles, again bool)
 	if err != nil || is.runs && !again {
 		return err
 	}
-	old := is.replaced // its image may be old now
 	is.replaced = is.there
 	if err := m.sideClear(ctx, addressSide, is); err != nil {
 		return err
 	}
-	if err := m.sideStart(ctx, addressSide, is); err != nil {
-		return err
-	}
-	if old {
-		m.pruneOld(ctx)
-	}
-	return nil
+	return m.sideStart(ctx, addressSide, is)
 }
 
 // AddressRuns reports whether the container of the address runs as
@@ -109,10 +102,7 @@ func (m *Manager) AddressStop(ctx context.Context) (bool, error) { return m.side
 // AddressRemove deletes the container of the address, and with data the
 // volume with its certificate too.
 func (m *Manager) AddressRemove(ctx context.Context, data bool) error {
-	if data {
-		return m.sideRemove(ctx, addressSide, AddressContainer)
-	}
-	return m.sideRemove(ctx, addressSide)
+	return m.sideRemove(ctx, addressSide, data)
 }
 
 // AddressTrouble is what Caddy wrote last into its log, since its start, of

@@ -24,27 +24,23 @@ const cloudflareKey = "abcdefghijklmnopqrstuvwxyz0123456789_-AB"
 
 // addressLaptop is sharingLaptop, where kim searches ~/papers. The web
 // server of the address answers there while its container runs, with a
-// certificate for 80 days. Cloudflare opens example.org to cloudflareKey,
-// also with one more letter.
+// certificate for 80 days. Cloudflare takes cloudflareKey, also with one
+// more letter (what it refuses: TestCheckKey of package share).
 func addressLaptop(t *testing.T) (s searchLaptop, f *fakePodman) {
 	s, f, _, _ = sharingLaptop(t)
 	s.portStart, s.portFile = filepath.Join(s.places.Home, "port-start"), filepath.Join(s.places.Home, "90-kingo-pod.conf")
 	s.opensPorts(t, "443")
 	cloudflare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "+cloudflareKey):
-			w.WriteHeader(http.StatusForbidden)
-			io.WriteString(w, `{"success":false,"errors":[{"code":9109,"message":"Invalid access token"}],"result":null}`)
-		case r.Method == http.MethodGet && r.URL.Query().Get("name") == "example.org":
-			io.WriteString(w, `{"success":true,"errors":[],"result":[{"id":"z1","name":"example.org"}]}`)
-		case r.Method == http.MethodGet:
-			io.WriteString(w, `{"success":true,"errors":[],"result":[]}`)
-		default:
-			w.WriteHeader(http.StatusNotFound)
+		if !strings.HasPrefix(r.URL.Path, "/api.cloudflare.com/client/v4/zones") {
+			t.Errorf("asked %s", r.URL)
 		}
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "+cloudflareKey) {
+			w.WriteHeader(http.StatusForbidden)
+		}
+		io.WriteString(w, `{"result":[{"id":"z1"}]}`)
 	}))
 	t.Cleanup(cloudflare.Close)
-	s.cloud = cloudflare.URL
+	s.env["KINGO_PROVIDER_URL"] = cloudflare.URL
 	s.address = func(name string) (share.Certificate, error) {
 		if !strings.HasSuffix(name, ".example.org") {
 			t.Errorf("asked %s", name)
@@ -180,7 +176,7 @@ func TestShareAddress(t *testing.T) {
 	}
 	// the same with the last person; the next one finds the address there
 	const stays = "  Its address https://search.example.org and the API token of Cloudflare stay for the next person. To delete them: kp share address off\n"
-	if r := s.run("", "share", "remove", "kim"); !strings.HasSuffix(r.out, stays) && !strings.Contains(r.out, stays) || f.runs(apps.AddressContainer) {
+	if r := s.run("", "share", "remove", "kim"); !strings.Contains(r.out, stays) || f.runs(apps.AddressContainer) {
 		t.Errorf("the last person: %q, and it runs: %v", r.out, f.runs(apps.AddressContainer))
 	}
 	if r := s.run("", "share"); !strings.Contains(r.out, stays) {
@@ -191,9 +187,7 @@ func TestShareAddress(t *testing.T) {
 	}
 
 	// the networks stay with another name
-	if r := set("", "--from", "192.0.2.0/24"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	set("", "--from", "192.0.2.0/24")
 	if r := s.run("\n", "share", "address", "docs.example.org"); r.code != 0 || !strings.Contains(r.out, "https://docs.example.org\n  It lets in only computers of 192.0.2.0/24,") {
 		t.Errorf("another name: %d %q %q", r.code, r.out, r.err)
 	}
@@ -234,14 +228,12 @@ func TestShareAddressRefuses(t *testing.T) {
 	refuses("no network", key, `"here" is no network`, name, "--from", "here")
 	refuses("a network alone", key, "--from needs the name of the address too", "--from", "192.0.2.0/24")
 	refuses("no key", "\n", "the address gets no certificate. Nothing changed", name)
-	refuses("another key", "sk-or-v1-of-another-place-that-is-much-too-long-for-cloudflare\n", "this does not look like an API token of Cloudflare. Nothing changed", name)
-	refuses("a key that Cloudflare does not know", "0"+key, "this API token does not open the DNS of search.example.org (Cloudflare: Invalid access token). It needs the permissions Zone: Read and DNS: Edit for that domain. Nothing changed", name)
-	refuses("a key for another domain", key, "this API token does not open the DNS of search.example.com. It needs", "search.example.com")
+	refuses("a key that Cloudflare does not take", "0"+key, "this API token does not open the DNS of search.example.org. It needs the permissions Zone: Read and DNS: Edit for that domain. Nothing changed", name)
 	s.opensPorts(t, "1024")
 	refuses("the port is root's", key, "\n  echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee "+s.portFile+" && sudo sysctl --system\n", name)
 	s.opensPorts(t, "443")
 	if l, err := net.Listen("tcp", ":443"); err == nil { // under Linux, only root may
-		refuses("the port is taken", key, "another program on this computer holds, most likely a web server. To see which one: sudo ss -ltnp 'sport = :443'", name)
+		refuses("the port is taken", key, "is taken by another program on this computer. Stop that program first. Most likely it is a web server. To see which one: sudo ss -ltnp 'sport = :443'", name)
 		l.Close()
 	} else if !errors.Is(err, syscall.EACCES) {
 		t.Error(err)
@@ -281,8 +273,9 @@ func TestShareAddressTrouble(t *testing.T) {
 	if r := s.run("", "share"); r.code != 0 || !strings.Contains(r.out, "! The search does not answer there: HTTP 403 - the token may not read the zone\n") || !strings.Contains(r.out, "Documents: ") {
 		t.Errorf("the list: %d %q %q", r.code, r.out, r.err)
 	}
-	if r := s.run("", "share", "on"); r.code != 0 || !strings.Contains(r.err, "! The search does not answer at https://search.example.org yet: HTTP 403 - the token may not read the zone.") {
-		t.Errorf("on: %d %q", r.code, r.err)
+	// its web server runs, and goes on trying
+	if r := s.run("", "share", "on"); r.code != 0 || servers(f) != 1 || !strings.Contains(r.err, "! The search does not answer at https://search.example.org yet: HTTP 403 - the token may not read the zone.") {
+		t.Errorf("on: %d %q, made %d times", r.code, r.err, servers(f))
 	}
 	// later, the log says nothing of trouble
 	f.logs += came
@@ -343,10 +336,10 @@ func TestShareAddressPortTaken(t *testing.T) {
 	}
 	defer l.Close()
 	if r := s.run("", "share", "on"); r.code != 0 || !f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) ||
-		!strings.Contains(r.err, "! The search does not answer at https://search.example.org yet: an https address needs port 443, which another program on this computer holds, most likely a web server. To see which one: sudo ss -ltnp 'sport = :443'. kingo-pod goes on trying") {
+		!strings.Contains(r.err, "! The search does not answer at https://search.example.org yet: port 443, which an https address needs, is taken by another program on this computer. Stop that program first. kingo-pod goes on trying") {
 		t.Errorf("on: %d %q", r.code, r.err)
 	}
-	if r := s.run("\n", "share", "address", "search.example.org"); r.code == 0 || !strings.Contains(r.err, "Stop it, then type kp share address again. Nothing changed") {
+	if r := s.run("\n", "share", "address", "search.example.org"); r.code == 0 || !strings.Contains(r.err, "Nothing changed") {
 		t.Errorf("address: %d %q", r.code, r.err)
 	}
 }
@@ -358,40 +351,25 @@ func TestShareAddressKeeps(t *testing.T) {
 	if r := s.run(cloudflareKey+"\n", "share", "address", "search.example.org"); r.code != 0 {
 		t.Fatalf("address: %d %q", r.code, r.err)
 	}
-	a, _ := s.app()
-	a.ShareEvery = 20 * time.Millisecond
-	ended := make(chan int, 1)
-	go func() { ended <- a.Run([]string{"share", "keep"}) }()
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("%s did not come", what)
-			}
-		}
-	}
+	ended := s.keep(often)
 	f.Run(t.Context(), nil, nil, nil, "stop", "-t", "10", apps.AddressContainer) // as a crash
-	until("the web server after a crash", func() bool { return f.runs(apps.AddressContainer) })
+	until(t, "the web server after a crash", func() bool { return f.runs(apps.AddressContainer) })
 	file := filepath.Join(s.places.ShareAddress(), "Caddyfile")
 	if err := os.WriteFile(file, []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	until("Caddy's file", func() bool { data, _ := os.ReadFile(file); return strings.Contains(string(data), "search.example.org") })
+	until(t, "Caddy's file", func() bool { data, _ := os.ReadFile(file); return strings.Contains(string(data), "search.example.org") })
 	if servers(f) != 2 {
 		t.Errorf("made %d times", servers(f))
 	}
 	// a kp share off that ended after its first step: the service does the
 	// others
+	a, _ := s.app()
 	if _, err := a.changeShare(func(l *share.List) error { l.On = false; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case code := <-ended:
-		if code != 0 || f.runs(apps.AddressContainer) || f.runs(apps.SearchContainer) {
-			t.Errorf("after off: %d, and the web server runs: %v, the search: %v", code, f.runs(apps.AddressContainer), f.runs(apps.SearchContainer))
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("kp share keep did not end")
+	if code := ended(); code != 0 || f.runs(apps.AddressContainer) || f.runs(apps.SearchContainer) {
+		t.Errorf("after off: %d, and the web server runs: %v, the search: %v", code, f.runs(apps.AddressContainer), f.runs(apps.SearchContainer))
 	}
 }
 

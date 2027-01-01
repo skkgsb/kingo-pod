@@ -243,6 +243,24 @@ func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 	}
 }
 
+// So does a container beside the apps that is made anew, once the one of
+// before is gone.
+func TestSideDeletesOldImages(t *testing.T) {
+	f := &fake{missing: map[string]bool{}, images: imagesJSON(t, row("old", formerImages[0]), row("office", officeImage.Ref()))}
+	m := newManager(t, f)
+	m.Needed = func() ([]Course, error) { return nil, nil }
+	if err := m.sideClear(context.Background(), officeSide, sideIs{there: true, replaced: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.called("rmi"); len(got) != 1 || got[0][1] != "old" {
+		t.Errorf("rmi: %v", got)
+	}
+	rm := slices.IndexFunc(f.calls, func(c []string) bool { return c[0] == "rm" })
+	if rmi := slices.IndexFunc(f.calls, func(c []string) bool { return c[0] == "rmi" }); rm < 0 || rmi < rm {
+		t.Errorf("rmi before the container went: %v", f.calls)
+	}
+}
+
 // On a Mac whose Podman machine stands still, kp uninstall deletes no
 // image and says why; without a machine there is none.
 func TestRemoveImagesWithoutTheMachine(t *testing.T) {

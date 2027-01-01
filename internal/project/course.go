@@ -1,7 +1,6 @@
 package project
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -137,10 +136,7 @@ func (w writtenList) save(file string) error {
 		return err
 	}
 	data := append([]byte(writtenHeader), body...)
-	if was, err := os.ReadFile(file); err == nil && bytes.Equal(was, data) {
-		return nil
-	}
-	return fsx.WriteFile(file, data, 0o600, 0o700)
+	return fsx.WriteChanged(file, data, 0o600, 0o700)
 }
 
 // Notebooks are the files of notebooks/ in the list in file, with their

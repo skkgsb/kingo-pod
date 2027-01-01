@@ -134,13 +134,14 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 	err = cmp.Or(m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}), a.shareService("start"))
 	var cert share.Certificate
 	if err == nil {
-		cert, err = a.addressStart(ctx, m, addressWait)
+		_, silent := a.AskAddress(ctx, name) // then its web server starts anew, and tries at once
+		cert, err = a.addressStart(ctx, m, name, silent != nil, addressWait)
 	}
 	if err != nil {
 		return fmt.Errorf("the search does not answer at %s yet: %w. kingo-pod goes on trying, and kp share says how it is", at.URL(), err)
 	}
 	fmt.Fprintf(a.Out, "✓ The document search has an address for other computers: %s\n", at.URL())
-	fmt.Fprintf(a.Out, "  It lets in %s. Its certificate is good until %s, and a new one comes by itself.\n", letsIn(at), cert.Until.Format("2 Jan 2006"))
+	fmt.Fprintf(a.Out, "  It lets in %s, with a search key. Its certificate is good until %s, and a new one comes by itself.\n", letsIn(at), cert.Until.Format("2 Jan 2006"))
 	fmt.Fprintln(a.Out, "  What a person needs to search from another computer: kp share show <person>")
 	if line := a.leadsHere(ctx, at.Name); line != "" {
 		fmt.Fprintln(a.Err, line)
@@ -153,18 +154,15 @@ func (a *App) shareAddress(ctx context.Context, want string, from []string) erro
 // server.
 func (a *App) mayOpenPort(ctx context.Context, m *apps.Manager) error {
 	if text, err := os.ReadFile(a.PortStart); err == nil {
-		if first, err := strconv.Atoi(strings.TrimSpace(string(text))); err == nil && first > share.AddressPort {
-			return fmt.Errorf("an https address needs port %[1]d, and on this computer only root may open it. This line lets all your programs open the ports from %[1]d up. Type it, then kp share address again. Nothing changed\n\n  echo 'net.ipv4.ip_unprivileged_port_start=%[1]d' | sudo tee %[2]s && sudo sysctl --system\n", share.AddressPort, a.PortFile)
+		if first, err := strconv.Atoi(strings.TrimSpace(string(text))); err == nil && first > apps.Address.Port {
+			return fmt.Errorf("an https address needs port %[1]d, and on this computer only root may open it. This line lets all your programs open the ports from %[1]d up. Type it, then kp share address again. Nothing changed\n\n  echo 'net.ipv4.ip_unprivileged_port_start=%[1]d' | sudo tee %[2]s && sudo sysctl --system\n", apps.Address.Port, a.PortFile)
 		}
 	}
-	if on, err := m.AddressOn(ctx); err != nil || on || !apps.PortTaken(share.AddressPort) {
+	if on, err := m.AddressOn(ctx); err != nil || on || !apps.PortTaken(apps.Address.Port) {
 		return err
 	}
-	return fmt.Errorf("%w. Stop it, then type kp share address again. Nothing changed", errPortTaken)
+	return fmt.Errorf("%w. Most likely it is a web server. To see which one: sudo ss -ltnp 'sport = :%d'. Nothing changed", &apps.PortError{App: apps.Address.Label, Port: apps.Address.Port}, apps.Address.Port)
 }
-
-// errPortTaken is for a port of the address that another program holds.
-var errPortTaken = fmt.Errorf("an https address needs port %[1]d, which another program on this computer holds, most likely a web server. To see which one: sudo ss -ltnp 'sport = :%[1]d'", share.AddressPort)
 
 // askCloudflareKey asks for the API token that lets the web server write
 // into the DNS of name's domain, and keeps it once Cloudflare takes it.
@@ -185,22 +183,21 @@ func (a *App) askCloudflareKey(ctx context.Context, name string) error {
 	case key == "":
 		return errors.New("without an API token of Cloudflare, the address gets no certificate. Nothing changed")
 	}
-	if err := share.CheckKey(ctx, a.HTTP, a.CloudflareURL, name, key); err != nil {
+	if err := share.CheckKey(ctx, a.HTTP, a.providerURL(share.CloudflareURL), name, key); err != nil {
 		return fmt.Errorf("%w. Nothing changed", err)
 	}
 	return share.KeepKey(dir, key)
 }
 
-// addressStart starts the container of the address, again when the search
-// does not answer there, and waits until it does, with a certificate that
-// other computers trust, at most limit.
-func (a *App) addressStart(ctx context.Context, m *apps.Manager, limit time.Duration) (share.Certificate, error) {
-	_, silent := a.askAddress(ctx)
-	if err := a.addressUp(ctx, m, silent != nil); err != nil {
+// addressStart starts the container of the address name (apps.AddressUp),
+// and waits until the search answers there, with a certificate that other
+// computers trust, at most limit.
+func (a *App) addressStart(ctx context.Context, m *apps.Manager, name string, again bool, limit time.Duration) (share.Certificate, error) {
+	if err := m.AddressUp(ctx, a.addressFiles, again); err != nil {
 		return share.Certificate{}, err
 	}
 	for end := time.Now().Add(limit); ; {
-		cert, err := a.askAddress(ctx)
+		cert, err := a.AskAddress(ctx, name)
 		if err == nil {
 			return cert, nil
 		}
@@ -213,38 +210,16 @@ func (a *App) addressStart(ctx context.Context, m *apps.Manager, limit time.Dura
 		} else if time.Now().After(end) {
 			return cert, err
 		}
-		select {
-		case <-ctx.Done():
-			return cert, ctx.Err()
-		case <-time.After(min(a.ShareEvery, time.Second)):
-		}
+		time.Sleep(min(a.ShareEvery, time.Second))
 	}
-}
-
-// addressUp starts the container of the address (apps.AddressUp).
-func (a *App) addressUp(ctx context.Context, m *apps.Manager, again bool) error {
-	err := m.AddressUp(ctx, a.addressFiles, again)
-	if port := (*apps.PortError)(nil); errors.As(err, &port) {
-		return errPortTaken
-	}
-	return err
-}
-
-// askAddress asks the search at its address, from this computer.
-func (a *App) askAddress(ctx context.Context) (share.Certificate, error) {
-	s, err := share.Load(a.Places.ShareFile())
-	if err != nil || s.Address == nil {
-		return share.Certificate{}, cmp.Or(err, errors.New("the search has no address now"))
-	}
-	return a.AskAddress(ctx, s.Address.Name)
 }
 
 // letsIn says whom the address lets in.
 func letsIn(at *share.Address) string {
 	if len(at.From) == 0 {
-		return "every computer that reaches this one, with a search key"
+		return "every computer that reaches this one"
 	}
-	return "only computers of " + andList(at.From) + ", with a search key"
+	return "only computers of " + andList(at.From)
 }
 
 // leadsHere is what to do so that other computers find this one under the
@@ -277,23 +252,21 @@ func (a *App) leadsHere(ctx context.Context, name string) string {
 // sending anything.
 func addressesHere() []netip.Addr {
 	var out []netip.Addr
-	add := func(at net.Addr) {
-		n, err := netip.ParsePrefix(at.String()) // of a network card
-		own := n.Addr()
-		if p, perr := netip.ParseAddrPort(at.String()); perr == nil { // of a connection
-			own, err = p.Addr(), nil
-		}
-		if own = own.Unmap(); err == nil && !own.IsLoopback() && !own.IsLinkLocalUnicast() && !slices.Contains(out, own) {
+	add := func(ip net.IP) {
+		own, ok := netip.AddrFromSlice(ip)
+		if own = own.Unmap(); ok && !own.IsLoopback() && !own.IsLinkLocalUnicast() && !slices.Contains(out, own) {
 			out = append(out, own)
 		}
 	}
 	if c, err := net.Dial("udp", "192.0.2.1:443"); err == nil {
-		add(c.LocalAddr())
+		add(c.LocalAddr().(*net.UDPAddr).IP)
 		c.Close()
 	}
 	cards, _ := net.InterfaceAddrs()
 	for _, at := range cards {
-		add(at)
+		if n, ok := at.(*net.IPNet); ok {
+			add(n.IP)
+		}
 	}
 	return out
 }
@@ -317,7 +290,7 @@ func (a *App) sayAddress(at *share.Address) {
 		fmt.Fprintln(a.Out, "The document search has no address for other computers. To give it one: kp share address <name>, such as search.example.org")
 		return
 	}
-	fmt.Fprintf(a.Out, "Address: %s, for %s\n", at.URL(), strings.TrimSuffix(letsIn(at), ", with a search key"))
+	fmt.Fprintf(a.Out, "Address: %s, for %s\n", at.URL(), letsIn(at))
 }
 
 // checkAddress says what is wrong with the address now, if anything is.
@@ -325,7 +298,7 @@ func (a *App) checkAddress(ctx context.Context, at *share.Address) {
 	if at == nil {
 		return
 	}
-	cert, err := a.askAddress(ctx)
+	cert, err := a.AskAddress(ctx, at.Name)
 	if err == nil && a.Now().Before(cert.Late) {
 		return
 	}
@@ -340,18 +313,6 @@ func (a *App) checkAddress(ctx context.Context, at *share.Address) {
 	fmt.Fprintf(a.Out, "! Its certificate is good only until %s, and no new one came: %s\n", cert.Until.Format("2 Jan 2006"), cmp.Or(trouble, "see why with podman logs "+apps.AddressContainer))
 }
 
-// addressBack starts the address again with the search, and says when it
-// does not answer: the search itself runs all the same.
-func (a *App) addressBack(ctx context.Context, m *apps.Manager) {
-	s, err := share.Load(a.Places.ShareFile())
-	if err != nil || s.Address == nil {
-		return
-	}
-	if _, err := a.addressStart(ctx, m, 15*time.Second); err != nil {
-		fmt.Fprintf(a.Err, "! The search does not answer at %s yet: %v. kingo-pod goes on trying, and kp share says how it is.\n", s.Address.URL(), err)
-	}
-}
-
 // addressLook starts the container of the address again when it does not
 // run as it should, and says why it ended: one step of kp share keep.
 func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
@@ -360,7 +321,7 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 		return err
 	}
 	trouble := m.AddressTrouble(ctx)
-	if err := a.addressUp(ctx, m, false); err != nil || trouble == "" {
+	if err := m.AddressUp(ctx, a.addressFiles, false); err != nil || trouble == "" {
 		return err
 	}
 	return fmt.Errorf("the web server of the address ended: %s", trouble)
@@ -421,7 +382,7 @@ func (a *App) sayPortsOpen() {
 	if _, err := os.Stat(a.PortFile); err != nil {
 		return
 	}
-	fmt.Fprintf(a.Out, "  All programs on this computer may still open the ports from %d up, as the address of the search needed it. If nothing else does: sudo rm %s && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024\n", share.AddressPort, a.PortFile)
+	fmt.Fprintf(a.Out, "  All programs on this computer may still open the ports from %d up, as the address of the search needed it. If nothing else does: sudo rm %s && sudo sysctl net.ipv4.ip_unprivileged_port_start=1024\n", apps.Address.Port, a.PortFile)
 }
 
 // sayAddressStays says what stays of the address at while nobody is on the

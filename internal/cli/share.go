@@ -123,19 +123,13 @@ func (a *App) shared() *share.List {
 	return s
 }
 
-func foldersOf(people []share.Person) []search.Folder {
+// foldersOf are the folders of people, each once.
+func foldersOf(people ...share.Person) []search.Folder {
 	var dirs []string
 	for _, p := range people {
-		for _, dir := range p.Folders {
-			if !slices.Contains(dirs, dir) {
-				dirs = append(dirs, dir)
-			}
-		}
+		dirs = append(dirs, p.Folders...)
 	}
-	if len(dirs) == 0 {
-		return nil // search.Folders gives a project without a list its default
-	}
-	return search.Folders("", dirs)
+	return search.Folders("", once(dirs))
 }
 
 // sharedWith names people: "kim and park", or "5 people".
@@ -218,27 +212,23 @@ func (a *App) shareAdd(ctx context.Context, name string, wants []string) error {
 			s.People = append(s.People, share.Person{ID: project.NewID(), Name: name})
 			p, added = &s.People[len(s.People)-1], true
 		}
-		for _, dir := range dirs {
-			if !slices.Contains(p.Folders, dir) {
-				p.Folders = append(p.Folders, dir)
-			}
-		}
+		p.Folders = once(append(p.Folders, dirs...))
 		who = *p
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	folders := a.searchNames(foldersOf([]share.Person{who}))
+	folders := a.searchNames(foldersOf(who))
 	if !s.On {
 		fmt.Fprintf(a.Out, "✓ %s is on your list, for %s. You do not share the search now. To share it again: kp share on\n", name, folders)
 		return nil
 	}
-	if err := a.shareStart(ctx, m); err != nil {
+	if err := a.shareStart(ctx, m, s.Address); err != nil {
 		return fmt.Errorf("%s is on your list now, but the search does not run yet: %w. kingo-pod tries again every minute, and kp share says how it is. %s's search key: kp share show %s", name, err, name, quoteArg(name))
 	}
 	fmt.Fprintf(a.Out, "✓ %s can search %s.\n", name, folders)
-	a.sayShareLeft(a.Err, []share.Person{who})
+	a.sayShareLeft(a.Err, who)
 	if !added {
 		fmt.Fprintf(a.Out, "  The search key stays the same. To see it again: kp share show %s\n", quoteArg(name))
 		return nil
@@ -268,14 +258,18 @@ func (a *App) shareReady() error {
 	return nil
 }
 
-// shareStart starts the search with the people on the list, its address
-// when it has one, and then the service that keeps both running: kp does
-// the start itself, so that the download and what goes wrong show here, not
-// in the service's log. After one that failed, the service tries again.
-func (a *App) shareStart(ctx context.Context, m *apps.Manager) error {
+// shareStart starts the search with the people on the list, its address at
+// (nil: none), and then the service that keeps both running: kp does the
+// start itself, so that the download and what goes wrong show here, not in
+// the service's log. After one that failed, the service tries again. An
+// address that does not answer is no error: the search runs all the same.
+// One whose web server runs goes on waiting for its certificate.
+func (a *App) shareStart(ctx context.Context, m *apps.Manager, at *share.Address) error {
 	err := m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a})
-	if err == nil {
-		a.addressBack(ctx, m)
+	if err == nil && at != nil {
+		if _, silent := a.addressStart(ctx, m, at.Name, false, 15*time.Second); silent != nil {
+			fmt.Fprintf(a.Err, "! The search does not answer at %s yet: %v. kingo-pod goes on trying, and kp share says how it is.\n", at.URL(), silent)
+		}
 	}
 	service := a.shareService("restart")
 	a.shareLinger(ctx)
@@ -359,8 +353,8 @@ func (a *App) sayAccess(p share.Person, at *share.Address) error {
 
 // sayShareLeft says which folders of people the search goes on without,
 // and why: one that is gone, or that became a link.
-func (a *App) sayShareLeft(w io.Writer, people []share.Person) {
-	for _, f := range foldersOf(people) {
+func (a *App) sayShareLeft(w io.Writer, people ...share.Person) {
+	for _, f := range foldersOf(people...) {
 		if err := search.Real("", f, false); err != nil {
 			fmt.Fprintf(w, "! The search leaves out %s: %v.\n", a.short(f.Dir), err)
 		}
@@ -377,7 +371,7 @@ func (a *App) shareShow(name string) error {
 	if p == nil {
 		return notShared(s, name)
 	}
-	fmt.Fprintf(a.Out, "%s can search %s.\n", p.Name, a.searchNames(foldersOf([]share.Person{*p})))
+	fmt.Fprintf(a.Out, "%s can search %s.\n", p.Name, a.searchNames(foldersOf(*p)))
 	if !s.On {
 		fmt.Fprintln(a.Out, "  But you do not share the search now. To share it again: kp share on")
 	}
@@ -414,7 +408,7 @@ func (a *App) shareRemove(ctx context.Context, name string, wants []string) erro
 				i = slices.Index(p.Folders, real.Dir)
 			}
 			if i < 0 {
-				return fmt.Errorf("%s cannot search %s anyway. On the list for %s: %s", p.Name, a.short(a.full(want)), p.Name, a.searchNames(foldersOf([]share.Person{*p})))
+				return fmt.Errorf("%s cannot search %s anyway. On the list for %s: %s", p.Name, a.short(a.full(want)), p.Name, a.searchNames(foldersOf(*p)))
 			}
 			p.Folders = slices.Delete(p.Folders, i, i+1)
 		}
@@ -438,7 +432,7 @@ func (a *App) shareRemove(ctx context.Context, name string, wants []string) erro
 	if gone {
 		fmt.Fprintf(a.Out, "✓ %s cannot search your documents any more: the search key opens nothing now. Your documents stay as they are.\n", name)
 	} else {
-		fmt.Fprintf(a.Out, "✓ %s can search only %s now.\n", name, a.searchNames(foldersOf([]share.Person{*s.Find(name)})))
+		fmt.Fprintf(a.Out, "✓ %s can search only %s now.\n", name, a.searchNames(foldersOf(*s.Find(name))))
 	}
 	if len(s.People) == 0 {
 		fmt.Fprintln(a.Out, "Nobody is on your list now, so kingo-pod stopped sharing the search.")
@@ -464,11 +458,11 @@ func (a *App) shareOn(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.shareStart(ctx, m); err != nil {
+	if err := a.shareStart(ctx, m, s.Address); err != nil {
 		return fmt.Errorf("you share the search again, but it does not run yet: %w. kingo-pod tries again every minute, and kp share says how it is", err)
 	}
 	fmt.Fprintf(a.Out, "✓ You share the document search with %s. It runs all the time now, also after a restart of this computer. To stop: kp share off\n", sharedWith(s.People))
-	a.sayShareLeft(a.Err, s.People)
+	a.sayShareLeft(a.Err, s.People...)
 	return nil
 }
 
@@ -559,15 +553,15 @@ func (a *App) shareList(ctx context.Context) error {
 	}
 	w := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
 	for _, p := range s.People {
-		fmt.Fprintf(w, "  %s\t%s\n", p.Name, a.searchNames(foldersOf([]share.Person{p})))
+		fmt.Fprintf(w, "  %s\t%s\n", p.Name, a.searchNames(foldersOf(p)))
 	}
 	w.Flush()
-	a.sayShareLeft(a.Out, s.People)
+	a.sayShareLeft(a.Out, s.People...)
 	if !s.On {
 		return nil
 	}
 	a.sayAddress(s.Address)
-	sl := a.lookAtFolders(ctx, foldersOf(s.People), 10*time.Second)
+	sl := a.lookAtFolders(ctx, foldersOf(s.People...), 10*time.Second)
 	if sl.err == nil && sl.done && !sl.running {
 		fmt.Fprintf(a.Out, "! The search does not run now. To start it: kp share on. What went wrong before: journalctl --user -u %s\n", share.Service)
 		return nil
@@ -579,32 +573,31 @@ func (a *App) shareList(ctx context.Context) error {
 
 // shareKeep is kp share keep, which the service runs: it starts the search
 // when it does not run as it should, with all that a start looks at
-// (apps.SearchUp), and looks again each minute. So the search comes back
-// after a restart of the computer, after a crash, and with a folder that
-// was not there at first, such as one of a cloud that comes later. One
-// that runs and does not answer, at shareSilent looks in a row, starts
-// anew. Each look also brings the list of who may search what in line: a
-// kp share off that ended halfway is done then. It ends once the search is
-// not shared any more, and at systemd's word after the look it is at, so
-// that no start of a container goes on behind a stop. While the list
-// cannot be read, nobody on it searches, and it waits.
+// (apps.SearchUp), and looks again each minute, sooner after a look that
+// failed. So the search comes back after a restart of the computer, after a
+// crash, and with a folder that was not there at first, such as one of a
+// cloud that comes later. One that runs and does not answer, at shareSilent
+// looks in a row, starts anew. Each look also brings the list of who may
+// search what in line: a kp share off that ended halfway is done then. It
+// ends once the search is not shared any more, and at systemd's word after
+// the look it is at, so that no start of a container goes on behind a stop.
+// While the list cannot be read, nobody on it searches, and it waits.
 func (a *App) shareKeep(ctx context.Context) error {
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM)
-	defer signal.Stop(stop)
+	stop, done := signal.NotifyContext(ctx, syscall.SIGTERM)
+	defer done()
 	a.shareSaid.Do(func() {}) // this loop says itself what is wrong with the list
 	program := a.Places.Program()
 	was, _ := os.Stat(program)
 	said, silent := "", 0
+	soon := a.ShareEvery / 16 // to the next look after one that failed, each time twice as long
 	for {
 		people, err := share.Load(a.Places.ShareFile())
 		if err == nil && len(people.Now()) == 0 {
 			return cmp.Or(a.syncSearch(ctx), a.addressEnd(ctx))
 		}
-		if _, werr := a.writeSearchList(false); err == nil {
-			if err = werr; err == nil {
-				err = a.shareLook(ctx, people.Address != nil, &silent)
-			}
+		_, werr := a.writeSearchList(false) // also when the list cannot be read: then nobody on it searches
+		if err = cmp.Or(err, werr); err == nil {
+			err = a.shareLook(ctx, people.Address != nil, &silent)
 		}
 		say := "The document search runs."
 		if err != nil {
@@ -614,12 +607,16 @@ func (a *App) shareKeep(ctx context.Context) error {
 			fmt.Fprintln(a.Err, say)
 			said = say
 		}
+		wait := a.ShareEvery
+		if err == nil {
+			soon = a.ShareEvery / 16
+		} else if soon < wait {
+			wait, soon = soon, 2*soon
+		}
 		select {
-		case <-stop:
+		case <-stop.Done():
 			return nil
-		case <-ctx.Done():
-			return nil
-		case <-time.After(a.ShareEvery):
+		case <-time.After(wait):
 		}
 		// another kp is there, after kp update: it goes on in this one's place
 		if now, err := os.Stat(program); err == nil && was != nil && !os.SameFile(was, now) {

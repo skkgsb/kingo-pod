@@ -104,4 +104,6 @@ func (m *Manager) OfficeStop(ctx context.Context) (bool, error) { return m.sideS
 // OfficeRemove deletes LibreOffice's container and network, at kp
 // uninstall; they hold no data. Its image goes with RemoveImages. While
 // Podman's machine stands still, they stay: ErrMachineStopped.
-func (m *Manager) OfficeRemove(ctx context.Context) error { return m.sideRemove(ctx, officeSide) }
+func (m *Manager) OfficeRemove(ctx context.Context) error {
+	return m.sideRemove(ctx, officeSide, false)
+}

@@ -849,11 +849,12 @@ and this comes with it:
   of git there.
 - The search answers on 127.0.0.1 only, and kp opens no port to the network
   unless the student gives the search an address (`kp share address`, below).
-- `kingo-pod-document-search.service`, a service of the user's own systemd
+- `kingo-pod.service`, a service of the user's own systemd
   (`~/.config/systemd/user`), runs `kp share keep` from the start of the
-  computer on. It looks each minute and starts the search when it does not
-  run, with all the checks of a start. For that, kp turns on lingering
-  (`loginctl enable-linger`): the user's programs then run without a login.
+  computer on. It looks each minute, sooner after a look that failed, and
+  starts the search when it does not run, with all the checks of a start. For
+  that, kp turns on lingering (`loginctl enable-linger`): the user's programs
+  then run without a login.
 - `kp down` leaves the search running and says so; `kp down --all` stops it
   until `kp share on` or the next start of the computer. `kp share off`
   ends it: the service goes, and nobody on the list can search. The list and

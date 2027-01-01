@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 )
 
 // CloudflareURL is Cloudflare's API.
@@ -53,7 +54,7 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var says struct {
-		Result json.RawMessage
+		Result []struct{ ID string } // the domains; of another answer, nothing
 		Errors []struct{ Message string }
 	}
 	ask := func(method, path string) (status int, err error) {
@@ -64,7 +65,7 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 		req.Header.Set("Authorization", "Bearer "+key)
 		res, err := client.Do(req)
 		if err != nil {
-			return 0, fmt.Errorf("kingo-pod could not ask Cloudflare about this API token: %w", withoutURL(err))
+			return 0, fmt.Errorf("kingo-pod could not ask Cloudflare about this API token: %w", errors.Unwrap(err))
 		}
 		defer res.Body.Close()
 		says.Result, says.Errors = nil, nil
@@ -74,7 +75,7 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 	refused := func() error {
 		why := ""
 		if len(says.Errors) > 0 {
-			why = " (Cloudflare: " + says.Errors[0].Message + ")"
+			why = " (Cloudflare: " + keys.Line(says.Errors[0].Message) + ")"
 		}
 		return fmt.Errorf("this API token does not open the DNS of %s%s. It needs the permissions Zone: Read and DNS: Edit for that domain", name, why)
 	}
@@ -88,24 +89,14 @@ func CheckKey(ctx context.Context, client *http.Client, api, name, key string) e
 		case status != http.StatusOK:
 			return refused()
 		}
-		var zones []struct{ ID string }
-		if json.Unmarshal(says.Result, &zones) != nil || len(zones) == 0 {
+		if len(says.Result) == 0 {
 			continue
 		}
-		status, err = ask(http.MethodDelete, "/zones/"+url.PathEscape(zones[0].ID)+"/dns_records/"+noRecord)
+		status, err = ask(http.MethodDelete, "/zones/"+url.PathEscape(says.Result[0].ID)+"/dns_records/"+noRecord)
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
 			return refused()
 		}
 		return err
 	}
 	return refused()
-}
-
-// withoutURL is the error of a request without the address it went to.
-func withoutURL(err error) error {
-	var with *url.Error
-	if errors.As(err, &with) {
-		return with.Err
-	}
-	return err
 }

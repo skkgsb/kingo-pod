@@ -33,7 +33,7 @@ import (
 // it makes the machine for it (at most 3.0 GB while it reads big
 // documents, about 1 GB with nothing to read; 30 Dec 2026), and what its
 // image takes on the disk (2.9 GB), with room for the download beside it.
-var Search = App{Name: "document-search", Label: "The document search", Port: 8080, Health: "/health", Memory: 3072, Disk: 4600}
+var Search = App{Name: "document-search", Label: "the document search", Port: 8080, Health: "/health", Memory: 3072, Disk: 4600}
 
 // SearchPort is its port on the laptop, only on 127.0.0.1: beside
 // LibreOffice's, none of the apps' ports and below those of every course.
@@ -50,8 +50,8 @@ const labelSearch = "io.kp.search"
 // without, because Podman may not open them.
 const labelSearchLeft = "io.kp.search.left"
 
-// labelSearchIs names, on its container, which folder each place outside
-// the projects held when it was made (SearchFolder.Is).
+// labelSearchIs names, on its container, which folder each place held when
+// it was made (SearchFolder.Is).
 const labelSearchIs = "io.kp.search.is"
 
 // searchImage is Docling with RapidOCR, llama.cpp with Qwen3-Embedding and
@@ -74,13 +74,13 @@ func SearchMCP() string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", SearchPo
 
 // SearchFolder is a folder with documents: Dir on the laptop, the full
 // path with links resolved, and ID, its name in the container
-// (/folders/<ID>) and of its index, of small letters and digits. A folder
-// where an agent can write, in a project or elsewhere, has Root, the
-// outermost folder that agents write and that holds it, and Path, its path
-// from there (searchSame). Any other has Is instead, the number of the
-// folder that is at that place now: a container that runs keeps the folder
-// it was given, also when another took its place since, as with a disk that
-// came later or a cloud's program that made its folder anew.
+// (/folders/<ID>) and of its index, of small letters and digits. Is is the
+// number of the folder that is at that place now: a container that runs
+// keeps the folder it was given, also when another took its place since, as
+// with a disk that came later or a cloud's program that made its folder
+// anew. A folder where an agent can write, in a project or elsewhere, also
+// has Root, the outermost folder that agents write and that holds it, and
+// Path, its path from there (searchSame).
 type SearchFolder struct{ Dir, ID, Root, Path, Is string }
 
 // searchRun is its podman run line up to the image, as the image's own
@@ -178,7 +178,7 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 			if err := list.Open(); err != nil {
 				return err
 			}
-			return m.sideWait(ctx, searchSide, is)
+			return m.sideWait(ctx, searchSide)
 		}
 		// it must go, also when the student pressed Ctrl-C meanwhile
 		gone := context.WithoutCancel(ctx)
@@ -207,9 +207,7 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 	if is, left, err = m.searchLook(ctx, access, folders); err != nil || is.runs {
 		return is, left, err
 	}
-	replaced := is.replaced // the tries take the container of before away
 	for {
-		is.replaced = is.replaced || replaced
 		if err := m.sideClear(ctx, searchSide, is); err != nil {
 			return is, left, err
 		}
@@ -437,10 +435,7 @@ func (m *Manager) SearchAnswers(ctx context.Context) bool {
 // goes with RemoveImages. While Podman's machine stands still, the error
 // is ErrMachineStopped: all of it is still there.
 func (m *Manager) SearchRemove(ctx context.Context, data bool) error {
-	if data {
-		return m.sideRemove(ctx, searchSide, SearchContainer)
-	}
-	return m.sideRemove(ctx, searchSide)
+	return m.sideRemove(ctx, searchSide, data)
 }
 
 // SearchIndex is what the index of one folder holds (search/status.py of

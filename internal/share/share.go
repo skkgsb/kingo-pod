@@ -106,9 +106,11 @@ func CheckName(name string) (string, error) {
 	return name, nil
 }
 
-// Service is the name of the systemd service that keeps the search
-// running.
-const Service = "kingo-pod-document-search.service"
+// Service is the name of the systemd service that keeps the search running.
+// It names kingo-pod alone: what else is to run without a login one day
+// comes into the same service, and under another name, the old one would
+// stay on the computers that have it.
+const Service = "kingo-pod.service"
 
 // Unit is the file of the service: the systemd of the user (not the
 // system's) runs program share keep from the start of the computer on.

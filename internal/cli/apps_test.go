@@ -351,12 +351,17 @@ func (f *fakePodman) pgDump(ctx context.Context, out io.Writer, args []string) e
 // runningMachine is a Mac's Podman machine that runs, with 4 GB.
 const runningMachine = `[{"Name":"podman-machine-default*","Default":true,"Running":true,"Memory":"4294967296"}]`
 
+// begins reports whether the command line c begins with words.
+func begins(c, words []string) bool {
+	return len(c) >= len(words) && slices.Equal(c[:len(words)], words)
+}
+
 func (f *fakePodman) called(prefix ...string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := 0
 	for _, c := range f.calls {
-		if len(c) >= len(prefix) && slices.Equal(c[:len(prefix)], prefix) {
+		if begins(c, prefix) {
 			n++
 		}
 	}

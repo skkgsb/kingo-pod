@@ -30,24 +30,19 @@ const gvproxyAPI = "http://192.168.127.1/services/forwarder"
 var localAddr = regexp.MustCompile(`^[0-9a-fA-F.:\[\]]+$`)
 
 // PortFree reports whether no program holds port on 127.0.0.1.
-func PortFree(port int) bool {
-	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
-	if err != nil {
-		return false
-	}
-	l.Close()
-	return true
-}
+func PortFree(port int) bool { return tryPort("127.0.0.1", port) == nil }
 
 // PortTaken reports whether another program holds port at any address of
 // this computer. One that this user may not open is not taken.
-func PortTaken(port int) bool {
-	l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
-	if err != nil {
-		return errors.Is(err, syscall.EADDRINUSE)
+func PortTaken(port int) bool { return errors.Is(tryPort("", port), syscall.EADDRINUSE) }
+
+// tryPort opens port at host ("": every address) and closes it again.
+func tryPort(host string, port int) error {
+	l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err == nil {
+		l.Close()
 	}
-	l.Close()
-	return false
+	return err
 }
 
 // freePort fails when another program holds a's port on 127.0.0.1. On a
