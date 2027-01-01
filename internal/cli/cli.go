@@ -109,12 +109,11 @@ type App struct {
 	// document search; tests: less.
 	ShareEvery time.Duration
 	shareSaid  sync.Once // the list of kp share cannot be read (App.shared)
-	// AskAddress asks the search at its address for other computers, and
-	// returns until when the certificate is good (share.Ask); LookUp is
-	// where a name leads in the DNS; PortStart is the file of the kernel
-	// with the first port that programs without root may open, "" for
-	// none. Tests: their own.
-	AskAddress func(ctx context.Context, name string) (time.Time, error)
+	// AskAddress asks the search at its address for other computers
+	// (share.Ask); LookUp is where a name leads in the DNS; PortStart is the
+	// file of the kernel with the first port that programs without root may
+	// open, "" for none. Tests: their own.
+	AskAddress func(ctx context.Context, name string) (share.Certificate, error)
 	LookUp     func(ctx context.Context, name string) ([]netip.Addr, error)
 	PortStart  string
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
@@ -188,7 +187,7 @@ func Main() int {
 		// nono starts kp login store without the environment: no test URL
 		ClaudeTokenURL: login.TokenURL,
 	}
-	a.AskAddress = func(ctx context.Context, name string) (time.Time, error) {
+	a.AskAddress = func(ctx context.Context, name string) (share.Certificate, error) {
 		return share.Ask(ctx, name, fmt.Sprintf("127.0.0.1:%d", share.AddressPort), nil)
 	}
 	a.LookUp = func(ctx context.Context, name string) ([]netip.Addr, error) {

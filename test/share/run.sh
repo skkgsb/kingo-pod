@@ -21,6 +21,7 @@ fail() {
 	podman ps -a || true
 	podman logs --tail 30 $name || true
 	podman logs --tail 30 $web || true
+	sudo ss -ltnp 'sport = :443' || true
 	exit 1
 }
 # ask <search key> <question>: the HTTP status, and the answer in /tmp/answer

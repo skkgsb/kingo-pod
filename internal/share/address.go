@@ -164,11 +164,16 @@ https://%s {
 }
 `
 
+// Certificate is until when the certificate of the address is good, and from
+// when on it is late for a new one: Caddy gets one with a third of the time
+// left, so with a sixth left it could not. (A share, not days: Let's Encrypt
+// makes them shorter and shorter.)
+type Certificate struct{ Until, Late time.Time }
+
 // Ask asks the search for its health under the address name, at the server
 // at (this computer's), and checks the certificate as any other computer
-// does: against roots, nil for those this computer trusts. It returns until
-// when the certificate is good.
-func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (time.Time, error) {
+// does: against roots, nil for those this computer trusts.
+func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (Certificate, error) {
 	var dial net.Dialer
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -179,7 +184,7 @@ func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (time.Time,
 	}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+name+"/health", nil)
 	if err != nil {
-		return time.Time{}, err
+		return Certificate{}, err
 	}
 	res, err := client.Do(req)
 	var with *url.Error // names the address again
@@ -187,11 +192,12 @@ func Ask(ctx context.Context, name, at string, roots *x509.CertPool) (time.Time,
 		err = with.Err
 	}
 	if err != nil {
-		return time.Time{}, err
+		return Certificate{}, err
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return time.Time{}, fmt.Errorf("the search does not answer there (HTTP %d)", res.StatusCode)
+		return Certificate{}, fmt.Errorf("the search does not answer there (HTTP %d)", res.StatusCode)
 	}
-	return res.TLS.PeerCertificates[0].NotAfter, nil
+	c := res.TLS.PeerCertificates[0]
+	return Certificate{Until: c.NotAfter, Late: c.NotAfter.Add(-c.NotAfter.Sub(c.NotBefore) / 6)}, nil
 }

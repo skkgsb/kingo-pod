@@ -141,8 +141,9 @@ func TestAsk(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
 	at := srv.Listener.Addr().String()
-	if until, err := Ask(t.Context(), "example.com", at, roots); err != nil || !until.Equal(srv.Certificate().NotAfter) {
-		t.Errorf("good until %v %v", until, err)
+	c := srv.Certificate()
+	if is, err := Ask(t.Context(), "example.com", at, roots); err != nil || !is.Until.Equal(c.NotAfter) || is.Until.Sub(is.Late) != c.NotAfter.Sub(c.NotBefore)/6 {
+		t.Errorf("good until %v, late from %v on, %v", is.Until, is.Late, err)
 	}
 	if _, err := Ask(t.Context(), "example.com", at, x509.NewCertPool()); err == nil || !strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), "/health") {
 		t.Errorf("a certificate that nobody trusts: %v", err)

@@ -27,6 +27,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
+	"github.com/skkgsb/kingo-pod/v2/internal/share"
 )
 
 const goodKey = "sk-or-v1-0123456789abcdef0123456789abcdef3f9a"
@@ -103,7 +104,7 @@ type laptop struct {
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
 	team      atomic.Pointer[http.HandlerFunc]                                       // a document search on another computer; nil: none (teamIs)
-	address   func(name string) (time.Time, error)                                   // the shared search at its address for other computers
+	address   func(name string) (share.Certificate, error)                           // the shared search at its address for other computers
 	leads     []netip.Addr                                                           // where a name leads in the DNS
 	portStart string                                                                 // App.PortStart
 }
@@ -354,7 +355,7 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Enclave:          l.enclave,
 		KeyPeer:          func(int) error { return nil }, // the test asks from its own process
 		KeySockets:       l.sockets,
-		AskAddress:       func(_ context.Context, name string) (time.Time, error) { return l.address(name) },
+		AskAddress:       func(_ context.Context, name string) (share.Certificate, error) { return l.address(name) },
 		LookUp:           func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
 		PortStart:        l.portStart,
 	}

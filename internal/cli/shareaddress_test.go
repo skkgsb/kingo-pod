@@ -26,14 +26,14 @@ func addressLaptop(t *testing.T) (s searchLaptop, f *fakePodman) {
 	s, f, _, _ = sharingLaptop(t)
 	s.portStart = filepath.Join(s.places.Home, "port-start")
 	s.opensPorts(t, "443")
-	s.address = func(name string) (time.Time, error) {
+	s.address = func(name string) (share.Certificate, error) {
 		if name != "search.example.org" {
 			t.Errorf("asked %s", name)
 		}
 		if !f.runs(apps.AddressContainer) {
-			return time.Time{}, errors.New("connection refused")
+			return share.Certificate{}, errors.New("connection refused")
 		}
-		return time.Date(2027, 5, 21, 0, 0, 0, 0, time.Local), nil
+		return share.Certificate{Until: time.Date(2027, 5, 21, 0, 0, 0, 0, time.Local), Late: time.Date(2027, 5, 6, 0, 0, 0, 0, time.Local)}, nil
 	}
 	if r := s.run("", "share", "add", "kim", "~/papers"); r.code != 0 {
 		t.Fatalf("add: %d %q", r.code, r.err)
@@ -220,7 +220,9 @@ func TestShareAddressTrouble(t *testing.T) {
 		came = `{"level":"info","ts":1798784802.7,"logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"search.example.org"}` + "\n"
 	)
 	good := s.address
-	s.address = func(string) (time.Time, error) { return time.Time{}, errors.New("remote error: tls: internal error") }
+	s.address = func(string) (share.Certificate, error) {
+		return share.Certificate{}, errors.New("remote error: tls: internal error")
+	}
 	f.logs = began + failed
 	r := s.run(cloudflareKey+"\n", "share", "address", "search.example.org")
 	if r.code == 0 || !strings.Contains(r.err, "the search does not answer at https://search.example.org yet: HTTP 403 - the token may not read the zone. kingo-pod goes on trying, and kp share says how it is. With another API token: kp share address search.example.org") || !f.runs(apps.AddressContainer) {
@@ -250,7 +252,9 @@ func TestShareAddressTrouble(t *testing.T) {
 	}
 
 	// a certificate that ends soon: no new one came
-	s.address = func(string) (time.Time, error) { return time.Date(2027, 3, 5, 0, 0, 0, 0, time.Local), nil }
+	s.address = func(string) (share.Certificate, error) {
+		return share.Certificate{Until: time.Date(2027, 3, 5, 0, 0, 0, 0, time.Local), Late: time.Date(2027, 2, 20, 0, 0, 0, 0, time.Local)}, nil
+	}
 	f.logs = strings.ReplaceAll(failed, "tls.obtain", "tls.renew")
 	if r := s.run("", "share"); !strings.Contains(r.out, "! Its certificate is good only until 5 Mar 2027, and no new one came: HTTP 403 - the token may not read the zone\n") {
 		t.Errorf("a certificate that ends: %q", r.out)

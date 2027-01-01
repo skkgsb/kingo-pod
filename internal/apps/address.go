@@ -94,6 +94,10 @@ func (m *Manager) AddressRuns(ctx context.Context, files AddressFiles) (bool, er
 	return is.runs, err
 }
 
+// AddressOn reports whether the container of the address runs, also one
+// that AddressUp would make anew.
+func (m *Manager) AddressOn(ctx context.Context) (bool, error) { return m.sideRuns(ctx, addressSide) }
+
 // AddressStop stops the container of the address, when it runs.
 func (m *Manager) AddressStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, addressSide) }
 
