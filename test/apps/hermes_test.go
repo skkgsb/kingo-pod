@@ -134,22 +134,18 @@ func TestHermesInPodman(t *testing.T) {
 	if n, err := w.podman("", "exec", "-u", "hermes", box, "grep", "-c", "^OPENROUTER_API_KEY="+fakeKey+"$", "/opt/data/.env"); err != nil || n != "1" {
 		t.Errorf("the key in .env: %s %v", n, err)
 	}
-	// the lines of model in Hermes' config.yaml, as kp hermes config get
-	// says them: provider, model and address ("" for one not set). All three
-	// at once: each call starts Hermes' program, which takes 7 seconds.
+	// what Hermes' config.yaml says of its model, as kp hermes config get
+	// gives it: provider, model and address ("" for one not set). In one
+	// call, as kp itself asks (hermesHas): each takes 7 seconds.
 	model := func() string {
 		t.Helper()
-		lines := []string{"model.provider", "model.default", "model.base_url"}
-		got := make([]string, len(lines))
-		var wg sync.WaitGroup
-		for i, line := range lines {
-			wg.Go(func() {
-				_, out, _ := w.kingo(dir, "hermes", "config", "get", line)
-				got[i] = strings.TrimSpace(out)
-			})
+		_, out, _ := w.kingo(dir, "hermes", "config", "get", "model", "--json", "--raw")
+		var has map[string]any
+		if err := json.Unmarshal([]byte(out), &has); err != nil {
+			t.Fatalf("kp hermes config get model: %v %s", err, out)
 		}
-		wg.Wait()
-		return strings.Join(got, " ")
+		line := func(name string) string { s, _ := has[name].(string); return s }
+		return line("provider") + " " + line("default") + " " + line("base_url")
 	}
 	// set sets each line with kp hermes config set
 	set := func(lines ...[2]string) {
@@ -235,7 +231,7 @@ func TestHermesInPodman(t *testing.T) {
 		t.Errorf("the model was not asked: %q", fake.asked)
 	}
 	ran := false
-	for end := time.Now().Add(3 * time.Minute); !ran && time.Now().Before(end); time.Sleep(5 * time.Second) {
+	for end := time.Now().Add(3 * time.Minute); !ran && time.Now().Before(end); time.Sleep(time.Second) {
 		ran = fake.saw("cron-ping-4711")
 	}
 	if !ran {

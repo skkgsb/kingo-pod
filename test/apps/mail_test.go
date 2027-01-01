@@ -3,6 +3,7 @@
 package apps_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -22,13 +23,11 @@ func TestMailInPodman(t *testing.T) {
 	c := "apps-2027" + course.PreviewSuffix
 	pg, mailBox := box(c, "postgres"), box(c, "mail")
 	w.up(t, dir)
-	sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
+	sec := w.secrets(t, c)
 	sql := func(q string) string {
 		return w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-qAtc", q)
 	}
-	asAgent := func(q string) (string, error) {
-		return w.podman("", "exec", "-e", "PGPASSWORD="+sec.Postgres.Agent, pg, "psql", "-h", "127.0.0.1", "-U", "agent", "-d", "classroom", "-qAtc", q)
-	}
+	asAgent := func(q string) (string, error) { return w.sqlAs(pg, "agent", sec.Postgres.Agent, "classroom", q) }
 	// the schema, its owner the service's role, not kingo
 	if owner := sql("SELECT nspowner::regrole FROM pg_namespace WHERE nspname = 'n8n_workshop_mail'"); owner != "n8n_workshop_mail_container" {
 		t.Errorf("the schema belongs to %q", owner)
@@ -52,15 +51,8 @@ func TestMailInPodman(t *testing.T) {
 		sql("SELECT status FROM n8n_workshop_mail.approve(" + id + ", 'tester')")
 		return id
 	}
-	// until asks q every 2 s for up to 90 s, until done takes its answer
 	until := func(q string, done func(string) bool) (string, bool) {
-		var got string
-		for start := time.Now(); time.Since(start) < 90*time.Second; time.Sleep(2 * time.Second) {
-			if got = sql(q); done(got) {
-				return got, true
-			}
-		}
-		return got, false
+		return w.until(t, pg, "classroom", q, 90*time.Second, done)
 	}
 	waitFor := func(id, want string) string {
 		t.Helper()
@@ -164,4 +156,60 @@ func TestMailInPodman(t *testing.T) {
 	if _, out, _ := w.kingo(dir, "mailbox", "status"); !strings.Contains(out, "Not set up yet") {
 		t.Errorf("kp mailbox status after forget: %s", out)
 	}
+}
+
+// fakeSMTP is a mail server for the test, in Python, which the mail image
+// has: it takes any login and keeps each mail in /tmp/got.txt, after a
+// line with its recipients.
+const fakeSMTP = `import socket, threading
+def handle(c):
+    f = c.makefile("rwb")
+    def say(s):
+        f.write((s + "\r\n").encode()); f.flush()
+    say("220 fake ESMTP")
+    rcpts = []
+    while True:
+        line = f.readline()
+        if not line:
+            return
+        cmd = line.decode(errors="replace").strip(); up = cmd.upper()
+        if up.startswith("EHLO"):
+            say("250-fake"); say("250 AUTH PLAIN LOGIN")
+        elif up.startswith("AUTH"):
+            say("235 ok")
+        elif up.startswith("MAIL"):
+            rcpts = []; say("250 ok")
+        elif up.startswith("RCPT"):
+            rcpts.append(cmd.split(":", 1)[1].strip().strip("<>")); say("250 ok")
+        elif up == "DATA":
+            say("354 go"); data = b""
+            while True:
+                l = f.readline()
+                if l in (b".\r\n", b".\n", b""):
+                    break
+                data += l
+            with open("/tmp/got.txt", "a") as out:
+                out.write("TO " + " ".join(rcpts) + "\n" + data.decode(errors="replace") + "\n")
+            say("250 queued")
+        elif up == "QUIT":
+            say("221 bye"); return
+        else:
+            say("250 ok")
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("0.0.0.0", 2525)); s.listen()
+while True:
+    c, _ = s.accept(); threading.Thread(target=handle, args=(c,), daemon=True).start()
+`
+
+// mailConfig is the mail service's account as mailctl config writes it
+// after a sign-in, here without one: a folder in its volume plays the
+// provider (test_far_maildir, as kingo 1.x's tests had it), and the fake
+// server takes what it sends.
+func mailConfig(own bool) string {
+	data, _ := json.Marshal(map[string]any{"version": 1, "address": "student@example.org", "imap_host": "imap.example.org",
+		"smtp_host": "kp-test-smtp", "smtp_port": 2525, "smtp_tls": "insecure-test", "name": "Student",
+		"folders":     map[string]string{"inbox": "INBOX", "sent": "Sent", "drafts": "Drafts", "archive": "Archive"},
+		"course_mode": !own, "own": own, "watcher": false, "interval": 20, "interval_without_watcher": 20,
+		"test_far_maildir": "/data/far"})
+	return string(data)
 }

@@ -496,7 +496,7 @@ func TestMetabaseInPodman(t *testing.T) {
 		agentAPI := func() (ping, mcp int, out string) {
 			t.Helper()
 			client := &http.Client{Timeout: time.Minute}
-			agentKey := sec.Metabase.AgentKey // the agents' METABASE_API_KEY: their permissions are limited again since the subtest above
+			agentKey := sec.Metabase.AgentKey // the agents' METABASE_API_KEY, with limited permissions
 			if code, out := call(client, "GET", mbURL+"/api/user/current", "", "X-API-Key", agentKey); code != 200 {
 				t.Fatalf("the agents' key: %d %.300s", code, out)
 			}

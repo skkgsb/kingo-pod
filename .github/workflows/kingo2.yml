@@ -17,9 +17,10 @@ name: kingo 2.0
 # a copy of it in kingo2-ollama.yml (an anchor reaches no other file).
 #
 # All jobs start at the same time (but install, which waits for build), so
-# the longest one sets how long a push waits: 12.5 minutes on 1 Jan 2027
-# (Frank, that day: "die CI schneller zu machen"). So a long test goes into
-# two jobs, although each of them starts its apps anew.
+# the longest one sets how long a push waits: 12.5 minutes before the long
+# tests were split (Frank, 1 Jan 2027: "die CI schneller zu machen"). So a
+# long test goes into two jobs, although each of them starts its apps anew.
+# A test needs its job by name here: TestEachTestHasItsJob in test/ looks.
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]
@@ -136,20 +137,17 @@ jobs:
   # Also on Linux for arm64: kingo's lock of Unix sockets names the system
   # calls by number, per processor type (internal/sandbox/unixlock_linux.go),
   # and the browser's MCP server is what tries one (part 7c).
-  # On a Mac each start of an agent takes longer, so two jobs share the
-  # tests there by one pattern: the first runs the tests it names, the
-  # second all others. So a new test runs in exactly one of them.
+  # Two jobs share the tests by one pattern: the first runs the tests it
+  # names, the second all others. So a new test runs in exactly one.
   sandbox:
-    name: sandbox (${{ matrix.os }}${{ matrix.os == 'macos-latest' && format(', {0}', matrix.part) || '' }})
     strategy:
       fail-fast: false
       matrix:
         os: *systems
         part: [1, 2]
-        exclude:
-          - {os: ubuntu-latest, part: 2}
         include:
           - {os: ubuntu-24.04-arm, part: 1}
+          - {os: ubuntu-24.04-arm, part: 2}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -160,7 +158,7 @@ jobs:
       # KINGO_TEST_HOSTS: the test of a document search on another computer
       # (test/sandbox/searchat_test.go) gives that computer a name in
       # /etc/hosts.
-      - run: go test -tags sandbox -v -timeout 25m ${{ runner.os == 'macOS' && format('-{0} "^Test(Claude|Codex|OpenCode|Pi|Sealed)"', matrix.part == 1 && 'run' || 'skip') || '' }} ./test/sandbox
+      - run: go test -tags sandbox -v -timeout 25m -${{ matrix.part == 1 && 'run' || 'skip' }} '^Test(Claude|Codex|OpenCode|Pi|Sealed)' ./test/sandbox
         env:
           KINGO_TEST_HOSTS: "1"
 
@@ -194,7 +192,7 @@ jobs:
           go-version-file: go.mod
       - name: Podman, LibreOffice for the deck and the .doc, pdftoppm and gcc
         if: runner.os == 'Linux'
-        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils gcc libc6-dev
+        run: test/apps/podman-setup.sh && sudo apt-get update -q && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils gcc libc6-dev
       - name: pdftoppm
         if: runner.os == 'macOS'
         run: brew install poppler
@@ -307,15 +305,16 @@ jobs:
           # Metabase in a course of its own (part 7b). Two jobs share its
           # subtests by one pattern: the second runs those it names, the
           # first all others.
-          - {name: apps-metabase, test: TestMetabaseInPodman, skip: &anew ^(down|PostgreSQL|a_lost|its_AI), timeout: 20}
-          - {name: apps-metabase-anew, test: TestMetabaseInPodman, only: *anew, timeout: 20}
+          - {name: apps-metabase, test: TestMetabaseInPodman, skip: &anew TestMetabaseInPodman/^(down|PostgreSQL|a_lost|its_AI).*, timeout: 20}
+          - {name: apps-metabase-anew, test: *anew, timeout: 20}
           # an old image goes beside a named one that stays (part U), and
           # the two lines for Podman of docs/IMAGES-GUIDE.md
           - {name: apps-images, test: (TestOldImagesGoInPodman|TestImagesGuideInPodman), timeout: 15}
           # Hermes with a stand-in for a model and a cron job (part V)
           - {name: apps-hermes, test: TestHermesInPodman, timeout: 20}
-          # a project without a course with apps of its own, and its apps
-          # from a moment before their data went
+          # a project without a course with apps of its own, n8n after an
+          # unclean shutdown, and its apps from a moment before their data
+          # went
           - {name: apps-own, test: TestOwnAppsInPodman, timeout: 20}
           - {name: apps-own-before, test: TestOwnAppsFromBeforeInPodman, timeout: 20}
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
@@ -336,11 +335,7 @@ jobs:
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -p kp-linux-amd64 -D "$RUNNER_TEMP/old"
           chmod +x "$RUNNER_TEMP/old/kp-linux-amd64"
           echo "KP_OLD=$RUNNER_TEMP/old/kp-linux-amd64" >> "$GITHUB_ENV"
-      - run: >-
-          go test -tags apps -v -timeout $((${{ matrix.timeout }} - 5))m
-          -run '^${{ matrix.test }}$${{ matrix.only && format('/{0}', matrix.only) }}'
-          ${{ matrix.skip && format('-skip ''{0}/{1}''', matrix.test, matrix.skip) }}
-          ./test/apps
+      - run: go test -tags apps -v -timeout $((${{ matrix.timeout }} - 5))m -run '^${{ matrix.test }}$' -skip '${{ matrix.skip }}' ./test/apps
 
   # The agents and the course's apps (test/sandbox/apps_test.go): the real
   # nono, Claude Code and OpenCode, with n8n, Langflow and PostgreSQL in

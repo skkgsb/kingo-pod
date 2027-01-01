@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # as in the job "apps": Podman without root, as on a student's Ubuntu
-      - run: test/apps/podman-setup.sh && sudo apt-get install -y -q fonts-nanum
+      - run: test/apps/podman-setup.sh && sudo apt-get update -q && sudo apt-get install -y -q fonts-nanum
       - name: build the image, with its quick checks
         run: test/apps/build-image.sh "$IMAGE"
       - name: made-up documents

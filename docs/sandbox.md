@@ -983,8 +983,8 @@ verbindung"):
   joins Podman's own bridge, which reaches the course's. And Hermes's
   job runs Ubuntu 24.04's Podman 4.9.3, as WSL's Ubuntu has; with
   Podman 5's pasta, which Ubuntu 26.04 brings, it passed once, in the
-  probe of 19 Dec 2026 (CI run 50426125606), and only the job
-  `apps (ubuntu-26.04)` runs Podman 5 for good (kingo2.yml).
+  probe of 19 Dec 2026 (CI run 50426125606), and only the jobs named
+  `(ubuntu-26.04)` run Podman 5 for good (kingo2.yml).
 - **No port on the laptop:** Telegram needs none (long polling), and its
   API on 8642 stays on the container's own loopback. No agent of the
   sandbox reaches it; `kp hermes` runs `podman exec` from outside.

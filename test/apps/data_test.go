@@ -377,14 +377,14 @@ func TestAppsDataInPodman(t *testing.T) {
 			t.Error("classroom kept what was written there")
 		}
 		// the agent reads the course's tables
-		if out, err := w.podman("", "exec", "-e", "PGPASSWORD="+sec.Postgres.Agent, pg, "psql", "-h", "127.0.0.1", "-U", "agent", "-d", "classroom", "-qAtc", "SELECT count(*) FROM public.products"); err != nil || out != "2" {
+		if out, err := w.sqlAs(pg, "agent", sec.Postgres.Agent, "classroom", "SELECT count(*) FROM public.products"); err != nil || out != "2" {
 			t.Errorf("the agent reads products: %v %s", err, out)
 		}
 		// in the course's own schema: the agent reads, n8n's role writes
-		if out, err := w.podman("", "exec", "-e", "PGPASSWORD="+sec.Postgres.Agent, pg, "psql", "-h", "127.0.0.1", "-U", "agent", "-d", "classroom", "-qAtc", "SELECT subject FROM mail.inbox"); err != nil || out != "Hello" {
+		if out, err := w.sqlAs(pg, "agent", sec.Postgres.Agent, "classroom", "SELECT subject FROM mail.inbox"); err != nil || out != "Hello" {
 			t.Errorf("the agent reads mail.inbox: %v %s", err, out)
 		}
-		if out, err := w.podman("", "exec", "-e", "PGPASSWORD="+sec.Postgres.Student, pg, "psql", "-h", "127.0.0.1", "-U", "student", "-d", "classroom", "-qAtc", "INSERT INTO mail.inbox VALUES (2, 'Re: Hello')"); err != nil {
+		if out, err := w.sqlAs(pg, "student", sec.Postgres.Student, "classroom", "INSERT INTO mail.inbox VALUES (2, 'Re: Hello')"); err != nil {
 			t.Errorf("n8n's role writes mail.inbox: %v %s", err, out)
 		}
 	})
@@ -397,10 +397,7 @@ func TestAppsDataInPodman(t *testing.T) {
 // program that is connected to classroom all the time (connected).
 func (w *world) someData(t *testing.T, dir, c string) {
 	t.Helper()
-	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sec := w.secrets(t, c)
 	// a run that succeeds: n8n writes the first failure of a workflow into
 	// its database a moment after the run, and the second backup would find
 	// it (CI run 47505832790)
@@ -413,9 +410,10 @@ func (w *world) someData(t *testing.T, dir, c string) {
 	w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qc",
 		"CREATE TABLE public.orders (id serial PRIMARY KEY, x int); INSERT INTO public.orders (x) VALUES (1); "+
 			"INSERT INTO n8n_workshop_mail.outbox (mode, to_addrs, subject, body) VALUES ('send', ARRAY['student@example.org'], 'Hello', 'A test')")
-	w.podmanOut(t, "exec", "-e", "PGPASSWORD="+sec.Postgres.Agent, pg, "psql", "-h", "127.0.0.1", "-U", "agent", "-d", "classroom", "-v", "ON_ERROR_STOP=1", "-qc",
-		"CREATE TABLE project.mine (id serial PRIMARY KEY, x int); INSERT INTO project.mine (x) VALUES (1); "+
-			"CREATE FUNCTION project.k7(i int) RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN i > 0 THEN i END; END")
+	if out, err := w.sqlAs(pg, "agent", sec.Postgres.Agent, "classroom", "CREATE TABLE project.mine (id serial PRIMARY KEY, x int); INSERT INTO project.mine (x) VALUES (1); "+
+		"CREATE FUNCTION project.k7(i int) RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT CASE WHEN i > 0 THEN i END; END"); err != nil {
+		t.Fatalf("the agent's table and function: %v %s", err, out)
+	}
 	w.podmanOut(t, "exec", "-d", "-e", "PGPASSWORD="+sec.Postgres.Student, pg, "sh", "-c",
 		`while :; do psql -h 127.0.0.1 -U student -d classroom -c "SELECT pg_sleep(600)"; sleep 1; done`)
 	os.MkdirAll(filepath.Join(dir, "notebooks"), 0o755)
@@ -429,11 +427,8 @@ func (w *world) someData(t *testing.T, dir, c string) {
 // again when kp undo ends that session to put another classroom in place.
 func (w *world) connected(t *testing.T, pg string) {
 	t.Helper()
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
-		if w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "postgres", "-qAtc",
-			"SELECT count(*) FROM pg_stat_activity WHERE datname = 'classroom' AND usename = 'student' AND query LIKE '%pg_sleep%'") != "0" {
-			return
-		}
+	if _, ok := w.until(t, pg, "postgres", "SELECT count(*) FROM pg_stat_activity WHERE datname = 'classroom' AND usename = 'student' AND query LIKE '%pg_sleep%'",
+		20*time.Second, func(n string) bool { return n != "0" }); !ok {
+		t.Error("no program is connected to classroom")
 	}
-	t.Error("no program is connected to classroom")
 }
