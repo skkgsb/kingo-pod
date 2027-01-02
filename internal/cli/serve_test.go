@@ -98,6 +98,38 @@ func (s searchLaptop) behind(args ...string) (goOn func() result) {
 	}
 }
 
+// waitsForTheList runs do, which waits while another kingo-pod changes the
+// list.
+func (s searchLaptop) waitsForTheList(do func() error) error {
+	s.t.Helper()
+	unlock := anotherHolds(s.t, s.places.ProjectsLock())
+	defer unlock()
+	done := make(chan error, 1)
+	go func() { done <- do() }()
+	select {
+	case err := <-done:
+		s.t.Error("kp did not wait for the list")
+		return err
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	return <-done
+}
+
+// atOnce runs do while another kingo-pod is at the apps, as for a download:
+// do waits for nothing.
+func (s searchLaptop) atOnce(do func() result) result {
+	s.t.Helper()
+	release := anotherHolds(s.t, s.places.AppsLock())
+	defer release()
+	late := time.AfterFunc(5*time.Second, release)
+	r := do()
+	if !late.Stop() {
+		s.t.Error("kp waited for another one")
+	}
+	return r
+}
+
 // often is how often kp search serve keep looks in most tests.
 const often = 20 * time.Millisecond
 
@@ -696,15 +728,8 @@ func TestServeBesideAProject(t *testing.T) {
 	}
 	// an agent's start does not start it for them either, and waits for
 	// nothing, also while another kp works on the apps
-	release := anotherHolds(t, s.places.AppsLock())
-	late := time.AfterFunc(5*time.Second, release)
-	if r := s.run("", "kpc", dir); r.code != 0 || s.token() != "" {
+	if r := s.atOnce(func() result { return s.run("", "kpc", dir) }); r.code != 0 || s.token() != "" {
 		t.Errorf("kpc after that: %d %q", r.code, r.err)
-	}
-	if !late.Stop() {
-		t.Error("the start of an agent waited for another kp")
-	} else {
-		release()
 	}
 }
 
@@ -861,18 +886,8 @@ func TestServeOffAndOn(t *testing.T) {
 		t.Errorf("off, and on meanwhile: %d %q %q, the service: %v, the search runs: %v", r.code, r.out, r.err, s.enabled(), f.runs(apps.SearchContainer))
 	}
 	// its last step waits for whoever changes the list just then
-	unlock := anotherHolds(t, s.places.ProjectsLock())
 	a, _ := s.app()
-	ended := make(chan error, 1)
-	go func() { ended <- a.endServeService() }()
-	select {
-	case <-ended:
-		t.Error("the service's end did not wait for the list")
-		ended <- nil
-	case <-time.After(100 * time.Millisecond):
-	}
-	unlock()
-	if err := <-ended; err != nil || !s.enabled() {
+	if err := s.waitsForTheList(a.endServeService); err != nil || !s.enabled() {
 		t.Errorf("the service's end, and it is on: %v, the service: %v", err, s.enabled())
 	}
 	if r := s.serve("off"); r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now.") || s.enabled() || f.runs(apps.SearchContainer) {
@@ -915,40 +930,56 @@ func TestPutBack(t *testing.T) {
 	}
 }
 
-// The search's first start downloads for minutes, and another terminal turns
-// the serving off meanwhile. That one waits for nothing, as there is no
-// container yet, and the start ends before it makes one.
-func TestServeOffInTheFirstDownload(t *testing.T) {
+// The search's first start downloads for minutes, and another terminal ends
+// meanwhile what it is for: the start makes no container for nobody, and kp
+// says why it stopped.
+func TestServeEndsInTheFirstDownload(t *testing.T) {
+	const off, changed = "another terminal turned the search off meanwhile. To go on: kp search serve on. ", "another terminal changed the address meanwhile. To see your list: kp search serve. "
+	for _, c := range []struct {
+		address      string
+		line, says   string // what the other terminal types, and what kp says there
+		why          string // what kp says here
+		runs, listed bool   // whether the search runs then, and the address is on the list
+	}{
+		{"", "off", "✓ Nobody else can search here now. Your list and the search keys stay.\n", off, false, false},
+		{"", "remove kim", "✓ kim is off your list: the search key opens nothing any more.\n", off, false, false},
+		{"search.example.org", "off", "✓ Nobody else can search here now. Your list, the search keys and the address stay.\n", off, false, true},
+		{"search.example.org", "remove search.example.org", "✓ This computer does not answer at search.example.org any more. ", changed, true, false},
+	} {
+		t.Run(c.line+", "+c.address, func(t *testing.T) {
+			s, f := noAddress(t)
+			f.noImages, f.onPull = true, func() {
+				f.onPull = nil
+				if r := s.serve(strings.Fields(c.line)...); r.code != 0 || !strings.HasPrefix(r.out, c.says) || r.err != "" {
+					t.Errorf("the other one: %d %q %q", r.code, r.out, r.err)
+				}
+			}
+			answers := []string{c.address}
+			if c.address != "" {
+				answers = append(answers, cloudflareKey)
+			}
+			if r, _ := s.answering(s.places.Home, answers, "search", "serve", "add", "~/papers", "kim"); r.code == 0 || !strings.Contains(r.err, "\nkp: kim can search ~/papers from now on, but "+c.why) || strings.Contains(r.out, "✓") {
+				t.Errorf("add: %d %q %q", r.code, r.out, r.err)
+			}
+			if dir := s.places.ServeAddress(); f.runs(apps.SearchContainer) != c.runs || isDir(s.places.SearchAccess()) != c.runs || s.enabled() != c.runs || servers(f) != 0 || serve.HasKey(dir) != c.listed || serve.Started(dir) {
+				t.Errorf("the search runs: %v, its folder is there: %v, the service: %v, web servers: %d, the API token is there: %v, and Caddy's file: %v", f.runs(apps.SearchContainer), isDir(s.places.SearchAccess()), s.enabled(), servers(f), serve.HasKey(dir), serve.Started(dir))
+			}
+		})
+	}
+}
+
+// Once there may be a container, which the search's folder says, an off waits
+// for the start, and ends the search then.
+func TestServeOffInAStart(t *testing.T) {
 	s, f, _, _ := servingLaptop(t)
-	f.noImages = true
-	off := make(chan result, 1)
-	f.onPull = func() {
-		go func() { off <- s.serve("off") }()
-		select {
-		case r := <-off:
-			off <- r
-		case <-time.After(5 * time.Second):
-			t.Error("off waited for the download")
-		}
-	}
-	r := s.serve("add", "~/papers", "kim")
-	if r := <-off; r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now.") {
-		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
-	}
-	if r.code == 0 || !strings.Contains(r.err, "\nkp: kim can search ~/papers from now on, but another terminal turned the search off meanwhile. To go on: kp search serve on. ") || strings.Contains(r.out, "✓") ||
-		searches(f) != 0 || isDir(s.places.SearchAccess()) || s.enabled() {
-		t.Errorf("add: %d %q %q, made %d times, the folder is there: %v, the service: %v", r.code, r.out, r.err, searches(f), isDir(s.places.SearchAccess()), s.enabled())
-	}
-	// from podman run on there may be a container, and the folder says so
-	f.onPull, f.runFails = nil, errors.New("no room")
-	if r := s.serve("on"); r.code == 0 || !isDir(s.places.SearchAccess()) {
-		t.Errorf("on, and the container does not start: %d %q, the folder is there: %v", r.code, r.err, isDir(s.places.SearchAccess()))
+	f.runFails = errors.New("no room")
+	if r := s.serve("add", "~/papers", "kim"); r.code == 0 || !isDir(s.places.SearchAccess()) {
+		t.Errorf("the container does not start: %d %q, the folder is there: %v", r.code, r.err, isDir(s.places.SearchAccess()))
 	}
 	f.runFails = nil
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {
 		t.Fatalf("on: %d %q", r.code, r.err)
 	}
-	// then off waits for the start, and ends the search
 	if err := search.Shut(s.places.SearchAccess()); err != nil { // as right before each start
 		t.Fatal(err)
 	}

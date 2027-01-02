@@ -1182,10 +1182,7 @@ type searchDoor struct {
 	starting string
 }
 
-// errNobody stops a start of the search.
-var errNobody = errors.New("no project searches documents any more")
-
-// now is who searches now, of the projects l, for a start: errNobody once
+// now is who searches now, of the projects l, for a start: an error once
 // nobody does. Then another kingo-pod turned the last one's search off since
 // this one looked, and deleted the container with what it noted, or will
 // (searchEnd, which waits for the lock of the apps that this start holds).
@@ -1201,7 +1198,7 @@ func (d searchDoor) now() (l *project.List, list []search.Row, err error) {
 		return nil, nil, err
 	}
 	if list, err = d.a.searchTokens(l, serving); err == nil && !searchUsed(list, serving) {
-		err = errNobody
+		err = errors.New("no project searches documents any more")
 	}
 	return l, list, err
 }
@@ -1318,10 +1315,11 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 		list, err := a.writeSearchList(false)
 		// A later start ends the search, when this one would have to wait
 		// (searchEnd) for a download in another window, which takes minutes,
-		// or while Podman's machine stands still.
-		unlock, held := fsx.TryLock(a.Places.AppsLock())
+		// or while Podman's machine stands still. It holds the lock until the
+		// end, so that no other window takes it in between.
+		release, held := apps.TryHold(a.Places.AppsLock())
 		if held == nil {
-			unlock()
+			defer release()
 		}
 		if err == nil && !errors.Is(held, fsx.ErrHeld) {
 			err = a.endIdleSearch(ctx, list)

@@ -260,7 +260,7 @@ func TestServeAddress(t *testing.T) {
 		}
 		// a start of the service that comes behind an off finds nothing
 		a, _ := s.app()
-		if _, _, err := a.addressFiles(); (err != nil) != (off[0] == "search") {
+		if err := s.waitsForTheList(func() error { _, _, err := a.addressFiles(); return err }); (err != nil) != (off[0] == "search") {
 			t.Errorf("the files after %v: %v", off, err)
 		}
 		if r := s.serve("on"); r.code != 0 || !f.runs(apps.AddressContainer) || servers(f) != 3+i || strings.Contains(r.err, "!") {
@@ -423,9 +423,24 @@ func TestServeRemoveBesideAnAddress(t *testing.T) {
 	if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || servers(f) != 0 || !exists(s.places.ServeAddress()) {
 		t.Fatalf("on, but the search does not start: %d %q %q", r.code, r.out, r.err)
 	}
-	s.change(func(l *serve.List) { l.Address = nil })
+	if stuck := filepath.Join(s.places.ServeAddress(), "stuck"); os.Getuid() != 0 { // the same line again, until its files can go
+		mkdirs(t, filepath.Join(stuck, "file"))
+		os.Chmod(stuck, 0o555)
+		if r := s.serve("remove", "search.example.org"); r.code == 0 || r.out != "" || !serve.HasKey(s.places.ServeAddress()) {
+			t.Errorf("remove the address, and its files cannot go: %d %q %q", r.code, r.out, r.err)
+		}
+		os.Chmod(stuck, 0o755)
+	}
 	if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") || exists(s.places.ServeAddress()) {
 		t.Errorf("remove the address that never answered: %d %q %q", r.code, r.out, r.err)
+	}
+	// the API token of an address that never came on the list
+	if err := serve.KeepKey(s.places.ServeAddress(), cloudflareKey); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := s.app()
+	if err := s.waitsForTheList(func() error { return a.addressEnd(t.Context()) }); err != nil || exists(s.places.ServeAddress()) {
+		t.Errorf("the end of an address: %v, the API token is there: %v", err, exists(s.places.ServeAddress()))
 	}
 }
 
@@ -556,16 +571,18 @@ func TestServeChangesNothing(t *testing.T) {
 			mend, before := c.spoil(t, s), lists()
 			defer mend()
 			for _, line := range []string{"on --from 192.0.2.0/24", "on docs.example.org", "on docs.example.org, another token", "add ~/rules kim", "add ~/rules lee", "remove kim", "remove search.example.org", "off", ""} {
-				var r result
 				words, another := strings.CutSuffix(line, ", another token")
-				switch {
-				case line == "":
-					r, _ = s.serving("People and their search keys", "kim", "Give kim a new search key")
-				case another:
-					r = s.on(cloudflareKey+"2", strings.Fields(words)[1:]...)
-				default:
-					r = s.run("\n", append([]string{"search", "serve"}, strings.Fields(line)...)...)
-				}
+				r := s.atOnce(func() (r result) {
+					switch {
+					case line == "":
+						r, _ = s.serving("People and their search keys", "kim", "Give kim a new search key")
+					case another:
+						r = s.on(cloudflareKey+"2", strings.Fields(words)[1:]...)
+					default:
+						r = s.run("\n", append([]string{"search", "serve"}, strings.Fields(line)...)...)
+					}
+					return r
+				})
 				if r.code == 0 || !strings.Contains(r.err, c.says) || strings.Contains(r.out, "✓") || lists() != before {
 					t.Errorf("kp search serve %s: %d %q %q, the lists:\n%s\nwere\n%s", line, r.code, r.out, r.err, lists(), before)
 				}
@@ -582,17 +599,9 @@ func TestServeChangesNothing(t *testing.T) {
 	t.Run("the first address", func(t *testing.T) { // its token goes again
 		s, _ := addressLaptop(t)
 		token := serve.KeyFile(s.places.ServeAddress())
-		if os.Getuid() != 0 {
-			os.Chmod(s.places.SearchAccess(), 0o555)
-			if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || !strings.HasSuffix(r.err, ". Nothing changed\n") || exists(token) {
-				t.Errorf("the list cannot be written: %d %q %q, its token is there: %v", r.code, r.out, r.err, exists(token))
-			}
-			os.Chmod(s.places.SearchAccess(), 0o755)
-		}
-		os.RemoveAll(s.places.ServeAddress())
-		mkdirs(t, filepath.Join(s.places.ServeAddress(), "Caddyfile"))
-		if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || exists(token) || s.others() != nil {
-			t.Errorf("the web server's file cannot be written: %d %q %q, its token is there: %v", r.code, r.out, r.err, exists(token))
+		defer shut(t, s.places.SearchAccess())()
+		if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || !strings.HasSuffix(r.err, ". Nothing changed\n") || exists(token) {
+			t.Errorf("the list cannot be written: %d %q %q, its token is there: %v", r.code, r.out, r.err, exists(token))
 		}
 	})
 	// the first person: the same line again, and the search runs
@@ -671,6 +680,59 @@ func TestServeAddressGoesLate(t *testing.T) {
 	}
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) {
 		t.Errorf("on: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// Before its web server started, the end of an address waits for nothing: the
+// search comes first, and may download for minutes, or not come at all.
+func TestServeAddressEndsBeforeItsServer(t *testing.T) {
+	for line, stays := range map[string]bool{"off": true, "remove search.example.org": false} {
+		t.Run(line, func(t *testing.T) {
+			s, f := noAddress(t)
+			f.noImages, f.pullFails = true, errors.New("no network")
+			r, _ := s.answering(s.places.Home, []string{"search.example.org", cloudflareKey}, "search", "serve", "add", "~/papers", "kim")
+			if r.code == 0 || !strings.Contains(r.err, "but the search did not start: podman pull -q failed: no network. ") || !s.enabled() {
+				t.Fatalf("add: %d %q %q, the service: %v", r.code, r.out, r.err, s.enabled())
+			}
+			if r := s.atOnce(func() result { return s.serve(strings.Fields(line)...) }); r.code != 0 || !strings.HasPrefix(r.out, "✓ ") || isDir(s.places.ServeAddress()) != stays {
+				t.Errorf("%d %q %q, its folder is there: %v", r.code, r.out, r.err, isDir(s.places.ServeAddress()))
+			}
+		})
+	}
+}
+
+// Another terminal ends what this one waits for: kp says so at once.
+func TestServeAddressEndsWhileItWaits(t *testing.T) {
+	const changed = "\nkp: others may search here now, but another terminal changed the address meanwhile. To see your list: kp search serve\n"
+	for line, c := range map[string]struct {
+		says             string
+		searches, serves bool // what runs then: the search, and a web server
+	}{
+		"off":                       {"\nkp: another terminal turned the search off meanwhile. To go on: kp search serve on\n", false, false},
+		"remove search.example.org": {changed, true, false},
+		"on docs.example.org":       {changed, true, true},
+	} {
+		t.Run(line, func(t *testing.T) {
+			s, f := addressLaptop(t)
+			answers, meanwhile := s.address, false
+			s.address = func(name string) (serve.Certificate, error) {
+				if meanwhile || !f.runs(apps.AddressContainer) {
+					return answers(name)
+				}
+				meanwhile = true // kp waits for its certificate
+				if r := s.run("\n", append([]string{"search", "serve"}, strings.Fields(line)...)...); r.code != 0 {
+					t.Errorf("the other one: %d %q %q", r.code, r.out, r.err)
+				}
+				return serve.Certificate{}, errors.New("no certificate yet")
+			}
+			begun := time.Now()
+			if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || !strings.HasSuffix(r.err, c.says) || strings.Contains(r.out, "✓") || time.Since(begun) > 10*time.Second {
+				t.Errorf("after %v: %d %q %q", time.Since(begun), r.code, r.out, r.err)
+			}
+			if f.runs(apps.SearchContainer) != c.searches || f.runs(apps.AddressContainer) != c.serves || s.enabled() != c.searches {
+				t.Errorf("the search runs: %v, the web server: %v, the service: %v", f.runs(apps.SearchContainer), f.runs(apps.AddressContainer), s.enabled())
+			}
+		})
 	}
 }
 

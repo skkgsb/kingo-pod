@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
@@ -70,14 +71,20 @@ func TestKeepKey(t *testing.T) {
 func TestAddressWrite(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "address")
 	at := Address{Name: "search.example.org"}
-	if _, err := at.Write(dir); err == nil || !strings.Contains(err.Error(), "kp search serve on search.example.org") {
-		t.Errorf("without a key: %v", err)
+	_, err := at.Write(dir)
+	for _, err := range []error{at.Ready(dir), err} {
+		if err == nil || !strings.HasSuffix(err.Error(), "To enter it again: kp search serve on search.example.org") {
+			t.Errorf("without a key: %v", err)
+		}
 	}
-	if err := KeepKey(dir, oneKey); err != nil {
+	if err := (Address{Name: at.Name, Issuer: "internal"}).Ready(dir); err != nil {
+		t.Errorf("Caddy makes the certificate itself: %v", err)
+	}
+	if err := cmp.Or(KeepKey(dir, oneKey), at.Ready(dir)); err != nil {
 		t.Fatal(err)
 	}
-	if name := NameIn(dir); name != "" {
-		t.Errorf("the name before there is one: %q", name)
+	if name := NameIn(dir); name != "" || Started(dir) {
+		t.Errorf("before the first web server: the name %q, and one started: %v", name, Started(dir))
 	}
 	write := func(at Address) (text, sum string) {
 		t.Helper()
@@ -89,8 +96,8 @@ func TestAddressWrite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name := NameIn(dir); name != at.Name {
-			t.Errorf("the name of what is written: %q", name)
+		if name := NameIn(dir); name != at.Name || !Started(dir) {
+			t.Errorf("the name of what is written: %q, and a web server may have started: %v", name, Started(dir))
 		}
 		return string(data), sum
 	}

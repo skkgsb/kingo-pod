@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
 
@@ -105,7 +106,10 @@ func (a *App) serveOn(ctx context.Context, want string, from []string, seen *ser
 		return err
 	}
 	up, err := a.serveStart(ctx, m, s.Address, given.name != "")
-	if err != nil {
+	switch {
+	case errors.Is(err, errOffMeanwhile):
+		return err
+	case err != nil:
 		return fmt.Errorf("others may search here now, but %w", err)
 	}
 	where := answersAt(s.Address)
@@ -159,12 +163,12 @@ func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (giv
 }
 
 // keepAddress puts what the student gave on the address of the list s, which
-// has one or gets it, and makes its files: all under the lock of the list
-// (changeServing), as addressEnd deletes the files without an address on the
-// list. Without the API token, which addressEnd may have deleted while the
-// student was asked to keep it, this is an error and nothing changes: the web
-// server could not start with what the list would say. So the line that
-// enters the token again gives the networks again too, if there were any.
+// has one or gets it: all under the lock of the list (changeServing), as
+// addressEnd deletes the API token without an address on the list. Without the
+// token, which addressEnd may have deleted while the student was asked to keep
+// it, this is an error and nothing changes: the web server could not start with
+// what the list would say. So the line that enters the token again gives the
+// networks again too, if there were any.
 func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 	if s.Address == nil {
 		s.Address = &serve.Address{}
@@ -181,8 +185,8 @@ func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 			return err
 		}
 	}
-	_, err := s.Address.Write(dir)
-	if _, gone := errors.AsType[*serve.NoKeyError](err); gone && given.from != nil {
+	err := s.Address.Ready(dir)
+	if err != nil && given.from != nil {
 		err = fmt.Errorf("%w --from %s", err, cmp.Or(strings.Join(given.from, " --from "), "all"))
 	}
 	return err
@@ -190,8 +194,15 @@ func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 
 // addressFiles makes what the container of the address reads (serve.Address)
 // as the list says now; an error while there is none, or nobody else can
-// search here.
+// search here. It does so under the lock of the list: whoever turned the
+// serving off before finds no file of Caddy's, and no web server comes
+// (addressEnd).
 func (a *App) addressFiles() (dir, sum string, err error) {
+	unlock, err := fsx.Lock(a.Places.ProjectsLock())
+	if err != nil {
+		return "", "", err
+	}
+	defer unlock()
 	s, err := serve.Load(a.Places.ServeFile())
 	if err != nil {
 		return "", "", err
@@ -288,19 +299,21 @@ func (a *App) late(cert serve.Certificate) bool { return !a.Now().Before(cert.La
 // seeWhy is where to look when the web server says nothing of what is wrong.
 const seeWhy = "see why with podman logs " + apps.AddressContainer
 
-// addressWaits waits until the search answers at the address name, with a
+// addressWaits waits until the search answers at the address at, with a
 // certificate that other computers trust, at most limit; with again, until
-// that one is not late.
-func (a *App) addressWaits(ctx context.Context, m *apps.Manager, name string, again bool, limit time.Duration) (serve.Certificate, error) {
+// that one is not late. It ends once another terminal ended what it waits for
+// (endedMeanwhile).
+func (a *App) addressWaits(ctx context.Context, m *apps.Manager, at *serve.Address, again bool, limit time.Duration) (serve.Certificate, error) {
 	for end := time.Now().Add(limit); ; {
-		cert, err := a.AskAddress(ctx, name)
+		cert, err := a.AskAddress(ctx, at.Name)
 		if err == nil {
 			if !again || !a.late(cert) {
 				return cert, nil
 			}
 			err = errors.New(seeWhy)
 		}
-		if runs, rerr := m.AddressRuns(ctx, a.addressFiles); rerr != nil {
+		runs, rerr := m.AddressRuns(ctx, a.addressFiles)
+		if rerr = cmp.Or(rerr, a.endedMeanwhile(at)); rerr != nil {
 			return cert, rerr
 		} else if trouble := m.AddressTrouble(ctx); trouble != "" {
 			return cert, errors.New(trouble)
@@ -409,20 +422,25 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 // search serve) and the service do that too: kp search serve remove may have
 // ended after its first step, as with Ctrl-C while it waits for a download in
 // another window, and then the web server would go on answering.
+//
+// As long as no web server started, there is nothing to wait for: the start
+// of the search, which comes first, may download for minutes.
 func (a *App) addressEnd(ctx context.Context) error {
-	if !isDir(a.Places.ServeAddress()) {
-		return nil // it never had one
+	dir := a.Places.ServeAddress()
+	s, err := serve.Load(a.Places.ServeFile())
+	if !isDir(dir) || err == nil && s.On && s.Address != nil {
+		return nil // it never had one, or is to answer
 	}
-	return a.whileNoStart(func(m *apps.Manager, free func()) error {
+	end := func(m *apps.Manager, free func()) error {
 		s, err := serve.Load(a.Places.ServeFile())
 		switch {
 		case err == nil && s.Address == nil:
-			if m != nil { // without Podman, the files go all the same
+			if m != nil { // without a container, the files go all the same
 				if err := m.AddressRemove(ctx, true); err != nil {
 					return fmt.Errorf("the web server of the address is still there: %w", err)
 				}
 			}
-			return os.RemoveAll(a.Places.ServeAddress())
+			return os.RemoveAll(dir)
 		case m == nil || err == nil && s.On:
 			return nil
 		}
@@ -431,12 +449,24 @@ func (a *App) addressEnd(ctx context.Context) error {
 			return fmt.Errorf("the web server of the address did not stop: %w", err)
 		}
 		return nil
-	})
+	}
+	free, err := fsx.Lock(a.Places.ProjectsLock())
+	if err != nil {
+		return err
+	}
+	if !serve.Started(dir) {
+		defer free()
+		return end(nil, free)
+	}
+	free()
+	return a.whileNoStart(end)
 }
 
 // forgetAddress takes the address called name off the list, and deletes what
 // belongs to it (addressEnd). The people stay on the list; with nobody on
-// it, the serving ends.
+// it, the serving ends. Before its web server started, nothing but the list
+// names the address (serve.NameIn): its files go first then, so that the same
+// line ends what an interruption left.
 func (a *App) forgetAddress(ctx context.Context, name string) error {
 	s, err := a.changeServing(func(s *serve.List) error {
 		if s.Address != nil && s.Address.Name != name {
@@ -444,6 +474,9 @@ func (a *App) forgetAddress(ctx context.Context, name string) error {
 		}
 		s.Address = nil
 		s.On = s.Serves()
+		if dir := a.Places.ServeAddress(); !serve.Started(dir) {
+			return os.RemoveAll(dir)
+		}
 		return nil
 	})
 	if err != nil {

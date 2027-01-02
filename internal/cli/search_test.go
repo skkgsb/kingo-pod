@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
@@ -603,18 +603,33 @@ func TestSearchEndsAtALaterStart(t *testing.T) {
 		t.Fatalf("kpc: %d %q, the list %v", r.code, r.err, s.access())
 	}
 	l.changeProjects(func(now *project.List) { now.Projects[0].Search, now.Projects[0].SearchFolders = "", nil })
-	release := anotherHolds(t, l.places.AppsLock())
-	late := time.AfterFunc(5*time.Second, release)
-	r := l.run("", "kpc", dir)
-	if !late.Stop() {
-		t.Error("the start of an agent waited for another kp")
-	}
-	release()
-	if r.code != 0 || strings.Contains(r.err, "search") || len(s.access()) != 0 || !f.runs(apps.SearchContainer) {
+	if r := s.atOnce(func() result { return l.run("", "kpc", dir) }); r.code != 0 || strings.Contains(r.err, "search") || len(s.access()) != 0 || !f.runs(apps.SearchContainer) {
 		t.Errorf("kpc beside another kp: %d %q, the list %v, the search runs: %v", r.code, r.err, s.access(), f.runs(apps.SearchContainer))
 	}
-	if r := l.run("", "kpc", dir); r.code != 0 || f.runs(apps.SearchContainer) || isDir(l.places.SearchAccess()) {
-		t.Errorf("the next one: %d %q, the search runs: %v", r.code, r.err, f.runs(apps.SearchContainer))
+	// the next one: no other kp comes between its look and the end
+	a, _ := l.app()
+	now, err := a.loadProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	looks, env := 0, a.Getenv
+	a.Getenv = func(name string) string {
+		if name == "TZ" { // kp looks for Podman, for the end
+			looks++
+			if unlock, err := fsx.TryLock(l.places.AppsLock()); !errors.Is(err, fsx.ErrHeld) {
+				t.Errorf("another kp could come between: %v", err)
+				unlock()
+			}
+		}
+		return env(name)
+	}
+	if a.searchFor(t.Context(), &now.Projects[0]); looks == 0 || f.runs(apps.SearchContainer) || isDir(l.places.SearchAccess()) {
+		t.Errorf("the next one: %d looks, the search runs: %v", looks, f.runs(apps.SearchContainer))
+	}
+	if unlock, err := fsx.TryLock(l.places.AppsLock()); err != nil {
+		t.Errorf("it keeps the lock: %v", err)
+	} else {
+		unlock()
 	}
 }
 

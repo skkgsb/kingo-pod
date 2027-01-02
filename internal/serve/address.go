@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
@@ -87,17 +88,30 @@ const (
 	cloudflareKey = "cloudflare-key"
 )
 
+// itself is the Issuer of a certificate that Caddy makes itself.
+const itself = "internal"
+
+// Ready is an error while the folder dir lacks what Write needs there: the
+// API token of Cloudflare.
+func (a Address) Ready(dir string) error {
+	if a.Issuer == itself || HasKey(dir) {
+		return nil
+	}
+	return &NoKeyError{Name: a.Name}
+}
+
 // Write writes Caddy's file for the address into the folder dir, unless it
-// is there, and returns the sum of what is in the folder now. The name went
-// through CheckAddress, as each one that the student types and each one on
-// the list (Load): nothing in it ends a line of that file.
+// is there, and returns the sum of what is in the folder now. It is the last
+// step before a web server starts with them (Started). The name went through
+// CheckAddress, as each one that the student types and each one on the list
+// (Load): nothing in it ends a line of that file.
 func (a Address) Write(dir string) (sum string, err error) {
-	key, _ := os.ReadFile(KeyFile(dir)) // none with an issuer of its own
-	cert := "internal"
-	if a.Issuer != cert {
-		if !cloudflareKeys.Match(key) {
-			return "", &NoKeyError{Name: a.Name}
-		}
+	if err := a.Ready(dir); err != nil {
+		return "", err
+	}
+	key, _ := os.ReadFile(KeyFile(dir)) // none when Caddy makes the certificate
+	cert := itself
+	if a.Issuer != itself {
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
 	file := filepath.Join(dir, caddyFile)
@@ -108,7 +122,14 @@ func (a Address) Write(dir string) (sum string, err error) {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(text+string(key)))), nil
 }
 
-// NoKeyError is Write's error when the API token of Cloudflare is gone. It
+// Started reports whether a web server may have started with the files in the
+// folder dir, and may run now: from the first Write on.
+func Started(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, caddyFile))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// NoKeyError is Ready's error when the API token of Cloudflare is gone. It
 // ends with the line that enters it again.
 type NoKeyError struct{ Name string }
 

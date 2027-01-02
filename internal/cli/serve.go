@@ -109,8 +109,8 @@ func (a *App) serveCmd() *cobra.Command {
 // on, whatever the command still has to wait for. Or nothing changes: what
 // the search's list takes beside this one (the projects, the secret), kp
 // reads first, and when it cannot write that list, the one of before is back
-// here, with the API token of Cloudflare that it had. The other files of an
-// address that is not on it then go at the next look (addressEnd).
+// here, with the API token of Cloudflare that it had. What else is left of an
+// address that is not on it then goes at the next look (addressEnd).
 func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error) {
 	unlock, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
@@ -520,11 +520,10 @@ func (a *App) serveReady() error {
 // service tries again; err says so, or what to type. An address that does
 // not answer is no error of the search: up says so. kp waits for its
 // certificate, and for a new address (fresh) as long as the first one takes.
+// All of this takes minutes the first time, and another terminal may end
+// meanwhile what kp starts here (endedMeanwhile).
 func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address, fresh bool) (up addressUp, err error) {
 	err = m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a})
-	if errors.Is(err, errNobody) {
-		return up, errors.New("another terminal turned the search off meanwhile. To go on: kp search serve on")
-	}
 	again := false // the web server starts anew, for a new certificate
 	if err == nil && at != nil {
 		if fresh {
@@ -538,6 +537,9 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 			up.cert, _ = a.AskAddress(ctx, at.Name) // the one of before may run on
 		}
 	}
+	if off := a.endedMeanwhile(nil); off != nil { // the service, too
+		return up, off
+	}
 	service := a.serveService("restart")
 	a.serveLinger(ctx)
 	switch {
@@ -547,15 +549,37 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 		return up, fmt.Errorf("nothing keeps the search running: %w. To try again: kp search serve on", service)
 	case err != nil:
 		return up, fmt.Errorf("the search did not start: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
-	case at == nil || up.err != nil:
-		return up, nil
 	}
-	limit := 15 * time.Second
-	if fresh {
-		limit = addressWait
+	if at != nil && up.err == nil {
+		limit := 15 * time.Second
+		if fresh {
+			limit = addressWait
+		}
+		up.cert, up.err = a.addressWaits(ctx, m, at, again, limit)
 	}
-	up.cert, up.err = a.addressWaits(ctx, m, at.Name, again, limit)
-	return up, nil
+	if up.err != nil {
+		err = a.endedMeanwhile(at)
+	}
+	return up, err
+}
+
+// errOffMeanwhile: a start went on for nobody.
+var errOffMeanwhile = errors.New("another terminal turned the search off meanwhile. To go on: kp search serve on")
+
+// endedMeanwhile is an error once the list says no longer what a start is
+// for: that others can search here, and at the address at (nil: none). What a
+// list says that cannot be read, kp does not know.
+func (a *App) endedMeanwhile(at *serve.Address) error {
+	s, err := serve.Load(a.Places.ServeFile())
+	switch {
+	case err != nil:
+		return nil
+	case !s.Serves():
+		return errOffMeanwhile
+	case at != nil && (s.Address == nil || s.Address.Name != at.Name):
+		return errors.New("another terminal changed the address meanwhile. To see your list: kp search serve")
+	}
+	return nil
 }
 
 // serveEnv are the variables that tell kingo-pod where its files and the

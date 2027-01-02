@@ -90,7 +90,7 @@ type fakePodman struct {
 	// stopped: the containers that podman stop stopped (with live)
 	stopped map[string]bool
 	// pullFails: podman pull fails with it; psFails: podman ps does;
-	// onPull: one begins
+	// onPull: one begins, and another kp may call Podman meanwhile
 	onPull    func()
 	pullFails error
 	psFails   error
@@ -206,7 +206,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Write
 		}
 	case "pull":
 		if f.onPull != nil {
+			f.mu.Unlock()
 			f.onPull()
+			f.mu.Lock()
 		}
 		if f.pullFails != nil {
 			return f.pullFails
