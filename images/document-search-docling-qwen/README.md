@@ -30,8 +30,10 @@ far each folder is read:
 
 Other computers ask through a web server, which adds the header
 `Kingo-Pod-Client` with the address of the computer that asks, and takes away
-one that came with the request. When the list names networks, only their
-computers get an answer, and this one; the others get HTTP 403:
+one that came with the request. When the list has `from`, only the computers
+of its networks get an answer, and the others get HTTP 403. An empty `from`
+lets in none of them, and without `from` every computer may ask. Programs on
+this computer, which ask without the web server, always may:
 
 ```json
 {"tokens": {…}, "from": ["192.0.2.0/24"]}
