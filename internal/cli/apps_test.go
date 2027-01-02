@@ -472,6 +472,12 @@ func TestAppsUp(t *testing.T) {
 	if fi, err := os.Stat(l.places.AppsSecrets("ai-mba-2027-preview")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("secrets: %v %v", fi, err)
 	}
+	// kp apps opens n8n, and shows the login that its page asks for
+	sec, _ := apps.LoadSecrets(l.places.AppsSecrets("ai-mba-2027-preview"))
+	if o, _ := l.answering(l.places.Home, []string{"n8n  ", "Open in the browser"}, "apps"); o.code != 0 || l.browsed != fmt.Sprintf("http://localhost:%d", port) ||
+		!strings.Contains(o.out, fmt.Sprintf("Log in to n8n at http://localhost:%d with:\n", port)) || sec.N8n.Password == "" || !strings.Contains(o.out, sec.N8n.Password) {
+		t.Errorf("open n8n: %d %q\n%s%s", o.code, l.browsed, o.out, o.err)
+	}
 	if fi, err := os.Stat(filepath.Join(dir, "files-for-apps")); err != nil || !fi.IsDir() {
 		t.Errorf("files-for-apps: %v", err)
 	}

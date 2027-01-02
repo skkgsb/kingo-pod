@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -142,4 +143,69 @@ func TestAgentKeys(t *testing.T) {
 		t.Fatalf("keys add: %q", r.err)
 	}
 	start(1, "", `the key "OpenRouter course key" is your course's. kingo-pod gives it to practice only after it asked you in a terminal`, "kpc", dir, "--key", "OpenRouter course key")
+}
+
+// Without a key, kpc asks whether Claude Code takes a key or the student's
+// Claude subscription, and the start goes on with either. Codex works with a
+// key only, so it asks for that.
+func TestKeyOrLoginAtStart(t *testing.T) {
+	l := newLaptop(t)
+	dir := practice(t, l)
+	if r := l.run("", "keys", "remove", "course key", "--yes"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	installed(t, l, "nono", "claude", "codex")
+	const question = "Claude Code needs a key or your Claude login. What should it use in practice?"
+	takes := func() string {
+		p, _ := projects(t, l).Find(dir, l.places.Home)
+		return p.AgentKeys["claude"]
+	}
+
+	// left with Esc, nothing starts
+	if r, saw := l.answering(dir, []string{"esc"}, "kpc"); r.code == 0 || l.exec != nil || !strings.Contains(saw[0], question) || takes() != "" {
+		t.Errorf("esc: %d %v\n%s\n%s", r.code, l.exec, saw, r.err)
+	}
+	// the key, pasted now
+	if r, _ := l.answering(dir, []string{"An OpenRouter key", goodKey}, "kpc"); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "/kingo-claude-") || takes() != "" {
+		t.Errorf("the key: %d %v\n%s%s", r.code, l.exec, r.out, r.err)
+	}
+	f, err := keys.Load(l.places.KeysFile())
+	if err != nil || len(f.Keys) != 1 {
+		t.Fatalf("%v %v", f, err)
+	}
+	if r := l.run("", "keys", "remove", f.Keys[0].Name, "--yes"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+
+	// the login: this start goes on with it, and the next ones too
+	l.exec = nil
+	r, saw := l.answering(dir, []string{"My Claude subscription (Pro or Max)"}, "kpc")
+	if r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "/kingo-claude-login.json") || takes() != project.Login ||
+		!strings.Contains(r.err, "✓ Claude Code takes your Claude login in practice now, and next time too.") || len(saw) != 1 {
+		t.Errorf("the login: %d %v\n%s\n%s%s", r.code, l.exec, saw, r.out, r.err)
+	}
+	if r, _ := l.answering(dir, nil, "kpc"); r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "/kingo-claude-login.json") {
+		t.Errorf("the next start: %d %v\n%s", r.code, l.exec, r.err)
+	}
+
+	// Codex asks for the key
+	if _, saw := l.answering(dir, []string{"esc"}, "kpx"); strings.Contains(saw[0], "login") {
+		t.Errorf("Codex was offered the login:\n%s", saw[0])
+	}
+}
+
+// A laptop with a Claude login offers it first in a project of one's own.
+func TestLoginAtStartWithOne(t *testing.T) {
+	l := newLaptop(t)
+	loggedIn(t, l) // in practice
+	dir := filepath.Join(l.places.Home, "projects", "thesis")
+	if r := l.run("", "projects", "new", dir); r.code != 0 {
+		t.Fatal(r.err)
+	}
+	installed(t, l, "nono", "claude")
+	l.exec = nil
+	r, saw := l.answering(dir, []string{"My Claude login on this laptop"}, "kpc")
+	if r.code != 0 || !strings.Contains(strings.Join(l.exec, " "), "/kingo-claude-login.json") || !strings.Contains(saw[0], "> My Claude login on this laptop") {
+		t.Errorf("%d %v\n%s\n%s", r.code, l.exec, saw, r.err)
+	}
 }

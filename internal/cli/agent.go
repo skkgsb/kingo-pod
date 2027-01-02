@@ -161,8 +161,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	var chose string
 	switch {
 	case login && p.AgentKeys[name] != project.Login:
-		p.Take(name, project.Login)
-		chose = fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(name), p.Name, a.backToKey(l, p, name))
+		chose = a.takeLogin(l, p, name)
 	case !login && opts.key == "" && takesLogin(p, name):
 		login = true
 		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
@@ -208,11 +207,20 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	var kf *keys.File
 	var checks keys.Checks
 	var to keyModel // where the key goes, and the model there, for its check
+	var ms *models
 	if !login {
-		var ms *models
-		if key, kf, checks, ms, err = a.findKey(ctx, l, p, name, opts.key, &chose); err != nil {
+		key, kf, checks, ms, err = a.findKey(ctx, l, p, name, opts.key, &chose)
+		switch {
+		case errors.Is(err, errLoginInstead):
+			login, chose = true, a.takeLogin(l, p, name)
+			if err := a.moveOldLogin(ctx); err != nil {
+				return err
+			}
+		case err != nil:
 			return err
 		}
+	}
+	if !login {
 		to = ms.of(key, p)
 		to.Provider = ms.providerOf(key, p) // also OpenRouter and Anthropic
 		if to.Provider.Local && !a.DryRun() {
@@ -646,22 +654,43 @@ func (a *App) keyInTheWay(ms *models, f *keys.File, p *project.Project, agent st
 	return nil
 }
 
+// errLoginInstead: the student takes their Claude login in place of the key
+// that the agent lacks (keyAtStart), and the start goes on with it.
+var errLoginInstead = errors.New("the Claude login in place of a key")
+
 // keyAtStart has the student paste the key that the agent lacks in p, in a
 // terminal, under the name kp proposes everywhere (keyNameFor), and keeps
 // it, so that the start goes on: until Frank's hand test of rc.36, kpc
-// stopped with a line to type. Without a terminal, and when another key is
-// in the way, it is noAgentKey's error. The projects stay as they are
-// (newKey): the start holds their list and saves it itself.
+// stopped with a line to type. Claude Code works with the student's Claude
+// subscription too, so kp asks first which of the two it takes: somebody
+// with a subscription and no key was asked for a key in each new project
+// (first test under Windows, 1 Jan 2027). Without a terminal, and when
+// another key is in the way, it is noAgentKey's error. The projects stay as
+// they are (newKey): the start holds their list and saves it itself.
 func (a *App) keyAtStart(ctx context.Context, ms *models, f *keys.File, p *project.Project, agent string) error {
 	if !a.interactive() || a.DryRun() || a.keyInTheWay(ms, f, p, agent) != nil {
 		return a.noAgentKey(ms, f, p, agent)
 	}
-	name := a.keyNameFor(f)
-	fmt.Fprintf(a.Out, "%s needs a key for the model, and you have none that it can take. kingo-pod will keep the one you paste as %q.\n", versions.Label(agent), name)
-	fmt.Fprintln(a.Out, "  For a key of another provider than OpenRouter, press Esc, then run: kp keys add <name>")
+	label, name := versions.Label(agent), a.keyNameFor(f)
 	if shortcut.TakesLogin(agent) {
-		fmt.Fprintf(a.Out, "  To use your Claude subscription in place of a key, press Esc, then run: kp %s --login\n", agent)
+		own, at := "My Claude subscription (Pro or Max): log in when "+label+" asks", "key"
+		if a.claudeLogin() {
+			own = "My Claude login on this laptop"
+			if p.Course == "" { // a course has its key
+				at = "login"
+			}
+		}
+		picked, err := a.chooseAt(label+" needs a key or your Claude login. What should it use in "+p.Name+"?",
+			[]choice{{"An OpenRouter key: paste it now", "key"}, {own, "login"}}, at)
+		if err != nil {
+			return err
+		}
+		if picked == "login" {
+			return errLoginInstead
+		}
 	}
+	fmt.Fprintf(a.Out, "%s needs a key for the model, and you have none that it can take. kingo-pod will keep the one you paste as %q.\n", label, name)
+	fmt.Fprintln(a.Out, "  For a key of another provider than OpenRouter, press Esc, then run: kp keys add <name>")
 	return a.newKey(ctx, name, "", "", 0, nil, false, func(*keys.File, keys.Key) {})
 }
 
@@ -682,6 +711,13 @@ func (m *models) whyNot(p *project.Project, agent string, k keys.Key) error {
 		return errors.New(notOffered(agent, k, km))
 	}
 	return nil
+}
+
+// takeLogin has the agent take the student's login in p from now on, and
+// says so, once the list keeps it.
+func (a *App) takeLogin(l *project.List, p *project.Project, agent string) string {
+	p.Take(agent, project.Login)
+	return fmt.Sprintf("✓ %s takes your Claude login in %s now, and next time too. To use a key again: %s", versions.Label(agent), p.Name, a.backToKey(l, p, agent))
 }
 
 // backToKey is how the student goes from the agent's login back to a key:

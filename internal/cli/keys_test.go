@@ -81,6 +81,7 @@ type laptop struct {
 	during    func() // what the agent does in the session
 	exitCode  int    // and how it ends
 	opened    string // the folder kingo showed
+	browsed   string // the page kp showed in the browser
 	commands  [][]string
 	refuses   func(command []string) error // a command of the system that fails; nil: none does
 	root      bool
@@ -315,8 +316,9 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 			}
 			return l.exitCode, nil
 		},
-		Open: func(dir string) error { l.opened = dir; return nil },
-		Root: func() bool { return l.root },
+		Open:   func(dir string) error { l.opened = dir; return nil },
+		Browse: func(url string) error { l.browsed = url; return nil },
+		Root:   func() bool { return l.root },
 		Command: func(name string, args ...string) error {
 			l.commands = append(l.commands, append([]string{name}, args...))
 			if l.refuses != nil {

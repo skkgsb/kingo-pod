@@ -73,8 +73,9 @@ type App struct {
 	Environ func() []string        // the environment kingo got
 	// Spawn runs a program in dir and waits for it: nono, after which kingo
 	// commits, and sh for a course's command.
-	Spawn func(dir, path string, argv, env []string) (int, error)
-	Open  func(dir string) error // shows a folder in the Finder or the Explorer
+	Spawn  func(dir, path string, argv, env []string) (int, error)
+	Open   func(dir string) error // shows a folder in the Finder or the Explorer
+	Browse func(url string) error // shows a page in the student's browser
 	// Command runs a helper of the system and waits: open -a Terminal, pbs.
 	Command func(name string, args ...string) error
 	// Output runs a helper of the system and returns what it wrote to
@@ -201,6 +202,7 @@ func Main() int {
 		return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
 	}
 	a.Open = a.openFolder
+	a.Browse = a.openURL
 	a.DiskEncrypted = a.diskCheck()
 	a.Terminal = func(name string, args ...string) error {
 		cmd := exec.Command(name, args...)

@@ -27,7 +27,8 @@ reach, unless you give it a folder.](img/student-laptop.svg)
 
 > **Jump to:** [Before you start](#before-you-start) ·
 > [Install](#install-kingo-pod-and-your-course) ·
-> [Start working](#start-working) · [The apps](#the-apps-of-your-course) ·
+> [Start working](#start-working) · [The commands](#the-commands-you-need) ·
+> [The apps](#the-apps-of-your-course) ·
 > [Your project folder](#your-project-folder) ·
 > [When something breaks](#when-something-breaks) ·
 > [New versions](#new-versions) · [Keys and models](#keys-and-models) ·
@@ -200,7 +201,8 @@ kp keys add "my own OpenRouter key"
 ```
 
 **Then type `kpc`.** It opens your playground, `~/projects/kp-playground`.
-With a Claude subscription, type `kp claude --login` instead (see
+With a Claude subscription, skip the key and type `kpc`: it asks whether you
+want to paste a key or use your subscription (see
 [Your Claude subscription](#your-claude-subscription)).
 
 ## Start working
@@ -568,6 +570,32 @@ or a Python in that folder, and the change reaches every project that uses
 it, your course's project too. The sandbox does not stop this. Keep it in
 mind when an agent works with code or files that you do not trust.
 
+## The commands you need
+
+**Type these in a terminal,** not in the agent's window.
+
+**On a Mac,** the terminal is the app **Terminal**.
+
+**On Windows,** the terminal is **Ubuntu 24.04**.
+
+| I want to | Command |
+|---|---|
+| start Claude Code in a project | `kpc ~/ai-mba-2027`, or `kpc` in the project's folder |
+| start another agent | `kpo` for OpenCode, `kpx` for Codex, `kpp` for pi |
+| end the session | `/exit`, in Claude Code itself |
+| see my projects, open one, or make a new one | `kp projects` |
+| open n8n, Langflow or Jupyter, or see my login there | `kp apps` |
+| start or stop the apps | `kp up`, `kp down` |
+| go back to how my project was before | `kp undo` |
+| add, replace or check a key | `kp keys` |
+| give the agent one more folder to read, for one session | `kpc ~/ai-mba-2027 --read ~/Documents/data` |
+| let the agent search my documents | `kp search` |
+| find out what is wrong | `kp status`, and `kp doctor` in detail |
+| get the newest version | `kp update` |
+
+**`kp help` lists every command,** and `--help` behind a command explains
+it, such as `kp undo --help`.
+
 ## The apps of your course
 
 `kpc` starts the apps of your course before the agent starts. They run on
@@ -580,9 +608,11 @@ kp apps
 `kp apps` lists the apps with their addresses and whether they run. Pick an
 app with the arrow keys and press Enter. Then you can:
 
-- **Open in the browser:** the app opens in your browser.
-- **Show the login:** for n8n, your email and password. kingo-pod made your
-  n8n account for you.
+- **Open in the browser:** the app opens in your browser. If its page asks
+  for a login, take the one that kingo-pod shows in the terminal: kingo-pod
+  made your n8n account for you, and an older account of yours does not
+  work here.
+- **Show the login:** for n8n, your email and password.
 - **Restart** the app.
 - **Reset the login,** for n8n, CloudBeaver and Metabase: the app gets a
   new password. Your work in n8n and Metabase stays. **CloudBeaver starts
@@ -892,6 +922,8 @@ teacher.
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
 | **On Windows:** WSL does not turn on (for example "Virtual Machine Platform" or 0x80370102) | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
+| **On a Mac:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in your home folder, where the sandbox runs none. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. |
+| **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in your home folder, where the sandbox runs none. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |

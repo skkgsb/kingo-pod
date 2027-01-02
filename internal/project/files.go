@@ -313,6 +313,15 @@ func BriefingIn(root *os.Root) []string {
 	return out
 }
 
+// programsNote is for programs that the student installed in the home
+// folder, where the sandbox runs none: an agent took the "Permission denied"
+// for missing file permissions, and stopped all its work for a program that
+// only a later step needed (ffmpeg, 2 Jan 2027).
+const programsNote = "**\"Permission denied\" outside this folder comes from the sandbox.** chmod does not help there. " +
+	"Programs of the system run here, such as those in `/usr/bin`, and on a Mac Homebrew's. Programs in the home folder, such as in `~/.local/share`, do not. " +
+	"When the work needs one that is missing, ask the student to install it for the whole laptop, in their own terminal (`sudo apt install <package>` under Ubuntu, `brew install <package>` on a Mac). " +
+	"Look for a program only when the next step uses it, and go on with the steps that do without it."
+
 // agentsMD is the text of AGENTS.md. Claude Code puts the text of each
 // @file in its place ("Inside each AGENTS.md: @path imports are expanded",
 // code.claude.com/docs/en/memory); OpenCode reads the @ as text (Skizze,
@@ -326,7 +335,8 @@ func agentsMD(id string, briefing []string, c *Course, ap *Apps) string {
 	if c != nil {
 		b.WriteString(", for the course " + c.title())
 	}
-	b.WriteString(". kingo-pod started you, inside a sandbox: you can read and change the files of this folder, and little else.\n\n## The folders\n\n")
+	b.WriteString(". kingo-pod started you, inside a sandbox: you can read and change the files of this folder, and little else.\n\n")
+	b.WriteString(programsNote + "\n\n## The folders\n\n")
 	if c != nil {
 		b.WriteString("- `course-material/`: what the course brings, such as workbooks, data and slides. Read it, but do not change it: kingo-pod puts in each new version of the course. To change a file, copy it to another folder first.\n")
 	}

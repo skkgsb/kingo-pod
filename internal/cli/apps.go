@@ -276,7 +276,14 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	switch do {
 	case "open":
 		sec, _ := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
-		return a.openURL(fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), apps.OpenPage(app, sec)))
+		page := apps.OpenPage(app, sec)
+		if login, _ := apps.Login(app.Name, sec); page == app.Page && len(login) > 0 {
+			// the page asks for it, and a student may take it for a login
+			// of their own (first test under Windows, 1 Jan 2027); Jupyter
+			// opens logged in
+			a.writeLogin(app.Label, url, login)
+		}
+		return a.Browse(fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), page))
 	case "restart":
 		return m.Restart(ctx, c, app.Name)
 	case "login":

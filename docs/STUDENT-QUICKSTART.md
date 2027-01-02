@@ -98,5 +98,8 @@ way.
 | `kp undo` | brings your project back to before a session (a beta) |
 | `kp help` | lists every command |
 
+[The commands you need](STUDENT-GUIDE.md#the-commands-you-need) are in one
+table in the guide.
+
 **Still stuck? Send your teacher** what `kp status --all` shows. It holds no
 keys.
