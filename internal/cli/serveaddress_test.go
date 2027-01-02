@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -63,10 +64,10 @@ func noAddress(t *testing.T) (s searchLaptop, f *fakePodman) {
 	}))
 	t.Cleanup(cloudflare.Close)
 	s.env["KINGO_PROVIDER_URL"] = cloudflare.URL
-	named := ""
+	var named atomic.Value // the service may start it while a test asks
 	reads := func(starts bool) {
 		if starts {
-			named = serve.NameIn(s.places.ServeAddress())
+			named.Store(serve.NameIn(s.places.ServeAddress()))
 		}
 	}
 	made, started := f.onRun, f.onStart
@@ -78,7 +79,7 @@ func noAddress(t *testing.T) (s searchLaptop, f *fakePodman) {
 			t.Errorf("asked %s", name)
 		case !f.runs(apps.AddressContainer):
 			return serve.Certificate{}, errors.New("connection refused")
-		case name != named:
+		case name != named.Load():
 			return serve.Certificate{}, errors.New("remote error: tls: internal error")
 		case !f.runs(apps.SearchContainer):
 			return serve.Certificate{}, errors.New("the search does not answer there (HTTP 502)")
@@ -113,10 +114,14 @@ func searches(f *fakePodman) int { return f.called("run", "-d", "--name", apps.S
 func servers(f *fakePodman) int { return f.called("run", "-d", "--name", apps.AddressContainer) }
 
 // others is what the search's own list says now of other computers; nil:
-// none of them gets in.
+// none of them gets in, as while kp looks at a search that just started and
+// keeps the list away.
 func (s searchLaptop) others() *search.Outside {
 	s.t.Helper()
 	data, err := os.ReadFile(filepath.Join(s.places.SearchAccess(), "access.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	var list struct{ Outside *search.Outside }
 	if err != nil || json.Unmarshal(data, &list) != nil {
 		s.t.Errorf("the search's list: %v\n%s", err, data)

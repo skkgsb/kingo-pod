@@ -202,8 +202,9 @@ again.
 **Press Enter alone when kingo-pod asks for the address,** if a web server
 already runs on the computer. Set that web server up to pass every path of an
 https address on to `http://127.0.0.1:3301`, with the header `Authorization`
-unchanged. kingo-pod then shows only the search key of each person: give them
-the line `kp search add <your address>/reports` yourself.
+unchanged. Which networks get in, you set there too, not with `--from`.
+kingo-pod then shows only the search key of each person: give them the line
+`kp search add <your address>/reports` yourself.
 
 ## Day to day
 

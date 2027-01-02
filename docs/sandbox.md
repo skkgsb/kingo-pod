@@ -8,7 +8,7 @@ and S1, L1 to D1 for look and clickthrough, M1 to M7 for a project's
 browser, and LO1 to LO5 for a project's LibreOffice), on Ubuntu (x86-64 and arm64) and on macOS, with
 the real nono, Claude Code, OpenCode, Codex and pi; A1 to A14, with the course's apps
 in Podman, on Ubuntu only (`test/sandbox/apps_test.go`), which also logs
-A15 and A16 (see below); DS1 to DS8, with the document search in Podman,
+A15 and A16 (see below); DS1 to DS9, with the document search in Podman,
 on Ubuntu only (`test/sandbox/search_test.go`). These probes start the agents with this laptop
 closed, as `kpc`, `kpo`, `kpx` and `kpp` do at first; O1 to O4 show what `--yolo` opens,
 and O6 and O7 that no mode opens a Unix socket (`test/sandbox/open_test.go`,
@@ -693,7 +693,8 @@ the search.)
   this laptop. It has no capabilities, cannot gain privileges, runs on a
   file system it can only read, and gets at most 4 GB of memory. Each
   folder with documents is mounted to read only: the search changes no
-  document.
+  document. Under Linux itself it may write into one folder of kingo-pod's,
+  where the web server of an address asks it (the next chapter).
 - On a Mac, macOS does not let Podman open a cloud folder (OneDrive,
   iCloud Drive), and kingo-pod refuses to add one there. A folder that
   Podman may not open for another reason is left out, and the start of the
@@ -764,12 +765,13 @@ the search.)
   does not find it; OpenCode, Codex and pi ask too. Inside the sandbox,
   the port answers only with the project's token (DS1 to DS5), and the
   agent can neither read kingo-pod's secret (DS6) nor write or read its
-  list (DS7, DS8). Then the test swaps `documents` for a link to a folder
-  outside the project at the moment Podman mounts it, and asks that
-  container with the project's own token, which the search answered a
-  moment before: the answer is 401. kingo-pod removes the container, and
-  nothing of that folder is found. After `kp down`, the list is away
-  again at the moment Podman starts the stopped container.
+  list (DS7, DS8), nor write where an address asks the search (DS9). Then
+  the test swaps `documents` for a link to a folder outside the project at
+  the moment Podman mounts it, and asks that container with the project's
+  own token, which the search answered a moment before: the answer is 401.
+  kingo-pod removes the container, and nothing of that folder is found.
+  After `kp down`, the list is away again at the moment Podman starts the
+  stopped container.
 - What stays open: every project with the search shares one container,
   so a flaw in the search's server could show one project's documents to
   the agent of another. The look after each start covers the folders in

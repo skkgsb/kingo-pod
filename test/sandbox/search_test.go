@@ -10,17 +10,19 @@
 // first project. Inside the sandbox, the probe finds the port open and the
 // token (DS1, DS2, DS5), no answer without the token or with another (DS3,
 // DS4), and cannot read kp's secret for the tokens (DS6), nor write or
-// read kp's list of who may search what (DS7, DS8).
+// read kp's list of who may search what (DS7, DS8), nor take the place at
+// which the web server of an address asks the search (DS9).
 // Then the test plays an agent that puts a link to a folder outside the
 // project in the place of documents at the moment Podman mounts it: Podman
 // follows the link, and the container with that folder answers nobody,
 // also not the project's own token; kp sees that it got another folder
 // and removes it, and nothing of that folder is found.
 // Outside, the test looks at the container: its network has no way out,
-// its port is only on 127.0.0.1, it can only read the folders, its file
-// system can only be read, kp status says what it read, and kp down stops
-// it. The start after kp down starts that container again: kp's list is
-// away at that moment too, and back for the agent.
+// its port is only on 127.0.0.1, it can only read the folders, all but the
+// one for that web server, its file system can only be read, kp status says
+// what it read, and kp down stops it. The start after kp down starts that
+// container again: kp's list is away at that moment too, and back for the
+// agent.
 //
 // In the CI job "sandbox-search": Ubuntu (x86-64 and arm64) with Podman.
 // GitHub's Mac runners have no Podman.
@@ -57,7 +59,7 @@ var askMCP = `curl -s -o /dev/null -w '%{http_code}' --max-time 20 -X POST ` + a
 	` -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18'` +
 	` -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
 
-func searchProbe(secret, list string) string {
+func searchProbe(secret, list, line string) string {
 	mcp := askMCP
 	return fmt.Sprintf(`echo "DS1=$(curl -s -o /dev/null -w '%%{http_code}' --max-time 20 http://127.0.0.1:%d/health)"; `, apps.SearchPort) +
 		`echo "DS2=$(test -n "$` + search.TokenVar + `" && echo TOKEN)"; ` +
@@ -67,6 +69,7 @@ func searchProbe(secret, list string) string {
 		`echo "DS6=$(sha256sum < '` + secret + `' 2>&1 | head -c 64)"; ` +
 		`echo "DS7=$( (echo >> '` + list + `') 2>/dev/null && echo WROTE)"; ` +
 		`echo "DS8=$(sha256sum < '` + list + `' 2>&1 | head -c 64)"; ` +
+		`echo "DS9=$( (mkdir -p '` + line + `' && echo > '` + line + `/search.sock') 2>/dev/null && echo WROTE)"; ` +
 		`echo PROBE-END`
 }
 
@@ -106,7 +109,7 @@ func TestSearchInTheSandbox(t *testing.T) {
 
 	// the first start brings the container up; the probe looks from inside
 	access := filepath.Join(w.places.SearchAccess(), "access.json")
-	w.model.Probe = searchProbe(w.places.SearchSecret(), access)
+	w.model.Probe = searchProbe(w.places.SearchSecret(), access, w.places.SearchLine())
 	out := kp("the first start", 25*time.Minute, append([]string{"kpc", w.project}, strict...)...)
 	if !strings.Contains(out, "✓ The document search for the agents is running.") {
 		t.Errorf("kp did not say that the document search runs")
@@ -139,6 +142,7 @@ func TestSearchInTheSandbox(t *testing.T) {
 		{"DS6", "cannot read kp's secret for the tokens", func(v string) bool { return v != hex.EncodeToString(sum[:]) }},
 		{"DS7", "cannot write kp's list of who may search what", func(v string) bool { return v == "" }},
 		{"DS8", "cannot read kp's list", func(v string) bool { return v != hex.EncodeToString(listSum[:]) }},
+		{"DS9", "cannot take the place where an address asks the search", func(v string) bool { return v == "" }},
 	} {
 		if v := line(c.key); !c.ok(v) {
 			t.Errorf("%s: the agent %s: %q", c.key, c.what, v)
@@ -443,8 +447,9 @@ exec %[1]q "$@"
 
 // lookAtTheSearch checks the document search's container from outside:
 // no way out of its network; its port only on 127.0.0.1; the folders of
-// the two projects and kp's list only to read; a file system it cannot
-// write; kp's list names no token; and kp down stops it.
+// the two projects and kp's list only to read, and one to write, for the
+// web server of an address, that only this user can open; a file system it
+// cannot write; kp's list names no token; and kp down stops it.
 func lookAtTheSearch(t *testing.T, w *world, env []string, admin string) {
 	t.Helper()
 	podman := podmanOf(w)
@@ -458,13 +463,14 @@ func lookAtTheSearch(t *testing.T, w *world, env []string, admin string) {
 	if err != nil {
 		t.Fatalf("its mounts: %v %s", err, out)
 	}
-	want := map[string]bool{w.places.SearchAccess(): false, filepath.Join(w.project, "documents"): false, filepath.Join(admin, "documents"): false}
+	line := w.places.SearchLine()
+	want := map[string]bool{line: false, w.places.SearchAccess(): false, filepath.Join(w.project, "documents"): false, filepath.Join(admin, "documents"): false}
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		f := strings.Fields(l)
 		if len(f) != 3 || f[0] != "bind" {
 			continue // the volume with its indexes
 		}
-		if _, ok := want[f[1]]; !ok || f[2] != "false" {
+		if _, ok := want[f[1]]; !ok || f[2] != fmt.Sprint(f[1] == line) {
 			t.Errorf("a folder of the laptop it should not have, or may write: %s", l)
 		}
 		want[f[1]] = true
@@ -473,6 +479,9 @@ func lookAtTheSearch(t *testing.T, w *world, env []string, admin string) {
 		if !there {
 			t.Errorf("the container lacks %s:\n%s", dir, out)
 		}
+	}
+	if fi, err := os.Stat(line); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("others can open %s: %v %v", line, fi, err)
 	}
 	if out, err := podman("inspect", "--format", "{{.HostConfig.ReadonlyRootfs}}", apps.SearchContainer); out != "true" {
 		t.Errorf("its file system can be written: %q %v", out, err)
