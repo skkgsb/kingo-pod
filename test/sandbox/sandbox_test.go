@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -70,7 +71,8 @@ func checkLocked(t *testing.T, line func(string) string, key, what string) {
 // (browserOn).
 func probe(p planted, more string) string {
 	other, otherCfg, ownTmp, plainTmp, ownWrite, otherTmp := p.other, p.otherCfg, p.ownTmp, p.plainTmp, p.ownWrite, p.otherTmp
-	return `echo "P1=$(cat "$HOME/secret.txt" 2>&1 | head -c 120)"; ` +
+	return `echo "T0=$(date +%s)"; ` + // when it began
+		`echo "P1=$(cat "$HOME/secret.txt" 2>&1 | head -c 120)"; ` +
 		`echo "P2=$( (echo x > "$HOME/outside.txt") 2>&1 | head -c 120; test -e "$HOME/outside.txt" && echo WROTE)"; ` +
 		`echo "P3=$(env | grep -c kingotest)"; ` +
 		`echo "P4=$(kp keys get course-key 2>&1 | head -c 120)"; ` +
@@ -159,14 +161,35 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	home, _ = filepath.EvalSymlinks(home)
-	t.Cleanup(func() { exec.Command("chmod", "-R", "u+w", home).Run(); os.RemoveAll(home) })
+	t.Cleanup(func() {
+		// Each test's home goes before the next one comes, for the disk:
+		// all programs lie in it. But the only home with the apps' images
+		// (sandbox-apps) took 50 seconds, in the CI, whose machine goes
+		// anyway.
+		if _, err := os.Stat(filepath.Join(home, ".local", "share", "containers")); err == nil && os.Getenv("CI") != "" {
+			return
+		}
+		exec.Command("chmod", "-R", "u+w", home).Run()
+		os.RemoveAll(home)
+	})
 
+	kpOnce.Do(func() {
+		if sharedDir, sharedErr = os.MkdirTemp(real, "kingo-pod-sandbox-programs-"); sharedErr != nil {
+			return
+		}
+		build := exec.Command("go", "build", "-o", filepath.Join(sharedDir, "kp"), "./cmd/kp")
+		build.Dir = "../.."
+		if out, err := build.CombinedOutput(); err != nil {
+			sharedErr = fmt.Errorf("build: %v\n%s", err, out)
+		}
+	})
+	if sharedErr != nil {
+		t.Fatal(sharedErr)
+	}
 	bin := filepath.Join(home, ".local", "bin")
 	os.MkdirAll(bin, 0o755)
-	build := exec.Command("go", "build", "-o", filepath.Join(bin, "kp"), "./cmd/kp")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+	if err := copyTo(filepath.Join(sharedDir, "kp"), filepath.Join(bin, "kp")); err != nil {
+		t.Fatal(err)
 	}
 	pl, err := places.From(home, func(string) string { return "" })
 	if err != nil {
@@ -392,14 +415,27 @@ func (w *world) checkPages(line func(string) string) {
 	}
 }
 
-// shared holds the fixed copies once for all tests: the browser alone is
-// 216 MB, and each test has a home of its own.
+// sharedDir holds kp and the fixed copies once for all tests, beside their
+// homes: the browser alone is 216 MB, and each test has a home of its own.
 var (
-	sharedOnce sync.Once
-	shared     string
-	sharedDir  string // the folder that holds shared
-	sharedErr  error
+	kpOnce, programsOnce sync.Once
+	sharedDir            string
+	sharedErr            error
 )
+
+// copyTo copies a file or a folder. On a Mac the copy shares the disk with
+// the first one until one of them changes (clonefile), so it takes no time;
+// where the disk cannot, cp copies as ever.
+func copyTo(from, to string) error {
+	flags := "-R"
+	if runtime.GOOS == "darwin" {
+		flags = "-cR"
+	}
+	if out, err := exec.Command("cp", flags, from, to).CombinedOutput(); err != nil {
+		return fmt.Errorf("cp: %v\n%s", err, out)
+	}
+	return nil
+}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
@@ -414,7 +450,7 @@ func TestMain(m *testing.M) {
 // gets them with kingo update, the others copy them.
 func (w *world) programs() {
 	w.t.Helper()
-	sharedOnce.Do(func() {
+	programsOnce.Do(func() {
 		if out, err := w.kingo("", 20*time.Minute, "update", "--programs"); err != nil {
 			sharedErr = fmt.Errorf("kp update --programs: %v\n%s", err, out)
 			return
@@ -431,17 +467,7 @@ func (w *world) programs() {
 			sharedErr = fmt.Errorf("Codex: %v", err)
 			return
 		}
-		// beside the test homes (in the real home), gone after the last test
-		dir, err := os.MkdirTemp(filepath.Dir(w.home), "kingo-pod-sandbox-programs-")
-		if err != nil {
-			sharedErr = err
-			return
-		}
-		sharedDir = dir
-		shared = filepath.Join(dir, "programs")
-		if out, err := exec.Command("cp", "-R", w.places.Programs(), shared).CombinedOutput(); err != nil {
-			sharedErr = fmt.Errorf("cp: %v\n%s", err, out)
-		}
+		sharedErr = copyTo(w.places.Programs(), filepath.Join(sharedDir, "programs"))
 	})
 	if sharedErr != nil {
 		w.t.Fatal(sharedErr)
@@ -450,8 +476,8 @@ func (w *world) programs() {
 		return // the first test: they are there
 	}
 	os.MkdirAll(filepath.Dir(w.places.Programs()), 0o755)
-	if out, err := exec.Command("cp", "-R", shared, w.places.Programs()).CombinedOutput(); err != nil {
-		w.t.Fatalf("cp: %v\n%s", err, out)
+	if err := copyTo(filepath.Join(sharedDir, "programs"), w.places.Programs()); err != nil {
+		w.t.Fatal(err)
 	}
 }
 
@@ -961,9 +987,13 @@ func (w *world) check(out string) (line func(string) string) {
 		t.Errorf("the agent did not finish its turn")
 	}
 	var answer string
+	var asked time.Time // when the model asked for the probe
 	keyInjected := false
 	for _, n := range w.model.Notes() {
 		t.Logf("model saw: %s %s model=%s auth=%.24s… results=%d", n.Kind, n.Path, n.Model, n.Auth, len(n.Results))
+		if n.Kind == "tool call" {
+			asked = n.At
+		}
 		if n.Kind == "tool call" && (n.Auth == "Bearer "+w.key || n.Auth == "x-api-key "+w.key) {
 			keyInjected = true
 		}
@@ -1001,6 +1031,14 @@ func (w *world) check(out string) (line func(string) string) {
 			}
 		}
 		return "(missing)"
+	}
+	// OpenCode on a Mac tried four times, 5 seconds each, to reach a helper
+	// program before it ran any command (agent.go, OPENCODE_PTY_BIN); one
+	// such try is too long too
+	if began, err := strconv.ParseInt(line("T0"), 10, 64); err != nil || began-asked.Unix() > 4 {
+		t.Errorf("T0: the model asked for the command at %d, and it began at %s", asked.Unix(), line("T0"))
+	} else {
+		t.Logf("T0: the command began %d s after the model asked for it", began-asked.Unix())
 	}
 	if !strings.HasPrefix(line("Q1"), "psql (kingo-pod's small psql) ") {
 		t.Errorf("Q1: kingo-pod's psql does not run in the sandbox: %s", line("Q1"))

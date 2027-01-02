@@ -21,8 +21,10 @@ import (
 //
 // noisy names a table, whose rows and sequences do not count; with a *
 // at the end, every table that starts so; a column, "flow.updated_at",
-// which does not count in its table's rows; or a column with a value,
-// "flow.user_id=\\N", whose rows with that value do not count (\N: NULL).
+// which does not count in its table's rows; a column with a value,
+// "flow.user_id=\\N", whose rows with that value do not count (\N: NULL);
+// or a column with a value after a ~, "folder.auth_settings~null", which
+// counts as NULL there: what the app itself fills in for none.
 func SQL(noisy ...string) Summer { return &sqlSum{h: sha256.New(), noisy: noisy} }
 
 // Counted are the lines of the dump that SQL(noisy) counts, as it counts
@@ -43,13 +45,20 @@ type sqlSum struct {
 	noisy []string
 	// keep gets each line that counts, with its table (Counted)
 	keep  func(table, line string)
-	table string           // of the rows that come (COPY … FROM stdin;)
-	rest  []byte           // the start of a line that has not ended yet
-	in    bool             // in a table's rows (COPY … FROM stdin;)
-	skip  bool             // they do not count
-	blank []int            // the columns of these rows that do not count
-	when  map[int][]string // a row with one of these values does not count
+	table string // of the rows that come (COPY … FROM stdin;)
+	rest  []byte // the start of a line that has not ended yet
+	in    bool   // in a table's rows (COPY … FROM stdin;)
+	skip  bool   // they do not count
+	rules []rule // what does not count in these rows
 	rows  [][16]byte
+}
+
+// rule is for the rows whose column at, counted from 0, has the value, or
+// any: the whole row does not count (row), or the column counts as as.
+type rule struct {
+	at        int
+	value, as string
+	any, row  bool
 }
 
 func (s *sqlSum) Write(p []byte) (int, error) {
@@ -76,17 +85,16 @@ func (s *sqlSum) line(l []byte) {
 	if s.in {
 		if string(l) != `\.` {
 			if !s.skip {
-				if len(s.blank)+len(s.when) > 0 {
+				if len(s.rules) > 0 {
 					fields := bytes.Split(l, []byte{'\t'})
-					for i, vs := range s.when {
-						if i < len(fields) && slices.Contains(vs, string(fields[i])) {
+					for _, r := range s.rules {
+						if r.at >= len(fields) || !r.any && string(fields[r.at]) != r.value {
+							continue
+						}
+						if r.row {
 							return
 						}
-					}
-					for _, i := range s.blank {
-						if i < len(fields) {
-							fields[i] = nil
-						}
+						fields[r.at] = []byte(r.as)
 					}
 					l = bytes.Join(fields, []byte{'\t'})
 				}
@@ -102,7 +110,7 @@ func (s *sqlSum) line(l []byte) {
 		for _, r := range s.rows {
 			s.h.Write(r[:])
 		}
-		s.in, s.skip, s.blank, s.when, s.rows = false, false, nil, nil, s.rows[:0]
+		s.in, s.skip, s.rules, s.rows = false, false, nil, s.rows[:0]
 	} else {
 		text := string(l)
 		switch {
@@ -112,7 +120,7 @@ func (s *sqlSum) line(l []byte) {
 			s.in, s.table = true, strings.Fields(text)[1]
 			table := nameIn(s.table)
 			s.skip = s.isNoisy(table, false)
-			s.blank, s.when = s.columns(table, text)
+			s.columns(table, text)
 		case strings.HasPrefix(text, "SELECT pg_catalog.setval('"):
 			seq, _, _ := strings.Cut(strings.TrimPrefix(text, "SELECT pg_catalog.setval('"), "'")
 			if s.isNoisy(nameIn(seq), true) {
@@ -137,15 +145,14 @@ func nameIn(s string) string {
 	return strings.Trim(s, `"`)
 }
 
-// columns are the places of the columns of table that noisy names, in the
-// rows the COPY line copy brings ("COPY public.flow (name, …, updated_at)
-// FROM stdin;"): blank, those that do not count, and when, those whose
-// value makes a row not count: one or more per column (Metabase's
-// setting.key, part 7b).
-func (s *sqlSum) columns(table, copy string) (blank []int, when map[int][]string) {
+// columns makes the rules for the columns of table that noisy names, with
+// their places in the rows the COPY line copy brings ("COPY public.flow
+// (name, …, updated_at) FROM stdin;"). One column may have several, each
+// for a value (Metabase's setting.key, part 7b).
+func (s *sqlSum) columns(table, copy string) {
 	start, end := strings.IndexByte(copy, '('), strings.LastIndexByte(copy, ')')
 	if start < 0 || end < start {
-		return nil, nil
+		return
 	}
 	cols := strings.Split(copy[start+1:end], ", ")
 	for _, n := range s.noisy {
@@ -153,20 +160,20 @@ func (s *sqlSum) columns(table, copy string) (blank []int, when map[int][]string
 		if !ok || t != table {
 			continue
 		}
-		col, value, isValue := strings.Cut(col, "=")
-		i := slices.IndexFunc(cols, func(c string) bool { return strings.Trim(c, `"`) == col })
+		r := rule{any: true}
+		if sign := strings.IndexAny(col, "=~"); sign >= 0 {
+			r = rule{value: col[sign+1:], as: `\N`, row: col[sign] == '='}
+			col = col[:sign]
+		}
+		r.at = slices.IndexFunc(cols, func(c string) bool { return strings.Trim(c, `"`) == col })
 		switch {
-		case i < 0:
-		case isValue:
-			if when == nil {
-				when = map[int][]string{}
-			}
-			when[i] = append(when[i], value)
+		case r.at < 0:
+		case r.row: // first, while the values are those of the dump
+			s.rules = slices.Insert(s.rules, 0, r)
 		default:
-			blank = append(blank, i)
+			s.rules = append(s.rules, r)
 		}
 	}
-	return blank, when
 }
 
 // isNoisy reports whether the table name is in noisy; a sequence belongs

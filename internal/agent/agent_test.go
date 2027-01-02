@@ -11,6 +11,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/provider"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
+	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/tools"
 )
@@ -118,6 +119,28 @@ func TestMCPOfTheApps(t *testing.T) {
 	p, err := Build(Request{Agent: "claude", KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(h, "practice")}, e)
 	if err != nil || slices.Contains(p.Argv, "--mcp-config") {
 		t.Errorf("without MCP: %v %v", err, p.Argv)
+	}
+}
+
+// OpenCode runs each command itself, also in the open laptop: its helper
+// program for that listens on a Unix socket, which the sandbox closes in
+// every mode. The path holds no program and cannot, and a student's own
+// helper does not come back.
+func TestOpenCodeWithoutItsHelper(t *testing.T) {
+	e := testEnv(t)
+	e.ServerPort, e.Parent = 4096, []string{"OPENCODE_PTY_BIN=/opt/opencode-pty"}
+	for _, yolo := range []bool{false, true} {
+		p, err := Build(Request{Agent: "opencode", KeyID: "openrouter", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: filepath.Join(e.Places.Home, "practice"), Yolo: yolo}, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		helper := shell.Getenv(p.Env, "OPENCODE_PTY_BIN")
+		if fi, err := os.Stat(filepath.Dir(helper)); err != nil || fi.IsDir() || !slices.Contains(p.Profile.Vars, "OPENCODE_PTY_BIN") {
+			t.Errorf("yolo %v: %q, %v, %v", yolo, helper, err, p.Profile.Vars)
+		}
+		if n := strings.Count(strings.Join(p.Env, "\n"), "OPENCODE_PTY_BIN="); n != 1 {
+			t.Errorf("yolo %v: the variable is there %d times", yolo, n)
+		}
 	}
 }
 

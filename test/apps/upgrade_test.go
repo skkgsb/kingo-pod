@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 )
 
@@ -98,9 +97,5 @@ func upgradeCredentials(t *testing.T, w *world, name, c string) map[string]strin
 		t.Fatalf("no port-offset in the course:\n%s", data)
 	}
 	offset, _ := strconv.Atoi(string(m[1]))
-	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return credentialsAt(t, fmt.Sprintf("http://127.0.0.1:%d", 5678+offset), sec)
+	return credentialsAt(t, fmt.Sprintf("http://127.0.0.1:%d", 5678+offset), w.secrets(t, c))
 }

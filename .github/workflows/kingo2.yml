@@ -15,6 +15,12 @@ name: kingo 2.0
 # pushed commit (the last one of the push) begins with "[mac]", as in
 # "[mac] kingo-pod: …". The rule is the matrix list &systems below, and
 # a copy of it in kingo2-ollama.yml (an anchor reaches no other file).
+#
+# All jobs start at the same time (but install, which waits for build), so
+# the longest one sets how long a push waits: 12.5 minutes before the long
+# tests were split (Frank, 1 Jan 2027: "die CI schneller zu machen"). So a
+# long test goes into two jobs, although each of them starts its apps anew.
+# A test needs its job by name here: TestEachTestHasItsJob in test/ looks.
 on:
   push:
     branches: [main, "feature/kingo-2.0-*"]
@@ -131,14 +137,17 @@ jobs:
   # Also on Linux for arm64: kingo's lock of Unix sockets names the system
   # calls by number, per processor type (internal/sandbox/unixlock_linux.go),
   # and the browser's MCP server is what tries one (part 7c).
+  # Two jobs share the tests by one pattern: the first runs the tests it
+  # names, the second all others. So a new test runs in exactly one.
   sandbox:
-    name: sandbox (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: *systems
+        part: [1, 2]
         include:
-          - os: ubuntu-24.04-arm
+          - {os: ubuntu-24.04-arm, part: 1}
+          - {os: ubuntu-24.04-arm, part: 2}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -149,7 +158,7 @@ jobs:
       # KINGO_TEST_HOSTS: the test of a document search on another computer
       # (test/sandbox/searchat_test.go) gives that computer a name in
       # /etc/hosts.
-      - run: go test -tags sandbox -v -timeout 25m ./test/sandbox
+      - run: go test -tags sandbox -v -timeout 25m -${{ matrix.part == 1 && 'run' || 'skip' }} '^Test(Claude|Codex|OpenCode|Pi|Sealed)' ./test/sandbox
         env:
           KINGO_TEST_HOSTS: "1"
 
@@ -183,7 +192,7 @@ jobs:
           go-version-file: go.mod
       - name: Podman, LibreOffice for the deck and the .doc, pdftoppm and gcc
         if: runner.os == 'Linux'
-        run: test/apps/podman-setup.sh && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils gcc libc6-dev
+        run: test/apps/podman-setup.sh && sudo apt-get update -q && sudo apt-get install -y libreoffice-impress libreoffice-writer poppler-utils gcc libc6-dev
       - name: pdftoppm
         if: runner.os == 'macOS'
         run: brew install poppler
@@ -300,39 +309,51 @@ jobs:
       - run: go test -tags 'sandbox login' -run '^TestClaudeLoginInNono$' -v -timeout 25m ./test/sandbox
 
   # A course's apps in a real Podman, started by kingo (test/apps): Ubuntu
-  # 24.04's Podman 4.9.3, as WSL's Ubuntu has. No Mac: GitHub's Mac runners
-  # cannot run Podman's machine (no nested virtualization). One test per
-  # job, at the same time: every app with its data (apps), stopped,
-  # started, made anew and found again (apps-lifecycle), Jupyter in a
-  # project of one's own, with the project's packages, and in a course with
-  # notebooks (apps-packages), and with TensorFlow from the list
-  # (apps-tensorflow), the apps the last release started,
-  # which stay as they are when this kingo-pod starts them (apps-upgrade,
-  # test/apps/upgrade_test.go; plan of step 6, part 6-0), Metabase in
-  # a course of its own (apps-metabase, part 7b), and an old image that
-  # goes beside a named one that stays (apps-images, part U; there too
-  # the two lines for Podman of docs/IMAGES-GUIDE.md), and Hermes
-  # with a stand-in for a model and a cron job (apps-hermes, part V), and
-  # a project without a course with apps of its own (apps-own).
-  # apps (ubuntu-26.04) runs the first on Ubuntu 26.04 too (Podman 5.7.0;
-  # its AppArmor: images/mailbox-postgres-sync/Dockerfile); the guides
-  # name 24.04.
+  # 24.04's Podman 4.9.3, as WSL's Ubuntu has and the guides name. No Mac:
+  # GitHub's Mac runners cannot run Podman's machine (no nested
+  # virtualization). One test per job, all at the same time. Three run on
+  # Ubuntu 26.04 too (Podman 5.7.0; its AppArmor:
+  # images/mailbox-postgres-sync/Dockerfile).
   apps:
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: apps, test: TestAppsInPodman, timeout: 30}
-          - {name: apps (ubuntu-26.04), test: TestAppsInPodman, timeout: 30, os: ubuntu-26.04}
-          - {name: apps-lifecycle, test: TestAppsLifecycleInPodman, timeout: 30}
-          - {name: apps-tensorflow, test: TestTensorFlowFromTheListInPodman, timeout: 20}
+          # every app at once, and what each does for the student
+          - {name: apps, test: TestAppsInPodman, timeout: 25}
+          - {name: apps (ubuntu-26.04), test: TestAppsInPodman, timeout: 25, os: ubuntu-26.04}
+          # what they hold: backups, kp undo, pack and load, the beginning
+          - {name: apps-data, test: TestAppsDataInPodman, timeout: 25}
+          - {name: apps-data (ubuntu-26.04), test: TestAppsDataInPodman, timeout: 25, os: ubuntu-26.04}
+          # a mailbox
+          - {name: apps-mail, test: TestMailInPodman, timeout: 15}
+          - {name: apps-mail (ubuntu-26.04), test: TestMailInPodman, timeout: 15, os: ubuntu-26.04}
+          # stopped, started, made anew and found again
+          - {name: apps-lifecycle, test: TestAppsLifecycleInPodman, timeout: 25}
+          - {name: apps-postgres, test: TestPostgresAnewInPodman, timeout: 20}
+          # Jupyter in a project of one's own, with the project's packages,
+          # and in a course with notebooks; with TensorFlow from the list
           - {name: apps-packages, test: (TestJupyterProjectPackagesInPodman|TestCourseNotebooksInPodman), timeout: 20}
+          - {name: apps-tensorflow, test: TestTensorFlowFromTheListInPodman, timeout: 20}
+          # the apps the last release started stay as they are when this
+          # kingo-pod starts them (plan of step 6, part 6-0)
           - {name: apps-upgrade, test: TestUpAfterTheLastRelease, timeout: 30}
-          - {name: apps-metabase, test: TestMetabaseInPodman, timeout: 25}
+          # Metabase in a course of its own (part 7b). Two jobs share its
+          # subtests by one pattern: the second runs those it names, the
+          # first all others.
+          - {name: apps-metabase, test: TestMetabaseInPodman, skip: &anew TestMetabaseInPodman/^(down|PostgreSQL|a_lost|its_AI).*, timeout: 20}
+          - {name: apps-metabase-anew, test: *anew, timeout: 20}
+          # an old image goes beside a named one that stays (part U), and
+          # the two lines for Podman of docs/IMAGES-GUIDE.md
           - {name: apps-images, test: (TestOldImagesGoInPodman|TestImagesGuideInPodman), timeout: 15}
-          - {name: apps-hermes, test: TestHermesInPodman, timeout: 25}
+          # Hermes with a stand-in for a model and a cron job (part V)
+          - {name: apps-hermes, test: TestHermesInPodman, timeout: 20}
+          # a project without a course with apps of its own, n8n after an
+          # unclean shutdown, and its apps from a moment before their data
+          # went
           - {name: apps-own, test: TestOwnAppsInPodman, timeout: 20}
+          - {name: apps-own-before, test: TestOwnAppsFromBeforeInPodman, timeout: 20}
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -351,7 +372,7 @@ jobs:
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -p kp-linux-amd64 -D "$RUNNER_TEMP/old"
           chmod +x "$RUNNER_TEMP/old/kp-linux-amd64"
           echo "KP_OLD=$RUNNER_TEMP/old/kp-linux-amd64" >> "$GITHUB_ENV"
-      - run: go test -tags apps -v -timeout $((${{ matrix.timeout }} - 5))m -run "^${{ matrix.test }}$" ./test/apps
+      - run: go test -tags apps -v -timeout $((${{ matrix.timeout }} - 5))m -run '^${{ matrix.test }}$' -skip '${{ matrix.skip }}' ./test/apps
 
   # The agents and the course's apps (test/sandbox/apps_test.go): the real
   # nono, Claude Code and OpenCode, with n8n, Langflow and PostgreSQL in

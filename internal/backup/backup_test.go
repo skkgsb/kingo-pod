@@ -339,11 +339,17 @@ settings-last-updated	2027-03-20
 theme	dark
 \.
 
+COPY public.folder (name, auth_settings) FROM stdin;
+Starter Project	\N
+Mine	{"auth_type": "none"}
+\.
+
 SELECT pg_catalog.setval('public.execution_entity_id_seq', 41, true);
 SELECT pg_catalog.setval('public.user_id_seq', 3, true);
 \unrestrict abc123
 `
-	noisy := []string{"user", "execution*", "flow.updated_at", `flow.user_id=\N`, "setting.key=startup-time-millis", "setting.key=settings-last-updated"}
+	noisy := []string{"user", "execution*", "flow.updated_at", `flow.user_id=\N`, "setting.key=startup-time-millis", "setting.key=settings-last-updated",
+		"folder.auth_settings~null", `folder.auth_settings~{"auth_type": "apikey"}`}
 	base := sum(dump, 1<<20, noisy...)
 	for _, c := range []struct {
 		name, dump string
@@ -366,6 +372,12 @@ SELECT pg_catalog.setval('public.user_id_seq', 3, true);
 		{"the first of two noisy values", strings.Replace(dump, "millis\t1200", "millis\t1500", 1), true},
 		{"the second of two noisy values", strings.Replace(dump, "updated\t2027-03-20", "updated\t2027-03-21", 1), true},
 		{"a row of the same column without a noisy value", strings.Replace(dump, "theme\tdark", "theme\tlight", 1), false},
+		// what Langflow fills in for a project without a login, and another
+		// login, which only the student gives it
+		{"a value that stands for none", strings.Replace(dump, "Starter Project\t\\N", "Starter Project\t{\"auth_type\": \"apikey\"}", 1), true},
+		{"another value that stands for none", strings.Replace(dump, "Starter Project\t\\N", "Starter Project\tnull", 1), true},
+		{"a value of the student's in that column", strings.Replace(dump, "Starter Project\t\\N", "Starter Project\t{\"auth_type\": \"none\"}", 1), false},
+		{"the student's value goes back to none", strings.Replace(dump, "{\"auth_type\": \"none\"}", "{\"auth_type\": \"apikey\"}", 1), false},
 	} {
 		got := sum(c.dump, 7, noisy...)
 		if (got == base) != c.same {
