@@ -695,11 +695,17 @@ func newestBackup(t *testing.T, dir string) backup.About {
 }
 
 // dumpDiff says where the dump part of two backups differs, in the lines
-// their sums count with noisy (backup.Counted, as App.Noise and App.Logs):
-// for a row whose first column is in both, the cells that differ; else
-// the rows in one only; and the other lines. What is left is why the
-// backups differ.
-func dumpDiff(t *testing.T, a, b backup.About, part string, noisy ...string) string {
+// their sums count (backup.Counted): for a row whose first column is in
+// both, the cells that differ, from a little before the first character that
+// does; else the rows in one only; and the other lines. What is left is why
+// the backups differ.
+func dumpDiff(t *testing.T, a, b backup.About, part string) string {
+	var noisy []string
+	for _, db := range (apps.Course{On: apps.Choosable("2.0.0"), From: "2.0.0"}).Databases() {
+		if backup.Database(db.Name) == part {
+			noisy = slices.Concat(db.Logs, db.Noise)
+		}
+	}
 	type row struct{ table, key, line string }
 	cols := map[string][]string{}
 	read := func(x backup.About) map[string]row {
@@ -747,7 +753,12 @@ func dumpDiff(t *testing.T, a, b backup.About, part string, noisy ...string) str
 		var which []string
 		for i := range min(len(fa), len(fb)) {
 			if fa[i] != fb[i] && i < len(cols[r.table]) {
-				which = append(which, fmt.Sprintf("%s %.60q → %.60q", cols[r.table][i], fa[i], fb[i]))
+				from := 0
+				for from < min(len(fa[i]), len(fb[i])) && fa[i][from] == fb[i][from] {
+					from++
+				}
+				from = max(0, from-20)
+				which = append(which, fmt.Sprintf("%s, from character %d: %.60q → %.60q", cols[r.table][i], from, fa[i][from:], fb[i][from:]))
 			}
 		}
 		diff = append(diff, fmt.Sprintf("~ %s %q: %s", r.table, r.key[:min(len(r.key), 40)], strings.Join(which, ", ")))
