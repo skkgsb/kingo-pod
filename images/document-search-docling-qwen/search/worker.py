@@ -9,11 +9,12 @@ from collections import deque
 from pathlib import Path
 
 from . import folder as F
+from .access import DATA
 from .embedder import Refused
 from .reader import KINDS, READER, Kind, Reader, kind_of
 from .store import Store, broken, delete
 
-FOLDERS, DATA = Path("/folders"), Path("/data")
+FOLDERS = Path("/folders")
 LOOK = 5  # seconds between two looks
 AGAIN = 300  # seconds until a document that could not be opened gets another try
 BAD = 5  # pages in a row that cannot be read end a document
