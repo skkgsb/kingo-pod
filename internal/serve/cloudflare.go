@@ -49,7 +49,9 @@ var noRecord = strings.Repeat("0", 32)
 // it for the certificate of name: find the domain that name is in, and
 // change the domain's DNS. Without this, a wrong key that takes the place of
 // a good one would show only when the certificate that is there ends. It
-// changes nothing there: what it asks to delete is noRecord.
+// changes nothing there: what it asks to delete is noRecord. To a key that
+// may not change the DNS, Cloudflare says 403, "Authentication error"
+// (developers.cloudflare.com/terraform/troubleshooting/authentication-error-dns-records).
 func CheckKey(ctx context.Context, client *http.Client, api, name, key string) error {
 	if !cloudflareKeys.MatchString(key) {
 		return errors.New("this does not look like an API token of Cloudflare")

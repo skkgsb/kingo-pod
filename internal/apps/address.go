@@ -38,7 +38,7 @@ const labelAddressFiles = "io.kp.address.files"
 // addressImage is Caddy with the module for Cloudflare's DNS, by the digest
 // of its index.
 var addressImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare", Tag: "2.11.9-kingo1",
-	Digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+	Digest: "sha256:0095ea689f839efe5a1da6fe39b44c6091cc62472a31b045c3a415b82234a926"}
 
 // addressSide is the address as a side container.
 var addressSide = side{app: Address, name: AddressContainer, label: labelAddress, port: Address.Port, host: true, image: addressImage,

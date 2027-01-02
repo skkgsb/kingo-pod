@@ -25,8 +25,7 @@ pinned() {
 if [ "${1:-}" != inside ]; then
 	mkdir -p ~/.local/bin
 	go build -o $kp ./cmd/kp
-	image=$(pinned searchImage search.go)
-	podman image exists "$image" || podman pull -q "$image"
+	podman pull -q "$(pinned searchImage search.go)" "$(pinned addressImage address.go)"
 	sudo ip netns add kp
 	sudo ip -n kp link set lo up
 	sudo ip -n kp link add card type dummy # as a network card with its cable in

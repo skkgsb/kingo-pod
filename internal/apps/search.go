@@ -59,8 +59,8 @@ const labelSearchIs = "io.kp.search.is"
 // kingo-pod's own server (images/document-search-docling-qwen), by the
 // digest of its index: 1.64 GB to download on amd64, 1.56 GB on arm64
 // (ghcr.io, 30 Dec 2026).
-var searchImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen", Tag: "1.0.0",
-	Digest: "sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c"}
+var searchImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen", Tag: "1.1.0",
+	Digest: "sha256:b38aa8fa06727c9d5d81455bb5e0940527491c327b14c62563b5c6bd1c043a70"}
 
 // searchWait is how long kp waits for it to answer: it loads its model
 // first (the image's own test waits a minute too).

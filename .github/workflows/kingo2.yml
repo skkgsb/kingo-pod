@@ -247,21 +247,6 @@ jobs:
           go-version-file: go.mod
       - name: Podman
         run: test/apps/podman-setup.sh
-      # until they are published: the images of this branch. The document
-      # search's differs from the published one in its folder search alone
-      - name: the image of the document search
-        run: |
-          base=$(tr -d '\n' <internal/apps/search.go | sed -n 's/.*searchImage = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p')
-          printf 'FROM %s\nCOPY search /opt/kingo/search\n' "$base" | podman build -q -t localhost/document-search-docling-qwen:ci -f - images/document-search-docling-qwen
-          digest=$(podman image inspect --format '{{.Digest}}' localhost/document-search-docling-qwen:ci)
-          sed -i "s|${base%@*}|localhost/document-search-docling-qwen|; s|${base#*@}|$digest|" internal/apps/search.go
-          grep -A2 "searchImage = " internal/apps/search.go
-      - name: the image of the address
-        run: |
-          test/apps/build-image.sh address-caddy-cloudflare
-          digest=$(podman image inspect --format '{{.Digest}}' localhost/address-caddy-cloudflare:ci)
-          sed -i "s|ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare|localhost/address-caddy-cloudflare|; s|sha256:0\{64\}|$digest|" internal/apps/address.go
-          grep -A1 "addressImage = " internal/apps/address.go
       - run: test/serve/run.sh
 
   # Python and JavaScript packages for the agents (part T,

@@ -31,7 +31,7 @@ for and how much room it takes on a laptop.
 | `mail` | `1.0.0-kingo6` | kingo-pod: [The mail service](#the-mail-service) |
 | `hermes` | `v1.0.4` | Nous Research: [`nousresearch/hermes-agent`](https://hub.docker.com/r/nousresearch/hermes-agent) on Docker Hub |
 | LibreOffice for the agents | `9.14.0-kingo3` | kingo-pod: [LibreOffice for the agents](#libreoffice-for-the-agents) |
-| The document search for the agents | `1.0.0` | kingo-pod: [The document search](#the-document-search) |
+| The document search for the agents | `1.1.0` | kingo-pod: [The document search](#the-document-search) |
 | The address of a team's document search | `2.11.9-kingo1` | kingo-pod: [The address of a team's document search](#the-address-of-a-teams-document-search) |
 
 **Where the last column names the app's maker, the image comes
@@ -285,7 +285,7 @@ says more.
 
 | What | Version | Where it comes from |
 |---|---|---|
-| this image | `1.1.0`, which kingo-pod does not download yet: it downloads `1.0.0` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/document-search-docling-qwen/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-document-search-docling-qwen) |
+| this image | `1.1.0` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/document-search-docling-qwen/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-document-search-docling-qwen) |
 | the image `python`, which this one starts from | `3.14-slim-trixie` | Docker Hub, by its digest |
 | the image `ghcr.io/astral-sh/uv`, for a step of the build | `0.13.13` | GitHub's registry, by its digest |
 | `tini`, `libgomp1` | the newest on the day of the build | Debian's packages, with `apt-get` |
@@ -400,8 +400,8 @@ ghcr.io/skkgsb/kingo-pod-jupyter-uv-project-packages@sha256:97f8fc72645835bf1e00
 ghcr.io/skkgsb/kingo-pod-mailbox-postgres-sync@sha256:84419ecb1af0001cc2a2dde4e19d717b27afdc44a88e3fa27ed0f9b9845aa604
 docker.io/nousresearch/hermes-agent@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
 ghcr.io/skkgsb/kingo-pod-libreoffice-gotenberg-recalc@sha256:3d19ce7e202df698414cd086e0e2d5970c8c0a008c0bdb48ec1ea13c2447a565
-ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen@sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c
-ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare@sha256:0000000000000000000000000000000000000000000000000000000000000000
+ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen@sha256:b38aa8fa06727c9d5d81455bb5e0940527491c327b14c62563b5c6bd1c043a70
+ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare@sha256:0095ea689f839efe5a1da6fe39b44c6091cc62472a31b045c3a415b82234a926
 ```
 
 **An image of kingo-pod's on your laptop that is not in this list** comes

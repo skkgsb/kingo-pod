@@ -173,6 +173,9 @@ func TestFormerImagesKept(t *testing.T) {
 		}
 		now += string(data) + "\n"
 	}
+	if strings.Contains(now, strings.Repeat("0", 64)) {
+		t.Error("an image is pinned by zeros: put its digest in once it is published")
+	}
 	if got := setOf(pinsIn(now)); !maps.Equal(pinnedImages(), got) {
 		t.Fatalf("the patterns find %v in today's files, which pin %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(pinnedImages())))
 	}
