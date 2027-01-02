@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/http"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 )
 
 // After stop, the port is free at once: kingo-pod looks at it when the app
@@ -13,14 +15,11 @@ func TestServeStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at, port := ln.Addr().String(), ln.Addr().(*net.TCPAddr).Port
+	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 	for i := range 300 {
-		Serve(t, port, http.NotFoundHandler())()
-		ln, err := net.Listen("tcp", at)
-		if err != nil {
-			t.Fatalf("round %d: %v", i, err)
+		if Serve(t, port, http.NotFoundHandler())(); !apps.PortFree(port) {
+			t.Fatalf("round %d: the port is taken", i)
 		}
-		ln.Close()
 	}
 }

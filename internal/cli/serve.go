@@ -521,20 +521,20 @@ func (a *App) serveReady() error {
 // not answer is no error of the search: up says so. kp waits for its
 // certificate, and for a new address (fresh) as long as the first one takes.
 func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address, fresh bool) (up addressUp, err error) {
-	if at == nil { // one that did not go all the way goes now
-		if err := a.addressEnd(ctx); err != nil {
-			fmt.Fprintf(a.Err, "! %s.\n", upper(err.Error()))
-		}
+	err = m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a})
+	if errors.Is(err, errNobody) {
+		return up, errors.New("another terminal turned the search off meanwhile. To go on: kp search serve on")
 	}
-	if err = m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}); err == nil && at != nil {
+	again := false // the web server starts anew, for a new certificate
+	if err == nil && at != nil {
 		if fresh {
 			fmt.Fprintf(a.Err, "kingo-pod starts a web server for %s and waits for its certificate, %.0f minutes at most …\n", at.Name, addressWait.Minutes())
 			// without an answer, or with a late certificate, its web server
 			// starts anew: it tries at once then, with what is right by now
 			was, silent := a.AskAddress(ctx, at.Name)
-			up.again = silent != nil || a.late(was)
+			again = silent != nil || a.late(was)
 		}
-		if up.err = m.AddressUp(ctx, a.addressFiles, up.again); up.err != nil {
+		if up.err = m.AddressUp(ctx, a.addressFiles, again); up.err != nil {
 			up.cert, _ = a.AskAddress(ctx, at.Name) // the one of before may run on
 		}
 	}
@@ -554,7 +554,7 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 	if fresh {
 		limit = addressWait
 	}
-	up.cert, up.err = a.addressWaits(ctx, m, at.Name, up.again, limit)
+	up.cert, up.err = a.addressWaits(ctx, m, at.Name, again, limit)
 	return up, nil
 }
 
@@ -1120,13 +1120,13 @@ func (a *App) servePeople(ctx context.Context, s *serve.List) error {
 	case picked == "off":
 		return a.dismiss(ctx, nil, []string{name})
 	case picked == "key":
-		return a.newPersonKey(ctx, name)
+		return a.newPersonKey(name)
 	}
 	return a.showMessage(name)
 }
 
 // newPersonKey gives the person called name another search key.
-func (a *App) newPersonKey(ctx context.Context, name string) error {
+func (a *App) newPersonKey(name string) error {
 	if _, err := a.changeServing(func(s *serve.List) error {
 		p := s.Find(name)
 		if p == nil {
@@ -1161,13 +1161,9 @@ func (a *App) serveKeep(ctx context.Context) error {
 	said, silent := "", 0
 	soon := a.ServeEvery / 16 // to the next look after one that failed, each time twice as long
 	for {
-		s, err := serve.Load(a.Places.ServeFile())
-		if err == nil && !s.Serves() {
-			return cmp.Or(a.syncSearch(ctx), a.addressEnd(ctx))
-		}
-		_, werr := a.writeSearchList(false) // also when the list cannot be read: then nobody on it searches
-		if err = cmp.Or(err, werr); err == nil {
-			err = a.serveLook(ctx, s.Address != nil, &silent)
+		over, err := a.serveLook(ctx, &silent)
+		if over {
+			return err
 		}
 		say := "The document search runs."
 		if err != nil {
@@ -1199,23 +1195,33 @@ func (a *App) serveKeep(ctx context.Context) error {
 // takes a while to answer after its start.
 const serveSilent = 3
 
-// serveLook starts the search unless it runs as it should, is open, and
-// answers, and then the same for its address. With none, it ends what is left
-// of one (addressEnd), also when the search did not start. silent counts the
-// looks before this one without an answer.
-func (a *App) serveLook(ctx context.Context, address bool, silent *int) error {
+// serveLook is one look of the service (serveKeep). It brings the list of who
+// may search what in line, and starts the search unless it runs as it should,
+// is open, and answers, and then the same for its address. With none, it ends
+// what is left of one (addressEnd), also when the search did not start. silent
+// counts the looks before this one without an answer. over: the search serves
+// nobody any more, and what ran for them ends.
+func (a *App) serveLook(ctx context.Context, silent *int) (over bool, err error) {
+	s, err := serve.Load(a.Places.ServeFile())
+	if err == nil && !s.Serves() {
+		return true, cmp.Or(a.syncSearch(ctx), a.addressEnd(ctx))
+	}
+	_, werr := a.writeSearchList(false) // also when the list cannot be read: then nobody on it searches
+	if err = cmp.Or(err, werr); err != nil {
+		return false, err
+	}
 	m, err := a.manager("")
 	if err != nil {
-		return err
+		return false, err
 	}
 	err = a.searchLookAgain(ctx, m, silent)
 	switch {
-	case !address:
-		return cmp.Or(err, a.addressEnd(ctx))
+	case s.Address == nil:
+		return false, cmp.Or(err, a.addressEnd(ctx))
 	case err != nil:
-		return err
+		return false, err
 	}
-	return a.addressLook(ctx, m)
+	return false, a.addressLook(ctx, m)
 }
 
 // searchLookAgain is serveLook for the search itself.

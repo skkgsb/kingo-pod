@@ -17,7 +17,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
-	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
 
@@ -183,8 +182,8 @@ func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 		}
 	}
 	_, err := s.Address.Write(dir)
-	if gone, ok := errors.AsType[*serve.NoKeyError](err); ok && given.from != nil {
-		gone.Flags = " --from " + cmp.Or(strings.Join(given.from, " --from "), "all")
+	if _, gone := errors.AsType[*serve.NoKeyError](err); gone && given.from != nil {
+		err = fmt.Errorf("%w --from %s", err, cmp.Or(strings.Join(given.from, " --from "), "all"))
 	}
 	return err
 }
@@ -207,9 +206,8 @@ func (a *App) addressFiles() (dir, sum string, err error) {
 
 // addressUp is how the start of the web server of the address went.
 type addressUp struct {
-	again bool              // it started anew, for a new certificate
-	cert  serve.Certificate // what it answers with; zero for no answer
-	err   error             // why it does not answer yet, or does as before
+	cert serve.Certificate // what it answers with; zero for no answer
+	err  error             // why it does not answer yet, or does as before
 }
 
 // addressSilent is up's error for the address at, in a sentence.
@@ -404,51 +402,36 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 }
 
 // addressEnd ends the web server of an address that is not to answer now, as
-// the list says by the time no start is under way: another kp may have
-// turned it on again. With the serving off, or a list that cannot be read,
-// its container stops, and the certificate stays for the next start. Once the
-// address is off the list, the container goes, and the certificate and the
-// API token with it. The list (kp search serve) and the service do that too:
-// kp search serve remove may have ended after its first step, as with Ctrl-C
-// while it waits for a download in another window, and then the web server
-// would go on answering.
+// the list says by the time no start is under way (whileNoStart). With the
+// serving off, or a list that cannot be read, its container stops, and the
+// certificate stays for the next start. Once the address is off the list, the
+// container goes, and the certificate and the API token with it. The list (kp
+// search serve) and the service do that too: kp search serve remove may have
+// ended after its first step, as with Ctrl-C while it waits for a download in
+// another window, and then the web server would go on answering.
 func (a *App) addressEnd(ctx context.Context) error {
 	if !isDir(a.Places.ServeAddress()) {
 		return nil // it never had one
 	}
-	m, err := a.manager("")
-	switch {
-	case errors.Is(err, apps.ErrNoPodman): // no container; the files go all the same
-	case err != nil:
-		return fmt.Errorf("the web server of the address did not stop: %w", err)
-	default:
-		release, err := m.Hold() // first this lock, as at a start
-		if err != nil {
-			return err
-		}
-		defer release()
-	}
-	unlock, err := fsx.Lock(a.Places.ProjectsLock())
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	s, err := serve.Load(a.Places.ServeFile())
-	switch {
-	case err == nil && s.Address == nil:
-		if m != nil {
-			if err := m.AddressRemove(ctx, true); err != nil {
-				return fmt.Errorf("the web server of the address is still there: %w", err)
+	return a.whileNoStart(func(m *apps.Manager, free func()) error {
+		s, err := serve.Load(a.Places.ServeFile())
+		switch {
+		case err == nil && s.Address == nil:
+			if m != nil { // without Podman, the files go all the same
+				if err := m.AddressRemove(ctx, true); err != nil {
+					return fmt.Errorf("the web server of the address is still there: %w", err)
+				}
 			}
+			return os.RemoveAll(a.Places.ServeAddress())
+		case m == nil || err == nil && s.On:
+			return nil
 		}
-		return os.RemoveAll(a.Places.ServeAddress())
-	case m == nil || err == nil && s.On:
+		free()
+		if _, err := m.AddressStop(ctx); err != nil {
+			return fmt.Errorf("the web server of the address did not stop: %w", err)
+		}
 		return nil
-	}
-	if _, err := m.AddressStop(ctx); err != nil {
-		return fmt.Errorf("the web server of the address did not stop: %w", err)
-	}
-	return nil
+	})
 }
 
 // forgetAddress takes the address called name off the list, and deletes what

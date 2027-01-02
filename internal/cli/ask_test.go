@@ -70,8 +70,19 @@ func (s *student) form(f *huh.Form) error {
 // these answers, and returns what each menu and question showed.
 func (l *laptop) answering(dir string, answers []string, args ...string) (result, []string) {
 	l.t.Helper()
+	return l.answeringWhile(func(int) {}, dir, answers, args...)
+}
+
+// answeringWhile is answering while another terminal does something:
+// meanwhile runs while each question is open, and gets how many the student
+// answered before it.
+func (l *laptop) answeringWhile(meanwhile func(answered int), dir string, answers []string, args ...string) (result, []string) {
+	l.t.Helper()
 	s := &student{t: l.t, answers: answers}
-	l.form = s.form
+	l.form = func(f *huh.Form) error {
+		meanwhile(len(s.saw))
+		return s.form(f)
+	}
 	defer func() { l.form = nil }()
 	r := l.in(dir, args...)
 	if len(s.answers) > 0 {

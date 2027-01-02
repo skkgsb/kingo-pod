@@ -332,13 +332,9 @@ type searchVia struct {
 func searchesOf(p *project.Project) *searchesVia {
 	s := &searchesVia{}
 	var addresses []string
-	for _, v := range p.SearchVia {
-		i := slices.Index(addresses, v.At)
-		if i < 0 {
-			i, addresses = len(addresses), append(addresses, v.At)
-			s.at = append(s.at, searchVia{address: v.At})
-		}
-		s.at[i].folders = append(s.at[i].folders, v)
+	for _, folders := range alike(p.SearchVia, func(v project.Via) string { return v.At }) {
+		at := folders[0].At
+		s.at, addresses = append(s.at, searchVia{address: at, folders: folders}), append(addresses, at)
 	}
 	for i, server := range search.Servers(addresses) {
 		s.at[i].server = server

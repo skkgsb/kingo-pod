@@ -17,7 +17,6 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
-	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
@@ -49,21 +48,41 @@ func lookLine(more ...string) []string {
 // asked is what a look asks for: the pairs after its script.
 func asked(call []string) []string { return call[slices.Index(call, "-c")+2:] }
 
-// access is kingo-pod's list for the search: for each token's SHA-256,
-// the folders by their names; nil when there is no list.
-func (s searchLaptop) access() map[string]map[string]string {
+// accessList is kingo-pod's list for the search, as the search reads it.
+type accessList struct {
+	Tokens  map[string]map[string]string
+	Outside *struct {
+		search.Outside
+		Keys []string
+	}
+}
+
+// list is that list now; empty when there is none, as while kp looks at a
+// search that just started. The service asks for it beside the test, and so
+// it ends no test.
+func (s searchLaptop) list() (list accessList) {
 	s.t.Helper()
 	data, err := os.ReadFile(filepath.Join(s.places.SearchAccess(), "access.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return list
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &list)
+	}
+	if err == nil && list.Outside != nil && list.Outside.Keys == nil {
+		err = errors.New("no keys")
+	}
 	if err != nil {
-		return nil
+		s.t.Errorf("the search cannot read its list: %v\n%s", err, data)
 	}
-	var list struct {
-		Tokens map[string]map[string]string `json:"tokens"`
-	}
-	if err := json.Unmarshal(data, &list); err != nil {
-		s.t.Fatal(err)
-	}
-	return list.Tokens
+	return list
+}
+
+// access are the folders by their names, for each token's SHA-256; nil when
+// there is no list.
+func (s searchLaptop) access() map[string]map[string]string {
+	s.t.Helper()
+	return s.list().Tokens
 }
 
 // opens are the folders the list opens for token, by their names.
@@ -584,10 +603,7 @@ func TestSearchEndsAtALaterStart(t *testing.T) {
 		t.Fatalf("kpc: %d %q, the list %v", r.code, r.err, s.access())
 	}
 	l.changeProjects(func(now *project.List) { now.Projects[0].Search, now.Projects[0].SearchFolders = "", nil })
-	release, err := fsx.Lock(l.places.AppsLock())
-	if err != nil {
-		t.Fatal(err)
-	}
+	release := anotherHolds(t, l.places.AppsLock())
 	late := time.AfterFunc(5*time.Second, release)
 	r := l.run("", "kpc", dir)
 	if !late.Stop() {

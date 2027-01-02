@@ -279,11 +279,11 @@ type Outside struct {
 // the agent, and whether other computers get in at all, with which of them
 // ("keys"). The file holds each token's SHA-256, not the token: the
 // container that reads it learns no token from it. A new file takes the
-// place of the old one at once, and the search
-// reads it again within seconds; an index whose folder is not in the list any
-// more, it deletes. So the folders of a row without a token stay in it, by
-// their IDs, under a name that is no SHA-256, which no token opens. A list
-// that says the same as the file is not written again.
+// place of the old one at once, and the search reads it again within
+// seconds; an index whose folder is not in the list any more, it deletes.
+// So the folders of a row without a token stay in it, by their IDs, under a
+// name that is no SHA-256, which no token opens. A list that says the same
+// as the file is not written again.
 func WriteAccess(dir string, rows []Row, others *Outside) error {
 	tokens := map[string]map[string]string{}
 	people := []string{} // never null: the search could not read such a list, and would go on with the one of before

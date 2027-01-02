@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/agent"
-	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
 	"github.com/skkgsb/kingo-pod/v2/internal/sandbox"
 )
@@ -147,10 +146,7 @@ func TestLogoutOfKpsLogin(t *testing.T) {
 func TestLogoutDuringAnOldSession(t *testing.T) {
 	l := newLaptop(t)
 	store := loggedIn(t, l)
-	unlock, err := fsx.Lock(filepath.Join(l.places.State, oldLoginLock))
-	if err != nil {
-		t.Fatal(err)
-	}
+	unlock := anotherHolds(t, filepath.Join(l.places.State, oldLoginLock))
 	r := l.run("", "login", "logout")
 	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then log out") {
 		t.Fatalf("logout: %d %q", r.code, r.err)
@@ -329,10 +325,7 @@ func TestLoginStartDuringAnOldSession(t *testing.T) {
 	l := newLaptop(t)
 	dir, _, store := oldLogin(t, l)
 	before, _ := os.ReadFile(store)
-	unlock, err := fsx.Lock(filepath.Join(l.places.State, oldLoginLock))
-	if err != nil {
-		t.Fatal(err)
-	}
+	unlock := anotherHolds(t, filepath.Join(l.places.State, oldLoginLock))
 	r := l.run("", "kpc", "--login", dir)
 	if r.code != 1 || !strings.Contains(r.err, "a session of an older kingo-pod with your Claude login is open. Close it first, then start Claude Code again") || len(l.exec) != 0 {
 		t.Fatalf("kpc --login: %d %q %v", r.code, r.err, l.exec)
@@ -345,10 +338,7 @@ func TestLoginStartDuringAnOldSession(t *testing.T) {
 	}
 	unlock()
 	// another kp of now moves the login just now: kpc --login waits for its turn
-	unlock, err = fsx.Lock(filepath.Join(l.places.State, oldLoginTurn))
-	if err != nil {
-		t.Fatal(err)
-	}
+	unlock = anotherHolds(t, filepath.Join(l.places.State, oldLoginTurn))
 	time.AfterFunc(200*time.Millisecond, unlock)
 	start := time.Now()
 	if r := l.run("", "kpc", "--login", dir); r.code != 0 || time.Since(start) < 200*time.Millisecond {

@@ -134,8 +134,10 @@ type SearchList interface {
 	// Folders are the folders with documents, as the projects are now;
 	// an error when no project searches any more.
 	Folders() ([]SearchFolder, error)
-	// Shut takes the list of who may search what away: a search that
-	// starts without it answers nobody and reads nothing.
+	// Shut takes the list of who may search what away, and makes its
+	// folder: a search that starts without the list answers nobody and
+	// reads nothing. An error when no project searches any more: then none
+	// starts.
 	Shut() error
 	// Open writes that list.
 	Open() error
@@ -165,37 +167,24 @@ type SearchList interface {
 // at every start, also at a container that runs: one whose folder was
 // replaced since is made anew once.
 //
-// The folder access says that the search is here, or comes: it is there
-// before SearchUp reads the list and downloads anything. So a kp that takes
-// the last one off the list meanwhile sees it, waits for this start, and
-// ends the search then. When the first start fails before there is a
-// container, the folder goes again.
+// The folder access says that there may be a container: Shut makes it right
+// before the first one, once the image is here, and only while somebody
+// searches. So a kp that took the last one off the list during the download
+// had nothing to end, and no container comes. One that does it later sees
+// the folder, waits for this start, and ends the search then.
 func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
-	_, never := os.Stat(access)
-	if err := os.MkdirAll(access, 0o755); err != nil {
-		return err
-	}
-	shut := func() error {
-		never = nil
-		return list.Shut()
-	}
-	defer func() {
-		if never != nil {
-			os.Remove(access) // one that is not empty stays
-		}
-	}()
 	var told []string
 	for try := 0; ; try++ {
 		folders, err := list.Folders()
 		if err != nil {
 			return err
 		}
-		is, left, err := m.searchStart(ctx, access, folders, shut)
+		is, left, err := m.searchStart(ctx, access, folders, list.Shut)
 		if len(left) > 0 && !slices.Equal(left, told) {
 			told = left
 			for _, line := range list.Left(left) {

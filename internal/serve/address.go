@@ -109,12 +109,11 @@ func (a Address) Write(dir string) (sum string, err error) {
 }
 
 // NoKeyError is Write's error when the API token of Cloudflare is gone. It
-// gives the line that enters it again, at whose end stand the Flags of a
-// line that changed more, such as " --from all".
-type NoKeyError struct{ Name, Flags string }
+// ends with the line that enters it again.
+type NoKeyError struct{ Name string }
 
 func (e *NoKeyError) Error() string {
-	return fmt.Sprintf("the API token of Cloudflare for %[1]s is gone. To enter it again: kp search serve on %[1]s%[2]s", e.Name, e.Flags)
+	return fmt.Sprintf("the API token of Cloudflare for %[1]s is gone. To enter it again: kp search serve on %[1]s", e.Name)
 }
 
 // site is the line of Caddy's file (caddyText) with the name.

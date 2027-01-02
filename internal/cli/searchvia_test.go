@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/huh"
-
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
@@ -638,18 +636,15 @@ func TestSearchDroppedWhileAnotherAdds(t *testing.T) {
 		mkdirs(t, filepath.Join(l.places.Home, "papers"), rules)
 		l.must(dir, "search", "add", "documents", "~/papers")
 		l.mustType(teamKey, dir, "search", "add", reports)
-		menu := &student{t: t, answers: []string{row, "Stop searching it"}}
-		l.form = func(f *huh.Form) error {
-			if len(menu.answers) == 1 { // the folder's own menu is open
+		r, _ := l.answeringWhile(func(answered int) {
+			if answered == 1 { // the folder's own menu is open
 				l.changeProjects(func(now *project.List) {
 					p := &now.Projects[0]
 					p.SearchFolders, p.SearchVia = append(p.SearchFolders, rules), append(p.SearchVia, project.Via{At: teamAddress, Folder: "행정 2026"})
 				})
 			}
-			return menu.form(f)
-		}
-		r := l.in(dir, "search")
-		if l.form = nil; r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice no longer search "+row+".") {
+		}, dir, []string{row, "Stop searching it"}, "search")
+		if r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice no longer search "+row+".") {
 			t.Errorf("stop searching %s: %d %q %q", row, r.code, r.out, r.err)
 		}
 		var near []string

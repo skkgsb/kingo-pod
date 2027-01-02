@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/huh"
-
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
@@ -72,6 +70,31 @@ func (s searchLaptop) change(do func(*serve.List)) {
 	a, _ := s.app()
 	if _, err := a.changeServing(func(l *serve.List) error { do(l); return nil }); err != nil {
 		s.t.Error(err)
+	}
+}
+
+// anotherHolds takes the lock in file, as another kingo-pod does, until
+// release, or until the test ends.
+func anotherHolds(t *testing.T, file string) (release func()) {
+	t.Helper()
+	release, err := fsx.Lock(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return release
+}
+
+// behind runs kp search serve while another kingo-pod is at the apps, as for
+// a download. goOn ends that, and gives what this one said.
+func (s searchLaptop) behind(args ...string) (goOn func() result) {
+	s.t.Helper()
+	release := anotherHolds(s.t, s.places.AppsLock())
+	done := make(chan result, 1)
+	go func() { done <- s.serve(args...) }()
+	return func() result {
+		release()
+		return <-done
 	}
 }
 
@@ -498,15 +521,12 @@ func TestServeTicksWhileAnotherAdds(t *testing.T) {
 	s, _, papers, _ := servingLaptop(t)
 	lee := keyIn(s.serve("add", "~/papers", "lee").out)
 	s.serve("add", "~/rules", "kim")
-	ticks := &student{t: t, answers: []string{"~/papers", "kim,lee"}}
-	s.form = func(f *huh.Form) error {
-		if len(ticks.answers) == 1 { // the list with ticks is open
+	r, _ := s.answeringWhile(func(answered int) {
+		if answered == 1 { // the list with ticks is open
 			s.change(func(l *serve.List) { l.Find("kim").Folders = append(l.Find("kim").Folders, papers) })
 		}
-		return ticks.form(f)
-	}
-	r := s.in(s.places.Home, "search", "serve")
-	if s.form = nil; r.code != 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n  lee is off your list: the search key opens nothing any more.\n✓ kim can search ~/papers.\n") || s.opens(lee) != nil {
+	}, s.places.Home, []string{"~/papers", "kim,lee"}, "search", "serve")
+	if r.code != 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n  lee is off your list: the search key opens nothing any more.\n✓ kim can search ~/papers.\n") || s.opens(lee) != nil {
 		t.Errorf("%d %q %q, lee opens %v", r.code, r.out, r.err, s.opens(lee))
 	}
 }
@@ -617,17 +637,13 @@ func TestServeRemoveEndsIt(t *testing.T) {
 func TestServeFirstWhileAnotherAdds(t *testing.T) {
 	s, _ := noAddress(t)
 	papers, rules := filepath.Join(s.places.Home, "papers"), filepath.Join(s.places.Home, "rules")
-	asks := &student{t: t, answers: []string{"search.example.org", cloudflareKey}}
-	s.form = func(f *huh.Form) error {
-		if len(asks.answers) == 2 { // lee comes on the list, and then it is off
+	r, _ := s.answeringWhile(func(answered int) {
+		if answered == 0 { // lee comes on the list, and then it is off
 			s.change(func(l *serve.List) {
 				l.People = []serve.Person{{ID: project.NewID(), Name: "lee", Folders: []string{rules}}}
 			})
 		}
-		return asks.form(f)
-	}
-	r := s.in(s.places.Home, "search", "serve", "add", "~/papers", "kim")
-	s.form = nil
+	}, s.places.Home, []string{"search.example.org", cloudflareKey}, "search", "serve", "add", "~/papers", "kim")
 	a, _ := s.app()
 	if now := a.serving(); r.code == 0 || !strings.Contains(r.err, "your list changed in another terminal while kingo-pod asked. Your command changed nothing. Type it again") || now.On || now.Address != nil || len(now.People) != 1 || exists(s.places.ServeAddress()) {
 		t.Errorf("%d %q %q, the list: %+v", r.code, r.out, r.err, now)
@@ -680,15 +696,7 @@ func TestServeBesideAProject(t *testing.T) {
 	}
 	// an agent's start does not start it for them either, and waits for
 	// nothing, also while another kp works on the apps
-	a, _ := s.app()
-	m, err := a.manager("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	release, err := fsx.Lock(m.Lock)
-	if err != nil {
-		t.Fatal(err)
-	}
+	release := anotherHolds(t, s.places.AppsLock())
 	late := time.AfterFunc(5*time.Second, release)
 	if r := s.run("", "kpc", dir); r.code != 0 || s.token() != "" {
 		t.Errorf("kpc after that: %d %q", r.code, r.err)
@@ -842,28 +850,18 @@ func TestServeFails(t *testing.T) {
 func TestServeOffAndOn(t *testing.T) {
 	s, f, _, _ := servingLaptop(t)
 	s.serve("add", "~/papers", "kim")
-	release, err := fsx.Lock(s.places.AppsLock())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { release() }()
-	done := make(chan result, 1)
-	go func() { done <- s.serve("off") }()
+	goOn := s.behind("off")
 	until(t, "the list that is off", func() bool {
 		l, err := serve.Load(s.places.ServeFile())
 		return err == nil && !l.On
 	})
 	s.change(func(l *serve.List) { l.On = true })
-	release()
-	if r := <-done; r.code == 0 || r.out != "" || r.err != "kp: another terminal turned it on again meanwhile, so others can search here. To end that: kp search serve off\n" ||
+	if r := goOn(); r.code == 0 || r.out != "" || r.err != "kp: another terminal turned it on again meanwhile, so others can search here. To end that: kp search serve off\n" ||
 		!s.enabled() || !f.runs(apps.SearchContainer) {
 		t.Errorf("off, and on meanwhile: %d %q %q, the service: %v, the search runs: %v", r.code, r.out, r.err, s.enabled(), f.runs(apps.SearchContainer))
 	}
 	// its last step waits for whoever changes the list just then
-	unlock, err := fsx.Lock(s.places.ProjectsLock())
-	if err != nil {
-		t.Fatal(err)
-	}
+	unlock := anotherHolds(t, s.places.ProjectsLock())
 	a, _ := s.app()
 	ended := make(chan error, 1)
 	go func() { ended <- a.endServeService() }()
@@ -917,51 +915,44 @@ func TestPutBack(t *testing.T) {
 	}
 }
 
-// The search's first start downloads for minutes, and another terminal takes
-// the last person off the list meanwhile. By then the folder is there that says
-// that a search comes (endIdleSearch), so that one waits and ends it.
+// The search's first start downloads for minutes, and another terminal turns
+// the serving off meanwhile. That one waits for nothing, as there is no
+// container yet, and the start ends before it makes one.
 func TestServeOffInTheFirstDownload(t *testing.T) {
 	s, f, _, _ := servingLaptop(t)
 	f.noImages = true
-	pulls := 0
+	off := make(chan result, 1)
 	f.onPull = func() {
-		if pulls++; !isDir(s.places.SearchAccess()) {
-			t.Error("no folder for the list during the download")
+		go func() { off <- s.serve("off") }()
+		select {
+		case r := <-off:
+			off <- r
+		case <-time.After(5 * time.Second):
+			t.Error("off waited for the download")
 		}
 	}
-	f.pullFails = errors.New("no network")
-	if r := s.serve("add", "~/papers", "kim"); !strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: ") || pulls == 0 || isDir(s.places.SearchAccess()) {
-		t.Errorf("add without a network: %d %q, %d downloads, the folder stays: %v", r.code, r.err, pulls, isDir(s.places.SearchAccess()))
+	r := s.serve("add", "~/papers", "kim")
+	if r := <-off; r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now.") {
+		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
 	}
-	// from podman run on there may be a container, and kp goes by the folder
-	// to delete it
-	f.pullFails, f.runFails = nil, errors.New("no room")
+	if r.code == 0 || !strings.Contains(r.err, "\nkp: kim can search ~/papers from now on, but another terminal turned the search off meanwhile. To go on: kp search serve on. ") || strings.Contains(r.out, "✓") ||
+		searches(f) != 0 || isDir(s.places.SearchAccess()) || s.enabled() {
+		t.Errorf("add: %d %q %q, made %d times, the folder is there: %v, the service: %v", r.code, r.out, r.err, searches(f), isDir(s.places.SearchAccess()), s.enabled())
+	}
+	// from podman run on there may be a container, and the folder says so
+	f.onPull, f.runFails = nil, errors.New("no room")
 	if r := s.serve("on"); r.code == 0 || !isDir(s.places.SearchAccess()) {
-		t.Errorf("on, and the container does not start: %d %q, the folder stays: %v", r.code, r.err, isDir(s.places.SearchAccess()))
+		t.Errorf("on, and the container does not start: %d %q, the folder is there: %v", r.code, r.err, isDir(s.places.SearchAccess()))
 	}
 	f.runFails = nil
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {
 		t.Fatalf("on: %d %q", r.code, r.err)
 	}
-	// the other terminal's command, which waits for the start
-	release, err := fsx.Lock(s.places.AppsLock())
-	if err != nil {
+	// then off waits for the start, and ends the search
+	if err := search.Shut(s.places.SearchAccess()); err != nil { // as right before each start
 		t.Fatal(err)
 	}
-	defer func() { release() }()
-	if err := search.Shut(s.places.SearchAccess()); err != nil { // as before each start
-		t.Fatal(err)
-	}
-	done := make(chan result, 1)
-	go func() { done <- s.serve("off") }()
-	select {
-	case r := <-done:
-		t.Errorf("off did not wait for the start: %d %q %q", r.code, r.out, r.err)
-		done <- r
-	case <-time.After(200 * time.Millisecond):
-	}
-	release()
-	if r := <-done; r.code != 0 || f.runs(apps.SearchContainer) {
+	if r := s.behind("off")(); r.code != 0 || f.runs(apps.SearchContainer) {
 		t.Errorf("off: %d %q %q, and the search runs: %v", r.code, r.out, r.err, f.runs(apps.SearchContainer))
 	}
 }

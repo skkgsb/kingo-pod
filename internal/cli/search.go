@@ -637,19 +637,13 @@ func (a *App) setSearched(p *project.Project, rows []searchRow) (changed bool) {
 // place of (before), and what a student should know when this laptop's own
 // search begins (first).
 func (a *App) sayAdded(p *project.Project, added, before []searchRow, first bool) {
-	var near []searchRow
-	far := map[string][]searchRow{}
-	var computers []string
+	var near, far []searchRow
 	for _, r := range added {
 		if r.near != nil {
 			near = append(near, r)
-			continue
+		} else {
+			far = append(far, r)
 		}
-		at := search.Show(r.far.At)
-		if far[at] == nil {
-			computers = append(computers, at)
-		}
-		far[at] = append(far[at], r)
 	}
 	if len(near) > 0 {
 		fmt.Fprintf(a.Out, "✓ The agents of %s search %s from their next start.\n", p.Name, rowNames(near))
@@ -657,9 +651,9 @@ func (a *App) sayAdded(p *project.Project, added, before []searchRow, first bool
 	if first {
 		fmt.Fprintf(a.Out, "  The search runs on this laptop, in a container without the internet. kingo-pod downloads it at that start, if it is not here yet (about 1.6 GB). It takes up to 4 GB of memory while it reads, and it reads %s.\n", searchWhat)
 	}
-	for _, at := range computers {
-		rows := far[at]
-		fmt.Fprintf(a.Out, "✓ The agents of %s search %s from their next start. %s does the searching.\n", p.Name, rowNames(rows), at)
+	at := func(r searchRow) string { return search.Show(r.far.At) }
+	for _, rows := range alike(far, at) {
+		fmt.Fprintf(a.Out, "✓ The agents of %s search %s from their next start. %s does the searching.\n", p.Name, rowNames(rows), at(rows[0]))
 		var open, inside, away []searchRow
 		for _, r := range rows {
 			switch {
@@ -850,15 +844,46 @@ func sameDir(a, b string) bool { return a != "" && a == b || holds(a, b) && hold
 // indexes, and then kingo-pod's folder for its list: no project searches
 // any more, and it serves nobody. With people on the list of kp search
 // serve, who search again after kp search serve on, it only stops the
-// container. It takes the lock of the apps and then that of the projects,
-// in the order of a start (apps.SearchUp), and does this only when still
-// nobody searches: another kingo-pod may have turned a search on, and
-// started it, meanwhile. Without Podman on the laptop there is no
-// container.
+// container. It does this only when still nobody searches (whileNoStart).
 func (a *App) searchEnd(ctx context.Context) error {
 	if a.DryRun() {
 		return nil
 	}
+	return a.whileNoStart(func(m *apps.Manager, free func()) error {
+		l, err := a.loadProjects()
+		if err != nil {
+			return err
+		}
+		serving := a.serving()
+		list, err := a.searchTokens(l, serving)
+		if err != nil || searchUsed(list, serving) {
+			return err
+		}
+		if len(list) > 0 {
+			if m == nil {
+				return nil
+			}
+			free()
+			_, err = m.SearchStop(ctx)
+			return err
+		}
+		if m != nil {
+			if err := m.SearchRemove(ctx, true); err != nil {
+				return err
+			}
+		}
+		return os.RemoveAll(a.Places.SearchAccess())
+	})
+}
+
+// whileNoStart lets end look at the lists, and end what they no longer
+// need, with the lock of the apps and then that of the lists, in the order
+// of a start (apps.SearchUp): another kingo-pod may have turned a search on,
+// and started it, while this one waited. free gives the lists back, before a
+// container stops, which takes seconds: whoever changes them from then on
+// starts what they need after this end. m is nil without Podman on the
+// laptop: there is no container then.
+func (a *App) whileNoStart(end func(m *apps.Manager, free func()) error) error {
 	m, err := a.manager("")
 	if err != nil && !errors.Is(err, apps.ErrNoPodman) {
 		return err
@@ -870,31 +895,12 @@ func (a *App) searchEnd(ctx context.Context) error {
 		}
 		defer release()
 	}
-	unlock, err := fsx.Lock(a.Places.ProjectsLock())
+	free, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
 		return err
 	}
-	defer unlock()
-	l, err := a.loadProjects()
-	if err != nil {
-		return err
-	}
-	list, err := a.searchTokens(l, a.serving())
-	if err != nil || a.searchUsed(list) {
-		return err
-	}
-	if len(list) > 0 {
-		if m != nil {
-			_, err = m.SearchStop(ctx)
-		}
-		return err
-	}
-	if m != nil {
-		if err := m.SearchRemove(ctx, true); err != nil {
-			return err
-		}
-	}
-	return os.RemoveAll(a.Places.SearchAccess())
+	defer free() // which does nothing the second time
+	return end(m, free)
 }
 
 // syncSearch brings kingo-pod's list for the document search in line with
@@ -911,7 +917,7 @@ func (a *App) syncSearch(ctx context.Context) error {
 
 // endIdleSearch ends the search (searchEnd) when nobody on list searches.
 func (a *App) endIdleSearch(ctx context.Context, list []search.Row) error {
-	if a.searchUsed(list) || !isDir(a.Places.SearchAccess()) {
+	if searchUsed(list, a.serving()) || !isDir(a.Places.SearchAccess()) {
 		return nil
 	}
 	if err := a.searchEnd(ctx); err != nil && len(list) > 0 {
@@ -1048,8 +1054,8 @@ func (a *App) readSearched(l *project.List, p *project.Project) []string {
 // or for the others: a row of list opens folders, or this computer answers
 // others at its address, where the first person may come on the list any
 // time (serve.List.Serves).
-func (a *App) searchUsed(list []search.Row) bool {
-	return slices.ContainsFunc(list, func(r search.Row) bool { return r.Token != "" }) || a.serving().Serves()
+func searchUsed(list []search.Row, serving *serve.List) bool {
+	return slices.ContainsFunc(list, func(r search.Row) bool { return r.Token != "" }) || serving.Serves()
 }
 
 // searchTokens are the projects of l whose agents search, and the people
@@ -1176,40 +1182,52 @@ type searchDoor struct {
 	starting string
 }
 
-// Folders stops a start once nobody searches any more: another
-// kingo-pod turned the last one's search off since this one looked, and
-// deleted the container with what it noted, or will (searchEnd, which
-// waits for the lock of the apps that this start holds). Without the list
-// of kp search serve, none begins either: a start makes the search's list
-// anew, and the search would delete what it noted for the people.
-func (d searchDoor) Folders() ([]apps.SearchFolder, error) {
+// errNobody stops a start of the search.
+var errNobody = errors.New("no project searches documents any more")
+
+// now is who searches now, of the projects l, for a start: errNobody once
+// nobody does. Then another kingo-pod turned the last one's search off since
+// this one looked, and deleted the container with what it noted, or will
+// (searchEnd, which waits for the lock of the apps that this start holds).
+// Without the list of kp search serve, none begins either: a start makes the
+// search's list anew, and the search would delete what it noted for the
+// people.
+func (d searchDoor) now() (l *project.List, list []search.Row, err error) {
 	serving, err := serve.Load(d.a.Places.ServeFile())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	l, err := d.a.loadProjects()
+	if l, err = d.a.loadProjects(); err != nil {
+		return nil, nil, err
+	}
+	if list, err = d.a.searchTokens(l, serving); err == nil && !searchUsed(list, serving) {
+		err = errNobody
+	}
+	return l, list, err
+}
+
+func (d searchDoor) Folders() ([]apps.SearchFolder, error) {
+	l, list, err := d.now()
 	if err != nil {
 		return nil, err
-	}
-	list, err := d.a.searchTokens(l, serving)
-	if err != nil {
-		return nil, err
-	}
-	if !d.a.searchUsed(list) {
-		return nil, errors.New("no project searches documents any more")
 	}
 	mounts, _ := d.a.searchMounts(l, list, d.starting)
 	return mounts, nil
 }
 
 // Shut takes the list away under the lock of the projects, so that no
-// other kingo-pod that found it there writes it back.
+// other kingo-pod that found it there writes it back. It looks under that
+// lock whether somebody searches, and makes the folder: so whoever ends the
+// search later finds the folder (endIdleSearch).
 func (d searchDoor) Shut() error {
 	unlock, err := fsx.Lock(d.a.Places.ProjectsLock())
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	if _, _, err := d.now(); err != nil {
+		return err
+	}
 	return search.Shut(d.a.Places.SearchAccess())
 }
 
