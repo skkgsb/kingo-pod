@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -108,8 +109,8 @@ func (a *App) serveCmd() *cobra.Command {
 // on, whatever the command still has to wait for. Or nothing changes: what
 // the search's list takes beside this one (the projects, the secret), kp
 // reads first, and when it cannot write that list, the one of before is back
-// here. The files of an address that is not on it then go at the next look
-// (addressEnd).
+// here, with the API token of Cloudflare that it had. The other files of an
+// address that is not on it then go at the next look (addressEnd).
 func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error) {
 	unlock, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
@@ -128,23 +129,36 @@ func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error)
 	if err != nil {
 		return nil, fmt.Errorf("%w. Nothing changed", err)
 	}
+	listBack, tokenBack := putBack(file, 0o600, 0o700), putBack(serve.KeyFile(a.Places.ServeAddress()), 0o600, 0o700)
 	if err := change(s); err != nil {
+		tokenBack() // change may have kept another one (keepAddress)
 		return nil, err
 	}
-	was, err := serve.Load(file)
-	if err == nil {
-		err = s.Save(file)
+	if err = s.Save(file); err == nil {
+		_, err = a.searchListNow(l, s, false)
 	}
 	if err != nil {
-		return nil, err
-	}
-	if _, err := a.searchListNow(l, s, false); err != nil {
-		if was.Save(file) == nil {
+		if cmp.Or(listBack(), tokenBack()) == nil {
 			err = fmt.Errorf("%w. Nothing changed", err)
 		}
 		return nil, err
 	}
 	return s, nil
+}
+
+// putBack reads file as it is now, and returns what puts it back, or takes
+// it away again when there is none.
+func putBack(file string, perm, dirPerm os.FileMode) func() error {
+	was, none := os.ReadFile(file)
+	return func() error {
+		if none == nil {
+			return fsx.WriteChanged(file, was, perm, dirPerm)
+		}
+		if err := os.Remove(file); !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
 }
 
 // errMeanwhile: what kp asked for no longer fits the list.
@@ -483,17 +497,13 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 // the service ends at once.
 func (a *App) serveReady() error {
 	unit := a.Places.UserUnit(serve.Service)
-	was, none := os.ReadFile(unit)
+	back := putBack(unit, 0o644, 0o755)
 	if err := fsx.WriteFile(unit, []byte(serve.Unit(a.Places.Program(), a.serveEnv())), 0o644, 0o755); err != nil {
 		return err
 	}
 	for _, do := range []string{"daemon-reload", "enable"} {
 		if err := a.serveService(do); err != nil {
-			if none != nil {
-				os.Remove(unit)
-			} else { // the one of before keeps the search running after a restart
-				fsx.WriteFile(unit, was, 0o644, 0o755)
-			}
+			back() // the one of before keeps the search running after a restart
 			return fmt.Errorf("%w. Nothing changed", err)
 		}
 	}
@@ -846,7 +856,10 @@ func (a *App) serveOff(ctx context.Context) error {
 	if err := a.serveEnd(ctx); err != nil {
 		return err
 	}
-	if !was.On {
+	switch {
+	case a.serving().On:
+		return errors.New("another terminal turned it on again meanwhile, so others can search here. To end that: kp search serve off")
+	case !was.On:
 		fmt.Fprintln(a.Out, "Nobody else can search here anyway. Nothing changed.")
 		return nil
 	}
@@ -861,10 +874,12 @@ func (a *App) serveOff(ctx context.Context) error {
 
 // serveEnd ends the serving: nobody on the list can search any more, the
 // search stops when no project uses it (syncSearch), its address does not
-// answer any more, and the service goes. With a list that cannot be read,
+// answer any more, and the service ends. With a list that cannot be read,
 // too: nobody on it searches then.
 // What goes wrong at one of these steps does not hold up the next, and each
-// can be done again.
+// can be done again. Each goes by the list as it is by then: a step may wait
+// for a download in another window, and that window may have turned the
+// serving on again.
 func (a *App) serveEnd(ctx context.Context) error {
 	s, broken := serve.Load(a.Places.ServeFile())
 	if broken == nil && s.On {
@@ -872,10 +887,32 @@ func (a *App) serveEnd(ctx context.Context) error {
 			return err
 		}
 	}
-	return cmp.Or(broken, a.syncSearch(ctx), a.addressEnd(ctx), a.removeServeService())
+	return cmp.Or(broken, a.syncSearch(ctx), a.addressEnd(ctx), a.endServeService())
 }
 
-// removeServeService takes the service away.
+// endServeService turns the service off unless the serving is on, under the
+// lock of the list: kp search serve on makes the service under it too. So it
+// does not wait for the service to stop, whose look may wait for this lock:
+// with the serving off, that look starts nothing any more. The service's
+// file stays until kp uninstall: systemd goes by it while the service stops
+// (KillMode, serve.Unit).
+func (a *App) endServeService() error {
+	unlock, err := fsx.Lock(a.Places.ProjectsLock())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if s, err := serve.Load(a.Places.ServeFile()); err == nil && s.On {
+		return nil
+	}
+	if _, err := os.Lstat(a.Places.UserUnit(serve.Service)); err != nil {
+		return nil // nobody else ever searched here
+	}
+	return a.serveService("disable", "--now", "--no-block")
+}
+
+// removeServeService stops the service, waits for its end, and deletes its
+// file.
 func (a *App) removeServeService() error {
 	unit := a.Places.UserUnit(serve.Service)
 	if _, err := os.Lstat(unit); err != nil {

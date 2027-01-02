@@ -89,7 +89,9 @@ type fakePodman struct {
 	searchAccess string // the folder with that list, from the run line
 	// stopped: the containers that podman stop stopped (with live)
 	stopped map[string]bool
-	// pullFails: podman pull fails with it; psFails: podman ps does
+	// pullFails: podman pull fails with it; psFails: podman ps does;
+	// onPull: one begins
+	onPull    func()
 	pullFails error
 	psFails   error
 }
@@ -203,6 +205,9 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Write
 			f.machines = runningMachine
 		}
 	case "pull":
+		if f.onPull != nil {
+			f.onPull()
+		}
 		if f.pullFails != nil {
 			return f.pullFails
 		}

@@ -859,7 +859,9 @@ document search holds for it too, and this comes with it:
 
 - Each person has a search key of their own, which kp derives from the same
   secret with a random ID of the person. It opens the folders that the list
-  names for that person, and no project's. `kp search serve remove` closes a
+  names for that person, and no project's. The token of a project on this
+  computer, which the project's agents have, is no search key: at the
+  computer's address (below) it opens nothing. `kp search serve remove` closes a
   folder at the next request. When another folder that the person may search
   holds it, the person still finds what is in it, and kp says so. A person
   with no folder left is off the list, and gets another key when they come on
@@ -891,14 +893,16 @@ document search holds for it too, and this comes with it:
   then run without a login.
 - `kp down` leaves the search running and says so; `kp down --all` stops it
   until `kp search serve on` or the next start of the computer. `kp search
-  serve off` ends it: the service goes, and nobody on the list can search.
+  serve off` ends it: the service stops and does not start again, and nobody on
+  the list can search.
   The list and what the search noted of the documents stay for `kp search
   serve on`. With a folder off the list, what the search noted of it goes
   too, unless a project searches the folder.
 - **With a web server of the student's own** in place of an address, which
   passes requests on to port 3301, that web server alone decides which
-  computers get in. And while the search is away, another program on this
-  computer could take the port, and would get the search keys.
+  computers get in, and the token of a project on this computer counts for them
+  too. And while the search is away, another program on this computer could take
+  the port, and would get the search keys.
 - **What kp cannot see:** which model a person's agent uses. The passages it
   finds go to that model's provider. Whoever has the search key searches
   these folders, so it is a password. And the rights that a cloud folder gives its
@@ -932,8 +936,10 @@ others reach the search (`internal/serve/address.go`,
   of every user of this computer may. `kp search serve remove <address>` and
   `kp uninstall` show the line that takes this back.
 - Every computer that reaches this one gets an answer there: 401 without a
-  search key. `--from <network>` lets in only the computers of that network
-  and this one; others get 403.
+  search key. `--from <network>` lets in only the computers of that network;
+  others get 403, also this computer itself while its own network is not in the
+  list. kp looks whether the address answers from 127.0.0.1, which always gets
+  in.
 - The search itself decides who gets in, anew for each request at the socket.
   Caddy only adds which computer asks (`Kingo-Pod-Client`), in the place of
   what came with the request. The address, the networks, the search keys and

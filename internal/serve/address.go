@@ -92,7 +92,7 @@ const (
 // through CheckAddress, as each one that the student types and each one on
 // the list (Load): nothing in it ends a line of that file.
 func (a Address) Write(dir string) (sum string, err error) {
-	key, _ := os.ReadFile(filepath.Join(dir, cloudflareKey)) // none with an issuer of its own
+	key, _ := os.ReadFile(KeyFile(dir)) // none with an issuer of its own
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {

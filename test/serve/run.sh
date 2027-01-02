@@ -269,11 +269,19 @@ $kp search serve remove kim
 says "$kim" 401 60 || fail "kim's key still opens the search"
 says "$park" 200 60 || fail "park is shut out too"
 
+# off: the service ends after the look it is at, and stays off
+off() {
+	! systemctl --user is-enabled --quiet $service || fail "the service comes back with the next start of the computer"
+	for _ in $(seq 1 60); do
+		if [ "$(systemctl --user show -P ActiveState $service)" = inactive ]; then return 0; fi
+		sleep 1
+	done
+	fail "the service runs on"
+}
 step "kp search serve off, and on again: nothing is read anew"
 $kp search serve off
 [ "$(ask "$park" x)" = 000 ] || fail "the search runs on after kp search serve off"
-[ ! -e ~/.config/systemd/user/$service ] || fail "the service stays"
-! systemctl --user is-active --quiet $service || fail "the service runs on"
+off
 chmod 000 ~/rules # what the search noted must do
 $kp search serve on
 finds "$park" "Where is the key of the bicycle cellar?" KINGO-BICYCLE-CELLAR 60 || fail "kp search serve off lost what the search had read"
@@ -294,5 +302,5 @@ $kp search serve remove park
 [ "$(ask "$park" x)" = 000 ] || fail "the search runs on for nobody"
 [ -z "$(podman ps -aq --filter name=$name)" ] || fail "the container stays"
 ! podman volume exists $name || fail "what the search noted stays"
-[ ! -e ~/.config/systemd/user/$service ] || fail "the service stays"
+off
 echo "PASS"

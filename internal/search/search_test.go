@@ -247,13 +247,21 @@ func TestWriteAccess(t *testing.T) {
 	if ids := Listed(dir); len(ids) != 1+len(thesis) || !slices.ContainsFunc(ids, func(f Folder) bool { return f.ID == thesis[1].ID }) {
 		t.Errorf("the folders listed: %+v", ids)
 	}
-	// other computers: these at an address, all there, or none
-	for want, others := range map[string]*Outside{
-		`"outside":{"address":"search.example.org","from":["192.0.2.0/24","2001:db8::/32"]}`: {"search.example.org", []string{"192.0.2.0/24", "2001:db8::/32"}},
-		`"outside":{"address":"search.example.org"}`:                                         {"search.example.org", []string{}},
-		"": nil,
+	// other computers: these at an address, all there, or none; with the
+	// search key of a person, not with a project's token. The search reads
+	// no list with null for the keys (access.py).
+	sum = sha256.Sum256([]byte("token-of-kim"))
+	kim := hex.EncodeToString(sum[:])
+	for want, c := range map[string]struct {
+		others *Outside
+		people []Row
+	}{
+		`"outside":{"address":"search.example.org","from":["192.0.2.0/24","2001:db8::/32"],"keys":["` + kim + `"]}`: {&Outside{"search.example.org", []string{"192.0.2.0/24", "2001:db8::/32"}}, []Row{{Token: "token-of-kim", Folders: thesis}, {Folders: thesis}}},
+		`"outside":{"address":"search.example.org","keys":[]}`:                                                      {&Outside{"search.example.org", []string{}}, nil},
+		"": {nil, []Row{{Token: "token-of-kim", Folders: thesis}}},
 	} {
-		if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}}, others); err != nil {
+		others := c.others
+		if err := WriteAccess(dir, append([]Row{{Project: "abcdefghij", Token: "token-of-thesis", Folders: thesis}}, c.people...), others); err != nil {
 			t.Fatal(err)
 		}
 		data, _ = os.ReadFile(filepath.Join(dir, "access.json"))

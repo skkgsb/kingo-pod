@@ -115,6 +115,20 @@ func systemctlStop(t *testing.T) {
 	}
 }
 
+// enabled reports whether the service runs with the computer, by what kp
+// told systemd last, and its file is there.
+func (s searchLaptop) enabled() bool {
+	on := false
+	for _, c := range s.commands {
+		if begins(c, []string{"systemctl", "--user", "enable", serve.Service}) {
+			on = true
+		} else if begins(c, []string{"systemctl", "--user", "disable"}) {
+			on = false
+		}
+	}
+	return on && exists(s.places.UserUnit(serve.Service))
+}
+
 // ran counts the commands of the system that began with words.
 func (l *laptop) ran(words ...string) int {
 	n := 0
@@ -259,7 +273,7 @@ func TestServe(t *testing.T) {
 	stopped := f.called("stop", "-t", "10", apps.SearchContainer)
 	r = s.serve("off")
 	if r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now. Your list and the search keys stay.\n  To go on: kp search serve on\n") || !strings.Contains(r.out, "loginctl disable-linger") ||
-		exists(unit) || s.ran("systemctl", "--user", "disable", "--now", serve.Service) != 1 {
+		s.enabled() || s.ran("systemctl", "--user", "disable", "--now", "--no-block", serve.Service) != 1 {
 		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
 	}
 	both := sorted([]string{search.ID(papers), search.ID(rules)})
@@ -273,14 +287,14 @@ func TestServe(t *testing.T) {
 		t.Errorf("list when it is off: %d %q", r.code, r.out)
 	}
 	// a new person does not let the others in again
-	if r := s.serve("add", "~/papers", "lee"); r.code != 0 || !strings.HasPrefix(r.out, "✓ lee can search ~/papers.\n  But nobody can search here now. To go on: kp search serve on\n") || keyIn(r.out) == "" || exists(unit) || s.opens(kim) != nil || s.opens(keyIn(r.out)) != nil {
+	if r := s.serve("add", "~/papers", "lee"); r.code != 0 || !strings.HasPrefix(r.out, "✓ lee can search ~/papers.\n  But nobody can search here now. To go on: kp search serve on\n") || keyIn(r.out) == "" || s.enabled() || s.opens(kim) != nil || s.opens(keyIn(r.out)) != nil {
 		t.Errorf("add when it is off: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := s.serve("show", "lee"); !strings.HasPrefix(r.out, "Nobody can search here now. To go on: kp search serve on\n") {
 		t.Errorf("show when it is off: %q", r.out)
 	}
 	s.serve("remove", "lee")
-	if r := s.serve("on"); r.code != 0 || r.out != "✓ kim and park can search here again, on this computer only.\n" || len(s.opens(kim)) != 1 || s.kept() != nil || !exists(unit) {
+	if r := s.serve("on"); r.code != 0 || r.out != "✓ kim and park can search here again, on this computer only.\n" || len(s.opens(kim)) != 1 || s.kept() != nil || !s.enabled() {
 		t.Errorf("on again: %d %q %q, opens %v", r.code, r.out, r.err, s.opens(kim))
 	}
 	// the last person: the serving ends by itself, and what the search
@@ -288,7 +302,7 @@ func TestServe(t *testing.T) {
 	s.serve("remove", "park")
 	networks := f.called("network", "rm", apps.SearchContainer)
 	if r := s.serve("remove", "~/papers", "kim"); r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers.\n  kim is off your list: the search key opens nothing any more.\n  Nobody is on your list now.\n") || !strings.Contains(r.out, "loginctl disable-linger") ||
-		exists(unit) || s.access() != nil || f.called("volume", "rm", apps.SearchContainer) != 1 || f.called("network", "rm", apps.SearchContainer) != networks+1 {
+		s.enabled() || s.access() != nil || f.called("volume", "rm", apps.SearchContainer) != 1 || f.called("network", "rm", apps.SearchContainer) != networks+1 {
 		t.Errorf("the last one: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := s.serve("remove", "kim"); r.code == 0 || !strings.Contains(r.err, "nobody is on your list. Nothing changed") {
@@ -429,7 +443,7 @@ func TestServeMenus(t *testing.T) {
 		t.Errorf("nobody: %d %q %q", r.code, r.out, r.err)
 	}
 	// a pause, and on again
-	if r, _ := s.serving("Stop for now"); r.code != 0 || exists(s.places.UserUnit(serve.Service)) {
+	if r, _ := s.serving("Stop for now"); r.code != 0 || s.enabled() {
 		t.Errorf("stop: %d %q %q", r.code, r.out, r.err)
 	}
 	r, saw = s.serving("Go on", "")
@@ -449,7 +463,6 @@ func TestServeMenus(t *testing.T) {
 // on as it was, without a question for an address, and a pause stays one.
 func TestServeSomebodyElse(t *testing.T) {
 	s, f, _, _ := servingLaptop(t)
-	unit := s.places.UserUnit(serve.Service)
 	s.serve("add", "~/papers", "kim")
 	swap := func(off, in string) result {
 		t.Helper()
@@ -464,7 +477,7 @@ func TestServeSomebodyElse(t *testing.T) {
 	r := swap("kim", "lee")
 	lee := keyIn(r.out)
 	if r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers.\n  kim is off your list: the search key opens nothing any more.\n✓ lee can search ~/papers.\n") ||
-		!f.runs(apps.SearchContainer) || !exists(unit) || f.called("volume", "rm", apps.SearchContainer) != 0 || len(s.opens(lee)) != 1 {
+		!f.runs(apps.SearchContainer) || !s.enabled() || f.called("volume", "rm", apps.SearchContainer) != 0 || len(s.opens(lee)) != 1 {
 		t.Errorf("lee for kim: %d %q %q", r.code, r.out, r.err)
 	}
 	// the search does not start now: who goes is gone all the same
@@ -474,7 +487,7 @@ func TestServeSomebodyElse(t *testing.T) {
 		t.Errorf("park for lee, without Podman: %d %q %q, lee opens %v", r.code, r.out, r.err, s.opens(lee))
 	}
 	s.serve("off")
-	if r := swap("park", "choi"); r.code != 0 || !strings.Contains(r.out, "✓ choi can search ~/papers.\n  But nobody can search here now. To go on: kp search serve on\n") || s.opens(keyIn(r.out)) != nil || f.runs(apps.SearchContainer) || exists(unit) {
+	if r := swap("park", "choi"); r.code != 0 || !strings.Contains(r.out, "✓ choi can search ~/papers.\n  But nobody can search here now. To go on: kp search serve on\n") || s.opens(keyIn(r.out)) != nil || f.runs(apps.SearchContainer) || s.enabled() {
 		t.Errorf("choi for park, in a pause: %d %q %q", r.code, r.out, r.err)
 	}
 }
@@ -791,7 +804,7 @@ func TestServeFails(t *testing.T) {
 		t.Errorf("off without systemd: %d %q", r.code, r.err)
 	}
 	s.refuses = nil
-	if r := s.serve("off"); r.code != 0 || !strings.Contains(r.out, "Nobody else can search here anyway.") || exists(unit) {
+	if r := s.serve("off"); r.code != 0 || !strings.Contains(r.out, "Nobody else can search here anyway.") || s.enabled() {
 		t.Errorf("off again: %d %q %q", r.code, r.out, r.err)
 	}
 
@@ -812,7 +825,7 @@ func TestServeFails(t *testing.T) {
 	}
 	// off ends it all the same, and the search keeps what it noted: a typo
 	// must not cost the hours it read
-	if r := s.serve("off"); r.code == 0 || !strings.Contains(r.err, "kingo-pod cannot read") || exists(unit) || s.opens(kim) != nil || !slices.Equal(s.kept(), []string{search.ID(papers)}) {
+	if r := s.serve("off"); r.code == 0 || !strings.Contains(r.err, "kingo-pod cannot read") || s.enabled() || s.opens(kim) != nil || !slices.Equal(s.kept(), []string{search.ID(papers)}) {
 		t.Errorf("off with a list that cannot be read: %d %q, the list: %v", r.code, r.err, s.access())
 	}
 	// nor the start of an agent
@@ -824,20 +837,90 @@ func TestServeFails(t *testing.T) {
 	}
 }
 
+// Another terminal turns the serving on again while kp search serve off waits
+// for a start there: the service stays, and off says how it is.
+func TestServeOffAndOn(t *testing.T) {
+	s, f, _, _ := servingLaptop(t)
+	s.serve("add", "~/papers", "kim")
+	release, err := fsx.Lock(s.places.AppsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { release() }()
+	done := make(chan result, 1)
+	go func() { done <- s.serve("off") }()
+	until(t, "the list that is off", func() bool {
+		l, err := serve.Load(s.places.ServeFile())
+		return err == nil && !l.On
+	})
+	s.change(func(l *serve.List) { l.On = true })
+	release()
+	if r := <-done; r.code == 0 || r.out != "" || r.err != "kp: another terminal turned it on again meanwhile, so others can search here. To end that: kp search serve off\n" ||
+		!s.enabled() || !f.runs(apps.SearchContainer) {
+		t.Errorf("off, and on meanwhile: %d %q %q, the service: %v, the search runs: %v", r.code, r.out, r.err, s.enabled(), f.runs(apps.SearchContainer))
+	}
+	if r := s.serve("off"); r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now.") || s.enabled() || f.runs(apps.SearchContainer) {
+		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// The search's first start downloads for minutes, and another terminal takes
+// the last person off the list meanwhile. By then the folder is there that says
+// that a search comes (endIdleSearch), so that one waits and ends it.
+func TestServeOffInTheFirstDownload(t *testing.T) {
+	s, f, _, _ := servingLaptop(t)
+	f.noImages = true
+	pulls := 0
+	f.onPull = func() {
+		if pulls++; !isDir(s.places.SearchAccess()) {
+			t.Error("no folder for the list during the download")
+		}
+	}
+	if r := s.serve("add", "~/papers", "kim"); r.code != 0 || pulls == 0 {
+		t.Fatalf("add: %d %q, %d downloads", r.code, r.err, pulls)
+	}
+	// the other terminal's command, which waits for the start
+	release, err := fsx.Lock(s.places.AppsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { release() }()
+	if err := search.Shut(s.places.SearchAccess()); err != nil { // as before each start
+		t.Fatal(err)
+	}
+	done := make(chan result, 1)
+	go func() { done <- s.serve("off") }()
+	select {
+	case r := <-done:
+		t.Errorf("off did not wait for the start: %d %q %q", r.code, r.out, r.err)
+		done <- r
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	if r := <-done; r.code != 0 || f.runs(apps.SearchContainer) {
+		t.Errorf("off: %d %q %q, and the search runs: %v", r.code, r.out, r.err, f.runs(apps.SearchContainer))
+	}
+}
+
 // Another program holds the port of the search: the people are on the list,
-// and the service tries again.
+// and the service tries again, unless systemd did not start it either.
 func TestServePortTaken(t *testing.T) {
 	s, f, _, _ := servingLaptop(t)
 	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(apps.SearchPort))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := s.serve("add", "kim", "~/papers")
-	l.Close()
-	if r.code == 0 || f.runs(apps.SearchContainer) ||
-		!strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute, and kp search serve says how it is. The message for each person: kp search serve, then People and their search keys\n") {
+	const taken = "but the search did not start: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. "
+	if r := s.serve("add", "kim", "~/papers"); r.code == 0 || f.runs(apps.SearchContainer) ||
+		!strings.Contains(r.err, "kim can search ~/papers from now on, "+taken+"kingo-pod tries again every minute, and kp search serve says how it is. The message for each person: kp search serve, then People and their search keys\n") {
 		t.Errorf("add: %d %q %q", r.code, r.out, r.err)
 	}
+	s.refuse("systemctl", "--user", "restart")
+	if r := s.serve("on"); r.code == 0 || r.err != "kp: others may search here now, "+taken+"To try again: kp search serve on\n" {
+		t.Errorf("on, and systemd does not start the service: %d %q %q", r.code, r.out, r.err)
+	}
+	s.refuses = nil
+	l.Close()
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {
 		t.Errorf("on, with the port free: %d %q", r.code, r.err)
 	}

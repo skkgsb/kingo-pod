@@ -27,15 +27,18 @@ const CloudflareURL = "https://api.cloudflare.com/client/v4"
 // other ever gets there.
 var cloudflareKeys = regexp.MustCompile(`^([A-Za-z0-9_-]{35,50}|cf(ut|at)_[A-Za-z0-9_-]{32,256})$`)
 
+// KeyFile is the file with the key for Cloudflare in the folder dir.
+func KeyFile(dir string) string { return filepath.Join(dir, cloudflareKey) }
+
 // KeepKey keeps the key for Cloudflare, which CheckKey passed, in the
 // folder dir.
 func KeepKey(dir, key string) error {
-	return fsx.WriteFile(filepath.Join(dir, cloudflareKey), []byte(key), 0o600, 0o700)
+	return fsx.WriteFile(KeyFile(dir), []byte(key), 0o600, 0o700)
 }
 
 // HasKey reports whether the folder dir has a key for Cloudflare.
 func HasKey(dir string) bool {
-	key, err := os.ReadFile(filepath.Join(dir, cloudflareKey))
+	key, err := os.ReadFile(KeyFile(dir))
 	return err == nil && cloudflareKeys.Match(key)
 }
 

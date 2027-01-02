@@ -178,7 +178,7 @@ var Keep = []string{"search", "serve", "keep"}
 // files, when that is not the usual place.
 func Unit(program string, env []string) string {
 	var b strings.Builder
-	b.WriteString("# kingo-pod writes this file: kp search serve on. kp search serve off takes it away.\n" +
+	b.WriteString("# kingo-pod writes this file: kp search serve on. kp search serve off turns the service off, and kp uninstall deletes the file.\n" +
 		"[Unit]\nDescription=kingo-pod's document search, for the people on the list of kp search serve\nStartLimitIntervalSec=0\n\n" +
 		"[Service]\n")
 	for _, e := range env {

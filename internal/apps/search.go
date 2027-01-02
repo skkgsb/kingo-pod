@@ -164,12 +164,20 @@ type SearchList interface {
 // removed, with what it noted under that folder's ID. The look is taken
 // at every start, also at a container that runs: one whose folder was
 // replaced since is made anew once.
+//
+// The folder access says that the search is here, or comes: it is there
+// before SearchUp reads the list and downloads anything. So a kp that takes
+// the last one off the list meanwhile sees it, waits for this start, and
+// ends the search then.
 func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
+	if err := os.MkdirAll(access, 0o755); err != nil {
+		return err
+	}
 	var told []string
 	for try := 0; ; try++ {
 		folders, err := list.Folders()

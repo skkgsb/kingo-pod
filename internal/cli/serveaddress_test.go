@@ -3,10 +3,12 @@ package cli
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -127,6 +129,23 @@ func (s searchLaptop) others() *search.Outside {
 		s.t.Errorf("the search's list: %v\n%s", err, data)
 	}
 	return list.Outside
+}
+
+// keysOutside are the tokens, by their SHA-256, that count for other
+// computers; nil while none of them gets in.
+func (s searchLaptop) keysOutside() []string {
+	s.t.Helper()
+	data, _ := os.ReadFile(filepath.Join(s.places.SearchAccess(), "access.json"))
+	var list struct {
+		Outside *struct{ Keys []string }
+	}
+	if json.Unmarshal(data, &list) != nil || list.Outside == nil {
+		return nil
+	}
+	if list.Outside.Keys == nil {
+		s.t.Errorf("the search cannot read a list without keys:\n%s", data)
+	}
+	return list.Outside.Keys
 }
 
 // letsIn are the networks of others: "all" or "none" for that.
@@ -269,7 +288,7 @@ func TestServeAddress(t *testing.T) {
 
 	// the last person goes: this computer goes on answering, for the next
 	// one
-	if r := s.serve("remove", "kim"); !strings.Contains(r.out, "  Nobody is on your list now.\n  This computer still answers at search.example.org. To stop that: kp search serve off\n") || !f.runs(apps.AddressContainer) || !f.runs(apps.SearchContainer) || !exists(s.places.UserUnit(serve.Service)) {
+	if r := s.serve("remove", "kim"); !strings.Contains(r.out, "  Nobody is on your list now.\n  This computer still answers at search.example.org. To stop that: kp search serve off\n") || !f.runs(apps.AddressContainer) || !f.runs(apps.SearchContainer) || !s.enabled() {
 		t.Errorf("the last person: %q, and it runs: %v", r.out, f.runs(apps.AddressContainer))
 	}
 	if r := s.serve(); r.out != "This computer answers at search.example.org, but nobody may search yet.\n" {
@@ -513,6 +532,15 @@ func TestServeChangesNothing(t *testing.T) {
 			}
 		}
 	}
+	// a folder in which nothing can be written, and back
+	shut := func(t *testing.T, dir string) (mend func()) {
+		t.Helper()
+		if os.Getuid() == 0 {
+			t.Skip("root writes into every folder")
+		}
+		os.Chmod(dir, 0o555)
+		return func() { os.Chmod(dir, 0o755) }
+	}
 	for what, c := range map[string]struct {
 		says  string
 		spoil func(*testing.T, searchLaptop) (mend func())
@@ -523,12 +551,11 @@ func TestServeChangesNothing(t *testing.T) {
 		"the secret is another file": {"does not hold kingo-pod's secret", func(t *testing.T, s searchLaptop) func() {
 			return write(t, s.places.SearchSecret(), "kim")
 		}},
-		"the list cannot be written": {"kingo-pod could not write its list for the document search: ", func(t *testing.T, s searchLaptop) func() {
-			if os.Getuid() == 0 {
-				t.Skip("root writes into every folder")
-			}
-			os.Chmod(s.places.SearchAccess(), 0o555)
-			return func() { os.Chmod(s.places.SearchAccess(), 0o755) }
+		"the search's list cannot be written": {"kingo-pod could not write its list for the document search: ", func(t *testing.T, s searchLaptop) func() {
+			return shut(t, s.places.SearchAccess())
+		}},
+		"this list cannot be written": {"permission denied. Nothing changed", func(t *testing.T, s searchLaptop) func() {
+			return shut(t, filepath.Dir(s.places.ServeFile()))
 		}},
 	} {
 		t.Run(what, func(t *testing.T) {
@@ -537,21 +564,25 @@ func TestServeChangesNothing(t *testing.T) {
 				t.Fatalf("on: %d %q", r.code, r.err)
 			}
 			lists := func() string {
-				return fmt.Sprint(read(t, s.places.ServeFile()), s.access(), s.others())
+				return fmt.Sprint(read(t, s.places.ServeFile()), s.access(), s.others(), read(t, serve.KeyFile(s.places.ServeAddress())))
 			}
 			mend, before := c.spoil(t, s), lists()
 			defer mend()
-			for _, line := range []string{"on --from 192.0.2.0/24", "on docs.example.org", "add ~/rules kim", "add ~/rules lee", "remove kim", "remove search.example.org", "off", ""} {
+			for _, line := range []string{"on --from 192.0.2.0/24", "on docs.example.org", "on docs.example.org, another token", "add ~/rules kim", "add ~/rules lee", "remove kim", "remove search.example.org", "off", ""} {
 				var r result
-				if line == "" {
+				words, another := strings.CutSuffix(line, ", another token")
+				switch {
+				case line == "":
 					r, _ = s.serving("People and their search keys", "kim", "Give kim a new search key")
-				} else {
+				case another:
+					r = s.on(cloudflareKey+"2", strings.Fields(words)[1:]...)
+				default:
 					r = s.run("\n", append([]string{"search", "serve"}, strings.Fields(line)...)...)
 				}
 				if r.code == 0 || !strings.Contains(r.err, c.says) || strings.Contains(r.out, "✓") || lists() != before {
 					t.Errorf("kp search serve %s: %d %q %q, the lists:\n%s\nwere\n%s", line, r.code, r.out, r.err, lists(), before)
 				}
-				if !f.runs(apps.SearchContainer) || !f.runs(apps.AddressContainer) || !exists(s.places.UserUnit(serve.Service)) || !exists(filepath.Join(s.places.ServeAddress(), "cloudflare-key")) {
+				if !f.runs(apps.SearchContainer) || !f.runs(apps.AddressContainer) || !s.enabled() {
 					t.Errorf("kp search serve %s ended something", line)
 				}
 			}
@@ -561,6 +592,22 @@ func TestServeChangesNothing(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the first address", func(t *testing.T) { // its token goes again
+		s, _ := addressLaptop(t)
+		token := serve.KeyFile(s.places.ServeAddress())
+		if os.Getuid() != 0 {
+			os.Chmod(s.places.SearchAccess(), 0o555)
+			if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || !strings.HasSuffix(r.err, ". Nothing changed\n") || exists(token) {
+				t.Errorf("the list cannot be written: %d %q %q, its token is there: %v", r.code, r.out, r.err, exists(token))
+			}
+			os.Chmod(s.places.SearchAccess(), 0o755)
+		}
+		os.RemoveAll(s.places.ServeAddress())
+		mkdirs(t, filepath.Join(s.places.ServeAddress(), "Caddyfile"))
+		if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || exists(token) || s.others() != nil {
+			t.Errorf("the web server's file cannot be written: %d %q %q, its token is there: %v", r.code, r.out, r.err, exists(token))
+		}
+	})
 	// the first person: the same line again, and the search runs
 	s, f := noAddress(t)
 	mend := write(t, s.places.SearchSecret(), "kim")
@@ -774,14 +821,14 @@ func TestServeAddressHolds(t *testing.T) {
 			}
 			r = s.run(in+"\n", append([]string{"search", "serve"}, args...)...)
 		}
-		people, before := len(a.serving().People), read(t, s.places.ServeFile())
+		people, before, token := len(a.serving().People), read(t, s.places.ServeFile()), exists(key)
 		// the line of this step changed nothing, as it could not
 		kept := func() bool {
 			if !stuck || !strings.Contains(r.err, "could not write its list") || !strings.HasSuffix(r.err, ". Nothing changed\n") {
 				return false
 			}
-			if r.code == 0 || read(t, s.places.ServeFile()) != before {
-				t.Errorf("%s: %d %q %q, the list:\n%s", did, r.code, r.out, r.err, read(t, s.places.ServeFile()))
+			if r.code == 0 || read(t, s.places.ServeFile()) != before || exists(key) != token {
+				t.Errorf("%s: %d %q %q, the token is there: %v, the list:\n%s", did, r.code, r.out, r.err, exists(key), read(t, s.places.ServeFile()))
 			}
 			if want == nil { // the files of the address that it did not keep go at the next look
 				settled = false
@@ -914,6 +961,9 @@ func TestServeAddressHolds(t *testing.T) {
 			if delete(keys, "kept"); len(keys) != len(l.Now()) || !reflect.DeepEqual(s.others(), others) {
 				t.Errorf("the search knows %d search keys of %d, and lets in %+v, want %+v", len(keys), len(l.Now()), s.others(), others)
 			}
+			if out := s.keysOutside(); others != nil && !slices.Equal(sorted(out), slices.Sorted(maps.Keys(keys))) {
+				t.Errorf("for other computers, these count: %v of %v", out, keys)
+			}
 		}
 		if settled && (!l.On || want == nil) && f.runs(apps.AddressContainer) || settled && want == nil && exists(dir) {
 			t.Errorf("on: %v, the address %+v, and the web server runs: %v", l.On, want, f.runs(apps.AddressContainer))
@@ -921,6 +971,29 @@ func TestServeAddressHolds(t *testing.T) {
 		if t.Failed() {
 			t.Fatalf("step %d, the steps before:\n  %s\nthe last one said: %d %q %q", i, strings.Join(past, "\n  "), r.code, r.out, r.err)
 		}
+	}
+}
+
+// The agents of a project on the same computer search with the project's
+// token. It counts for them alone: another computer gets in with the search
+// key of somebody on the list, and with nobody on it, it does not get in.
+func TestServeAddressKeys(t *testing.T) {
+	s, _ := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	dir := practice(t, s.laptop)
+	installed(t, s.laptop, "nono", "claude")
+	s.must(dir, "search", "add", "documents")
+	if r := s.run("", "kpc", dir); r.code != 0 || len(s.opens(s.token())) != 1 {
+		t.Fatalf("kpc: %d %q, its token opens %v", r.code, r.err, s.opens(s.token()))
+	}
+	kim := keyIn(s.serve("show", "kim").out)
+	if keys := s.keysOutside(); len(s.access()) != 2 || len(keys) != 1 || keys[0] != fmt.Sprintf("%x", sha256.Sum256([]byte(kim))) {
+		t.Errorf("for other computers, these count: %v, of %v", keys, s.access())
+	}
+	if r := s.serve("remove", "kim"); r.code != 0 || s.keysOutside() == nil || len(s.keysOutside()) != 0 || s.letsIn() != "all" || len(s.opens(s.token())) != 1 {
+		t.Errorf("with nobody: %d %q, these count: %v, lets in %s, the project's token opens %v", r.code, r.err, s.keysOutside(), s.letsIn(), s.opens(s.token()))
 	}
 }
 
@@ -1029,7 +1102,7 @@ func TestServeAddressFirst(t *testing.T) {
 		t.Errorf("add: %d %q %q, made %d times", r.code, r.out, r.err, servers(f))
 	}
 	s.serve("remove", "kim")
-	if r := s.serve("remove", "search.example.org"); r.code != 0 || f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) || exists(s.places.UserUnit(serve.Service)) || exists(s.places.ServeAddress()) {
+	if r := s.serve("remove", "search.example.org"); r.code != 0 || f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) || s.enabled() || exists(s.places.ServeAddress()) {
 		t.Errorf("remove the address: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := s.serve(); !strings.HasPrefix(r.out, "Nobody else can search here. To let a person search a folder: ") {
@@ -1060,7 +1133,7 @@ func TestServeAddressMenus(t *testing.T) {
 		t.Errorf("go on: %d %q %q", r.code, r.out, r.err)
 	}
 	s.serving("Stop for now")
-	if r, _ := s.serving("Delete the address and its API token"); r.code != 0 || exists(s.places.ServeAddress()) || exists(s.places.UserUnit(serve.Service)) {
+	if r, _ := s.serving("Delete the address and its API token"); r.code != 0 || exists(s.places.ServeAddress()) || s.enabled() {
 		t.Errorf("delete the address: %d %q %q", r.code, r.out, r.err)
 	}
 	// the people stayed; the address comes again from the menu
