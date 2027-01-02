@@ -28,8 +28,7 @@ def summary(db):
 
 
 def main():
-    from .access import Access
-    from .worker import DATA
+    from .access import DATA, Access  # not the worker: loading numpy takes longer than all this
 
     access, out = Access(), {}
     access.load()

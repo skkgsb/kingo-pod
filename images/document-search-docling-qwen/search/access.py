@@ -3,7 +3,7 @@
 
     {"tokens": {"<sha256 of a project's token>": {"<the folder's name for its agent>": "<id>", …}}}
 
-The documents of a folder are in /folders/<id>."""
+The documents of a folder are in /folders/<id>, and its index in /data."""
 
 import hashlib
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .text import nfc
 
-FILE = Path("/access/access.json")
+FILE, DATA = Path("/access/access.json"), Path("/data")
 
 
 class Access:
