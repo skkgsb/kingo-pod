@@ -3,11 +3,12 @@ package programs
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
 
-func TestHas(t *testing.T) {
+func TestFind(t *testing.T) {
 	system, home := t.TempDir(), t.TempDir()
 	write := func(dir, name string, mode os.FileMode) {
 		t.Helper()
@@ -25,21 +26,30 @@ func TestHas(t *testing.T) {
 	if err := os.Symlink(filepath.Join(system, "ffmpeg"), filepath.Join(system, "avconv")); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]bool{"ffmpeg": true, "avconv": true, "readme": false, "folder": false, "pandoc": false} {
-		if got := in([]string{filepath.Join(system, "gone"), system}, name); got != want {
+	write(system, "java", 0o755) // as a Mac's stand-in
+	none := func(p string) bool { return filepath.Base(p) == "java" }
+	for name, want := range map[string]bool{"ffmpeg": true, "avconv": true, "readme": false, "folder": false, "pandoc": false, "java": false} {
+		// a pattern, as for Java's folders on a Mac
+		if got := in([]string{filepath.Join(system, "gone"), filepath.Dir(system) + "/*"}, name, none) != ""; got != (want || name == "pandoc") {
+			t.Errorf("%s: %v, not %v", name, got, want)
+		}
+		if got := in([]string{system}, name, none) != ""; got != want {
 			t.Errorf("%s: %v, not %v", name, got, want)
 		}
 	}
-	if slices.Contains(folders("linux"), "/opt/homebrew/bin") || !slices.Contains(folders("darwin"), "/opt/homebrew/bin") {
-		t.Error("Homebrew's folder is a Mac's only")
+	if slices.Contains(folders("linux", "x"), "/opt/homebrew/bin") || !slices.Contains(folders("darwin", "openjdk"), "/opt/homebrew/opt/openjdk/bin") {
+		t.Error("Homebrew's folders are a Mac's only")
 	}
-	if !Has("linux", "sh") || Has("linux", "no-such-program-of-kp") {
+	if Find(runtime.GOOS, "sh", "sh") == "" || Find(runtime.GOOS, "no-such-program-of-kp", "x") != "" {
 		t.Error("sh is on every laptop, and no-such-program-of-kp on none")
+	}
+	if runtime.GOOS == "darwin" && (!standIn("/usr/bin/java") || !standIn("/usr/bin/git") || standIn("/usr/bin/zip")) {
+		t.Error("on a Mac, java and git in /usr/bin are stand-ins, and zip is none")
 	}
 }
 
 func TestInstallLine(t *testing.T) {
-	for goos, want := range map[string]string{"linux": "sudo apt-get install -y ffmpeg pandoc", "darwin": "brew install ffmpeg pandoc"} {
+	for goos, want := range map[string]string{"linux": "sudo apt-get install ffmpeg pandoc", "darwin": "brew install ffmpeg pandoc"} {
 		if got := InstallLine(goos, []string{"ffmpeg", "pandoc"}); got != want {
 			t.Errorf("%s: %q", goos, got)
 		}

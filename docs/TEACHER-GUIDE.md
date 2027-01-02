@@ -633,17 +633,23 @@ pdftotext = { apt = "poppler-utils", brew = "poppler" }
 **kingo-pod offers each student to install them.** `kp install` asks as soon
 as the course is installed, and the program comes from the system's own
 source: with `sudo apt-get` from Ubuntu under Linux and on Windows, with
-Homebrew on a Mac. A student who says no gets the same question at each
-start of an agent in the course's project, until the program is there. The
-course works without it in the meantime, `kp status` names what is missing,
-and the agents know what your course needs each program for.
+Homebrew on a Mac. kingo-pod shows the line before it runs it. A student who
+says no gets the same question at each start of an agent in the course's
+project, until the program is there. The course works without it in the
+meantime, `kp status` names what is missing, and the agents know what your
+course needs each program for.
 
 **Write a program by its command,** as one types it in a terminal. Where
 the package has another name, name it: `apt` for Ubuntu, `brew` for
 Homebrew. Look them up at [packages.ubuntu.com](https://packages.ubuntu.com)
-and [formulae.brew.sh](https://formulae.brew.sh). `kp course build` does not
-check whether the packages exist, so try the course on both systems.
-`about` says in a few words what the course needs the program for.
+and [formulae.brew.sh](https://formulae.brew.sh). `about` says in a few words
+what the course needs the program for.
+
+**Try the course on both systems.** `kp course build` does not check whether
+the packages exist, and a Mac shows only that Homebrew's name is right. The
+name of a package for Ubuntu may have small letters, digits and `-`:
+kingo-pod refuses names with a dot or a `+`, such as `docker.io`, because
+`apt-get` may take them for a pattern.
 
 **Know two limits.** A Mac without Homebrew cannot install the programs:
 kingo-pod then names the line and links to [brew.sh](https://brew.sh). And a

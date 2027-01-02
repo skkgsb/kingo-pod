@@ -12,7 +12,7 @@
 // (docs/sandbox.md, "Flags of your own for nono"). NF3: a program in such a
 // hidden folder, first on the PATH, where the system has one of the same
 // name: with --read= it runs, and without it, under Linux, the system's does
-// (sandbox.OpenPath), where the agent's shell said "Permission denied" before.
+// (sandbox.OpenFirst), where the agent's shell said "Permission denied" before.
 package sandbox
 
 import (

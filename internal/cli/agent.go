@@ -94,7 +94,7 @@ func (a *App) agentCmds() []*cobra.Command {
 				if err := sandbox.LockUnixSockets(); err != nil {
 					return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
-				os.Setenv("PATH", sandbox.OpenPath(os.Getenv("PATH")))
+				os.Setenv("PATH", sandbox.OpenFirst(os.Getenv("PATH")))
 			}
 			if inner != "" {
 				argv, set, err := agent.Inside(inner, args, os.Getenv)
@@ -332,7 +332,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if r, err := filepath.EvalSymlinks(self); err == nil {
 		self = r
 	}
-	tdir, read, ready := a.writeTools(ctx, a.psqlFor(self))
+	tdir, read, ready := a.writeTools(ctx, a.psqlFor(self), a.courseShims(spec))
 	if pkgs := a.browserNeeds(ctx); len(pkgs) > 0 {
 		fmt.Fprintln(a.Err, "! "+lacksPackages(pkgs))
 	}
@@ -809,13 +809,14 @@ func (a *App) get(ctx context.Context, it fetch.Item) (string, error) {
 
 // writeTools gets what look and clickthrough need, and the programs for
 // packages (part T), and writes them for this session, with psql linked
-// to that program ("" for none); it returns their folder, the fixed copies
+// to that program ("" for none) and the course's programs of course
+// (courseShims); it returns their folder, the fixed copies
 // the sandbox must read for them, and whether all that look needs is there
 // (ready: also for the project's browser). Without them the agent starts
 // all the same.
-func (a *App) writeTools(ctx context.Context, psql string) (string, []string, bool) {
+func (a *App) writeTools(ctx context.Context, psql string, course map[string]string) (string, []string, bool) {
 	share := a.Places.Programs()
-	p := tools.Paths{Psql: psql}
+	p := tools.Paths{Psql: psql, Course: course}
 	var read []string
 	failed := false
 	for _, name := range versions.Tools {
@@ -959,18 +960,13 @@ func (a *App) aptGet(question string, pkgs []string, need func() []string) bool 
 	if err != nil || !yes {
 		return false
 	}
-	a.aptInstall(pkgs, need)
-	return len(need()) == 0
-}
-
-// aptInstall is aptGet after the yes.
-func (a *App) aptInstall(pkgs []string, need func() []string) {
 	install := func() error { return a.Terminal("sudo", append([]string{"apt-get", "install", "-y"}, pkgs...)...) }
 	if install() != nil && a.Terminal("sudo", "apt-get", "update") == nil {
 		if pkgs = need(); len(pkgs) > 0 {
 			install()
 		}
 	}
+	return len(need()) == 0
 }
 
 // lacksPackages says which packages look and clickthrough lack, with the

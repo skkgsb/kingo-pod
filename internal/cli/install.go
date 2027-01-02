@@ -287,7 +287,7 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 	}
 	if len(spec.Programs) > 0 {
 		text := "The course needs " + programsText(spec.Programs, spec.ProgramNames()) + " on this laptop."
-		if len(a.lackedPrograms(&spec)) > 0 {
+		if len(a.lackedPrograms(&spec)) > 0 && a.interactive() && a.canInstallPrograms() {
 			text += " kingo-pod offers to install what is missing."
 		}
 		fmt.Fprintln(a.Out, text)

@@ -505,22 +505,29 @@ again at the next `kp claude` without it (NF1); a Unix socket with `--nono
 ## Programs on the PATH
 
 The agent gets the student's `PATH`, with kingo-pod's own commands first.
-Under Linux and WSL, kingo-pod takes the folders out that the sandbox closes
-(`sandbox.OpenPath`, inside the sandbox, right before the agent starts): most
+Under Linux and WSL, kingo-pod puts the folders last that the sandbox closes
+(`sandbox.OpenFirst`, inside the sandbox, right before the agent starts): most
 of the home folder's, and under WSL those of Windows. Landlock does not hide a
 file that it closes. A shell would find such a program first and say
 "Permission denied", also when the system has one of the same name in
 `/usr/bin`. NF3 shows that the system's runs then. This opens nothing. On a
-Mac the `PATH` stays as it is.
+Mac the order stays as it is.
+
+Known limitation: a link in an open folder, such as `~/.local/bin`, to a
+program in a closed one still comes first and says "Permission denied". For
+the programs that a course names, kingo-pod's own folder on the `PATH` starts
+the system's copy then.
 
 A course may name programs of the system that its work needs (`[programs]`
 in `kingo-pod-course.toml`), and kingo-pod offers to install them, **outside
 the sandbox and with the student's yes**: with `sudo apt-get install`, which
-runs as root, or with `brew install`. So that a teacher's file can bring
+runs as root, or with `brew install`. The question shows the whole line. So that a teacher's file can bring
 nothing but a package of Ubuntu's or Homebrew's own lists, kingo-pod takes no
 name that `apt-get` or `brew` would read as something else: a flag, a package
-to remove (`name-`), a version or release (`name=…`, `name/…`), a pattern, a
-tap of somebody's (`owner/tap/name`) or a file. Such a package still is a
+to remove (`name-`), a version or release (`name=…`, `name/…`), a pattern
+(a name with a dot or a `+` may be one), a tap of somebody's
+(`owner/tap/name`) or a file. `--no-remove` keeps `apt-get` from removing
+another package for it. Such a package still is a
 program on the whole laptop, and every agent may run it, in the sandbox.
 
 ## look and clickthrough: a browser in the sandbox

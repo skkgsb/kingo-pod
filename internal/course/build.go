@@ -66,6 +66,9 @@ func Collect(dir string) (*Contents, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := c.Spec.checkBrought(); err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err

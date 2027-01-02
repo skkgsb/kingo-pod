@@ -181,12 +181,14 @@ func TestWriteShims(t *testing.T) {
 		os.MkdirAll(filepath.Dir(path), 0o755)
 		os.WriteFile(path, []byte(echo), 0o755)
 	}
-	p := Paths{Node: filepath.Join(copies, "node-26/bin/node"), UV: filepath.Join(copies, "uv-0/uv"), PNPM: filepath.Join(copies, "it's pnpm/pnpm")}
+	p := Paths{Node: filepath.Join(copies, "node-26/bin/node"), UV: filepath.Join(copies, "uv-0/uv"), PNPM: filepath.Join(copies, "it's pnpm/pnpm"),
+		// the course's programs; one that kp brings stays kp's
+		Course: map[string]string{"pdftotext": filepath.Join(copies, "it's pnpm/pnpm"), "node": "/nowhere/node"}}
 	dir, err := Write(t.TempDir(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"node": "node -e 1", "npm": "npm -e 1", "uv": "uv -e 1", "uvx": "uvx -e 1", "pnpm": "pnpm -e 1", "pnx": "pnpm dlx -e 1"} {
+	for name, want := range map[string]string{"node": "node -e 1", "npm": "npm -e 1", "uv": "uv -e 1", "uvx": "uvx -e 1", "pnpm": "pnpm -e 1", "pnx": "pnpm dlx -e 1", "pdftotext": "pnpm -e 1"} {
 		out, err := exec.Command(filepath.Join(dir, "bin", name), "-e", "1").CombinedOutput()
 		if err != nil || strings.TrimSpace(string(out)) != want {
 			t.Errorf("%s: %v %q", name, err, out)

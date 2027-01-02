@@ -95,7 +95,7 @@ type laptop struct {
 	imported  string                                                                 // what kingo gave defaults import for pbs
 	needs     []string                                                               // packages the browser lacks (Linux)
 	office    []string                                                               // what LibreOffice for the agents lacks
-	programs  []string                                                               // programs of the system there are, such as ffmpeg (App.HasProgram)
+	programs  []string                                                               // programs of the system there are, such as ffmpeg (App.Program)
 	brew      string                                                                 // Homebrew's program; "": none
 	runs      func(command []string) error                                           // what a program in the terminal does; nil: nothing
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
@@ -362,19 +362,24 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		},
 		BrowserNeeds:     func(context.Context, string) []string { return l.needs },
 		LibreOfficeNeeds: func(context.Context, string) []string { return l.office },
-		HasProgram:       func(_, name string) bool { return slices.Contains(l.programs, name) },
-		Brew:             func() string { return l.brew },
-		HasApt:           func() bool { return true },
-		Podman:           l.podman,
-		FindPodman:       func() (string, error) { return "", apps.ErrNoPodman },
-		Enclave:          l.enclave,
-		KeyPeer:          func(int) error { return nil }, // the test asks from its own process
-		KeySockets:       l.sockets,
-		AskAddress:       func(_ context.Context, name string) (serve.Certificate, error) { return l.address(name) },
-		LookUp:           func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
-		PortStart:        l.portStart,
-		PortFile:         l.portFile,
-		Form:             l.form,
+		Program: func(_, name, _ string) string {
+			if !slices.Contains(l.programs, name) {
+				return ""
+			}
+			return "/usr/bin/" + name
+		},
+		Brew:       func() string { return l.brew },
+		HasApt:     func() bool { return true },
+		Podman:     l.podman,
+		FindPodman: func() (string, error) { return "", apps.ErrNoPodman },
+		Enclave:    l.enclave,
+		KeyPeer:    func(int) error { return nil }, // the test asks from its own process
+		KeySockets: l.sockets,
+		AskAddress: func(_ context.Context, name string) (serve.Certificate, error) { return l.address(name) },
+		LookUp:     func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
+		PortStart:  l.portStart,
+		PortFile:   l.portFile,
+		Form:       l.form,
 	}
 	a.DiskEncrypted = a.diskCheck()
 	return a

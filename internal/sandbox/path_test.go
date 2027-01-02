@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestOpenPath(t *testing.T) {
+func TestOpenFirst(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root may read every folder")
 	}
@@ -18,10 +18,10 @@ func TestOpenPath(t *testing.T) {
 	path := func(dirs ...string) string { return strings.Join(dirs, string(os.PathListSeparator)) }
 	// a folder that is not there yet stays: a program may come there
 	gone := filepath.Join(open, "gone")
-	if got, want := OpenPath(path(closed, open, "", gone, closed, "bin")), path(open, "", gone, "bin"); got != want {
+	if got, want := OpenFirst(path(closed, open, "", gone, "bin")), path(open, "", gone, "bin", closed); got != want {
 		t.Errorf("%q, not %q", got, want)
 	}
-	if got := OpenPath(""); got != "" {
+	if got := OpenFirst(""); got != "" {
 		t.Errorf("an empty PATH became %q", got)
 	}
 }

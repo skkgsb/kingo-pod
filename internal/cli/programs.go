@@ -3,12 +3,14 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/programs"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
+	"github.com/skkgsb/kingo-pod/v2/internal/shell"
 )
 
 // A course's programs ([programs], course/programs.go): a teacher who names
@@ -18,12 +20,41 @@ import (
 // project until it is there. It stops neither: most of a course does
 // without the program of one exercise.
 
+// programAt is where the program name of the course is for the agents, or "".
+func (a *App) programAt(spec *course.Spec, name string) string {
+	return a.Program(a.GOOS, name, spec.Programs[name].Package(a.GOOS, name))
+}
+
 // lackedPrograms are the programs of the course that this laptop lacks.
 func (a *App) lackedPrograms(spec *course.Spec) []string {
 	if spec == nil {
 		return nil
 	}
-	return slices.DeleteFunc(spec.ProgramNames(), func(name string) bool { return a.HasProgram(a.GOOS, name) })
+	return slices.DeleteFunc(spec.ProgramNames(), func(name string) bool { return a.programAt(spec, name) != "" })
+}
+
+// courseShims are the course's programs that the student's PATH does not
+// find, such as Homebrew's java, or only behind another one of that name,
+// which the sandbox may close: kp's folder on the agent's PATH then starts
+// them (tools.Paths). Only these, so that the folder is the same one for
+// nearly every project: kp keeps two of them (tools.Write).
+func (a *App) courseShims(spec *course.Spec) map[string]string {
+	if spec == nil {
+		return nil
+	}
+	out := map[string]string{}
+	for name := range spec.Programs {
+		if at := a.programAt(spec, name); at != "" && !sameFile(at, shell.LookPath(name, shell.Getenv(a.Environ(), "PATH"))) {
+			out[name] = at
+		}
+	}
+	return out
+}
+
+func sameFile(a, b string) bool {
+	fa, err1 := os.Stat(a)
+	fb, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
 
 // programPackages are the packages that bring the programs names, each once.
@@ -50,64 +81,79 @@ func programsText(list map[string]course.Program, names []string) string {
 	return andList(out)
 }
 
+// canInstallPrograms reports whether kp can offer to install programs: with
+// apt-get and sudo, or with Homebrew, and not in a dry run.
+func (a *App) canInstallPrograms() bool {
+	if a.GOOS == "darwin" {
+		return !a.DryRun() && a.Brew() != ""
+	}
+	return !a.DryRun() && a.HasApt()
+}
+
+// aptInstall is how kp installs a course's packages: never by removing
+// another one, which -y would take as agreed.
+var aptInstall = []string{"sudo", "apt-get", "install", "-y", "--no-remove"}
+
 // offerPrograms asks to install the programs of the course c that this
-// laptop lacks. When it may not ask (ask), cannot install, or after a no, it
-// says in w what will not work and names the line.
+// laptop lacks, and shows the line that it runs: under Linux it runs as
+// root, and the package's name is the teacher's. When it may not ask (ask),
+// cannot install, or after a no, it says in w what will not work and names
+// the line.
 func (a *App) offerPrograms(w io.Writer, c string, spec *course.Spec, ask bool) {
 	lacks := a.lackedPrograms(spec)
 	if len(lacks) == 0 {
 		return
 	}
-	them := func() string {
-		if len(lacks) > 1 {
-			return "them"
+	what, them := programsText(spec.Programs, lacks), pronoun(lacks)
+	if ask && a.canInstallPrograms() {
+		pkgs := a.programPackages(spec, lacks)
+		how := "kingo-pod runs this line, which asks for your Linux password: " + strings.Join(append(slices.Clone(aptInstall), pkgs...), " ")
+		if a.GOOS == "darwin" {
+			how = "kingo-pod runs this line: " + programs.InstallLine(a.GOOS, pkgs)
 		}
-		return "it"
-	}
-	how := "kingo-pod runs sudo apt-get, which asks for your Linux password."
-	can := a.HasApt
-	if a.GOOS == "darwin" {
-		how = "kingo-pod runs: " + programs.InstallLine(a.GOOS, a.programPackages(spec, lacks))
-		can = func() bool { return a.Brew() != "" }
-	}
-	if ask && !a.DryRun() && can() {
-		yes, err := a.confirmAsked(fmt.Sprintf("The course %s needs %s, which this laptop does not have. Install %s now?", c, programsText(spec.Programs, lacks), them()), how)
+		yes, err := a.confirmAsked(fmt.Sprintf("The course %s needs %s, which this laptop does not have. Install %s now?", c, what, them), how)
 		if err == nil && yes {
-			wanted := lacks
-			lacks = a.installPrograms(spec, lacks)
-			if len(lacks) == 0 {
-				fmt.Fprintf(w, "✓ %s: on this laptop now, for you and for the agents.\n", strings.Join(wanted, ", "))
+			left := a.installPrograms(spec, lacks)
+			if len(left) == 0 {
+				fmt.Fprintf(w, "✓ kingo-pod installed %s.\n", andList(lacks))
 				return
 			}
 			fmt.Fprintf(w, "! kingo-pod could not install %s. What needs %s does not work yet. Show the lines above to your teacher, or try it yourself: %s\n",
-				andList(lacks), them(), a.installProgramsLine(spec, lacks))
+				andList(left), pronoun(left), a.installProgramsLine(spec, left))
 			return
 		}
 	}
 	fmt.Fprintf(w, "! The course %s needs %s, which this laptop does not have. What needs %s does not work until then. Install %s in your own terminal: %s\n",
-		c, programsText(spec.Programs, lacks), them(), them(), a.installProgramsLine(spec, lacks))
+		c, what, them, them, a.installProgramsLine(spec, lacks))
+}
+
+func pronoun(names []string) string {
+	if len(names) > 1 {
+		return "them"
+	}
+	return "it"
 }
 
 // installPrograms installs the packages of names in the student's terminal
-// and returns those that are missing after that.
+// and returns the programs that are missing after that.
 func (a *App) installPrograms(spec *course.Spec, names []string) []string {
-	pkgs := a.programPackages(spec, names)
-	command := []string{"sudo", "apt-get", "install", "-y"}
-	if a.GOOS == "darwin" {
-		command = []string{a.Brew(), "install"}
-	} else {
-		need := func() []string { return a.programPackages(spec, a.lackedPrograms(spec)) }
-		a.aptInstall(pkgs, need)
-		if left := need(); len(pkgs) > 1 {
-			pkgs = left
-		} else {
-			pkgs = nil // it failed by itself already
+	command, pkgs := []string{a.Brew(), "install"}, a.programPackages(spec, names)
+	run := func(command []string, more ...string) error {
+		return a.Terminal(command[0], append(slices.Clone(command[1:]), more...)...)
+	}
+	if a.GOOS != "darwin" {
+		// all at once; a fresh Ubuntu may lack the lists of packages. When
+		// sudo lets nobody in, update fails too: no more questions for the
+		// password then
+		command = aptInstall
+		if run(command, pkgs...) == nil || run([]string{"sudo", "apt-get", "update"}) != nil {
+			return a.lackedPrograms(spec)
 		}
 	}
 	// each by itself: a name that apt-get or Homebrew does not know must
 	// not keep the other programs away
 	for _, pkg := range pkgs {
-		a.Terminal(command[0], append(command[1:len(command):len(command)], pkg)...)
+		run(command, pkg)
 	}
 	return a.lackedPrograms(spec)
 }
@@ -135,8 +181,12 @@ func (a *App) programsFinding(p *project.Project) finding {
 	if len(lacks) == 0 {
 		return finding{}
 	}
-	return finding{warn, fmt.Sprintf("The course %s needs %s, which this laptop does not have. kpc offers to install what is missing when it starts in %s. Or type: %s",
-		p.Course, programsText(in.Spec.Programs, lacks), p.Name, a.installProgramsLine(&in.Spec, lacks))}
+	offer := ""
+	if a.canInstallPrograms() {
+		offer = fmt.Sprintf(" kpc offers to install what is missing when it starts in %s.", p.Name)
+	}
+	return finding{warn, fmt.Sprintf("The course %s needs %s, which this laptop does not have.%s To install %s yourself, type: %s",
+		p.Course, programsText(in.Spec.Programs, lacks), offer, pronoun(lacks), a.installProgramsLine(&in.Spec, lacks))}
 }
 
 // agentsPrograms are the course's programs as AGENTS.md names them.

@@ -374,7 +374,7 @@ kingo-pod commits the student's files before and after each session. What kingo-
 		for _, p := range c.Programs {
 			b.WriteString("- " + p + "\n")
 		}
-		b.WriteString("\nkingo-pod offers the student to install what is missing, each time it starts you. When one is missing, tell the student to end this session, start you again and say yes to that question. Until then, go on with the work that does without it, and say what waits for it.\n")
+		b.WriteString("\nEach time kingo-pod starts you, it offers the student to install what is missing, or shows them the line that does. When one is missing, tell the student to end this session, start you again and follow what kingo-pod says. Until then, go on with the work that does without it, and say what waits for it.\n")
 	}
 	if ap != nil {
 		b.WriteString(appsSection(ap))

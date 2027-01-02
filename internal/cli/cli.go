@@ -95,10 +95,11 @@ type App struct {
 	// LibreOfficeNeeds are what the agents lack beside LibreOffice on this
 	// laptop (libreoffice.Missing; part P).
 	LibreOfficeNeeds func(ctx context.Context, goos string) []string
-	// HasProgram reports whether the agents have a program of the system
-	// on this laptop (programs.Has), and Brew is Homebrew's (programs.Brew).
-	HasProgram func(goos, name string) bool
-	Brew       func() string
+	// Program is where a program of the system is for the agents, by its
+	// command and its package, or "" (programs.Find), and Brew is Homebrew's
+	// (programs.Brew).
+	Program func(goos, name, pkg string) string
+	Brew    func() string
 	// HasApt reports whether kp can install packages under Linux
 	// (browser.CanInstall: apt-get and sudo).
 	HasApt func() bool
@@ -219,7 +220,7 @@ func Main() int {
 	}
 	a.BrowserNeeds = browser.Missing
 	a.LibreOfficeNeeds = libreoffice.Missing
-	a.HasProgram, a.Brew, a.HasApt = programs.Has, programs.Brew, browser.CanInstall
+	a.Program, a.Brew, a.HasApt = programs.Find, programs.Brew, browser.CanInstall
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}

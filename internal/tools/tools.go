@@ -58,6 +58,10 @@ type Paths struct {
 	// A link, not a copy: kp's update puts the new kp at the same path,
 	// and the sandbox may read and run kp (agent.Build, --read-file).
 	Psql string
+	// Course are the course's programs, by their command, that the student's
+	// PATH does not find, or behind another one of the name that the sandbox
+	// may close, such as a link in ~/.local/bin (cli.courseShims).
+	Course map[string]string
 }
 
 // Ready reports whether the copies are there, with the MCP server in
@@ -127,6 +131,11 @@ func (p Paths) shims() map[string]string {
 	if p.PNPM != "" {
 		out["bin/pnpm"] = shim("pnpm", p.PNPM)
 		out["bin/pnx"] = shim("pnx", p.PNPM, "dlx")
+	}
+	for name, program := range p.Course {
+		if !Brings(name) { // an older course may name what this kp brings
+			out["bin/"+name] = "#!/bin/sh\n# the course's " + name + ", before the student's own on the PATH\nexec " + shell.Quote(program) + " \"$@\"\n"
+		}
 	}
 	return out
 }
