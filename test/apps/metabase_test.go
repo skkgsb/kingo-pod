@@ -44,12 +44,16 @@ func mbMemory(t *testing.T, w *world, mb string) string {
 	return "unknown: " + stat
 }
 
-// TestMetabaseInPodman: Metabase in a course of its own (part 7b), in a job
-// of its own beside the others: set up without clicks, with classroom as
-// the role student, nothing that goes out by itself, its database in the
-// backups and in kp undo, stopped and started, PostgreSQL made anew, and a
-// lost secrets file that costs no question. What it takes on the disk and
-// in memory goes into the log, for App.Disk and App.Memory.
+// TestMetabaseInPodman: Metabase in a course of its own (part 7b), beside
+// the others: set up without clicks, with classroom as the role student,
+// nothing that goes out by itself, its database in the backups and in kp
+// undo, stopped and started, PostgreSQL made anew, a lost secrets file that
+// costs no question, and its AI. What it takes on the disk and in memory
+// goes into the log, for App.Disk and App.Memory.
+//
+// The CI runs its subtests in two jobs (apps-metabase and
+// apps-metabase-anew in kingo2.yml): those from "down, then up" on need
+// nothing the ones before them left.
 func TestMetabaseInPodman(t *testing.T) {
 	w := newWorld(t)
 	dir := w.course("bi-2027", "metabase") // ports +2029
@@ -65,6 +69,9 @@ func TestMetabaseInPodman(t *testing.T) {
 		t.Fatalf("up:\n%s", errOut)
 	}
 	t.Logf("the images:\n%s", w.podmanOut(t, "images", "--format", "{{.Repository}}:{{.Tag}} {{.Size}}"))
+	// the course's data
+	w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-qc",
+		"CREATE TABLE public.sales (id int PRIMARY KEY, amount numeric); INSERT INTO public.sales VALUES (1, 10), (2, 32)")
 
 	sec, _ := apps.LoadSecrets(w.places.AppsSecrets(c))
 	key := func() []string { return []string{"X-API-Key", sec.Metabase.KingoKey} }
@@ -180,8 +187,6 @@ func TestMetabaseInPodman(t *testing.T) {
 	})
 
 	t.Run("classroom, synced, as the role student", func(t *testing.T) {
-		w.podmanOut(t, "exec", pg, "psql", "-U", "kingo", "-d", "classroom", "-qc",
-			"CREATE TABLE public.sales (id int PRIMARY KEY, amount numeric); INSERT INTO public.sales VALUES (1, 10), (2, 32)")
 		id := classroom(t)
 		synced(t, id)
 		query := func(sql string) (int, string) {
@@ -341,10 +346,9 @@ func TestMetabaseInPodman(t *testing.T) {
 		time.Sleep(30 * time.Second) // what Metabase does by itself after its start
 		second := w.saveBackup(t, dir, c)
 		if second.Same != first.Same {
-			a, _ := apps.Lookup("metabase")
 			for _, part := range []string{backup.Database("metabase"), backup.Database("classroom")} {
 				if first.Parts[part] != second.Parts[part] {
-					t.Errorf("%s changed though nothing did:\n%s", part, dumpDiff(t, first, second, part, append(a.Noise, a.Logs...)...))
+					t.Errorf("%s changed though nothing did:\n%s", part, dumpDiff(t, first, second, part))
 				}
 			}
 		}
@@ -491,7 +495,7 @@ func TestMetabaseInPodman(t *testing.T) {
 		agentAPI := func() (ping, mcp int, out string) {
 			t.Helper()
 			client := &http.Client{Timeout: time.Minute}
-			agentKey := sec.Metabase.AgentKey // the agents' METABASE_API_KEY: their permissions are limited again since the subtest above
+			agentKey := sec.Metabase.AgentKey // the agents' METABASE_API_KEY, with limited permissions
 			if code, out := call(client, "GET", mbURL+"/api/user/current", "", "X-API-Key", agentKey); code != 200 {
 				t.Fatalf("the agents' key: %d %.300s", code, out)
 			}
@@ -504,6 +508,8 @@ func TestMetabaseInPodman(t *testing.T) {
 		if ping, mcp, out := agentAPI(); ping != 200 || mcp != 200 || !strings.Contains(out, "protocolVersion") {
 			t.Errorf("the Agent API (%d) and the MCP server (%d) with the course's line: %.300s", ping, mcp, out)
 		}
+		theirs, agents := databases(t)
+		synced(t, agents) // the table sales, for the search
 		// the skill's search and execute-sql (internal/project/files.go),
 		// with limited rights on the agents' connection only
 		agentKey := sec.Metabase.AgentKey
@@ -513,7 +519,6 @@ func TestMetabaseInPodman(t *testing.T) {
 		executeSQL := func(db int) (int, string) {
 			return call(http.DefaultClient, "POST", mbURL+"/api/agent/v1/execute-sql", fmt.Sprintf(`{"database_id": %d, "sql": "SELECT 1"}`, db), "X-API-Key", agentKey)
 		}
-		theirs, agents := databases(t)
 		if code, out := executeSQL(agents); code/100 != 2 {
 			t.Errorf("the Agent API's execute-sql on the agents' connection: %d %.300s", code, out)
 		}

@@ -28,8 +28,11 @@ func Serve(t testing.TB, port int, h http.Handler) (stop func()) {
 	}
 	srv := &http.Server{Handler: h}
 	go srv.Serve(ln)
-	t.Cleanup(func() { srv.Close() })
-	return func() { srv.Close() }
+	// Close alone leaves the port open when Serve has not begun by then
+	// (CI run 53231660588)
+	stop = func() { srv.Close(); ln.Close() }
+	t.Cleanup(stop)
+	return stop
 }
 
 func reply(w http.ResponseWriter, code int, v any) {

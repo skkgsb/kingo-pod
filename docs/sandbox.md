@@ -255,7 +255,7 @@ locks on this page may not hold; NF1 and NF2 show two of them
 | writing in a folder it was given to read (it reads there: P14; it writes in one to read and write: P16) | P15 |
 | your key, OpenRouter's or Anthropic's: not in its environment, not through `kp keys get`, not in `keys.toml` | P3, P4, P7 |
 | with Touch ID for the keys: the socket of kp's session, which holds the key for nono, even with its path (the connect is refused; the session also answers only kp started by that nono); its variables never reach the agent | K1, K2 |
-| Unix sockets (Docker, Podman, systemd), in every mode, `--yolo` too: on a Mac nono's `(deny network*)` (connect to a socket is network-outbound there; nono 0.83, sandbox/macos.rs), under Linux and WSL kingo-pod's own lock (seccomp), as Landlock does not cover sockets | P6, O6, O7 |
+| Unix sockets (Docker, Podman, systemd), in every mode, `--yolo` too: on a Mac nono's `(deny network*)` (connect to a socket is network-outbound there; nono 0.83, sandbox/macos.rs), under Linux and WSL kingo-pod's own lock (seccomp), as Landlock does not cover sockets. So OpenCode runs its commands without its helper program, which listens on such a socket (`OPENCODE_PTY_BIN`) | P6, O6, O7 |
 | under Linux and WSL: a virtual machine's line to the computer around it (AF_VSOCK), under WSL to Windows; the same lock refuses it | P17 |
 | under WSL: starting a Windows program such as `cmd.exe`, which would run in Windows, outside every sandbox. WSL starts it through a Unix socket (its source, `src/linux/init`, `UtilConnectToInteropServer`), which the same lock refuses | not tried under WSL yet |
 | another project's conversations (in that project) and config (in kingo-pod's folder) | P8 |
@@ -983,8 +983,8 @@ verbindung"):
   joins Podman's own bridge, which reaches the course's. And Hermes's
   job runs Ubuntu 24.04's Podman 4.9.3, as WSL's Ubuntu has; with
   Podman 5's pasta, which Ubuntu 26.04 brings, it passed once, in the
-  probe of 19 Dec 2026 (CI run 50426125606), and only the job
-  `apps (ubuntu-26.04)` runs Podman 5 for good (kingo2.yml).
+  probe of 19 Dec 2026 (CI run 50426125606), and only the jobs named
+  `(ubuntu-26.04)` run Podman 5 for good (kingo2.yml).
 - **No port on the laptop:** Telegram needs none (long polling), and its
   API on 8642 stays on the container's own loopback. No agent of the
   sandbox reaches it; `kp hermes` runs `podman exec` from outside.

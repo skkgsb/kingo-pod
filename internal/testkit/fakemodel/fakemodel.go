@@ -39,6 +39,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Done is the model's last words.
@@ -46,6 +47,7 @@ const Done = "KINGO-PROBE-DONE"
 
 // Note is one request the stand-in saw.
 type Note struct {
+	At      time.Time // when it came
 	Path    string
 	Model   string
 	Kind    string // "key check", "tool call", "last words", "short text", "count", "unknown", "refused", "both headers"
@@ -99,6 +101,7 @@ func (s *Server) Notes() []Note {
 }
 
 func (s *Server) note(n Note) {
+	n.At = time.Now()
 	s.mu.Lock()
 	s.notes = append(s.notes, n)
 	s.mu.Unlock()

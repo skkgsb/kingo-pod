@@ -134,16 +134,18 @@ func TestHermesInPodman(t *testing.T) {
 	if n, err := w.podman("", "exec", "-u", "hermes", box, "grep", "-c", "^OPENROUTER_API_KEY="+fakeKey+"$", "/opt/data/.env"); err != nil || n != "1" {
 		t.Errorf("the key in .env: %s %v", n, err)
 	}
-	// the lines of model in Hermes' config.yaml, as kp hermes config get
-	// says them: provider, model and address ("" for one not set)
+	// what Hermes' config.yaml says of its model, as kp hermes config get
+	// gives it: provider, model and address ("" for one not set). In one
+	// call, as kp itself asks (hermesHas): each takes 7 seconds.
 	model := func() string {
 		t.Helper()
-		var got []string
-		for _, key := range []string{"model.provider", "model.default", "model.base_url"} {
-			_, out, _ := w.kingo(dir, "hermes", "config", "get", key)
-			got = append(got, strings.TrimSpace(out))
+		_, out, _ := w.kingo(dir, "hermes", "config", "get", "model", "--json", "--raw")
+		var has map[string]any
+		if err := json.Unmarshal([]byte(out), &has); err != nil {
+			t.Fatalf("kp hermes config get model: %v %s", err, out)
 		}
-		return strings.Join(got, " ")
+		line := func(name string) string { s, _ := has[name].(string); return s }
+		return line("provider") + " " + line("default") + " " + line("base_url")
 	}
 	// set sets each line with kp hermes config set
 	set := func(lines ...[2]string) {
@@ -200,6 +202,13 @@ func TestHermesInPodman(t *testing.T) {
 		t.Error("Hermes can write its program")
 	}
 
+	// kp's way from OpenRouter to Anthropic: Hermes drops OpenRouter's
+	// address with the provider (hermesRoute.settings)
+	set([2]string{"model.provider", "anthropic"})
+	if got := model(); strings.Contains(got, "openrouter.ai") || !strings.HasPrefix(got, "anthropic ") {
+		t.Errorf("Anthropic with OpenRouter's address: %s", got)
+	}
+
 	// a model at an address, as a student can set it with kp hermes
 	fake := &fakeModel{reply: "kp-fake-reply-7"}
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
@@ -211,19 +220,25 @@ func TestHermesInPodman(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	base := fmt.Sprintf("http://host.containers.internal:%d/v1", ln.Addr().(*net.TCPAddr).Port)
 	set([2]string{"model.provider", "custom"}, [2]string{"model.base_url", base}, [2]string{"model.default", "fake-model"}, [2]string{"model.api_key", "fake-key-123"})
-	// right after a start: kp hermes waits for the gateway before a chat
+	// right after a start: kp hermes waits for the gateway, before a chat
+	// and before a cron job, which the gateway that runs must notice. Both
+	// at once, as the job waits for the next minutes then.
 	w.podmanOut(t, "restart", "-t", "30", box)
-	if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
-		t.Errorf("chat: %d %s %s", code, out, e)
+	var chat sync.WaitGroup
+	chat.Go(func() {
+		if code, out, e := w.kingo(dir, "hermes", "chat", "-q", "Say the word kingo."); code != 0 || !strings.Contains(out+e, "kp-fake-reply-7") {
+			t.Errorf("chat: %d %s %s", code, out, e)
+		}
+	})
+	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
+		t.Errorf("cron create: %s", e)
 	}
+	chat.Wait()
 	if !fake.saw("Bearer fake-key-123 /v1/chat/completions") {
 		t.Errorf("the model was not asked: %q", fake.asked)
 	}
-	if code, _, e := w.kingo(dir, "hermes", "cron", "create", "* * * * *", "cron-ping-4711", "--name", "kp-ci"); code != 0 {
-		t.Fatalf("cron create: %s", e)
-	}
 	ran := false
-	for end := time.Now().Add(3 * time.Minute); !ran && time.Now().Before(end); time.Sleep(5 * time.Second) {
+	for end := time.Now().Add(3 * time.Minute); !ran && time.Now().Before(end); time.Sleep(time.Second) {
 		ran = fake.saw("cron-ping-4711")
 	}
 	if !ran {
@@ -243,12 +258,5 @@ func TestHermesInPodman(t *testing.T) {
 	}
 	if got := model(); !strings.HasPrefix(got, "custom fake-model ") {
 		t.Errorf("the student's model after up: %s", got)
-	}
-
-	// kp's way from OpenRouter to Anthropic: Hermes drops OpenRouter's
-	// address with the provider (hermesRoute.settings)
-	set([2]string{"model.provider", "openrouter"}, [2]string{"model.base_url", "https://openrouter.ai/api/v1"}, [2]string{"model.provider", "anthropic"})
-	if got := model(); strings.Contains(got, "openrouter.ai") || !strings.HasPrefix(got, "anthropic ") {
-		t.Errorf("Anthropic with OpenRouter's address: %s", got)
 	}
 }

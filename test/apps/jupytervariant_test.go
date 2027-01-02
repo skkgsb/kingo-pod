@@ -101,11 +101,7 @@ func TestTensorFlowFromTheListInPodman(t *testing.T) {
 // want.
 func agentInNotebook(t *testing.T, w *world, c, url, path, want string) {
 	t.Helper()
-	sec, err := apps.LoadSecrets(w.places.AppsSecrets(c))
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := sec.Get("jupyter", "token")
+	token := w.secrets(t, c).Get("jupyter", "token")
 	session := mcpSession(t, url, token)
 	var out string
 	for i, call := range []string{
