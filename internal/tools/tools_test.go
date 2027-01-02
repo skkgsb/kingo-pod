@@ -78,25 +78,32 @@ func TestWrite(t *testing.T) {
 		}
 	}
 
-	// the same again: the same folder; other paths: another, and the one before stays
+	// the same again: the same folder; other paths: another
 	if again, err := Write(programs, p); err != nil || again != dir {
 		t.Errorf("again: %s %v", again, err)
 	}
-	os.Chtimes(dir, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
 	p2 := p
 	p2.Node = "/y/node"
 	dir2, err := Write(programs, p2)
 	if err != nil || dir2 == dir {
 		t.Fatalf("new paths: %s %v", dir2, err)
 	}
+	// two projects with folders of their own, and a third start: both stay
+	// while sessions begin with them, and go a month after the last one
+	month := time.Now().Add(-31 * 24 * time.Hour)
+	os.Chtimes(dir, month, month)
+	os.Chtimes(dir2, month, month)
+	if _, err := Write(programs, p); err != nil {
+		t.Error(err)
+	}
 	p3 := p
 	p3.Node = "/z/node"
 	dir3, _ := Write(programs, p3)
-	if _, err := os.Stat(dir2); err != nil {
-		t.Error("the one before went")
+	if _, err := os.Stat(dir); err != nil {
+		t.Error("one with a session of today went")
 	}
-	if _, err := os.Stat(dir); err == nil {
-		t.Error("the oldest stayed")
+	if _, err := os.Stat(dir2); err == nil {
+		t.Error("one without a session for a month stayed")
 	}
 	if _, err := os.Stat(dir3); err != nil {
 		t.Error(err)

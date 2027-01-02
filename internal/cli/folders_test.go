@@ -145,11 +145,13 @@ func TestKcMoreFolders(t *testing.T) {
 		"--write ~/projects":           "holds the project practice",
 		"--read ~/.ssh":                "~/.ssh holds keys, passwords or logins, and the sandbox keeps it closed",
 		"--write ~/.tools":             "hidden folder",
+		"--read ~/.config/kingo":       "kingo", // kingo 1.x's keys
 		"--write ~/gone":               "there is no folder",
 	} {
 		os.MkdirAll(filepath.Join(dir, "x"), 0o755)
 		os.MkdirAll(filepath.Join(l.places.Home, ".ssh"), 0o700)
 		os.MkdirAll(filepath.Join(l.places.Home, ".tools"), 0o700)
+		os.MkdirAll(filepath.Join(l.places.Home, ".config", "kingo"), 0o700)
 		r := l.run("", append([]string{"kpc", dir}, strings.Fields(args)...)...)
 		if r.code == 0 || !strings.Contains(r.err, want) {
 			t.Errorf("%s: %d %s", args, r.code, r.err)

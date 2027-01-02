@@ -17,6 +17,32 @@ import (
 // brews are Homebrew's folders with programs, on Apple's chips and Intel's.
 var brews = []string{"/opt/homebrew/bin", "/usr/local/bin"}
 
+// Where a Mac's stand-ins in /usr/bin lead when the real program is there.
+const (
+	commandLineTools = "/Library/Developer/CommandLineTools/usr/bin"
+	xcode            = "/Applications/Xcode.app/Contents/Developer/usr/bin"
+	javas            = "/Library/Java/JavaVirtualMachines/*/Contents/Home/bin"
+)
+
+// Starts reports whether first, which a PATH finds for a command, starts the
+// program at, which Find found: it is the same file, or a Mac's stand-in that
+// leads to one there. Which one it then takes, of two Javas, macOS knows.
+func Starts(first, at string) bool {
+	a, err1 := os.Stat(first)
+	b, err2 := os.Stat(at)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return os.SameFile(a, b) || standIn(first) && leads(at)
+}
+
+func leads(at string) bool {
+	return slices.ContainsFunc([]string{commandLineTools, xcode, javas}, func(pattern string) bool {
+		ok, _ := filepath.Match(pattern, filepath.Dir(at))
+		return ok
+	})
+}
+
 // folders are where a program of the package pkg is for the agents: the
 // system's folders with programs that the sandbox opens (nono's groups
 // system_read_linux_core, system_read_macos and homebrew_macos). A copy in
@@ -31,8 +57,7 @@ func folders(goos, pkg string) []string {
 		// what Homebrew keeps out of its bin/, such as openjdk's java
 		"/opt/homebrew/opt/"+pkg+"/bin", "/usr/local/opt/"+pkg+"/bin",
 		"/Library/TeX/texbin",
-		"/Library/Developer/CommandLineTools/usr/bin",
-		"/Library/Java/JavaVirtualMachines/*/Contents/Home/bin",
+		commandLineTools, xcode, javas,
 		"/usr/bin", "/bin", "/usr/sbin", "/sbin")
 }
 

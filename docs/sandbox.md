@@ -517,9 +517,12 @@ kingo-pod does not check, and that a student may accept all the same. So now:
   then**, such as `~/.config/gh` (GitHub's), `~/.codex` and `~/.claude`.
 - kingo-pod's own folders and nono's stay refused, and so do the folders with
   keys, passwords and browser data that nono closes itself, such as `~/.ssh`,
-  `~/.aws` and `~/.password-store` (`folder.keyFolders`), and a folder that
+  `~/.aws` and `~/.password-store` (`folder.closed`), and a folder that
   holds one. On a Mac a grant on one of them does nothing, and under Linux
-  nono would open it.
+  nono would open it. kingo-pod adds `~/.local/share/containers` and its like:
+  on a Mac they hold the key to Podman's virtual machine, which has the home
+  folder, and under Linux the apps' data.
+- kingo 1.x's folders, such as `~/.config/kingo` with its keys, stay refused.
 - `--write` still refuses every hidden folder: what an agent writes there may
   run outside the sandbox later. The document search refuses them too.
 
@@ -548,14 +551,14 @@ Homebrew's own lists, kingo-pod takes no name that `apt-get` or `brew` would
 read as something else: a flag, a package to remove (`name-`), a version or
 release (`name=…`, `name/…`), a pattern (a name with a dot or a `+` may be
 one), a tap of somebody's (`owner/tap/name`) or a file. `--no-remove` keeps
-`apt-get` from removing another package for it.
+`apt-get` from removing another package for it. Such a package still is a
+program on the whole laptop, and every agent may run it, in the sandbox.
 
 On a Mac without Homebrew, kingo-pod installs Homebrew first, with the same
 yes: the package of Homebrew's own release, one fixed version whose SHA-256
 kingo-pod checks (`versions.toml`), with macOS's `installer`, which runs as
 root. Homebrew's folder `/opt/homebrew` then belongs to the student, and the
-sandbox opens it to read only. Such a package still is a
-program on the whole laptop, and every agent may run it, in the sandbox.
+sandbox opens it to read only.
 
 ## look and clickthrough: a browser in the sandbox
 

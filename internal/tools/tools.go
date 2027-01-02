@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
@@ -154,8 +155,9 @@ func Brings(name string) bool {
 
 // Write puts look, clickthrough, browser-mcp, soffice, psql and the
 // commands for packages into <programs>/tools/<name> and returns that
-// folder; its bin/ goes on the agent's PATH. Other folders there go, but
-// the newest of them, for a session that may still use it.
+// folder; its bin/ goes on the agent's PATH. The projects need not have the
+// same folder (Paths.Course, Paths.Psql), and their sessions run side by
+// side: another one goes when no session began with it for a month.
 func Write(programs string, p Paths) (string, error) {
 	quote := shell.Quote
 	h := sha256.New()
@@ -177,6 +179,8 @@ func Write(programs string, p Paths) (string, error) {
 	parent := filepath.Join(programs, "tools")
 	dir := filepath.Join(parent, hex.EncodeToString(h.Sum(nil))[:12])
 	if _, err := os.Stat(filepath.Join(dir, ".done")); err == nil {
+		now := time.Now()
+		os.Chtimes(dir, now, now) // for PruneUnused
 		return dir, nil
 	}
 	err := fsx.ReplaceDir(dir, func(tmp string) error {
@@ -208,7 +212,7 @@ func Write(programs string, p Paths) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fsx.Prune(parent, filepath.Base(dir))
+	fsx.PruneUnused(parent, filepath.Base(dir), 30*24*time.Hour)
 	return dir, nil
 }
 

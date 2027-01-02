@@ -13,6 +13,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
+	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/programs"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
@@ -236,8 +237,20 @@ func TestCourseProgramsOnAnIntelMac(t *testing.T) {
 	l.goos, l.intel = "darwin", true
 	r, _ := l.answering(l.places.Home, []string{"y", "", ""}, "install", withPrograms(t, l, "ffmpeg = {}\n"))
 	if r.code != 0 || len(l.terminal) > 0 || strings.Contains(r.out, "offers to install") ||
-		!strings.Contains(r.out, "Install it in your own terminal: brew install ffmpeg. This needs Homebrew first, which can no longer be installed on a Mac with an Intel chip. Ask your teacher for another way.\n") {
+		!strings.Contains(r.out, "Install it in your own terminal: brew install ffmpeg. This needs Homebrew, which no longer installs on a Mac with an Intel chip. Ask your teacher for another way.\n") {
 		t.Errorf("%d %q %q, ran %v", r.code, r.out, r.err, l.terminal)
+	}
+}
+
+func TestHomebrewFor(t *testing.T) {
+	for _, c := range []struct {
+		platform string
+		macOS    int
+		why      string
+	}{{"darwin-arm64", 27, ""}, {"darwin-arm64", 15, ""}, {"darwin-arm64", 14, "needs macOS 15 or newer"}, {"darwin-amd64", 15, "no longer installs on a Mac with an Intel chip"}} {
+		if it, err := homebrewFor(c.platform, c.macOS); (err == nil) != (c.why == "") || err != nil && !strings.HasPrefix(err.Error(), c.why) || err == nil && it.URL == "" {
+			t.Errorf("%s, macOS %d: %+v %v", c.platform, c.macOS, it, err)
+		}
 	}
 }
 
@@ -251,21 +264,25 @@ func TestRealHomebrew(t *testing.T) {
 	if at := programs.Brew(); at != "" {
 		t.Fatalf("this Mac has Homebrew: %s", at)
 	}
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin") // a terminal from before Homebrew
 	dir := t.TempDir()
 	a := &App{GOOS: "darwin", Out: os.Stdout, Err: os.Stderr, HTTP: &http.Client{}, Places: places.Places{Cache: dir},
 		Program: programs.Find, Brew: programs.Brew,
-		Homebrew: func() (fetch.Item, error) { return versions.Item("homebrew", versions.Platform()) },
+		Homebrew: func() (fetch.Item, error) { return homebrewFor(versions.Platform(), machine.MacOS()) },
 		Terminal: func(name string, args ...string) error {
 			cmd := exec.Command(name, args...)
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			return cmd.Run()
 		}}
 	spec := &course.Spec{Programs: map[string]course.Program{"tree": {}, "nosuch": {Brew: "no-such-package-of-kp"}}}
-	if left := a.installPrograms(spec, spec.ProgramNames()); !slices.Equal(left, []string{"nosuch"}) {
+	if left := a.installPrograms(t.Context(), spec, spec.ProgramNames()); !slices.Equal(left, []string{"nosuch"}) {
 		t.Fatalf("missing: %q", left)
 	}
 	if out, err := exec.Command(a.programAt(spec, "tree"), "--version").CombinedOutput(); err != nil {
 		t.Errorf("tree: %v %s", err, out)
+	}
+	if shell.LookPath("tree", os.Getenv("PATH")) == "" {
+		t.Errorf("the agents' PATH lacks Homebrew: %s", os.Getenv("PATH"))
 	}
 	if left, _ := os.ReadDir(dir); len(left) > 0 {
 		t.Errorf("kp left files: %v", left)

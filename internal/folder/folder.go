@@ -58,7 +58,7 @@ func CheckRead(want string, env Env) (Result, error) { return check(want, env, t
 // hidden folder is fine, with a warning. kp refused it until Frank's word of
 // 2 Jan 2027: an agent that needs one then proposes kp's --nono, which is
 // harder to read and may open more. Refused stay kingo-pod's own folders and
-// those with keys that nono closes too (keyFolders).
+// those with keys that nono closes too (closed).
 func CheckGiven(want string, env Env) (Result, error) { return check(want, env, toGive) }
 
 // What a folder is for.
@@ -68,16 +68,23 @@ const (
 	toGive
 )
 
-// keyFolders are the hidden folders of the home folder in which programs
-// keep keys, passwords and logins, and which nono closes above every grant:
-// the folders of its groups deny_credentials, deny_keychains, deny_browser_data
-// and deny_shell_configs (nono 0.83, policy.json). On a Mac a grant on one
-// does nothing, and under Linux nono opens it, or does not start when the
-// grant is on a folder that holds one. So kp refuses both, on every system.
-var keyFolders = []string{".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".gcloud", ".kube", ".docker", ".config/bun",
+// closed are the hidden folders and files of the home folder in which
+// programs keep keys, passwords and logins, and which nono closes above every
+// grant: its groups deny_credentials, deny_keychains, deny_browser_data,
+// deny_shell_history and deny_shell_configs (nono 0.83, policy.json). On a Mac
+// a grant on one does nothing. Under Linux nono opens it, or does not start
+// when the grant is on a folder that holds one: also a file that is a link
+// into ~/dotfiles. So kp refuses both, on every system. The last line is
+// kp's own: Podman's machine and its like keep the key there that opens a
+// virtual machine, which has the home folder, and Podman keeps the apps' data
+// there under Linux.
+var closed = []string{".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".gcloud", ".kube", ".docker", ".config/bun",
 	".vault-token", ".credentials", ".secrets", ".keys", ".pki", ".terraform.d", ".config/op", ".op", ".password-store", ".1password",
 	".local/share/keyrings", ".config/google-chrome", ".config/chromium", ".mozilla/firefox", ".config/microsoft-edge",
-	".config/BraveSoftware", ".config/vivaldi", ".config/opera", ".config/fish"}
+	".config/BraveSoftware", ".config/vivaldi", ".config/opera", ".config/fish",
+	".git-credentials", ".netrc", ".npmrc", ".bunfig.toml", ".env", ".envrc", ".bash_history", ".zsh_history", ".history", ".python_history",
+	".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile",
+	".local/share/containers", ".config/containers", ".colima", ".lima", ".orbstack"}
 
 // ex is the folder the rules name as an example.
 const ex = "~/projects/thesis"
@@ -154,12 +161,14 @@ func check(want string, env Env, use int) (Result, error) {
 		}
 	}
 	if use == toGive {
-		for _, k := range keyFolders {
-			at := real(filepath.Join(home, k))
-			_, in := seen.below(dir, at)
-			_, holds := seen.below(at, dir)
-			if in || holds {
-				return Result{}, fmt.Errorf("~/%s holds keys, passwords or logins, and the sandbox keeps it closed. Choose another folder, or copy the files the agent needs into your project", k)
+		const instead = "Choose another folder, or copy the files the agent needs into your project"
+		for _, c := range closed {
+			at := real(filepath.Join(home, c))
+			if _, in := seen.below(dir, at); in {
+				return Result{}, fmt.Errorf("~/%s holds keys, passwords or logins, and the sandbox keeps it closed. "+instead, c)
+			}
+			if _, holds := seen.below(at, dir); holds {
+				return Result{}, fmt.Errorf("%s holds ~/%s, which the sandbox keeps closed: programs keep keys, passwords and logins there. "+instead, dir, c)
 			}
 		}
 	}
@@ -182,7 +191,8 @@ func check(want string, env Env, use int) (Result, error) {
 			return Result{}, fmt.Errorf("%s is the top of a cloud folder, which holds too much to give to the agent as a whole. Choose a folder inside it, or make one", dir)
 		}
 		if _, in := seen.below(dir, c); in {
-			res.Warning = fmt.Sprintf("%s is in a cloud folder (%s). The agent's sessions may break when the cloud syncs them. A folder outside the cloud, like ~/projects, is safer.", dir, c)
+			cloud := fmt.Sprintf("%s is in a cloud folder (%s). The agent's sessions may break when the cloud syncs them. A folder outside the cloud, like ~/projects, is safer.", dir, c)
+			res.Warning = strings.TrimSpace(res.Warning + " " + cloud)
 		}
 	}
 	return res, nil

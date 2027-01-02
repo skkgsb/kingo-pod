@@ -101,8 +101,8 @@ type App struct {
 	// (programs.Brew).
 	Program func(goos, name, pkg string) string
 	Brew    func() string
-	// Homebrew is the download of Homebrew's package for this Mac, for a
-	// Mac without it, or an error where Homebrew takes no new Mac.
+	// Homebrew is the download of Homebrew's package for this Mac, or why it
+	// cannot get it (homebrewFor).
 	Homebrew func() (fetch.Item, error)
 	// HasApt reports whether kp can install packages under Linux
 	// (browser.CanInstall: apt-get and sudo).
@@ -228,7 +228,7 @@ func Main() int {
 		programs.BrewOnPath()
 	}
 	a.Program, a.Brew, a.HasApt = programs.Find, programs.Brew, browser.CanInstall
-	a.Homebrew = func() (fetch.Item, error) { return versions.Item("homebrew", versions.Platform()) }
+	a.Homebrew = func() (fetch.Item, error) { return homebrewFor(versions.Platform(), machine.MacOS()) }
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}

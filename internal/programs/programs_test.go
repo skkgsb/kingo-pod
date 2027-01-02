@@ -46,6 +46,14 @@ func TestFind(t *testing.T) {
 	if runtime.GOOS == "darwin" && (!standIn("/usr/bin/java") || !standIn("/usr/bin/git") || standIn("/usr/bin/zip")) {
 		t.Error("on a Mac, java and git in /usr/bin are stand-ins, and zip is none")
 	}
+	if !Starts(filepath.Join(system, "avconv"), filepath.Join(system, "ffmpeg")) || Starts(filepath.Join(home, "pandoc"), filepath.Join(system, "ffmpeg")) || Starts("", filepath.Join(system, "ffmpeg")) {
+		t.Error("a link starts its program, another one and none do not")
+	}
+	for at, want := range map[string]bool{"/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home/bin/java": true, xcode + "/git": true, "/opt/homebrew/opt/openjdk/bin/java": false} {
+		if leads(at) != want {
+			t.Errorf("a stand-in leads to %s: %v", at, !want)
+		}
+	}
 }
 
 func TestInstallLine(t *testing.T) {

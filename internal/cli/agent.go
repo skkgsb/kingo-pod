@@ -273,7 +273,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
 	}
 	if p.Course != "" { // and the course's programs, such as ffmpeg
-		a.offerPrograms(a.Err, p.Course, spec, a.interactive())
+		a.offerPrograms(ctx, a.Err, p.Course, spec, a.interactive())
 	}
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so

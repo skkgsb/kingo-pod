@@ -662,7 +662,7 @@ func TestKeysOfAnyKind(t *testing.T) {
 // homebrew is the download of Homebrew's package: a small file.
 func (l *laptop) homebrew() (fetch.Item, error) {
 	if l.intel {
-		return fetch.Item{}, errors.New("no Homebrew for darwin-amd64")
+		return homebrewFor("darwin-amd64", 15)
 	}
 	f := filepath.Join(l.places.Home, "..", "Homebrew.pkg")
 	if err := os.WriteFile(f, []byte("Homebrew's package"), 0o644); err != nil {

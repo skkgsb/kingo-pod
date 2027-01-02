@@ -6,10 +6,8 @@ import (
 	"encoding/hex"
 	"os/exec"
 	"regexp"
-	"strconv"
-	"strings"
 
-	"golang.org/x/sys/unix"
+	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 )
 
 var platformUUID = regexp.MustCompile(`"IOPlatformUUID" = "([^"]+)"`)
@@ -34,12 +32,4 @@ func HostID(ctx context.Context) string {
 // EnclaveOS reports whether this macOS can make keys in the Secure
 // Enclave for age-plugin-se: macOS 14 or newer. Whether the Mac has a
 // Secure Enclave, only age-plugin-se keygen tells.
-func EnclaveOS() bool {
-	v, err := unix.Sysctl("kern.osproductversion")
-	if err != nil {
-		return false
-	}
-	major, _, _ := strings.Cut(v, ".")
-	n, err := strconv.Atoi(major)
-	return err == nil && n >= 14
-}
+func EnclaveOS() bool { return machine.MacOS() >= 14 }

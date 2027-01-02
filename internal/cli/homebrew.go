@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/programs"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // Homebrew installs a course's programs on a Mac, and what the agents need
@@ -20,14 +22,32 @@ import (
 // and Homebrew's ready-built programs do without on a Mac with Apple's chip
 // (docs.brew.sh/Installation).
 
-// noHomebrew says why this Mac cannot get Homebrew, or "" when it can. It
-// takes no new Mac with an Intel chip (its script and its package refuse
-// one); on a macOS before 15 the package's installer says so itself.
-func (a *App) noHomebrew() string {
-	if _, err := a.Homebrew(); err != nil {
-		return "which can no longer be installed on a Mac with an Intel chip. Ask your teacher for another way"
+// homebrewFor is the download of Homebrew's package for this platform and
+// macOS (machine.MacOS), or an error that says what "Homebrew, which" cannot
+// do there: its script and its package refuse a Mac with an Intel chip, and
+// the package a macOS before 15.
+func homebrewFor(platform string, macOS int) (fetch.Item, error) {
+	it, err := versions.Item("homebrew", platform)
+	switch {
+	case err != nil:
+		return it, errors.New("no longer installs on a Mac with an Intel chip. Ask your teacher for another way")
+	case macOS < 15:
+		return it, errors.New("needs macOS 15 or newer. Update macOS first")
 	}
-	return ""
+	return it, nil
+}
+
+// brewLine is the line that installs pkgs with Homebrew, for the student to
+// type, and what a Mac without it needs first.
+func (a *App) brewLine(pkgs []string) string {
+	line := programs.InstallLine("darwin", pkgs)
+	if a.Brew() != "" {
+		return line
+	}
+	if _, err := a.Homebrew(); err != nil {
+		return line + ". This needs Homebrew, which " + err.Error() + "."
+	}
+	return line + ". This needs Homebrew first: https://brew.sh"
 }
 
 // getHomebrew installs Homebrew in the student's terminal: macOS's
@@ -45,7 +65,9 @@ func (a *App) getHomebrew(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	pkg := file + ".pkg" // installer goes by the ending
+	// installer goes by the ending; always the same name, so that one at most
+	// stays when the student stops kp at the password (Ctrl+C)
+	pkg := filepath.Join(a.Places.Cache, "Homebrew.pkg")
 	defer func() { os.Remove(file); os.Remove(pkg) }()
 	if err := os.Rename(file, pkg); err != nil {
 		return err
@@ -72,9 +94,9 @@ func (a *App) brewHow(pkgs []string) string {
 
 // brewInstall installs pkgs in the student's terminal, each by itself: a name
 // that Homebrew does not know must not keep the others away.
-func (a *App) brewInstall(pkgs []string) {
+func (a *App) brewInstall(ctx context.Context, pkgs []string) {
 	if a.Brew() == "" {
-		if err := a.getHomebrew(context.Background()); err != nil {
+		if err := a.getHomebrew(ctx); err != nil {
 			fmt.Fprintf(a.Err, "! kingo-pod could not install Homebrew: %v.\n", err)
 			return
 		}

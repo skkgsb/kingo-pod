@@ -1,9 +1,9 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -36,25 +36,18 @@ func (a *App) lackedPrograms(spec *course.Spec) []string {
 // courseShims are the course's programs that the student's PATH does not
 // find, such as Homebrew's java, or only behind another one of that name,
 // which the sandbox may close: kp's folder on the agent's PATH then starts
-// them (tools.Paths). Only these, so that the folder is the same one for
-// nearly every project: kp keeps two of them (tools.Write).
+// them (tools.Paths).
 func (a *App) courseShims(spec *course.Spec) map[string]string {
 	if spec == nil {
 		return nil
 	}
 	out := map[string]string{}
 	for name := range spec.Programs {
-		if at := a.programAt(spec, name); at != "" && !sameFile(at, shell.LookPath(name, shell.Getenv(a.Environ(), "PATH"))) {
+		if at := a.programAt(spec, name); at != "" && !programs.Starts(shell.LookPath(name, shell.Getenv(a.Environ(), "PATH")), at) {
 			out[name] = at
 		}
 	}
 	return out
-}
-
-func sameFile(a, b string) bool {
-	fa, err1 := os.Stat(a)
-	fb, err2 := os.Stat(b)
-	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
 
 // programPackages are the packages that bring the programs names, each once.
@@ -86,7 +79,12 @@ func programsText(list map[string]course.Program, names []string) string {
 // it, and not in a dry run.
 func (a *App) canInstallPrograms() bool {
 	if a.GOOS == "darwin" {
-		return !a.DryRun() && (a.Brew() != "" || a.noHomebrew() == "")
+		if a.Brew() == "" {
+			if _, err := a.Homebrew(); err != nil {
+				return false
+			}
+		}
+		return !a.DryRun()
 	}
 	return !a.DryRun() && a.HasApt()
 }
@@ -100,7 +98,7 @@ var aptInstall = []string{"sudo", "apt-get", "install", "-y", "--no-remove"}
 // root, and the package's name is the teacher's. When it may not ask (ask),
 // cannot install, or after a no, it says in w what will not work and names
 // the line.
-func (a *App) offerPrograms(w io.Writer, c string, spec *course.Spec, ask bool) {
+func (a *App) offerPrograms(ctx context.Context, w io.Writer, c string, spec *course.Spec, ask bool) {
 	lacks := a.lackedPrograms(spec)
 	if len(lacks) == 0 {
 		return
@@ -114,7 +112,7 @@ func (a *App) offerPrograms(w io.Writer, c string, spec *course.Spec, ask bool) 
 		}
 		yes, err := a.confirmAsked(fmt.Sprintf("The course %s needs %s, which this laptop does not have. Install %s now?", c, what, them), how)
 		if err == nil && yes {
-			left := a.installPrograms(spec, lacks)
+			left := a.installPrograms(ctx, spec, lacks)
 			if len(left) == 0 {
 				fmt.Fprintf(w, "✓ kingo-pod installed %s.\n", andList(lacks))
 				return
@@ -137,10 +135,10 @@ func pronoun(names []string) string {
 
 // installPrograms installs the packages of names in the student's terminal
 // and returns the programs that are missing after that.
-func (a *App) installPrograms(spec *course.Spec, names []string) []string {
+func (a *App) installPrograms(ctx context.Context, spec *course.Spec, names []string) []string {
 	pkgs := a.programPackages(spec, names)
 	if a.GOOS == "darwin" {
-		a.brewInstall(pkgs)
+		a.brewInstall(ctx, pkgs)
 		return a.lackedPrograms(spec)
 	}
 	install := func(pkgs ...string) error {
@@ -158,18 +156,14 @@ func (a *App) installPrograms(spec *course.Spec, names []string) []string {
 	return a.lackedPrograms(spec)
 }
 
-// installProgramsLine is the line that installs names, and what a Mac
-// without Homebrew needs first.
+// installProgramsLine is the line that installs names, for the student to
+// type.
 func (a *App) installProgramsLine(spec *course.Spec, names []string) string {
-	line := programs.InstallLine(a.GOOS, a.programPackages(spec, names))
-	if a.GOOS == "darwin" && a.Brew() == "" {
-		line += ". This needs Homebrew first"
-		if why := a.noHomebrew(); why != "" {
-			return line + ", " + why + "."
-		}
-		line += ": https://brew.sh"
+	pkgs := a.programPackages(spec, names)
+	if a.GOOS == "darwin" {
+		return a.brewLine(pkgs)
 	}
-	return line
+	return programs.InstallLine(a.GOOS, pkgs)
 }
 
 // programsFinding is what kp status says of the programs of p's course.

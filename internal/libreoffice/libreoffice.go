@@ -12,12 +12,9 @@ package libreoffice
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 )
 
 // packages are what the agents need from Ubuntu, each with the command
@@ -93,22 +90,4 @@ func missing(goos string, installed, onPath func(string) bool) []string {
 		}
 	}
 	return need
-}
-
-// Lacks says what the agents lack beside LibreOffice on this laptop, with
-// the line that installs it.
-func Lacks(goos string, pkgs []string) string {
-	if goos != "darwin" {
-		return "LibreOffice for the agents needs a few packages of your Linux beside it. Install them once: " + browser.InstallLine(pkgs)
-	}
-	msg := "LibreOffice for the agents needs a program that this Mac lacks. Install it once: brew install " + strings.Join(pkgs, " ")
-	if _, err := exec.LookPath("brew"); err != nil && !isFile("/opt/homebrew/bin/brew") && !isFile("/usr/local/bin/brew") {
-		msg += ". This needs Homebrew first: https://brew.sh"
-	}
-	return msg
-}
-
-func isFile(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && fi.Mode().IsRegular()
 }

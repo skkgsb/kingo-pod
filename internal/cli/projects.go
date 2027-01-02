@@ -19,11 +19,11 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/backup"
+	"github.com/skkgsb/kingo-pod/v2/internal/browser"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
-	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/settings"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
@@ -238,14 +238,18 @@ func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
 	}
 	if ask && a.GOOS == "darwin" && a.canInstallPrograms() {
 		if yes, err := a.confirmAsked("LibreOffice for the agents needs "+andList(pkgs)+" beside it, which makes pictures of the pages. Install it now?", a.brewHow(pkgs)); err == nil && yes {
-			a.brewInstall(pkgs)
+			a.brewInstall(ctx, pkgs)
 			if pkgs = need(); len(pkgs) == 0 {
 				fmt.Fprintln(w, "✓ kingo-pod installed it. The agents can make pictures of documents and slides now.")
 				return
 			}
 		}
 	}
-	fmt.Fprintln(w, "! "+libreoffice.Lacks(a.GOOS, pkgs))
+	if a.GOOS == "darwin" {
+		fmt.Fprintln(w, "! LibreOffice for the agents needs a program that this Mac lacks. Install it once: "+a.brewLine(pkgs))
+		return
+	}
+	fmt.Fprintln(w, "! LibreOffice for the agents needs a few packages of your Linux beside it. Install them once: "+browser.InstallLine(pkgs))
 }
 
 func (a *App) loadProjects() (*project.List, error) { return project.Load(a.Places.ProjectsFile()) }
@@ -306,11 +310,15 @@ func (a *App) writeUsed(ids []string) {
 
 // folderEnv is what the folder rules look at; l are the projects.
 func (a *App) folderEnv(l *project.List) folder.Env {
+	beside := func(dir string) string { return filepath.Join(filepath.Dir(dir), "kingo") }
 	return folder.Env{
 		Home: a.Places.Home, Cwd: a.cwd(), Path: filepath.SplitList(a.Getenv("PATH")), AgentsWrite: a.agentsWrite(l),
 		Private: []string{
 			a.Places.Config, a.Places.Share, a.Places.State, a.Places.Cache,
 			filepath.Join(a.Places.Home, ".config", "nono"), filepath.Join(a.Places.Home, ".local", "state", "nono"),
+			// kingo 1.x's: its keys, its programs, its agents' settings
+			beside(a.Places.Config), beside(a.Places.Share), beside(a.Places.State), beside(a.Places.Cache),
+			filepath.Join(a.Places.Home, ".kingo-claude"), filepath.Join(a.Places.Home, ".kingo-claude-login"),
 		},
 	}
 }

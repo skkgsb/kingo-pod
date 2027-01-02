@@ -338,6 +338,18 @@ const halfAfter = time.Hour
 // folder that is being filled (its name starts with a dot) stays, unless it
 // was left behind more than an hour ago.
 func Prune(parent, keep string) {
+	prune(parent, keep, func(newer int, _ os.FileInfo) bool { return newer > 0 })
+}
+
+// PruneUnused is Prune for small folders of which several are in use side by
+// side: who takes one renews its date (os.Chtimes), and one goes when nobody
+// took it for age.
+func PruneUnused(parent, keep string, age time.Duration) {
+	prune(parent, keep, func(_ int, fi os.FileInfo) bool { return time.Since(fi.ModTime()) > age })
+}
+
+// prune asks goes for each folder but keep, with the number of newer ones.
+func prune(parent, keep string, goes func(newer int, fi os.FileInfo) bool) {
 	entries, err := os.ReadDir(parent)
 	if err != nil {
 		return
@@ -358,7 +370,7 @@ func Prune(parent, keep string) {
 	}
 	slices.SortFunc(others, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
 	for i, fi := range others {
-		if i > 0 {
+		if goes(i, fi) {
 			os.RemoveAll(filepath.Join(parent, fi.Name()))
 		}
 	}

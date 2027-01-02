@@ -2,7 +2,6 @@ package libreoffice
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -30,15 +29,6 @@ func TestMissing(t *testing.T) {
 		if got := missing(c.goos, c.installed, c.onPath); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
-	}
-}
-
-func TestLacks(t *testing.T) {
-	if got := Lacks("linux", []string{"poppler-utils", "gcc"}); !strings.HasSuffix(got, "Install them once: sudo apt-get install -y poppler-utils gcc") {
-		t.Errorf("linux: %q", got)
-	}
-	if got := Lacks("darwin", []string{"poppler"}); !strings.Contains(got, "Install it once: brew install poppler") {
-		t.Errorf("mac: %q", got)
 	}
 }
 

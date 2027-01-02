@@ -207,16 +207,30 @@ func TestFull(t *testing.T) {
 // that the sandbox closes in any case, nor a folder that holds one.
 func TestGiven(t *testing.T) {
 	f := newFixture(t)
-	for _, d := range []string{".local/share/s6-tools", ".ssh/old", ".aws", ".mozilla/firefox", ".config/gh", "dotfiles/config/gh", "secrets"} {
+	for _, d := range []string{".local/share/video-tools", ".ssh/old", ".aws", ".mozilla/firefox", ".config/gh", "dotfiles/config/gh", "secrets"} {
 		if err := os.MkdirAll(filepath.Join(f.home, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// a dotfiles setup: a file that nono closes is a link too
+	for _, d := range []string{"shell/rc", "Dropbox/conf", ".local/share/containers/podman/machine"} {
+		if err := os.MkdirAll(filepath.Join(f.home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(f.home, "shell", "rc", "bashrc"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(filepath.Join(f.home, "shell", "rc", "bashrc"), filepath.Join(f.home, ".bashrc"))
+	os.Symlink(filepath.Join(f.home, "Dropbox", "conf"), filepath.Join(f.home, ".conf"))
+	if res, err := CheckGiven("~/.conf", f.env); err != nil || !strings.Contains(res.Warning, "is a hidden folder") || !strings.Contains(res.Warning, "is in a cloud folder") {
+		t.Errorf("hidden, and in the cloud: %+v %v", res, err)
 	}
 	// ~/.gnupg lies elsewhere
 	if err := os.Symlink(filepath.Join(f.home, "secrets"), filepath.Join(f.home, ".gnupg")); err != nil {
 		t.Fatal(err)
 	}
-	for want, warns := range map[string]bool{"~/.local/share/s6-tools": true, "~/.config/gh": true, "~/dotfiles/config/gh": true, "~/dotfiles": true, "~/projects/thesis": false} {
+	for want, warns := range map[string]bool{"~/.local/share/video-tools": true, "~/.config/gh": true, "~/dotfiles/config/gh": true, "~/dotfiles": true, "~/projects/thesis": false} {
 		res, err := CheckGiven(want, f.env)
 		if err != nil || strings.Contains(res.Warning, "is a hidden folder, or lies in one") != warns {
 			t.Errorf("%s: %+v %v", want, res, err)
@@ -226,10 +240,12 @@ func TestGiven(t *testing.T) {
 		}
 	}
 	for want, why := range map[string]string{
-		"~/.ssh":              "~/.ssh holds keys, passwords or logins",
-		"~/.ssh/old":          "~/.ssh holds keys, passwords or logins",
-		"~/.aws":              "~/.aws holds keys",
-		"~/.mozilla":          "~/.mozilla/firefox holds keys",
+		"~/.ssh":     "~/.ssh holds keys, passwords or logins",
+		"~/.ssh/old": "~/.ssh holds keys, passwords or logins",
+		"~/.aws":     "~/.aws holds keys",
+		"~/.mozilla": "holds ~/.mozilla/firefox, which the sandbox keeps closed",
+		"~/shell":    "holds ~/.bashrc, which the sandbox keeps closed",
+		"~/.local/share/containers/podman/machine": "~/.local/share/containers holds keys",
 		"~/secrets":           "~/.gnupg holds keys",
 		"~/.config":           "kingo-pod or another program keeps its keys",
 		"~/.config/kingo-pod": "kingo-pod or another program keeps its keys",

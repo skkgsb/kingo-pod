@@ -181,6 +181,24 @@ func TestPrune(t *testing.T) {
 	}
 }
 
+func TestPruneUnused(t *testing.T) {
+	parent := t.TempDir()
+	for name, days := range map[string]int{"now": 0, "week": 7, "other": 29, "old": 31} {
+		os.Mkdir(filepath.Join(parent, name), 0o755)
+		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		os.Chtimes(filepath.Join(parent, name), at, at)
+	}
+	PruneUnused(parent, "now", 30*24*time.Hour)
+	var names []string
+	entries, _ := os.ReadDir(parent)
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := []string{"now", "other", "week"}; !slices.Equal(names, want) {
+		t.Errorf("left %v, want %v", names, want)
+	}
+}
+
 func TestWriteStopped(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "abp.kp")

@@ -656,9 +656,10 @@ download of 170 MB from Homebrew's makers, whose installer asks for the Mac's
 password once.
 
 **Know who cannot install the programs:** a student without the rights of an
-administrator, and on a Mac without Homebrew one with an Intel chip or a macOS
-older than 15, for which Homebrew has no installer any more. Say in your
-course what these students can do instead.
+administrator, and on a Mac without Homebrew one with an Intel chip, which
+Homebrew no longer takes. With a macOS older than 15, kingo-pod asks the
+student to update macOS first. Say in your course what these students can do
+instead.
 
 **You need no line for** uv, pnpm, Node.js, `psql` and LibreOffice's
 `soffice`, which kingo-pod brings itself, nor for Python packages, which go
