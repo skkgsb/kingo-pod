@@ -2,11 +2,12 @@
 /access/access.json, and this container can only read it:
 
     {"tokens": {"<sha256 of a project's token>": {"<the folder's name for its agent>": "<id>", …}},
-     "from": ["192.0.2.0/24", …]}
+     "outside": {"address": "search.example.org", "from": ["192.0.2.0/24", …]}}
 
 The documents of a folder are in /folders/<id>, and its index in /data.
-"from" are the networks whose computers may ask through the web server:
-every computer without it, and none with an empty list."""
+"outside" is for other computers, which ask through kp's web server: they
+get an answer at this address alone, and only those of the networks "from",
+if there are any. Without "outside", no other computer gets in."""
 
 import hashlib
 import json
@@ -23,7 +24,7 @@ class Access:
     def __init__(self, file=FILE):
         self.file, self.mark = file, None  # None: the list was never read
         self.tokens, self.folders = {}, set()
-        self.networks = None  # every computer may ask
+        self.address, self.networks = None, None  # no other computer gets in
 
     def load(self):
         """Reads the list again when it changed. A list that cannot be read
@@ -35,18 +36,21 @@ class Access:
                 return
             listed = json.loads(self.file.read_text(encoding="utf-8"))
             tokens = {token: {nfc(name): id for name, id in folders.items() if re.fullmatch(r"[a-z0-9]{1,40}", id)} for token, folders in listed["tokens"].items()}
-            networks = [ip_network(n) for n in listed["from"]] if "from" in listed else None
+            address, networks = None, None
+            if "outside" in listed:
+                address = listed["outside"]["address"].lower()
+                networks = [ip_network(n) for n in listed["outside"].get("from", ["0.0.0.0/0", "::/0"])]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return
-        self.mark, self.tokens, self.networks = mark, tokens, networks
+        self.mark, self.tokens, self.address, self.networks = mark, tokens, address, networks
         self.folders = {id for folders in tokens.values() for id in folders.values()}
 
-    def lets_in(self, computer):
-        """Whether the computer with this address may ask at all. None: a
-        program of this computer, which asks without the web server."""
+    def lets_in(self, computer, address):
+        """Whether another computer may ask at all: computer is its IP
+        address, and address the name at which it asked."""
         self.load()
-        if computer is None or self.networks is None:
-            return True
+        if self.address is None or address != self.address:
+            return False
         try:
             ip = ip_address(computer)
         except ValueError:
