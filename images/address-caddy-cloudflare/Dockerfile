@@ -1,5 +1,5 @@
-# The address of a document search that other people use too (kp share
-# address): Caddy, a web server, which answers by https under a name such as
+# The address of a computer that searches documents for other people (kp search
+# serve on): Caddy, a web server, which answers by https under a name such as
 # search.example.org and passes the requests on to the search. Caddy gets the
 # certificate for the name itself, from Let's Encrypt, which looks for its
 # sign in the domain's DNS: a computer that the internet cannot reach gets
@@ -16,5 +16,5 @@ RUN xcaddy build --with github.com/caddy-dns/cloudflare@v0.2.4 --output /caddy
 RUN /caddy list-modules | grep -x dns.providers.cloudflare
 
 FROM docker.io/library/caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
-LABEL org.opencontainers.image.description="The address of a document search that kingo-pod shares: Caddy 2.11.9 with the module for Cloudflare's DNS, which gets the certificate for it."
+LABEL org.opencontainers.image.description="The address of a computer that searches documents for a team with kingo-pod: Caddy 2.11.9 with the module for Cloudflare's DNS, which gets the certificate for it."
 COPY --from=builder /caddy /usr/bin/caddy
