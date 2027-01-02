@@ -211,8 +211,9 @@ async def read_tool(file: str, ctx: Context, pages: str = "") -> str:
 
 class Door:
     """Lets in nobody without a token of the list, but to /health, and of the
-    other computers only those that the list lets in. What comes over the line
-    is theirs: such a request has no client."""
+    other computers only those that the list lets in, with a search key that
+    counts there. What comes over the line is theirs: such a request has no
+    client."""
 
     def __init__(self, app):
         self.app = app
@@ -221,10 +222,11 @@ class Door:
         answer = self.app
         if scope["type"] == "http":
             request = Request(scope)
-            if request.client is None and not access.lets_in(request.headers.get(ASKS), request.url.hostname):
+            outside = request.client is None
+            if outside and not access.lets_in(request.headers.get(ASKS), request.url.hostname):
                 answer = JSONResponse({"error": "no computer of that network may ask here, or not at that address"}, 403)
-            elif scope["path"] != "/health" and access.of(token(request.headers)) is None:
-                answer = JSONResponse({"error": "a token is missing, or nobody has it"}, 401, {"WWW-Authenticate": "Bearer"})
+            elif scope["path"] != "/health" and access.of(token(request.headers), outside) is None:
+                answer = JSONResponse({"error": "a token is missing, or it opens nothing here"}, 401, {"WWW-Authenticate": "Bearer"})
         await answer(scope, receive, send)
 
 
