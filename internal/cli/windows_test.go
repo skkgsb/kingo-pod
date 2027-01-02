@@ -79,12 +79,16 @@ func TestWinDir(t *testing.T) {
 	}
 }
 
-// Under WSL, the Explorer shows folders and pages by its full path, so that
-// it starts with appendWindowsPath off too.
+// Under WSL, the Explorer shows folders, and rundll32 opens pages, as the
+// Explorer does not take Jupyter's address with ?token=…; both by their full
+// path, so that they start with appendWindowsPath off too.
 func TestExplorer(t *testing.T) {
 	win := t.TempDir()
 	said := filepath.Join(t.TempDir(), "said")
-	os.WriteFile(filepath.Join(win, "explorer.exe"), []byte("#!/bin/sh\necho \"$(pwd -P) $*\" >> '"+said+"'\n"), 0o755)
+	os.Mkdir(filepath.Join(win, "System32"), 0o755)
+	for _, prog := range []string{winExplorer, winRundll} {
+		os.WriteFile(filepath.Join(win, prog), []byte("#!/bin/sh\necho \"$(basename \"$0\") $(pwd -P) $*\" >> '"+said+"'\n"), 0o755)
+	}
 	l := newLaptop(t)
 	l.wsl = true
 	a, _ := l.app()
@@ -93,7 +97,7 @@ func TestExplorer(t *testing.T) {
 	if err := a.openFolder(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.openURL("http://localhost:7706/"); err != nil {
+	if err := a.openURL("http://localhost:7706/lab?token=abc"); err != nil {
 		t.Fatal(err)
 	}
 	var got string
@@ -103,7 +107,8 @@ func TestExplorer(t *testing.T) {
 			break
 		}
 	}
-	if real, _ := filepath.EvalSymlinks(dir); !strings.Contains(got, real+" .\n") || !strings.Contains(got, " http://localhost:7706/\n") {
-		t.Errorf("the Explorer was told %q", got)
+	if real, _ := filepath.EvalSymlinks(dir); !strings.Contains(got, "explorer.exe "+real+" .\n") ||
+		!strings.Contains(got, "rundll32.exe ") || !strings.Contains(got, " url.dll,FileProtocolHandler http://localhost:7706/lab?token=abc\n") {
+		t.Errorf("Windows was told %q", got)
 	}
 }

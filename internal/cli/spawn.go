@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -58,7 +59,7 @@ func spawn(dir, path string, argv, env []string) (int, error) {
 // the file manager under Linux.
 func (a *App) openFolder(dir string) error {
 	if a.WSL { // Windows' explorer knows no Linux path
-		cmd := exec.Command(a.explorer(), ".")
+		cmd := exec.Command(a.windowsOr(winExplorer), ".")
 		cmd.Dir = dir
 		return detach(cmd)
 	}
@@ -66,19 +67,23 @@ func (a *App) openFolder(dir string) error {
 }
 
 // openURL shows a page in the student's browser: under WSL, Windows'.
+// There rundll32 hands the address to Windows as a click on a link does.
+// The Explorer does not take every address: with Jupyter's ?token=… it
+// showed the Documents folder in place of the page (first test under
+// Windows, 1 Jan 2027).
 func (a *App) openURL(url string) error {
 	if a.WSL {
-		return detach(exec.Command(a.explorer(), url))
+		return detach(exec.Command(a.windowsOr(winRundll), "url.dll,FileProtocolHandler", url))
 	}
 	return a.open(url)
 }
 
-// explorer is Windows' Explorer, by its full path when Windows is found,
-// else by its name on the PATH.
-func (a *App) explorer() string {
+// windowsOr is Windows' program prog by its full path when Windows is
+// found, else by its name on the PATH.
+func (a *App) windowsOr(prog string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return cmp.Or(a.winProgram(ctx, winExplorer), "explorer.exe")
+	return cmp.Or(a.winProgram(ctx, prog), filepath.Base(prog))
 }
 
 // open hands target to the system's opener, as a double-click would.

@@ -216,7 +216,13 @@ func Profile(s Spec) map[string]any {
 			keyCapture: map[string]any{"command": s.KeyCommand, "timeout_secs": 5, "cache_ttl_secs": cmp.Or(s.KeyCache, 900)},
 		}
 	case Login:
-		p["network"] = map[string]any{"block": false}
+		// "*": with an oauth_capture provider, nono 0.83 puts the provider's
+		// hosts on a list of hosts that was empty, and empty means every
+		// host. Without "*" the agent with a login reaches Anthropic only,
+		// and uv, pnpm and git get 403 from nono's proxy (uv: "tunnel
+		// error: unsuccessful"; nono issue 2446, found by the first test
+		// under Windows on 1 Jan 2027). nono 0.84 has narrow_network for it.
+		p["network"] = map[string]any{"block": false, "allow_domain": []string{"*"}}
 		var fields []any
 		var nonces []string
 		for _, f := range ClaudeFields {

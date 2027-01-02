@@ -14,7 +14,7 @@ import (
 // Windows' programs under WSL: kingo-pod runs in Ubuntu, and asks Windows
 // where its Downloads folder is (part 7m, downloads.go) and whether
 // BitLocker encrypts the drive with Ubuntu's disk (part 7p, disk.go); the
-// Explorer shows folders and pages (spawn.go).
+// Explorer shows folders, and rundll32 opens pages in the browser (spawn.go).
 
 // Windows' programs, as paths below C:\Windows. kingo-pod starts them by
 // their full path: WSL puts Windows' folders on the PATH only with
@@ -23,6 +23,7 @@ const (
 	winCmd        = "System32/cmd.exe"
 	winPowerShell = "System32/WindowsPowerShell/v1.0/powershell.exe"
 	winExplorer   = "explorer.exe"
+	winRundll     = "System32/rundll32.exe"
 )
 
 // mntWindows is C:\Windows where WSL mounts it, unless /etc/wsl.conf

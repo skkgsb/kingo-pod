@@ -54,6 +54,10 @@ func TestProfileLoginAndOpenCode(t *testing.T) {
 	if _, ok := login["credential_providers"]; !ok || login["network"].(map[string]any)["block"] != false {
 		t.Errorf("login profile %v", login)
 	}
+	// without "*", nono lets the agent with a login reach Anthropic only
+	if open := login["network"].(map[string]any)["allow_domain"]; fmt.Sprint(open) != "[*]" {
+		t.Errorf("the login's network is open to %v, not to every host", open)
+	}
 	data, _ := json.Marshal(login)
 	for _, want := range []string{
 		`"store":"cmd://kingo_login"`,
@@ -133,7 +137,7 @@ func TestProfileWithApps(t *testing.T) {
 			if len(routes) != 1 || routes["anthropic"] == nil || strings.Join(toStrings(net["credentials"].([]any)), " ") != "anthropic" {
 				t.Errorf("way %d: %v", way, net)
 			}
-		} else if capture, _ := p["credential_capture"].(map[string]any); len(net) != 1 || net["block"] != false || len(capture) != 1 || capture["kingo_login"] == nil {
+		} else if capture, _ := p["credential_capture"].(map[string]any); len(net) != 2 || net["block"] != false || net["allow_domain"] == nil || len(capture) != 1 || capture["kingo_login"] == nil {
 			t.Errorf("way %d: %v, %v", way, net, capture) // no key, only kp's store of the login
 		}
 		if _, ok := net["no_proxy"]; ok {

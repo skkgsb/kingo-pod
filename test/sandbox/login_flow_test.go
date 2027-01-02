@@ -166,6 +166,32 @@ func (w *world) anthropic(projects ...string) *anthropic {
 	return a
 }
 
+// narrowed is the profile without network.allow_domain, in a file beside it.
+func (w *world) narrowed(profile string) string {
+	w.t.Helper()
+	data, err := os.ReadFile(profile)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(data, &p); err != nil {
+		w.t.Fatal(err)
+	}
+	network, _ := p["network"].(map[string]any)
+	if network["allow_domain"] == nil {
+		w.t.Fatalf("the login's profile has no allow_domain: %v", network)
+	}
+	delete(network, "allow_domain")
+	if data, err = json.Marshal(p); err != nil {
+		w.t.Fatal(err)
+	}
+	file := strings.TrimSuffix(profile, ".json") + "-narrowed.json"
+	if err := os.WriteFile(file, data, 0o644); err != nil {
+		w.t.Fatal(err)
+	}
+	return file
+}
+
 func TestClaudeLoginInNono(t *testing.T) {
 	w := newWorld(t)
 	second := filepath.Join(w.home, "projects", "second")
@@ -259,6 +285,20 @@ func TestClaudeLoginInNono(t *testing.T) {
 	}
 	if token, err := login.Resolve(w.places.ClaudeLogin(), got.Access); token != realAccess(1) || err != nil {
 		t.Fatalf("kp resolves the new stand-in to %q, %v", token, err)
+	}
+
+	// 3b. The agent with a login reaches the rest of the internet too, for
+	// uv, pnpm and git. Without the profile's allow_domain, nono lets it
+	// reach Anthropic's hosts only (nono issue 2446); if that changes, the
+	// line in internal/sandbox/profile.go can go.
+	for _, c := range []struct {
+		profile string
+		open    bool
+	}{{profile, true}, {w.narrowed(profile), false}} {
+		out, _ := w.nonoRun(c.profile, "curl", "-sS", "-o", "/dev/null", "-w", "HTTP %{http_code}\n", "https://pypi.org/simple/six/")
+		if strings.Contains(out, "HTTP 200") != c.open {
+			t.Errorf("PyPI with %s: open should be %v", filepath.Base(c.profile), c.open)
+		}
 	}
 
 	// 4. Two sessions at once. second has no login now and gets
