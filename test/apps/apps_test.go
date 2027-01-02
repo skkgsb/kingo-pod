@@ -753,12 +753,12 @@ func dumpDiff(t *testing.T, a, b backup.About, part string) string {
 		var which []string
 		for i := range min(len(fa), len(fb)) {
 			if fa[i] != fb[i] && i < len(cols[r.table]) {
-				from := 0
-				for from < min(len(fa[i]), len(fb[i])) && fa[i][from] == fb[i][from] {
+				was, is, from := []rune(fa[i]), []rune(fb[i]), 0
+				for from < min(len(was), len(is)) && was[from] == is[from] {
 					from++
 				}
 				from = max(0, from-20)
-				which = append(which, fmt.Sprintf("%s, from character %d: %.60q → %.60q", cols[r.table][i], from, fa[i][from:], fb[i][from:]))
+				which = append(which, fmt.Sprintf("%s, from character %d: %.60q → %.60q", cols[r.table][i], from, string(was[from:]), string(is[from:])))
 			}
 		}
 		diff = append(diff, fmt.Sprintf("~ %s %q: %s", r.table, r.key[:min(len(r.key), 40)], strings.Join(which, ", ")))
