@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 
 IMAGE, CHAIR, COURSE = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 NAME, PORT = "document-search-test", int(os.environ.get("PORT", 3391))
+SERVES = sys.platform == "linux"  # where other computers can ask too (kp search serve)
 bad = []
 
 
@@ -52,6 +54,30 @@ def post(token, method, params=None):
         return 0, {"error": str(e)}
 
 
+def folders(token):
+    """What kp on another computer asks first: what its key opens."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/folders", headers={"Authorization": f"Bearer {token}"}), timeout=20) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def outside(computer, at="search.example.org", token="chair"):
+    """The status that another computer gets, whose request kp's web server
+    passes on over the line."""
+    c = http.client.HTTPConnection(at, timeout=20)
+    c.sock = socket.socket(socket.AF_UNIX)
+    try:
+        c.sock.connect(str(line / "search.sock"))
+        c.request("GET", "/folders", headers={"Authorization": f"Bearer {token}-token", "Kingo-Pod-Client": computer})
+        return c.getresponse().status
+    except (OSError, http.client.HTTPException):  # it is starting
+        return 0
+    finally:
+        c.close()
+
+
 def call(token, tool, **arguments):
     status, answer = post(token, "tools/call", {"name": tool, "arguments": arguments})
     if status != 200 or "result" not in answer:
@@ -79,23 +105,33 @@ def idle():
 
 
 tmp = Path(tempfile.mkdtemp(prefix="document-search-", dir=os.environ.get("TMP_IN")))
-access, chair, course = tmp / "access", tmp / "chair", tmp / "course"
+access, line, chair, course = tmp / "access", tmp / "line", tmp / "chair", tmp / "course"
 access.mkdir()
+line.mkdir()
 shutil.copytree(CHAIR, chair)
 course.mkdir()
 shutil.copy(COURSE / "Course.pptx", course)
 
 
-def allow(**tokens):
-    tokens = {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}
-    (access / "new").write_text(json.dumps({"tokens": tokens}))
+def sum_of(token):
+    return hashlib.sha256(f"{token}-token".encode()).hexdigest()
+
+
+def allow(others=None, **tokens):
+    """others: the address for other computers, and their networks. The token
+    of the chair counts there."""
+    listed = {"tokens": {sum_of(t): folders for t, folders in tokens.items()}}
+    if others:
+        listed["outside"] = {**others, "keys": [sum_of("chair")]}
+    (access / "new").write_text(json.dumps(listed))
     os.replace(access / "new", access / "access.json")
 
 
 def start():
     podman("run", "-d", "--name", NAME, "--network", NAME, "-p", f"127.0.0.1:{PORT}:8080", "--memory", "4g", "--memory-swap", "4g",
         "--cap-drop", "all", "--security-opt", "no-new-privileges", "--read-only", "--stop-timeout", "10",
-        "-v", f"{NAME}:/data", "-v", f"{access}:/access:ro", "-v", f"{chair}:/folders/c1:ro", "-v", f"{course}:/folders/c2:ro", IMAGE)
+        "-v", f"{NAME}:/data", "-v", f"{access}:/access:ro", "-v", f"{chair}:/folders/c1:ro", "-v", f"{course}:/folders/c2:ro",
+        *(("-v", f"{line}:/line") if SERVES else ()), IMAGE)
 
     def healthy():
         try:
@@ -178,6 +214,9 @@ try:
     ok("nor when it asks for it", call("chair-token", "search", query="excursion", folder="Course") == "There is no folder 'Course'. The folders are: Chair")
     ok("nor when it reads", "no document" in call("chair-token", "read", file="Course.pptx") and "no document" in call("chair-token", "read", file="../c2/Course.pptx"))
     ok("both for who has both", "Course.pptx" in call("both-token", "search", query="excursion Incheon harbour"))
+    both = folders("both-token")
+    ok("a key tells what it opens", [(f["name"], f["looked"], f["closed"], f["read"] > 0, f["waiting"]) for f in both["folders"]] == [("Chair", True, False, True, 0), ("Course", True, False, True, 0)], both)
+    ok("and the wrong one nothing", folders("wrong") == 401)
 
     # ---- no way out, nothing to write
     out = podman("exec", NAME, "python", "-c", "import socket\nfor a in ('1.1.1.1', 'huggingface.co'):\n  try: socket.create_connection((a, 443), 5); print('OUT', a)\n  except OSError as e: print('no way', a)")
@@ -195,9 +234,15 @@ async def main():
     async with Client(streamable_http_client("http://127.0.0.1:8080/mcp", http_client=http)) as c:
         print([t.name for t in (await c.list_tools()).tools])
         print((await c.call_tool("search", {"query": "night in Busan"})).content[0].text)
+    http = httpx2.AsyncClient(headers={"Authorization": "Bearer both-token"}, timeout=60)
+    async with Client(streamable_http_client("http://127.0.0.1:8080/mcp?folder=Course&folder=%EC%95%88%EB%82%B4", http_client=http)) as c:
+        print("ONLY", (await c.call_tool("search", {"query": "night in Busan", "folder": "Chair"})).content[0].text)
+        print((await c.call_tool("search", {"query": "excursion harbour"})).content[0].text)
 asyncio.run(main())"""
     out = podman("exec", NAME, "python", "-c", code, check=False)
-    ok("the official client", "['search', 'read']" in out.stdout and "Travel rules 2026.pdf, page 2" in out.stdout, out.stdout[-800:] + out.stderr[-1500:])
+    every, _, only = out.stdout.partition("ONLY ")
+    ok("the official client", "['search', 'read']" in every and "Travel rules 2026.pdf, page 2" in every, out.stdout[-800:] + out.stderr[-1500:])
+    ok("only the folders that its address names", only.startswith("There is no folder 'Chair'. The folders are: Course\n") and "Course.pptx, slide 3" in only and "Chair /" not in only, only[:1500])
 
     # ---- new, changed, gone, a link to the other folder
     (chair / "Coffee.md").write_text("The coffee machine on the third floor takes only coins.")
@@ -220,7 +265,23 @@ asyncio.run(main())"""
     ok("its documents stay in the index", "rules/Travel rules 2026.pdf, page 2" in call("chair-token", "search", query="a night in Busan"))
     wait("  and it is open again", lambda: "is missing" not in call("chair-token", "search", query="anything"), 40)
 
-    # ---- a folder taken away from a project (a Mac hands the list on after a second)
+    # ---- other computers, over the line of kp's web server
+    if SERVES:
+        every = {"chair": {"Chair": "c1"}, "course": {"Course": "c2"}, "both": {"Chair": "c1", "Course": "c2"}}
+        ok("no other computer gets in", outside("192.0.2.7") == outside("127.0.0.1") == 403)
+        allow({"address": "search.example.org", "from": ["192.0.2.0/24"]}, **every)
+        wait("those of the networks do", lambda: [outside(c) for c in ("127.0.0.1", "192.0.2.7", "198.51.100.7")] == [200, 200, 403], 5)
+        ok("  at the address", outside("192.0.2.7", at="old.example.org") == 403)
+        ok("  with a search key that counts there", outside("192.0.2.7", token="course") == 401 and post("course-token", "tools/list")[0] == 200)
+        allow({"address": "search.example.org"}, **every)
+        wait("  or every one", lambda: outside("198.51.100.7") == 200, 5)
+        podman("kill", NAME)
+        podman("start", NAME)
+        wait("  after a hard stop too", lambda: post("chair-token", "tools/list")[0] == 200 and outside("192.0.2.7") == 200, 60)
+        allow(**every)
+        wait("  and none again", lambda: outside("192.0.2.7") == 403, 5)
+
+    # ---- a folder taken away from a project
     allow(chair={"Chair": "c1"}, both={"Chair": "c1"})
     wait("a folder taken away is gone", lambda: "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401, 5)
     allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})

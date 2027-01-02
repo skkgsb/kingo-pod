@@ -1,11 +1,19 @@
 """The server for the agents: MCP over HTTP at /mcp, with the token of the
-project, and /health for kp. Two tools, search and read; both only read, and
-only in the folders that the token opens."""
+project or the search key of a person. Two tools, search and read; both only
+read, and only in the folders that the token opens. Its address may name some
+of them (/mcp?folder=Chair&folder=Course): then only in those. For kp there
+are /health and, for a kp on another computer, /folders.
+
+The programs of this computer ask at the port. Other computers ask through
+kp's web server, which has a line of its own (LINE): no other program can
+take its place, as it could take the port while this container is away."""
 
 import re
 import signal
+import socket
 import sqlite3
 import sys
+from pathlib import Path
 
 import anyio.to_thread
 import uvicorn
@@ -18,12 +26,14 @@ from starlette.responses import JSONResponse
 from .access import Access
 from .embedder import Embedder
 from .find import search
-from .status import summary
+from .status import NOTHING, summary
 from .store import broken
 from .text import nfc
 from .worker import Worker
 
 PORT = 8080
+LINE = Path("/line/search.sock")  # the web server's way in, where kp mounts its folder
+ASKS = "kingo-pod-client"  # the header with the IP address of the computer that asks: the web server sets it, whatever that computer sent
 MOST = 50  # hits at a time
 WHOLE = 20  # of them come with their passage: 12,000 tokens, and Claude Code puts more than 25,000 into a file
 LONG = 24000  # characters that read gives at a time
@@ -45,13 +55,32 @@ def token(headers):
 
 def places(ctx, folder):
     """The folders to search, [(name, Store)], and what to say when there are
-    none. A folder of somebody else is one that does not exist."""
-    mine = [(name, worker.stores[id]) for name, id in (access.of(token(ctx.headers)) or {}).items() if id in worker.stores]
+    none. A folder of somebody else is one that does not exist, and so is one
+    that the address leaves out."""
+    request = ctx.request_context.request
+    only = {nfc(name) for name in request.query_params.getlist("folder")}
+    opened = access.of(token(request.headers)) or {}
+    mine = [(name, worker.stores[id]) for name, id in opened.items() if id in worker.stores and (not only or name in only)]
     chosen = [(name, store) for name, store in mine if folder in ("", name)]
     if chosen:
         return chosen, ""
     names = ", ".join(name for name, _ in mine)
-    return [], f"There is no folder {folder!r}. The folders are: {names}" if names else "This project has no folder with documents to search. The user chooses them with: kp projects"
+    return [], f"There is no folder {folder!r}. The folders are: {names}" if names else "There is no folder with documents to search now. The user sees why, and chooses them, with: kp search"
+
+
+def opened_by(key):
+    """The folders that a token opens, and how far each one is read."""
+    out = []
+    for name, id in (access.of(key) or {}).items():
+        s = NOTHING  # not looked at yet, or damaged and soon made anew
+        if store := worker.stores.get(id):
+            try:
+                with store.reader() as db:
+                    s = summary(db)
+            except sqlite3.DatabaseError:
+                pass
+        out.append({"name": name, "looked": s["looked"], "closed": "" in s["closed"], "read": s["read"], "waiting": s["waiting"]})
+    return out
 
 
 def where(folder, file, unit, number, of=0):
@@ -180,17 +209,25 @@ async def read_tool(file: str, ctx: Context, pages: str = "") -> str:
     return problem or await anyio.to_thread.run_sync(careful, show, chosen, nfc(file), pages)
 
 
-class Token:
-    """Lets nobody to /mcp without a token of the list."""
+class Door:
+    """Lets in nobody without a token of the list, but to /health, and of the
+    other computers only those that the list lets in, with a search key that
+    counts there. What comes over the line is theirs: such a request has no
+    client."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["path"] != "/health" and access.of(token(Request(scope).headers)) is None:
-            answer = JSONResponse({"error": "a token is missing, or nobody has it"}, 401, {"WWW-Authenticate": "Bearer"})
-            return await answer(scope, receive, send)
-        await self.app(scope, receive, send)
+        answer = self.app
+        if scope["type"] == "http":
+            request = Request(scope)
+            outside = request.client is None
+            if outside and not access.lets_in(request.headers.get(ASKS), request.url.hostname):
+                answer = JSONResponse({"error": "no computer of that network may ask here, or not at that address"}, 403)
+            elif scope["path"] != "/health" and access.of(token(request.headers), outside) is None:
+                answer = JSONResponse({"error": "a token is missing, or it opens nothing here"}, 401, {"WWW-Authenticate": "Bearer"})
+        await answer(scope, receive, send)
 
 
 @mcp.custom_route("/health", methods=["GET"])
@@ -198,13 +235,33 @@ async def health(_):
     return JSONResponse({"status": "ok"})
 
 
+@mcp.custom_route("/folders", methods=["GET"])
+async def folders(request):
+    return JSONResponse({"folders": await anyio.to_thread.run_sync(opened_by, token(request.headers))})
+
+
+def doors(port=PORT, line=LINE):
+    """Where it listens: the port, and the line where its folder is there."""
+    out = [socket.create_server(("0.0.0.0", port))]
+    if line.parent.is_dir():
+        line.unlink(missing_ok=True)  # of a container that did not end by itself
+        out.append(socket.socket(socket.AF_UNIX))
+        out[1].bind(str(line))
+    return out
+
+
+def serving(app):
+    """uvicorn with the door before app. Without proxy_headers, so that no
+    header (X-Forwarded-For) changes who the client is."""
+    return uvicorn.Server(uvicorn.Config(Door(app), log_level="warning", access_log=False, proxy_headers=False))
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     access.load()
     worker.start()
-    app = Token(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0"))
     try:
-        uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False)
+        serving(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0")).run(sockets=doors())
     finally:
         worker.done.set()  # its reader ends with the container
         embedder.stop()

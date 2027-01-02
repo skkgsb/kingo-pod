@@ -1,22 +1,29 @@
 """The search without its models: the build runs this (Dockerfile). The
 vectors are made of the words' letters, and the reader is a stand-in."""
 
+import asyncio
 import hashlib
+import http.client
 import json
 import os
 import random
 import re
+import socket
 import sqlite3
 import tempfile
+import threading
+import time
 import unicodedata
 import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 import numpy as np
 import pypdfium2
 from PIL import Image
+from starlette.requests import Request
 
 from search import find, reader, server, store, text, worker
 from search.access import Access
@@ -86,9 +93,12 @@ class Search(unittest.TestCase):
         server.access, server.embedder, server.worker = self.access, w.embedder, w
         return w
 
-    def allow(self, tokens):
-        tokens = {hashlib.sha256(t.encode()).hexdigest(): folders for t, folders in tokens.items()}
-        (self.root / "access.new").write_text(json.dumps({"tokens": tokens}))
+    def sums(self, *tokens):
+        return [hashlib.sha256(t.encode()).hexdigest() for t in tokens]
+
+    def allow(self, tokens, **more):
+        tokens = dict(zip(self.sums(*tokens), tokens.values()))
+        (self.root / "access.new").write_text(json.dumps({"tokens": tokens, **more}))
         os.replace(self.root / "access.new", self.root / "access.json")
 
     def put(self, name, content, folder="a"):
@@ -109,11 +119,31 @@ class Search(unittest.TestCase):
         self.look(looks)
         self.worker.work()
 
-    def places(self, token, folder=""):
-        return server.places(SimpleNamespace(headers={"authorization": f"Bearer {token}"}), folder)
+    def places(self, token, folder="", only=()):
+        """only: the folders that the address names, /mcp?folder=…"""
+        query = urlencode([("folder", name) for name in only]).encode()
+        request = Request({"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())], "query_string": query})
+        return server.places(SimpleNamespace(request_context=SimpleNamespace(request=request)), folder)
 
-    def ask(self, question, token="one", folder="", results=8):
-        chosen, problem = self.places(token, folder)
+    def door(self, computer, token="one", path="/mcp", at="search.example.org"):
+        """The status that another computer gets, which asks at the address at;
+        200: its request gets in. None for computer: a program here asks."""
+        headers, said = [(b"authorization", f"Bearer {token}".encode()), (b"host", at.encode())], []
+        if computer is not None:
+            headers.append((b"kingo-pod-client", computer.encode()))
+
+        async def app(*_):
+            said.append(200)
+
+        async def send(message):
+            said.append(message.get("status"))
+
+        scope = {"type": "http", "path": path, "headers": headers, "query_string": b"", "client": ("10.89.0.1", 50000) if computer is None else None}
+        asyncio.run(server.Door(app)(scope, None, send))
+        return said[0]
+
+    def ask(self, question, token="one", folder="", results=8, only=()):
+        chosen, problem = self.places(token, folder, only)
         return problem or server.careful(server.find, chosen, question, results)
 
     def read(self, file, pages="", token="both"):
@@ -171,7 +201,7 @@ class Search(unittest.TestCase):
         self.assertNotIn("open.md", self.ask("guests", "both", "Course"))
         # a folder of somebody else looks like one that does not exist
         self.assertEqual(self.ask("guests", "one", "Course"), "There is no folder 'Course'. The folders are: Chair")
-        self.assertIn("no folder with documents", self.ask("guests", "none"))
+        self.assertIn("no folder with documents to search now", self.ask("guests", "none"))
         self.assertIsNone(self.access.of("nobody"))
         self.assertIsNone(self.access.of(""))
         # taken away: at once, and the index goes when nobody uses it
@@ -183,6 +213,115 @@ class Search(unittest.TestCase):
         (self.root / "access.json").write_text("{")
         self.worker.look()
         self.assertIn("open.md", self.ask("guests"))
+
+    def test_other_computers(self):
+        """They get in at the address of the list alone, with a search key of
+        "keys" alone, and with networks on it, only theirs. A change counts for
+        the next request."""
+        at, tokens, keys = "search.example.org", {"one": {"Chair": "a"}, "project": {"Chair": "a"}}, self.sums("one", "gone")
+        here, theirs = ("127.0.0.1", "127.3.2.1", "::1"), ("192.0.2.7", "2001:db8::7")
+        others, nobody = ("192.0.3.7", "198.51.100.7", "2001:db9::7", "::ffff:198.51.100.7"), ("", "nobody", "192.0.2.7, 198.51.100.7")
+        every = here + theirs + others
+        all, nets = {"address": at, "keys": keys}, {"address": at, "from": ["192.0.2.0/24", "2001:db8::/32"], "keys": keys}
+        for outside, may in ((None, ()), (all, every), (nets, here + theirs), ({**all, "from": ["0.0.0.0/0", "::/0"]}, every), (None, ())):
+            self.allow(tokens, **({} if outside is None else {"outside": outside}))
+            for computer in every + nobody:
+                for path in ("/mcp", "/folders", "/health"):
+                    self.assertEqual(self.door(computer, path=path), 200 if computer in may else 403, (outside, computer, path))
+                    self.assertEqual(self.door(computer, path=path, at="old.example.org"), 403, (outside, computer, path))
+                for no in ("nobody", "", "gone", "project"):
+                    self.assertEqual(self.door(computer, no), 401 if computer in may else 403, (outside, computer, no))
+                self.assertEqual(self.door(computer, at="Search.Example.ORG:443"), 200 if computer in may else 403, (outside, computer))
+            self.assertEqual((self.door(None), self.door(None, "project"), self.door(None, "nobody"), self.door(None, "nobody", "/health")), (200, 200, 401, 200), outside)
+        # a search key that the list takes back counts here alone
+        self.allow(tokens, outside={**all, "keys": []})
+        self.assertEqual((self.door("192.0.2.7"), self.door(None)), (401, 200))
+        # a list that cannot be read changes nothing, and lets nobody in who was out
+        self.allow(tokens, outside={**all, "from": ["192.0.2.0/24"]})
+        self.assertEqual(self.door("198.51.100.7"), 403)
+        for broken in ({**all, "from": ["192.0.2.7/24"]}, {**all, "from": 7}, {**all, "from": None}, {"from": [], "keys": keys}, {**all, "address": None}, {"address": at}, {**all, "keys": None}, at, 7, None):
+            self.allow(tokens, outside=broken)
+            self.assertEqual((self.door("198.51.100.7"), self.door("192.0.2.7"), self.door("192.0.2.7", "project")), (403, 200, 401), broken)
+        self.access = server.access = Access(self.root / "access.json")  # from the start
+        self.assertEqual((self.door("192.0.2.7"), self.door(None)), (403, 401))
+
+    def test_the_line(self):
+        """The port is for the programs of this computer and the line for the
+        others, whatever a request says of itself."""
+        def doors():
+            opened = server.doors(0, line)
+            for s in opened:
+                self.addCleanup(s.close)
+            return opened
+
+        line = self.root / "line" / "search.sock"
+        self.assertEqual([s.family for s in doors()], [socket.AF_INET])  # no folder, no line
+        line.parent.mkdir()
+        doors()
+        port, outside = doors()  # the socket of the time before is still there
+        self.allow({"one": {"Chair": "a"}, "project": {"Chair": "a"}}, outside={"address": "search.example.org", "from": ["192.0.2.0/24"], "keys": self.sums("one")})
+
+        async def app(_, __, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        serving = server.serving(app)
+        thread = threading.Thread(target=serving.run, args=([port, outside],), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 10)
+        self.addCleanup(setattr, serving, "should_exit", True)
+        while not serving.started and thread.is_alive():
+            time.sleep(0.01)
+
+        def ask(at, headers):
+            c = http.client.HTTPConnection("search.example.org", timeout=10)
+            with closing(c):
+                c.sock = socket.socket(at.family)
+                c.sock.connect(at.getsockname())
+                c.request("GET", "/mcp", headers={"Authorization": "Bearer one", **headers})
+                return c.getresponse().status
+
+        asks, theirs = "Kingo-Pod-Client", "192.0.2.7"
+        for says, status in (({}, 403), ({asks: theirs}, 200), ({asks: "198.51.100.7"}, 403), ({asks: theirs, "Host": "old.example.org"}, 403)):
+            for more in ({}, {"X-Forwarded-For": "127.0.0.1"}, {"X-Forwarded-For": theirs, "Forwarded": f"for={theirs}", "X-Real-IP": theirs}):
+                self.assertEqual((ask(outside, says | more), ask(port, says | more)), (status, 200), (says, more))
+        project = {asks: theirs, "Authorization": "Bearer project"}
+        self.assertEqual((ask(outside, project), ask(port, project)), (401, 200))
+
+    def test_the_folders_of_an_address(self):
+        """An address that names folders leaves out the others that its key
+        opens, and never adds one."""
+        self.allow({"one": {"Chair": "a"}, "both": {"Chair": "a", "출장 안내": "b"}})
+        self.put("open.md", "The guests park in lot C")
+        self.put("trip.md", "The guests pay for the trip", "b")
+        self.settle()
+        for only, found in {(): "ab", ("Chair",): "a", ("출장 안내",): "b", (unicodedata.normalize("NFD", "출장 안내"),): "b", ("Chair", "출장 안내", "Nothing"): "ab"}.items():
+            answer = self.ask("guests", "both", only=only)
+            self.assertEqual(("open.md" in answer, "trip.md" in answer), ("a" in found, "b" in found), only)
+        self.assertEqual(self.ask("guests", "both", "Chair", only=["출장 안내"]), "There is no folder 'Chair'. The folders are: 출장 안내")
+        for only in (["출장 안내"], ["Nothing"], [""]):  # not its own, or not there
+            self.assertIn("no folder with documents to search now", self.ask("guests", "one", only=only))
+
+    def test_what_a_key_opens(self):
+        """kp on another computer shows it, with how far each folder is."""
+        self.put("open.md", "The guests park in lot C")
+        self.put("Two.pdf", ["A", "B"])
+        nothing = {"looked": False, "closed": False, "read": 0, "waiting": 0}
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing}])  # before the first look
+        self.look()
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing, "looked": True, "waiting": 2}])
+        self.settle()
+        both = server.opened_by("both")
+        self.assertEqual(both, [{"name": "Chair", **nothing, "looked": True, "read": 2}, {"name": "Course", **nothing, "looked": True}])
+        self.assertEqual((server.opened_by("none"), server.opened_by("nobody")), ([], []))
+        (self.root / "folders/b").rmdir()
+        self.look(3)
+        self.assertEqual([f["closed"] for f in server.opened_by("both")], [False, True])
+        for s in self.worker.stores.values():
+            s.close()
+        for p in (self.root / "data").glob("a.sqlite*"):
+            p.write_bytes(b"no database at all" * 100)
+        self.assertEqual(server.opened_by("one"), [{"name": "Chair", **nothing}])
 
     def test_changes(self):
         old = self.put("Prices.pdf", ["The caterer costs 500 won", "Second page"])
