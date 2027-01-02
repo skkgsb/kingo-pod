@@ -1,6 +1,7 @@
 """The search without its models: the build runs this (Dockerfile). The
 vectors are made of the words' letters, and the reader is a stand-in."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -88,9 +89,9 @@ class Search(unittest.TestCase):
         server.access, server.embedder, server.worker = self.access, w.embedder, w
         return w
 
-    def allow(self, tokens):
+    def allow(self, tokens, **more):
         tokens = {hashlib.sha256(t.encode()).hexdigest(): folders for t, folders in tokens.items()}
-        (self.root / "access.new").write_text(json.dumps({"tokens": tokens}))
+        (self.root / "access.new").write_text(json.dumps({"tokens": tokens, **more}))
         os.replace(self.root / "access.new", self.root / "access.json")
 
     def put(self, name, content, folder="a"):
@@ -116,6 +117,21 @@ class Search(unittest.TestCase):
         query = urlencode([("folder", name) for name in only]).encode()
         request = Request({"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())], "query_string": query})
         return server.places(SimpleNamespace(request_context=SimpleNamespace(request=request)), folder)
+
+    def door(self, computer, token="one", path="/mcp"):
+        """The status that the computer gets; 200: its request gets in."""
+        headers, said = [(b"authorization", f"Bearer {token}".encode())], []
+        if computer is not None:
+            headers.append((b"kingo-pod-client", computer.encode()))
+
+        async def app(*_):
+            said.append(200)
+
+        async def send(message):
+            said.append(message.get("status"))
+
+        asyncio.run(server.Door(app)({"type": "http", "path": path, "headers": headers, "query_string": b""}, None, send))
+        return said[0]
 
     def ask(self, question, token="one", folder="", results=8, only=()):
         chosen, problem = self.places(token, folder, only)
@@ -188,6 +204,28 @@ class Search(unittest.TestCase):
         (self.root / "access.json").write_text("{")
         self.worker.look()
         self.assertIn("open.md", self.ask("guests"))
+
+    def test_networks(self):
+        """Without networks on the list, every computer may ask; with some,
+        theirs, and this one. A change counts for the next request."""
+        here, theirs = (None, "127.0.0.1", "127.3.2.1", "::1"), ("192.0.2.7", "2001:db8::7")
+        others = ("192.0.3.7", "198.51.100.7", "2001:db9::7", "::ffff:198.51.100.7", "", "nobody", "192.0.2.7, 198.51.100.7")
+        tokens = {"one": {"Chair": "a"}}
+        for networks, outside in ((None, here + theirs + others), (["192.0.2.0/24", "2001:db8::/32"], here + theirs), ([], here), (["0.0.0.0/0", "::/0"], here + theirs + others[:4])):
+            self.allow(tokens, **({} if networks is None else {"from": networks}))
+            for computer in here + theirs + others:
+                for path in ("/mcp", "/folders", "/health"):
+                    self.assertEqual(self.door(computer, path=path), 200 if computer in outside else 403, (networks, computer, path))
+                self.assertEqual(self.door(computer, "nobody"), 401 if computer in outside else 403, (networks, computer))
+            self.assertEqual(self.door(None, "nobody", "/health"), 200)
+        # a list that cannot be read changes nothing, and lets nobody in who was out
+        self.allow(tokens, **{"from": ["192.0.2.0/24"]})
+        self.assertEqual(self.door("198.51.100.7"), 403)
+        for broken in (["192.0.2.7/24"], "192.0.2.0/24", 7, None):
+            self.allow(tokens, **{"from": broken})
+            self.assertEqual((self.door("198.51.100.7"), self.door("192.0.2.7")), (403, 200), broken)
+        self.access = server.access = Access(self.root / "access.json")  # from the start
+        self.assertEqual((self.door("198.51.100.7"), self.door(None)), (401, 401))
 
     def test_the_folders_of_an_address(self):
         """An address that names folders leaves out the others that its key
