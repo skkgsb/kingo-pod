@@ -45,14 +45,20 @@ type sqlSum struct {
 	noisy []string
 	// keep gets each line that counts, with its table (Counted)
 	keep  func(table, line string)
-	table string           // of the rows that come (COPY … FROM stdin;)
-	rest  []byte           // the start of a line that has not ended yet
-	in    bool             // in a table's rows (COPY … FROM stdin;)
-	skip  bool             // they do not count
-	blank []int            // the columns of these rows that do not count
-	when  map[int][]string // a row with one of these values does not count
-	none  map[int][]string // one of these values counts as NULL
+	table string // of the rows that come (COPY … FROM stdin;)
+	rest  []byte // the start of a line that has not ended yet
+	in    bool   // in a table's rows (COPY … FROM stdin;)
+	skip  bool   // they do not count
+	rules []rule // what does not count in these rows
 	rows  [][16]byte
+}
+
+// rule is for the rows whose column at, counted from 0, has the value, or
+// any: the whole row does not count (row), or the column counts as as.
+type rule struct {
+	at        int
+	value, as string
+	any, row  bool
 }
 
 func (s *sqlSum) Write(p []byte) (int, error) {
@@ -79,22 +85,16 @@ func (s *sqlSum) line(l []byte) {
 	if s.in {
 		if string(l) != `\.` {
 			if !s.skip {
-				if len(s.blank)+len(s.when)+len(s.none) > 0 {
+				if len(s.rules) > 0 {
 					fields := bytes.Split(l, []byte{'\t'})
-					for i, vs := range s.when {
-						if i < len(fields) && slices.Contains(vs, string(fields[i])) {
+					for _, r := range s.rules {
+						if r.at >= len(fields) || !r.any && string(fields[r.at]) != r.value {
+							continue
+						}
+						if r.row {
 							return
 						}
-					}
-					for i, vs := range s.none {
-						if i < len(fields) && slices.Contains(vs, string(fields[i])) {
-							fields[i] = []byte(`\N`)
-						}
-					}
-					for _, i := range s.blank {
-						if i < len(fields) {
-							fields[i] = nil
-						}
+						fields[r.at] = []byte(r.as)
 					}
 					l = bytes.Join(fields, []byte{'\t'})
 				}
@@ -110,7 +110,7 @@ func (s *sqlSum) line(l []byte) {
 		for _, r := range s.rows {
 			s.h.Write(r[:])
 		}
-		s.in, s.skip, s.blank, s.when, s.none, s.rows = false, false, nil, nil, nil, s.rows[:0]
+		s.in, s.skip, s.rules, s.rows = false, false, nil, s.rows[:0]
 	} else {
 		text := string(l)
 		switch {
@@ -145,12 +145,11 @@ func nameIn(s string) string {
 	return strings.Trim(s, `"`)
 }
 
-// columns finds the places of the columns of table that noisy names, in
-// the rows the COPY line copy brings ("COPY public.flow (name, …,
-// updated_at) FROM stdin;"), for blank, when and none: the last two with
-// one value or more per column (Metabase's setting.key, part 7b).
+// columns makes the rules for the columns of table that noisy names, with
+// their places in the rows the COPY line copy brings ("COPY public.flow
+// (name, …, updated_at) FROM stdin;"). One column may have several, each
+// for a value (Metabase's setting.key, part 7b).
 func (s *sqlSum) columns(table, copy string) {
-	s.when, s.none = map[int][]string{}, map[int][]string{}
 	start, end := strings.IndexByte(copy, '('), strings.LastIndexByte(copy, ')')
 	if start < 0 || end < start {
 		return
@@ -161,21 +160,18 @@ func (s *sqlSum) columns(table, copy string) {
 		if !ok || t != table {
 			continue
 		}
-		var into map[int][]string
-		var value string
-		if at := strings.IndexAny(col, "=~"); at >= 0 {
-			if into = s.when; col[at] == '~' {
-				into = s.none
-			}
-			col, value = col[:at], col[at+1:]
+		r := rule{any: true}
+		if sign := strings.IndexAny(col, "=~"); sign >= 0 {
+			r = rule{value: col[sign+1:], as: `\N`, row: col[sign] == '='}
+			col = col[:sign]
 		}
-		i := slices.IndexFunc(cols, func(c string) bool { return strings.Trim(c, `"`) == col })
+		r.at = slices.IndexFunc(cols, func(c string) bool { return strings.Trim(c, `"`) == col })
 		switch {
-		case i < 0:
-		case into != nil:
-			into[i] = append(into[i], value)
+		case r.at < 0:
+		case r.row: // first, while the values are those of the dump
+			s.rules = slices.Insert(s.rules, 0, r)
 		default:
-			s.blank = append(s.blank, i)
+			s.rules = append(s.rules, r)
 		}
 	}
 }

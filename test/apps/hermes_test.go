@@ -202,6 +202,13 @@ func TestHermesInPodman(t *testing.T) {
 		t.Error("Hermes can write its program")
 	}
 
+	// kp's way from OpenRouter to Anthropic: Hermes drops OpenRouter's
+	// address with the provider (hermesRoute.settings)
+	set([2]string{"model.provider", "anthropic"})
+	if got := model(); strings.Contains(got, "openrouter.ai") || !strings.HasPrefix(got, "anthropic ") {
+		t.Errorf("Anthropic with OpenRouter's address: %s", got)
+	}
+
 	// a model at an address, as a student can set it with kp hermes
 	fake := &fakeModel{reply: "kp-fake-reply-7"}
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
@@ -251,12 +258,5 @@ func TestHermesInPodman(t *testing.T) {
 	}
 	if got := model(); !strings.HasPrefix(got, "custom fake-model ") {
 		t.Errorf("the student's model after up: %s", got)
-	}
-
-	// kp's way from OpenRouter to Anthropic: Hermes drops OpenRouter's
-	// address with the provider (hermesRoute.settings)
-	set([2]string{"model.provider", "openrouter"}, [2]string{"model.base_url", "https://openrouter.ai/api/v1"}, [2]string{"model.provider", "anthropic"})
-	if got := model(); strings.Contains(got, "openrouter.ai") || !strings.HasPrefix(got, "anthropic ") {
-		t.Errorf("Anthropic with OpenRouter's address: %s", got)
 	}
 }
