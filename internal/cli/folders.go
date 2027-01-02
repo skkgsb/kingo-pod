@@ -14,7 +14,7 @@ import (
 // More folders for a project (plan of step 3, part 3g): kept with the
 // project (kingo projects, then Folders) or for one start (kc --read
 // <folder>, --write <folder>, as in kingo 1.4). The rules are those of a
-// project's folder (folder.Check; only to read: folder.CheckRead), and
+// project's folder (folder.Check; only to read: folder.CheckGiven), and
 // more: not in the project, the project not in it, and no other kingo
 // project to write in.
 
@@ -141,7 +141,7 @@ func nonoWord(w string) string {
 // moreFolder checks a folder for p: write says the agent may change it.
 // It returns the folder, full and with links resolved.
 func (a *App) moreFolder(l *project.List, p *project.Project, want string, write bool) (string, error) {
-	check := folder.CheckRead
+	check := folder.CheckGiven
 	if write {
 		check = folder.Check
 	}

@@ -322,7 +322,7 @@ func BriefingIn(root *os.Root) []string {
 // the home folder runs.
 const programsNote = "**\"Permission denied\" or \"Operation not permitted\" outside this folder comes from the sandbox.** chmod does not help there. " +
 	"The sandbox blocks most of the home folder, also programs in it, for example in `~/.local/share/<name>`. Programs of the system run, such as those in `/usr/bin`, and so do uv, pnpm, Node.js and, on a Mac, Homebrew's programs. " +
-	"When the sandbox blocks a program that the work needs, ask the student to install it for the whole laptop, in their own terminal (`sudo apt install <package>` under Ubuntu, `brew install <package>` on a Mac). " +
+	"When the sandbox blocks a program that the work needs, ask the student to install it for the whole laptop, in their own terminal (`sudo apt install <package>` under Ubuntu, `brew install <package>` on a Mac), or to start you again with `--read <folder>`, which opens that one folder to you (`kpc --read ~/.local/share/<name>`). Do not propose `--nono` for a folder: it is harder to understand and can open more. " +
 	"Look for a program only when the next step uses it, and go on with the steps that do without it."
 
 // agentsMD is the text of AGENTS.md. Claude Code puts the text of each

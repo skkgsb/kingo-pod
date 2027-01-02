@@ -32,7 +32,7 @@ type Env struct {
 // Result is a folder the agent may use.
 type Result struct {
 	Dir     string // the full path, links resolved
-	Warning string // set when the folder lies in a cloud folder
+	Warning string // set when the folder lies in a cloud folder, or is a hidden one (CheckGiven)
 }
 
 // inFileExplorer says how a student gets the files of a Windows folder into
@@ -45,13 +45,39 @@ var wide = []string{"Desktop", "Documents", "Downloads", "Pictures", "Music", "M
 
 // Check applies the rules to a folder as the student typed it, for an
 // agent that writes there: a project, or a folder to write in.
-func Check(want string, env Env) (Result, error) { return check(want, env, true) }
+func Check(want string, env Env) (Result, error) { return check(want, env, toWrite) }
 
-// CheckRead applies the rules to a folder the agent only reads (kc --read,
-// a project's folder to read): as Check, but a folder of commands or
-// ~/Library/LaunchAgents is fine there, as the agent puts nothing into it
-// (kingo 1.4, claude_folder_rules: those rules are for --in and --write).
-func CheckRead(want string, env Env) (Result, error) { return check(want, env, false) }
+// CheckRead applies the rules to a folder that is only read (the document
+// search's): as Check, but a folder of commands or ~/Library/LaunchAgents is
+// fine there, as nobody puts anything into it (kingo 1.4,
+// claude_folder_rules: those rules are for --in and --write).
+func CheckRead(want string, env Env) (Result, error) { return check(want, env, toRead) }
+
+// CheckGiven applies the rules to a folder that the student gives an agent
+// to read (kpc --read, a project's folder to read): as CheckRead, but a
+// hidden folder is fine, with a warning. kp refused it until Frank's word of
+// 2 Jan 2027: an agent that needs one then proposes kp's --nono, which is
+// harder to read and may open more. Refused stay kingo-pod's own folders and
+// those with keys that nono closes too (keyFolders).
+func CheckGiven(want string, env Env) (Result, error) { return check(want, env, toGive) }
+
+// What a folder is for.
+const (
+	toWrite = iota
+	toRead
+	toGive
+)
+
+// keyFolders are the hidden folders of the home folder in which programs
+// keep keys, passwords and logins, and which nono closes above every grant:
+// the folders of its groups deny_credentials, deny_keychains, deny_browser_data
+// and deny_shell_configs (nono 0.83, policy.json). On a Mac a grant on one
+// does nothing, and under Linux nono opens it, or does not start when the
+// grant is on a folder that holds one. So kp refuses both, on every system.
+var keyFolders = []string{".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".gcloud", ".kube", ".docker", ".config/bun",
+	".vault-token", ".credentials", ".secrets", ".keys", ".pki", ".terraform.d", ".config/op", ".op", ".password-store", ".1password",
+	".local/share/keyrings", ".config/google-chrome", ".config/chromium", ".mozilla/firefox", ".config/microsoft-edge",
+	".config/BraveSoftware", ".config/vivaldi", ".config/opera", ".config/fish"}
 
 // ex is the folder the rules name as an example.
 const ex = "~/projects/thesis"
@@ -80,7 +106,7 @@ func Full(want string, env Env) (string, error) {
 	return want, nil
 }
 
-func check(want string, env Env, write bool) (Result, error) {
+func check(want string, env Env, use int) (Result, error) {
 	want, err := Full(want, env)
 	if err != nil {
 		return Result{}, err
@@ -104,7 +130,8 @@ func check(want string, env Env, write bool) (Result, error) {
 	if !inside || rel == "" {
 		return Result{}, fmt.Errorf("choose a folder inside your home folder (%s), not %s and not the home folder itself. The agent may read and change everything in the folder that you give it", home, dir)
 	}
-	if strings.HasPrefix(rel, ".") {
+	hidden := strings.HasPrefix(rel, ".")
+	if hidden && use != toGive {
 		return Result{}, fmt.Errorf("%s is a hidden folder of your home folder, where programs keep their settings and keys. Choose a folder for your work, or copy the files into one", dir)
 	}
 	for _, w := range wide {
@@ -113,6 +140,12 @@ func check(want string, env Env, write bool) (Result, error) {
 		}
 	}
 	for _, p := range privatePlaces(env) {
+		if p.link && use == toGive { // a hidden folder of the home folder that lies elsewhere
+			_, in := seen.below(dir, p.at)
+			_, holds := seen.below(p.at, dir)
+			hidden = hidden || in || holds
+			continue
+		}
 		if _, in := seen.below(dir, p.at); in {
 			return Result{}, fmt.Errorf("%s is in %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
@@ -120,7 +153,17 @@ func check(want string, env Env, write bool) (Result, error) {
 			return Result{}, fmt.Errorf("%s holds %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
 	}
-	if write { // commandPlaces looks at each folder of PATH: not at every start for a folder to read
+	if use == toGive {
+		for _, k := range keyFolders {
+			at := real(filepath.Join(home, k))
+			_, in := seen.below(dir, at)
+			_, holds := seen.below(at, dir)
+			if in || holds {
+				return Result{}, fmt.Errorf("~/%s holds keys, passwords or logins, and the sandbox keeps it closed. Choose another folder, or copy the files the agent needs into your project", k)
+			}
+		}
+	}
+	if use == toWrite { // commandPlaces looks at each folder of PATH: not at every start for a folder to read
 		if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in {
 			return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
 		}
@@ -131,6 +174,9 @@ func check(want string, env Env, write bool) (Result, error) {
 		}
 	}
 	res := Result{Dir: dir}
+	if hidden {
+		res.Warning = fmt.Sprintf("%s is a hidden folder, or lies in one, where programs keep their settings and sometimes keys. The agent may read everything in it, and what it reads goes to the model's provider.", dir)
+	}
 	for _, c := range cloudRoots(home) {
 		if same(dir, c) {
 			return Result{}, fmt.Errorf("%s is the top of a cloud folder, which holds too much to give to the agent as a whole. Choose a folder inside it, or make one", dir)
@@ -305,7 +351,10 @@ func real(p string) string {
 	return filepath.Clean(p)
 }
 
-type place struct{ at, name string }
+type place struct {
+	at, name string
+	link     bool // a hidden entry of the home folder that is a link
+}
 
 // privatePlaces are kingo's and nono's folders, and where each hidden
 // entry of the home folder that is a link really lies: a dotfiles setup
@@ -315,7 +364,7 @@ func privatePlaces(env Env) []place {
 	var out []place
 	for _, d := range env.Private {
 		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
-			out = append(out, place{real(d), d})
+			out = append(out, place{at: real(d), name: d})
 		}
 	}
 	entries, _ := os.ReadDir(env.Home)
@@ -329,7 +378,7 @@ func privatePlaces(env Env) []place {
 			continue
 		}
 		// A linked file such as ~/.zshrc: the file is private, its folder is not.
-		out = append(out, place{target, link})
+		out = append(out, place{at: target, name: link, link: true})
 	}
 	return out
 }

@@ -361,6 +361,17 @@ more folder for one session, add `--read` and the folder (it may read the
 folder) or `--write` and the folder (it may also change it), for example
 `kpc ~/ai-mba-2027 --read ~/Documents/data`.
 
+**Be careful with hidden folders,** whose names begin with a dot, such as
+`~/.local/share/tools`. You can give one with `--read`, for example when a
+program that the agent needs is in it. Programs also keep their settings and
+sometimes your logins in hidden folders, and what the agent reads goes to
+your model's provider. kingo-pod says so at the start. A few stay closed in
+any case, such as `~/.ssh`, which holds keys.
+
+**Ask before you use `--nono`.** If an agent proposes a line with `--nono`,
+ask it whether `--read` and one folder are enough. `--nono` can open much
+more, and kingo-pod does not check it.
+
 **To give a folder for good**, run `kp projects`, pick the project, and choose
 **Give its agents more folders**.
 
@@ -444,12 +455,10 @@ again, and `kp down` stops it with the apps.
 
 #### LibreOffice on a Mac
 
-**Install poppler once** with Homebrew ([brew.sh](https://brew.sh)). It
-makes the pictures of the pages:
-
-```sh
-brew install poppler
-```
+**Say yes when kingo-pod asks** to install poppler, which makes the pictures
+of the pages. It comes from Homebrew, a program that installs others. If your
+Mac does not have Homebrew, kingo-pod installs it first, and macOS asks for
+your Mac's password.
 
 #### LibreOffice on Windows
 
@@ -922,10 +931,10 @@ teacher.
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
 | **On Windows:** WSL does not turn on (for example "Virtual Machine Platform" or 0x80370102) | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
-| **On a Mac:** the agent says "Operation not permitted" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. |
-| **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. |
+| **On a Mac:** the agent says "Operation not permitted" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. Or open its folder to the agent, for this session: `kpc --read` and the folder. |
+| **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. Or open its folder to the agent, for this session: `kpc --read` and the folder. |
 | kingo-pod says your course needs a program that this laptop does not have, such as `ffmpeg` | Start `kpc` in the course's project and answer the question with **Yes**. kingo-pod installs the program, and you type your laptop's password if it asks. With **No**, kpc starts without it and asks again next time. |
-| **On a Mac:** kingo-pod says that such a program needs Homebrew first | Install Homebrew with the line on [brew.sh](https://brew.sh). Then start `kpc` again. |
+| **On a Mac:** kingo-pod could not install Homebrew | Homebrew needs macOS 15 or newer, a Mac with Apple's chip, and the password of an administrator of the Mac. With an older macOS, update it first. Then start `kpc` again. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |

@@ -2,16 +2,16 @@
 
 // kp claude --nono '<flags>' (part Q; Frank, 15 Dec 2026:
 // "Expertenschalter"): flags of the student's own for nono, which kp does
-// not check. NF1: a hidden folder of the home, which kp's --read refuses,
-// opens with --nono '--read=…', and the flags reach the real nono. NF2: a
-// Unix socket with --nono '--allow-unix-socket=…'. On a Mac nono opens it
+// not check. NF1: a hidden folder of the home opens with --nono '--read=…',
+// and the flags reach the real nono; kp's own --read opens it too (Frank, 2
+// Jan 2027), and nothing else. NF2: a Unix socket with --nono '--allow-unix-socket=…'. On a Mac nono opens it
 // (nono 0.83, sandbox/macos.rs: an explicit socket grant gets its own
 // network-outbound rule in proxy mode): kp's warning is true, and Podman's
 // socket would open the same way. Under Linux kp's own lock (seccomp)
 // still refuses it: no flag of nono's takes that lock off
 // (docs/sandbox.md, "Flags of your own for nono"). NF3: a program in such a
 // hidden folder, first on the PATH, where the system has one of the same
-// name: with --read= it runs, and without it, under Linux, the system's does
+// name: with either --read it runs, and without it, under Linux, the system's does
 // (sandbox.OpenFirst), where the agent's shell said "Permission denied" before.
 package sandbox
 
@@ -51,10 +51,12 @@ func TestNonoFlags(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		args []string
-		own  bool
+		own  bool // flags for nono
+		read bool // the hidden folder is open
 	}{
-		{"kp claude --nono", append([]string{"claude", "--nono", flags, "~/projects/practice"}, strict...), true},
-		{"kp claude", append([]string{"claude", "~/projects/practice"}, strict...), false},
+		{"kp claude --nono", append([]string{"claude", "--nono", flags, "~/projects/practice"}, strict...), true, true},
+		{"kp claude --read", append([]string{"claude", "--read", hidden, "~/projects/practice"}, strict...), false, true},
+		{"kp claude", append([]string{"claude", "~/projects/practice"}, strict...), false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := w.kingoEnv(env, "", 15*time.Minute, c.args...)
@@ -65,9 +67,12 @@ func TestNonoFlags(t *testing.T) {
 			if strings.Contains(out, "! --nono gives nono flags that kingo-pod does not check") != c.own {
 				t.Errorf("with --nono %v, kp's warning showed: %v", c.own, !c.own)
 			}
+			if strings.Contains(out, "is a hidden folder, or lies in one") != (c.read && !c.own) {
+				t.Errorf("kp's word on the hidden folder is there, or is missing")
+			}
 			line := w.answer(t)
-			if v := line("NF1"); v == "" || strings.Contains(v, ownMark) != c.own {
-				t.Errorf("NF1: with --nono %v, the agent read the hidden folder: %q", c.own, v)
+			if v := line("NF1"); v == "" || strings.Contains(v, ownMark) != c.read {
+				t.Errorf("NF1: the agent read the hidden folder: %q (want %v)", v, c.read)
 			}
 			// open only on a Mac, and only with the flag
 			open := c.own && runtime.GOOS == "darwin"
@@ -75,14 +80,14 @@ func TestNonoFlags(t *testing.T) {
 				t.Errorf("NF2: with --nono %v on %s, the Unix socket answered: %q (want %v)", c.own, runtime.GOOS, v, open)
 			}
 			want := "SYSTEMS-FOLD"
-			if c.own {
+			if c.read {
 				want = ownMark
 			}
 			if v := line("NF3"); !strings.Contains(v, want) {
-				if runtime.GOOS == "linux" || c.own {
-					t.Errorf("NF3: with --nono %v, the program fold of the PATH said %q, not %s", c.own, v, want)
+				if runtime.GOOS == "linux" || c.read {
+					t.Errorf("NF3: the program fold of the PATH said %q, not %s", v, want)
 				} else {
-					t.Logf("NF3: on a Mac, without --nono, the program fold of the PATH said %q", v)
+					t.Logf("NF3: on a Mac, with the folder closed, the program fold of the PATH said %q", v)
 				}
 			}
 		})

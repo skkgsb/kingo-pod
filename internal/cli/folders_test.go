@@ -143,15 +143,24 @@ func TestKcMoreFolders(t *testing.T) {
 	for args, want := range map[string]string{
 		"--read ~/projects/practice/x": "is in the project practice already",
 		"--write ~/projects":           "holds the project practice",
-		"--read ~/.ssh":                "hidden folder",
+		"--read ~/.ssh":                "~/.ssh holds keys, passwords or logins, and the sandbox keeps it closed",
+		"--write ~/.tools":             "hidden folder",
 		"--write ~/gone":               "there is no folder",
 	} {
 		os.MkdirAll(filepath.Join(dir, "x"), 0o755)
 		os.MkdirAll(filepath.Join(l.places.Home, ".ssh"), 0o700)
+		os.MkdirAll(filepath.Join(l.places.Home, ".tools"), 0o700)
 		r := l.run("", append([]string{"kpc", dir}, strings.Fields(args)...)...)
 		if r.code == 0 || !strings.Contains(r.err, want) {
 			t.Errorf("%s: %d %s", args, r.code, r.err)
 		}
+	}
+	// a hidden folder: to read, fine, and kp says what that means (Frank,
+	// 2 Jan 2027); to write, no (above)
+	tools := filepath.Join(l.places.Home, ".tools")
+	if r = l.run("", "kpc", dir, "--read", "~/.tools"); r.code != 0 || !strings.Contains(r.out, "--add-dir="+tools) ||
+		!strings.Contains(r.err, tools+" is a hidden folder, or lies in one, where programs keep their settings and sometimes keys. The agent may read everything in it, and what it reads goes to the model's provider.") {
+		t.Errorf("--read ~/.tools: %d %s\n%s", r.code, r.err, r.out)
 	}
 	// a folder of commands: to read, fine; to write, no
 	bin := filepath.Join(l.places.Home, "tools", "bin")

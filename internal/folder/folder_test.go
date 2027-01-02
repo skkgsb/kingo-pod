@@ -202,6 +202,44 @@ func TestFull(t *testing.T) {
 	}
 }
 
+// A hidden folder that the student gives an agent to read is fine, with a
+// warning (Frank, 2 Jan 2027), but not kingo-pod's own, and not one with keys
+// that the sandbox closes in any case, nor a folder that holds one.
+func TestGiven(t *testing.T) {
+	f := newFixture(t)
+	for _, d := range []string{".local/share/s6-tools", ".ssh/old", ".aws", ".mozilla/firefox", ".config/gh", "dotfiles/config/gh", "secrets"} {
+		if err := os.MkdirAll(filepath.Join(f.home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// ~/.gnupg lies elsewhere
+	if err := os.Symlink(filepath.Join(f.home, "secrets"), filepath.Join(f.home, ".gnupg")); err != nil {
+		t.Fatal(err)
+	}
+	for want, warns := range map[string]bool{"~/.local/share/s6-tools": true, "~/.config/gh": true, "~/dotfiles/config/gh": true, "~/dotfiles": true, "~/projects/thesis": false} {
+		res, err := CheckGiven(want, f.env)
+		if err != nil || strings.Contains(res.Warning, "is a hidden folder, or lies in one") != warns {
+			t.Errorf("%s: %+v %v", want, res, err)
+		}
+		if _, err := CheckRead(want, f.env); (err != nil) != warns {
+			t.Errorf("CheckRead(%s): %v", want, err)
+		}
+	}
+	for want, why := range map[string]string{
+		"~/.ssh":              "~/.ssh holds keys, passwords or logins",
+		"~/.ssh/old":          "~/.ssh holds keys, passwords or logins",
+		"~/.aws":              "~/.aws holds keys",
+		"~/.mozilla":          "~/.mozilla/firefox holds keys",
+		"~/secrets":           "~/.gnupg holds keys",
+		"~/.config":           "kingo-pod or another program keeps its keys",
+		"~/.config/kingo-pod": "kingo-pod or another program keeps its keys",
+	} {
+		if _, err := CheckGiven(want, f.env); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("CheckGiven(%s) = %v, want a refusal with %q", want, err, why)
+		}
+	}
+}
+
 // A Mac takes ~/library/launchagents for ~/Library/LaunchAgents: the
 // rules ask the folders themselves, so a folder typed with other capitals
 // gets the same answer (31 Dec 2026: such a path passed the rules for a

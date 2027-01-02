@@ -409,7 +409,7 @@ service in clickthrough's browser, `KINGO_OPEN_LAPTOP`.
 `kp claude --nono '<flags>'` gives nono flags of your own, after
 kingo-pod's (Frank, 15 Dec 2026: a switch for experts). It is for someone
 who knows nono and needs what kingo-pod does not give: a folder outside the
-home folder or a hidden one, which `--read` and `--write` refuse, the port
+home folder, which `--read` and `--write` refuse, the port
 of a program of your own, a socket. kingo-pod does not check what the flags
 open. **With them, the locks on this page may not hold**, and no probe of
 the CI covers the flags you choose. `kp opencode` and `kp codex` take it
@@ -497,10 +497,31 @@ in a session with them stays, though: a program it put where programs
 run outside the sandbox runs there later.
 
 NF1 and NF2 (`test/sandbox/nono_test.go`, Ubuntu and macOS, Claude Code): a
-hidden folder of the home opens with `--nono '--read=…'` and is closed
+hidden folder of the home opens with `--nono '--read=…'`, and with kp's own
+`--read` too (see "Hidden folders, to read"), and is closed
 again at the next `kp claude` without it (NF1); a Unix socket with `--nono
 '--allow-unix-socket=…'` answers on a Mac and stays closed under Linux
-(NF2). NF3 shows a program in such a folder: with `--nono '--read=…'` it runs.
+(NF2). NF3 shows a program in such a folder: with either `--read` it runs.
+
+## Hidden folders, to read
+
+`kp claude --read <folder>` takes a hidden folder of the home folder too, such
+as `~/.local/share/<name>`, and so does a folder to read that a project keeps
+(Frank, 2 Jan 2027). kingo-pod refused them before. An agent that needed one
+then proposed `--nono '--read=…'`, a line that is harder to read, that
+kingo-pod does not check, and that a student may accept all the same. So now:
+
+- kingo-pod warns at each start: programs keep their settings there and
+  sometimes keys, and what the agent reads goes to the model's provider.
+  **Some hidden folders hold a login that neither nono nor kingo-pod closes
+  then**, such as `~/.config/gh` (GitHub's), `~/.codex` and `~/.claude`.
+- kingo-pod's own folders and nono's stay refused, and so do the folders with
+  keys, passwords and browser data that nono closes itself, such as `~/.ssh`,
+  `~/.aws` and `~/.password-store` (`folder.keyFolders`), and a folder that
+  holds one. On a Mac a grant on one of them does nothing, and under Linux
+  nono would open it.
+- `--write` still refuses every hidden folder: what an agent writes there may
+  run outside the sandbox later. The document search refuses them too.
 
 ## Programs on the PATH
 
@@ -521,13 +542,19 @@ the system's copy then.
 A course may name programs of the system that its work needs (`[programs]`
 in `kingo-pod-course.toml`), and kingo-pod offers to install them, **outside
 the sandbox and with the student's yes**: with `sudo apt-get install`, which
-runs as root, or with `brew install`. The question shows the whole line. So that a teacher's file can bring
-nothing but a package of Ubuntu's or Homebrew's own lists, kingo-pod takes no
-name that `apt-get` or `brew` would read as something else: a flag, a package
-to remove (`name-`), a version or release (`name=…`, `name/…`), a pattern
-(a name with a dot or a `+` may be one), a tap of somebody's
-(`owner/tap/name`) or a file. `--no-remove` keeps `apt-get` from removing
-another package for it. Such a package still is a
+runs as root, or with `brew install`. The question shows the whole line. So
+that a teacher's file can bring nothing but a package of Ubuntu's or
+Homebrew's own lists, kingo-pod takes no name that `apt-get` or `brew` would
+read as something else: a flag, a package to remove (`name-`), a version or
+release (`name=…`, `name/…`), a pattern (a name with a dot or a `+` may be
+one), a tap of somebody's (`owner/tap/name`) or a file. `--no-remove` keeps
+`apt-get` from removing another package for it.
+
+On a Mac without Homebrew, kingo-pod installs Homebrew first, with the same
+yes: the package of Homebrew's own release, one fixed version whose SHA-256
+kingo-pod checks (`versions.toml`), with macOS's `installer`, which runs as
+root. Homebrew's folder `/opt/homebrew` then belongs to the student, and the
+sandbox opens it to read only. Such a package still is a
 program on the whole laptop, and every agent may run it, in the sandbox.
 
 ## look and clickthrough: a browser in the sandbox
@@ -640,9 +667,9 @@ in a container of its own:
 
 kingo-pod checks before each start what the laptop lacks beside it
 (`poppler-utils`, `gcc` and `libc6-dev` with dpkg;
-`pdftoppm` on a Mac), asks under Linux to install it with `sudo apt-get`
-(as for the browser's packages), and names the line otherwise (`brew
-install poppler` on a Mac).
+`pdftoppm` on a Mac), and asks to install it: under Linux with `sudo
+apt-get` (as for the browser's packages), on a Mac with Homebrew (see
+"Programs on the PATH"). After a no, it names the line.
 The agent learns of it in its start note, also when the container did not
 start; without it, the briefing tells the agent to name `kp projects
 libreoffice on` instead of looking for a way around the sandbox. The start
