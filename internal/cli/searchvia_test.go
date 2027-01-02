@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/huh"
+
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
@@ -395,12 +397,22 @@ func TestSearchViaInstead(t *testing.T) {
 	papers := filepath.Join(l.places.Home, "papers")
 	os.MkdirAll(papers, 0o755)
 	l.must(dir, "search", "add", "documents", "~/papers")
-	if r := l.typed(teamKey, dir, "search", "add", "~/papers", "--via", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
+	if r := l.typed(teamKey, dir, "search", "add", "~/papers", "--via", teamName+"/reports"); r.code != 0 || !strings.Contains(r.out, "  Before, this laptop searched ~/papers itself.\n") {
+		t.Fatalf("%d %q %q", r.code, r.out, r.err)
 	}
 	p := projects(t, l).Projects[0]
 	if p.Search != "on" || !slices.Equal(p.SearchFolders, []string{"documents"}) || !slices.Equal(s.via(0), []string{teamName + "/reports=" + papers}) {
 		t.Errorf("the lists: %q %q", p.SearchFolders, s.via(0))
+	}
+	// another computer, or another folder there, searches it from now on: the
+	// folder stays on the list once
+	l.must(dir, "search", "add", teamName+"/행정 2026")
+	r := l.must(dir, "search", "add", "~/papers", "--via", teamName+"/행정 2026")
+	if !strings.Contains(r.out, "✓ The agents of practice search ~/papers from their next start. "+teamName+" does the searching.\n  They may open the files in ~/papers, but not change them.\n  Before, ~/papers was on the list as "+teamName+"/reports.\n") || !slices.Equal(s.via(0), []string{teamName + "/행정 2026=" + papers}) {
+		t.Errorf("another folder there: %q, %q", r.out, s.via(0))
+	}
+	if r := l.must(dir, "search", "remove", "~/papers"); !strings.Contains(r.out, "✓ The agents of practice no longer search ~/papers.") || len(s.via(0)) != 0 {
+		t.Errorf("remove it: %q, %q", r.out, s.via(0))
 	}
 	// the project's own folder too: the agent changes its files anyway
 	docs := filepath.Join(dir, "documents")
@@ -542,6 +554,52 @@ func TestSearchAddedWhileAnotherGoes(t *testing.T) {
 	}
 	if got := (searchLaptop{l, t}).via(0); !slices.Equal(got, []string{teamName + "/reports="}) {
 		t.Errorf("the list of the project: %q", got)
+	}
+}
+
+// Another terminal adds folders while a menu is open here: they stay, with
+// what the menu changes.
+func TestSearchDroppedWhileAnotherAdds(t *testing.T) {
+	const reports, other = teamName + "/reports", teamName + "/행정 2026"
+	for row, left := range map[string][2][]string{
+		"~/papers": {{"documents", "rules"}, {reports + "=", other + "="}},
+		reports:    {{"documents", "papers", "rules"}, {other + "="}},
+	} {
+		l := newLaptop(t)
+		l.goos = "linux"
+		s := searchLaptop{l, t}
+		dir := practice(t, l)
+		teamSearch(l, teamKey)
+		l.podman = serveSearch(t)
+		rules := filepath.Join(l.places.Home, "rules")
+		mkdirs(t, filepath.Join(l.places.Home, "papers"), rules)
+		l.must(dir, "search", "add", "documents", "~/papers")
+		if r := l.typed(teamKey, dir, "search", "add", reports); r.code != 0 {
+			t.Fatal(r.err)
+		}
+		menu := &student{t: t, answers: []string{row, "Stop searching it"}}
+		l.form = func(f *huh.Form) error {
+			if len(menu.answers) == 1 { // the folder's own menu is open
+				now := projects(t, l)
+				p := &now.Projects[0]
+				p.SearchFolders, p.SearchVia = append(p.SearchFolders, rules), append(p.SearchVia, project.Via{At: teamAddress, Folder: "행정 2026"})
+				if err := now.Save(l.places.ProjectsFile()); err != nil {
+					t.Error(err)
+				}
+			}
+			return menu.form(f)
+		}
+		r := l.in(dir, "search")
+		if l.form = nil; r.code != 0 || !strings.Contains(r.out, "✓ The agents of practice no longer search "+row+".") {
+			t.Errorf("stop searching %s: %d %q %q", row, r.code, r.out, r.err)
+		}
+		var near []string
+		for _, f := range projects(t, l).Projects[0].SearchFolders {
+			near = append(near, filepath.Base(f))
+		}
+		if !slices.Equal(near, left[0]) || !slices.Equal(s.via(0), left[1]) {
+			t.Errorf("without %s, the list: %q and %q", row, near, s.via(0))
+		}
 	}
 }
 

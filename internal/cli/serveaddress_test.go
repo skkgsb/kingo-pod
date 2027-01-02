@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -252,6 +253,82 @@ func TestServeAddress(t *testing.T) {
 	}
 }
 
+// A kp search serve remove <address> that ended after its first step, as with
+// Ctrl-C while it waits for a download in another window: nothing may go on
+// answering there, nor the API token stay.
+func TestServeAddressGoesHalfway(t *testing.T) {
+	for next, do := range map[string]func(s searchLaptop){
+		"the same line again": func(s searchLaptop) {
+			if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") {
+				s.t.Errorf("remove: %d %q %q", r.code, r.out, r.err)
+			}
+		},
+		"the list": func(s searchLaptop) {
+			if r := s.serve(); r.code != 0 || !strings.HasPrefix(r.out, "Others search here, on this computer only:\n") {
+				s.t.Errorf("the list: %d %q %q", r.code, r.out, r.err)
+			}
+		},
+		"off": func(s searchLaptop) { s.serve("off") },
+		"the service": func(s searchLaptop) {
+			ended := s.keep(often)
+			until(s.t, "the end of the address", func() bool { return !exists(s.places.ServeAddress()) })
+			systemctlStop(s.t)
+			ended()
+		},
+	} {
+		t.Run(next, func(t *testing.T) {
+			s, f := addressLaptop(t)
+			if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+				t.Fatalf("on: %d %q", r.code, r.err)
+			}
+			a, _ := s.app()
+			if _, err := a.changeServing(func(l *serve.List) error { l.Address = nil; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if do(s); f.runs(apps.AddressContainer) || f.called("volume", "rm", apps.AddressContainer) != 1 || exists(s.places.ServeAddress()) {
+				t.Errorf("the web server runs: %v, and its files are there: %v", f.runs(apps.AddressContainer), exists(s.places.ServeAddress()))
+			}
+			if next != "off" && !f.runs(apps.SearchContainer) {
+				t.Error("the search itself does not run any more")
+			}
+		})
+	}
+}
+
+// Podman does not take the web server away: kp says so, with the line that
+// tries it again, and keeps the API token until then.
+func TestServeAddressStays(t *testing.T) {
+	s, f := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	s.podman = failing{f, []string{"rm", "-f", "-t", "10", apps.AddressContainer}}
+	if r := s.serve("remove", "search.example.org"); r.code == 0 || !strings.Contains(r.err, "the web server of the address is still there: ") || !strings.Contains(r.err, ". To try again: kp search serve remove search.example.org\n") || strings.Contains(r.out, "✓") || !exists(s.places.ServeAddress()) {
+		t.Errorf("remove: %d %q %q", r.code, r.out, r.err)
+	}
+	// kim searches on, and the list says what is wrong
+	if r := s.serve(); r.code != 0 || !strings.Contains(r.err, "! The web server of the address is still there: ") || !strings.Contains(r.out, "  ~/papers   ") {
+		t.Errorf("the list: %d %q %q", r.code, r.out, r.err)
+	}
+	s.podman = f
+	if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") || f.runs(apps.AddressContainer) || exists(s.places.ServeAddress()) {
+		t.Errorf("again: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// failing is Podman, but the command that begins with words fails.
+type failing struct {
+	*fakePodman
+	words []string
+}
+
+func (f failing) Run(ctx context.Context, in io.Reader, out, errOut io.Writer, args ...string) error {
+	if begins(args, f.words) {
+		return errors.New("exit status 125")
+	}
+	return f.fakePodman.Run(ctx, in, out, errOut, args...)
+}
+
 // The address may come first, before there is anybody on the list; and where
 // it goes while nobody is, the serving ends.
 func TestServeAddressFirst(t *testing.T) {
@@ -341,6 +418,14 @@ func TestServeAddressRefuses(t *testing.T) {
 	} else if !errors.Is(err, syscall.EACCES) {
 		t.Error(err)
 	}
+	s.refuses = func(c []string) error {
+		if begins(c, []string{"systemctl", "--user", "enable"}) {
+			return errors.New("exit status 1")
+		}
+		return nil
+	}
+	refuses("systemd", key, "systemd did not take it (systemctl --user enable "+serve.Service+"): exit status 1. Nothing changed", name)
+	s.refuses = nil
 	s.goos = "darwin"
 	refuses("on a Mac", key, "needs a computer that runs Linux itself", name)
 }

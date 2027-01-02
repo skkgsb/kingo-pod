@@ -858,8 +858,13 @@ document search holds for it too, and this comes with it:
 - Each person has a search key of their own, which kp derives from the same
   secret with a random ID of the person. It opens the folders that the list
   names for that person, and no project's. `kp search serve remove` closes a
-  folder at the next request. A person with no folder left is off the list,
-  and gets another key when they come on it again.
+  folder at the next request. When another folder that the person may search
+  holds it, the person still finds what is in it, and kp says so. A person
+  with no folder left is off the list, and gets another key when they come on
+  it again.
+- kp takes no word for a folder that could be a new person's name too, such
+  as `reports` while `~/reports` is on the list: it asks for the folder's
+  path. Otherwise a person could get a folder that the student did not name.
 - The list is `~/.config/kingo-pod/search-serve.toml`. No sandbox can read or
   write it, so no agent lets anybody in. While kp cannot read it, nobody on
   it searches.
@@ -932,7 +937,9 @@ others reach the search (`internal/serve/address.go`,
   one would show only when the certificate ends.
 - The service starts the web server again too. It ends with `kp search serve
   off` and at `kp down --all`. `kp search serve remove <address>` deletes the
-  token, the certificate and its private key.
+  token, the certificate and its private key. When that stops halfway, for
+  example with Ctrl-C, the service finishes it, and so does the next `kp
+  search serve`.
 
 ## A project's browser: Playwright's MCP server
 

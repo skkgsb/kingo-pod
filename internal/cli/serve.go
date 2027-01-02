@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -199,11 +200,12 @@ func (a *App) canServe() (*apps.Manager, error) {
 }
 
 // wordsFor sorts words into folders and people, in any order: what has a /
-// or begins with ~ or . is a folder, and so is the name of one on the list
-// s; any other word is a person. folderAt is the folder that such a path
-// means. A word that could be either is refused: taken for the wrong one, it
-// would let somebody search a folder that nobody named.
-func (a *App) wordsFor(s *serve.List, words []string, folderAt func(string) (string, error)) (dirs, names []string, err error) {
+// or begins with ~ or . is a folder, which folderAt finds; any other word is
+// a person. A word that could be either is refused: taken for the wrong one,
+// it would let somebody search a folder that nobody named. To take a folder
+// off the list s, its name alone does, unless a person there has it too:
+// nobody new comes on the list then (adds: false).
+func (a *App) wordsFor(s *serve.List, words []string, adds bool, folderAt func(string) (string, error)) (dirs, names []string, err error) {
 	for _, w := range words {
 		listed, person := s.Called(w), s.Find(w) != nil
 		switch {
@@ -214,11 +216,15 @@ func (a *App) wordsFor(s *serve.List, words []string, folderAt func(string) (str
 			}
 			dirs = append(dirs, dir)
 		case listed != "" && person:
-			return nil, nil, fmt.Errorf("%s is a person on your list, and a folder too. For the folder, type its path: %s. Nothing changed", w, quoteArg(a.short(listed)))
-		case listed != "":
+			return nil, nil, fmt.Errorf("%s is a person on your list, and a folder too. For the folder, type its path: %s. For the person, take the menu of kp search serve. Nothing changed", w, quoteArg(a.short(listed)))
+		case listed != "" && !adds:
 			dirs = append(dirs, listed)
-		case !person && isDir(a.full(w)):
-			return nil, nil, fmt.Errorf("%q would be a person here, but there is a folder of that name too. For the folder, type: %s. Nothing changed", w, quoteArg("./"+w))
+		case adds && (listed != "" || !person && isDir(a.full(w))):
+			path := "./" + w
+			if listed != "" {
+				path = a.short(listed)
+			}
+			return nil, nil, fmt.Errorf("%q would be a person here, but there is a folder of that name too. For the folder, type: %s. Nothing changed", w, quoteArg(path))
 		default:
 			names = append(names, w)
 		}
@@ -254,7 +260,7 @@ func (a *App) serveAdd(ctx context.Context, words []string) error {
 	if err != nil {
 		return err
 	}
-	dirs, names, err := a.wordsFor(s, words, func(w string) (string, error) { return a.servedFolder(l, w) })
+	dirs, names, err := a.wordsFor(s, words, true, func(w string) (string, error) { return a.servedFolder(l, w) })
 	if err == nil {
 		names, err = checkNames(names)
 	}
@@ -290,7 +296,7 @@ func (a *App) serveAdd(ctx context.Context, words []string) error {
 			return err
 		}
 	}
-	return a.admit(ctx, m, dirs, names)
+	return a.admit(ctx, m, dirs, names, nil)
 }
 
 // askNames asks who may search dirs.
@@ -333,22 +339,19 @@ func (a *App) serveTicks(ctx context.Context, m *apps.Manager, s *serve.List, di
 		fmt.Fprintln(a.Out, "Nothing changed.")
 		return nil
 	}
-	if len(off) > 0 {
-		if err := a.dismiss(ctx, []string{dir}, off); err != nil {
-			return err
-		}
-	}
 	if len(in) == 0 {
-		return nil
+		return a.dismiss(ctx, []string{dir}, off)
 	}
-	return a.admit(ctx, m, []string{dir}, in)
+	return a.admit(ctx, m, []string{dir}, in, off)
 }
 
 // admit lets the people called names search the folders dirs too, which
-// passed the rules. The first time, kp asks for the address of this computer
+// passed the rules, and takes them away from those called off in the same
+// step: when somebody new comes for the only person, the serving does not
+// end in between. The first time, kp asks for the address of this computer
 // before anything changes, and the serving begins; after kp search serve
 // off, a new person does not let the others in again.
-func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names []string) error {
+func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []string) error {
 	s, err := serve.Load(a.Places.ServeFile())
 	if err != nil {
 		return err
@@ -369,24 +372,25 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names []string) 
 		fmt.Fprintf(a.Out, "%s can search %s already.\n", andList(names), a.shortDirs(dirs))
 		return nil
 	}
-	first, address := !s.On && s.Address == nil && len(s.People) == 0, ""
+	first, given := !s.On && s.Address == nil && len(s.People) == 0, givenAddress{}
 	if first && a.interactive() {
-		if address, err = a.askAddress(ctx, m, ""); err != nil {
+		if given, err = a.askAddress(ctx, m, ""); err != nil {
 			return err
 		}
 	}
 	var known, fresh []serve.Person
+	var gone []string
 	if s, err = a.changeServing(func(s *serve.List) error {
 		if err := clash(s); err != nil {
 			return err
-		}
-		if address != "" {
-			s.Address = &serve.Address{Name: address}
 		}
 		if s.On = s.On || first; s.On {
 			if err := a.serveReady(); err != nil {
 				return err
 			}
+		}
+		if err := a.keepAddress(s, given); err != nil {
+			return err
 		}
 		for _, name := range names {
 			if p := s.Find(name); p != nil {
@@ -397,17 +401,26 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names []string) 
 			s.People = append(s.People, serve.Person{ID: project.NewID(), Name: name, Folders: dirs})
 			fresh = append(fresh, s.People[len(s.People)-1])
 		}
+		if len(off) > 0 {
+			gone = takeAway(s, dirs, off)
+		}
 		return nil
 	}); err != nil {
 		return err
 	}
+	if len(off) > 0 { // also when the search does not run yet
+		if err := a.syncSearch(ctx); err != nil {
+			return err
+		}
+		a.sayDismissed(ctx, s, dirs, off, gone)
+	}
 	can := fmt.Sprintf("%s can search %s", andList(names), a.shortDirs(dirs))
 	if s.On {
-		up, err := a.serveStart(ctx, m, s.Address, address != "")
+		up, err := a.serveStart(ctx, m, s.Address, given.name != "")
 		if err != nil {
 			return fmt.Errorf("%s from now on, but the search does not run yet: %w. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person", can, err)
 		}
-		a.sayAddressUp(ctx, s.Address, up, address != "")
+		a.sayAddressUp(ctx, s.Address, up, given.name != "")
 	}
 	fmt.Fprintf(a.Out, "✓ %s.\n", can)
 	switch {
@@ -633,9 +646,10 @@ func (a *App) serveRemove(ctx context.Context, words []string) error {
 		return a.serveShow(ctx)
 	case len(words) == 0:
 		return usageError{"kp search serve remove needs a folder or a person of your list, for example: kp search serve remove ~/reports kim"}
-	case len(words) == 1 && s.Address != nil:
-		if name, err := serve.CheckAddress(words[0]); err == nil && name == s.Address.Name {
-			return a.forgetAddress(ctx)
+	case len(words) == 1 && s.Find(words[0]) == nil && (s.Address != nil || isDir(a.Places.ServeAddress())):
+		// without an address on the list, one that did not go all the way
+		if name, err := serve.CheckAddress(words[0]); err == nil && (s.Address == nil || name == s.Address.Name) {
+			return a.forgetAddress(ctx, name)
 		}
 	}
 	if len(s.People) == 0 {
@@ -645,7 +659,7 @@ func (a *App) serveRemove(ctx context.Context, words []string) error {
 	if err != nil {
 		return err
 	}
-	dirs, names, err := a.wordsFor(s, words, func(w string) (string, error) {
+	dirs, names, err := a.wordsFor(s, words, false, func(w string) (string, error) {
 		// by its full path, also one that is gone; else by what it leads to
 		for _, dir := range []string{a.full(w), realFolder(w, a.folderEnv(l))} {
 			if slices.ContainsFunc(s.People, func(p serve.Person) bool { return slices.Contains(p.Folders, dir) }) {
@@ -677,29 +691,36 @@ func realFolder(want string, e folder.Env) string {
 	return res.Dir
 }
 
-// dismiss takes the folders dirs away from the people called names: without
-// names from all of them, and without dirs all that these people have. Who
-// has no folder left is off the list: their search key opens nothing any
-// more, also when they come on it again.
+// takeAway takes the folders dirs away from the people on s called names:
+// without names from all of them, and without dirs all that these people
+// have. Who has no folder left is off the list (gone): their search key opens
+// nothing any more, also when they come on it again.
+func takeAway(s *serve.List, dirs, names []string) (gone []string) {
+	for i := range s.People {
+		p := &s.People[i]
+		switch {
+		case len(names) > 0 && !slices.Contains(names, p.Name):
+		case len(dirs) == 0:
+			p.Folders = nil
+		default:
+			p.Folders = without(p.Folders, dirs...)
+		}
+	}
+	s.People = slices.DeleteFunc(s.People, func(p serve.Person) bool {
+		if len(p.Folders) == 0 {
+			gone = append(gone, p.Name)
+		}
+		return len(p.Folders) == 0
+	})
+	return gone
+}
+
+// dismiss takes folders away from people (takeAway). With nobody left on the
+// list, and no address, the serving ends.
 func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 	var gone []string
 	s, err := a.changeServing(func(s *serve.List) error {
-		for i := range s.People {
-			p := &s.People[i]
-			switch {
-			case len(names) > 0 && !slices.Contains(names, p.Name):
-			case len(dirs) == 0:
-				p.Folders = nil
-			default:
-				p.Folders = without(p.Folders, dirs...)
-			}
-		}
-		s.People = slices.DeleteFunc(s.People, func(p serve.Person) bool {
-			if len(p.Folders) == 0 {
-				gone = append(gone, p.Name)
-			}
-			return len(p.Folders) == 0
-		})
+		gone = takeAway(s, dirs, names)
 		s.On = s.Serves()
 		return nil
 	})
@@ -714,16 +735,28 @@ func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 	if err != nil {
 		return err
 	}
+	a.sayDismissed(ctx, s, dirs, names, gone)
+	return nil
+}
+
+// sayDismissed says what takeAway did, which left the list s.
+func (a *App) sayDismissed(ctx context.Context, s *serve.List, dirs, names, gone []string) {
 	lead := "  "
-	switch {
-	case len(dirs) == 0:
+	if len(dirs) == 0 {
 		lead = "✓ "
+	}
+	closed, open := a.stillOpen(s, dirs, names)
+	switch {
+	case len(closed) == 0:
 	case len(names) > 0:
-		fmt.Fprintf(a.Out, "✓ %s can no longer search %s.\n", andList(names), a.shortDirs(dirs))
-	case len(dirs) == 1:
-		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folder stays as it is.\n", a.short(dirs[0]))
+		fmt.Fprintf(a.Out, "✓ %s can no longer search %s.\n", andList(names), a.shortDirs(closed))
+	case len(closed) == 1:
+		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folder stays as it is.\n", a.short(closed[0]))
 	default:
-		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folders stay as they are.\n", a.shortDirs(dirs))
+		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folders stay as they are.\n", a.shortDirs(closed))
+	}
+	for _, line := range open {
+		fmt.Fprintln(a.Out, line)
 	}
 	if len(gone) == 1 {
 		fmt.Fprintf(a.Out, "%s%s is off your list: the search key opens nothing any more.\n", lead, gone[0])
@@ -738,7 +771,36 @@ func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 			a.sayLingers(ctx)
 		}
 	}
-	return nil
+}
+
+// stillOpen sorts the folders dirs, which the people called names lost (none:
+// all), into those that are closed to them now, and lines on the others:
+// another folder on the list s, which some of them may still search, holds
+// it.
+func (a *App) stillOpen(s *serve.List, dirs, names []string) (closed, open []string) {
+	for _, dir := range dirs {
+		who := map[string][]string{} // by the folder that holds dir
+		for _, p := range s.People {
+			i := slices.IndexFunc(p.Folders, func(f string) bool { return holds(f, dir) })
+			if i >= 0 && (len(names) == 0 || slices.Contains(names, p.Name)) {
+				who[p.Folders[i]] = append(who[p.Folders[i]], p.Name)
+			}
+		}
+		if len(who) == 0 {
+			closed = append(closed, dir)
+			continue
+		}
+		for _, outer := range slices.Sorted(maps.Keys(who)) {
+			still, off := who[outer], ""
+			if len(names) > 0 {
+				off = " for " + andList(still)
+			}
+			outer = a.short(outer)
+			open = append(open, fmt.Sprintf("! %s is off the list%s, but still open to %s, because %s holds it. To end that too: kp search serve remove %s %s",
+				a.short(dir), off, andList(still), outer, quoteArg(outer), strings.Join(still, " ")))
+		}
+	}
+	return closed, open
 }
 
 // serveOff is kp search serve off. It does all its steps also when the list
@@ -845,6 +907,11 @@ func (a *App) serveShow(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.Address == nil { // one that did not go all the way goes now
+		if err := a.addressEnd(ctx); err != nil {
+			fmt.Fprintf(a.Err, "! %v.\n", upper(err.Error()))
+		}
+	}
 	if len(s.People) == 0 && s.Address == nil {
 		if !a.interactive() {
 			fmt.Fprintln(a.Out, "Nobody else can search here. To let a person search a folder: kp search serve add ~/reports kim")
@@ -857,7 +924,7 @@ func (a *App) serveShow(ctx context.Context) error {
 	folders := foldersOf(s.People...)
 	var sl *searchLook
 	if s.On {
-		sl = a.lookAtFolders(ctx, folders, 10*time.Second)
+		sl = a.lookAtFolders(ctx, nil, folders, 10*time.Second)
 		sl.serves = true
 		if sl.err == nil && sl.done && !sl.running {
 			fmt.Fprintf(a.Out, "! The search does not run now. To start it: kp search serve on. What went wrong before: journalctl --user -u %s\n", serve.Service)
@@ -935,7 +1002,7 @@ func (a *App) serveMenu(ctx context.Context, m *apps.Manager, s *serve.List, fol
 	case "off":
 		return a.serveOff(ctx)
 	case "forget":
-		return a.forgetAddress(ctx)
+		return a.forgetAddress(ctx, s.Address.Name)
 	}
 	return a.serveTicks(ctx, m, s, picked)
 }
@@ -1048,15 +1115,19 @@ func (a *App) serveKeep(ctx context.Context) error {
 const serveSilent = 3
 
 // serveLook starts the search unless it runs as it should, is open, and
-// answers, and then the same for its address, when it has one. silent
-// counts the looks before this one without an answer.
+// answers, and then the same for its address, when it has one; else it ends
+// what is left of one (addressEnd). silent counts the looks before this one
+// without an answer.
 func (a *App) serveLook(ctx context.Context, address bool, silent *int) error {
 	m, err := a.manager("")
 	if err != nil {
 		return err
 	}
-	if err := a.searchLookAgain(ctx, m, silent); err != nil || !address {
+	switch err := a.searchLookAgain(ctx, m, silent); {
+	case err != nil:
 		return err
+	case !address:
+		return a.addressEnd(ctx)
 	}
 	return a.addressLook(ctx, m)
 }

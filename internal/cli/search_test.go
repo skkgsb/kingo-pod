@@ -322,6 +322,10 @@ func TestSearch(t *testing.T) {
 	if r := l.in(dir, "search"); r.out != "The agents of practice search here:\n  ~/projects/practice/documents   3 documents\n  ~/papers                        waits for the agent's next start\n" {
 		t.Errorf("the list, before the container has the folder: %q", r.out)
 	}
+	if os.Rename(papers, papers+"-old"); !strings.Contains(l.in(dir, "search").out, "  ~/papers                        cannot be opened now\n") {
+		t.Errorf("the list, without the folder: %q", l.in(dir, "search").out)
+	}
+	os.Rename(papers+"-old", papers)
 	if r := l.in(dir, "search", "add", "~/papers"); r.code != 0 || r.out != "The agents of practice search ~/papers already.\n" {
 		t.Errorf("add again: %d %q %q", r.code, r.out, r.err)
 	}
@@ -422,6 +426,14 @@ func TestSearch(t *testing.T) {
 	if r := l.run("", "kpc", dir); r.code != 0 || !isDir(docs) || !slices.Equal(mounts(f), []string{docs + ":/folders/" + id + ":ro"}) ||
 		strings.Contains(fmt.Sprint(readJSON(t, profileFile(t, l, "kingo-claude-course-key"))["filesystem"]), papers) {
 		t.Errorf("after remove: %d %q %q", r.code, r.err, mounts(f))
+	}
+
+	// a folder in another one of the list
+	drafts := filepath.Join(docs, "drafts")
+	os.MkdirAll(drafts, 0o755)
+	l.must(dir, "search", "add", drafts)
+	if r := l.in(dir, "search", "remove", drafts); r.code != 0 || !strings.HasPrefix(r.out, "! ~/projects/practice/documents/drafts is off the list, but the agents of practice still search what is in it, because ~/projects/practice/documents holds it. To end that too: kp search remove ~/projects/practice/documents\n") {
+		t.Errorf("remove a folder in another one: %d %q %q", r.code, r.out, r.err)
 	}
 
 	// kp down stops it with the apps

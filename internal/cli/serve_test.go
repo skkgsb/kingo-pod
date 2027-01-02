@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
 	"os"
@@ -141,8 +142,8 @@ func TestServe(t *testing.T) {
 	if s.ran("systemctl", "--user", "daemon-reload") != 1 || s.ran("systemctl", "--user", "enable", serve.Service) != 1 || s.ran("systemctl", "--user", "restart", serve.Service) != 1 || s.ran("loginctl", "enable-linger") != 1 {
 		t.Errorf("systemd: %v", s.commands)
 	}
-	if r := s.serve("add", "kim", "papers"); r.code != 0 || r.out != "kim can search ~/papers already.\n" {
-		t.Errorf("add again, the folder by its name: %d %q %q", r.code, r.out, r.err)
+	if r := s.serve("add", "kim", "~/papers"); r.code != 0 || r.out != "kim can search ~/papers already.\n" {
+		t.Errorf("add again: %d %q %q", r.code, r.out, r.err)
 	}
 
 	// a second person, with a key of their own; the folder of the first is
@@ -305,19 +306,26 @@ func TestServeWords(t *testing.T) {
 	mkdirs(t, other)
 	refused("others know a folder here by its name, and both ~/b/papers and ~/papers are called papers. Rename one of them. Nothing changed", "add", other, "choi")
 	refused("and both", "add", filepath.Join(s.places.Home, "b"), other, "choi")
-	// a person called as a folder: from then on its name alone says neither
-	if r := s.serve("add", "~/papers", "rules"); r.code == 0 || !strings.Contains(r.err, "needs a person too") {
-		t.Errorf("rules is a folder of the list: %d %q", r.code, r.err)
-	}
+	// the name of a folder on the list may be a new person's: choi would
+	// search ~/rules, and the person rules nothing
 	s.cwd = ""
-	s.serve("remove", "rules")
+	for _, args := range [][]string{{"add", "~/papers", "rules", "choi"}, {"add", "rules", "choi"}, {"rules", "choi"}} {
+		refused(`"rules" would be a person here, but there is a folder of that name too. For the folder, type: ~/rules. Nothing changed`, args...)
+	}
+	// to take it off the list, its name will do
+	if r := s.serve("remove", "rules"); r.code != 0 || r.out != "✓ Nobody else can search ~/rules any more. The folder stays as it is.\n" {
+		t.Errorf("remove a folder by its name: %d %q %q", r.code, r.out, r.err)
+	}
+	// a person called as a folder: from then on the name alone says neither
 	if r := s.serve("add", "~/papers", "rules"); r.code != 0 {
 		t.Fatalf("rules is a person: %d %q", r.code, r.err)
 	}
 	if r := s.serve("add", "~/rules", "kim"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	refused("rules is a person on your list, and a folder too. For the folder, type its path: ~/rules. Nothing changed", "remove", "rules")
+	for _, verb := range []string{"add", "remove"} {
+		refused("rules is a person on your list, and a folder too. For the folder, type its path: ~/rules. For the person, take the menu of kp search serve. Nothing changed", verb, "rules", "kim")
+	}
 	if r := s.serve("remove", "~/rules"); r.code != 0 {
 		t.Errorf("the folder by its path: %d %q", r.code, r.err)
 	}
@@ -409,6 +417,62 @@ func TestServeMenus(t *testing.T) {
 	}
 	if r, _ := s.answering(s.places.Home, []string{"somebody new", ""}, "search", "serve", "add", "~/rules"); r.code == 0 || !strings.Contains(r.err, "you named nobody. Nothing changed") {
 		t.Errorf("somebody new without a name: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// Somebody else in the place of the only person on the list: the serving goes
+// on as it was, without a question for an address, and a pause stays one.
+func TestServeSomebodyElse(t *testing.T) {
+	s, f, _, _ := servingLaptop(t)
+	unit := s.places.UserUnit(serve.Service)
+	s.serve("add", "~/papers", "kim")
+	swap := func(off, in string) result {
+		t.Helper()
+		r, _ := s.answering(s.places.Home, []string{"~/papers", off + ",somebody new", in}, "search", "serve")
+		return r
+	}
+	list := func() string { return read(t, s.places.ServeFile()) }
+	before := list()
+	if r := swap("kim", "no/name"); r.code == 0 || !strings.Contains(r.err, `"no/name" cannot be a person's name here.`) || list() != before {
+		t.Errorf("no name: %d %q %q, the list:\n%s", r.code, r.out, r.err, list())
+	}
+	r := swap("kim", "lee")
+	lee := keyIn(r.out)
+	if r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers.\n  kim is off your list: the search key opens nothing any more.\n✓ lee can search ~/papers.\n") ||
+		!f.runs(apps.SearchContainer) || !exists(unit) || f.called("volume", "rm", apps.SearchContainer) != 0 || len(s.opens(lee)) != 1 {
+		t.Errorf("lee for kim: %d %q %q", r.code, r.out, r.err)
+	}
+	// the search does not start now: who goes is gone all the same
+	f.psFails = errors.New("exit status 125")
+	r = swap("lee", "park")
+	if f.psFails = nil; r.code == 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n") || !strings.Contains(r.err, "park can search ~/papers from now on, but the search does not run yet: ") || s.opens(lee) != nil {
+		t.Errorf("park for lee, without Podman: %d %q %q, lee opens %v", r.code, r.out, r.err, s.opens(lee))
+	}
+	s.serve("off")
+	if r := swap("park", "choi"); r.code != 0 || !strings.Contains(r.out, "✓ choi can search ~/papers.\n  But nobody can search here now. To go on: kp search serve on\n") || s.opens(keyIn(r.out)) != nil || f.runs(apps.SearchContainer) || exists(unit) {
+		t.Errorf("choi for park, in a pause: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// Who loses a folder may still search what is in it, with another one of
+// theirs that holds it: kp says so.
+func TestServeFolderInAnother(t *testing.T) {
+	s, _, papers, _ := servingLaptop(t)
+	mkdirs(t, filepath.Join(papers, "drafts"))
+	s.serve("add", "~/papers", "~/papers/drafts", "~/rules", "kim")
+	s.serve("add", "~/papers/drafts", "lee")
+	const still = "! ~/papers/drafts is off the list%s, but still open to kim, because ~/papers holds it. To end that too: kp search serve remove ~/papers kim\n"
+	if r := s.serve("remove", "~/papers/drafts", "~/rules", "kim"); r.code != 0 || r.out != "✓ kim can no longer search ~/rules.\n"+fmt.Sprintf(still, " for kim") {
+		t.Errorf("for kim: %d %q %q", r.code, r.out, r.err)
+	}
+	s.serve("add", "~/papers/drafts", "kim")
+	if r := s.serve("remove", "~/papers/drafts"); r.code != 0 || r.out != fmt.Sprintf(still, "")+"  lee is off your list: the search key opens nothing any more.\n" {
+		t.Errorf("for all: %d %q %q", r.code, r.out, r.err)
+	}
+	s.serve("add", "~/papers/drafts", "kim")
+	s.serve("add", "~/papers", "lee")
+	if r := s.serve("remove", "~/papers", "~/papers/drafts", "kim"); r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers and ~/papers/drafts.\n  kim is off your list") {
+		t.Errorf("both of kim's: %d %q %q", r.code, r.out, r.err)
 	}
 }
 
@@ -643,7 +707,7 @@ func TestServeFolderGoes(t *testing.T) {
 	if r := s.serve("on"); r.code != 0 || !strings.Contains(r.err, "! The search leaves out ~/papers: it is gone.") || len(mounts(f)) != 1 {
 		t.Errorf("one is gone: %d %q, mounted %v", r.code, r.err, mounts(f))
 	}
-	if r := s.serve(); !strings.Contains(r.out, "! The search leaves out ~/papers: it is gone.") {
+	if r := s.serve(); !strings.Contains(r.out, "! The search leaves out ~/papers: it is gone.") || !strings.Contains(r.out, "  ~/papers   cannot be opened now    kim\n") {
 		t.Errorf("the list: %q", r.out)
 	}
 	if err := os.Rename(rules, rules+"-old"); err != nil {

@@ -444,8 +444,9 @@ type SearchIndex struct {
 	// Looked: the folder was looked at since the container's start; until
 	// then, what is new in it is not known.
 	Looked bool `json:"looked"`
-	// Later: the folder came on kp's list after the container started,
-	// which gets it at the next start of an agent.
+	// Later: the container does not have the folder, and gets it at the next
+	// start of an agent: it came on kp's list after the container's start,
+	// or could not be mounted then.
 	Later bool `json:"-"`
 	// Closed is what of it could not be opened, {"rules/": why}, with ""
 	// for the folder itself.

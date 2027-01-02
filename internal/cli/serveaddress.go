@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
 
@@ -71,13 +72,13 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	if err != nil {
 		return err
 	}
-	address := ""
+	var given givenAddress
 	if want != "" || s.Address == nil && a.interactive() {
-		if address, err = a.askAddress(ctx, m, want); err != nil {
+		if given, err = a.askAddress(ctx, m, want); err != nil {
 			return err
 		}
 	}
-	if address == "" && s.Address == nil {
+	if given.name == "" && s.Address == nil {
 		switch {
 		case len(from) > 0:
 			return usageError{"--from goes with an address, for example: kp search serve on search.example.org --from 192.0.2.0/24"}
@@ -87,21 +88,21 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	}
 	was := s.On
 	if s, err = a.changeServing(func(s *serve.List) error {
-		if address != "" {
-			if s.Address == nil {
-				s.Address = &serve.Address{}
-			}
-			s.Address.Name = address
+		if err := a.serveReady(); err != nil {
+			return err
 		}
-		if len(from) > 0 { // without --from the networks stay, also for another name
+		if err := a.keepAddress(s, given); err != nil {
+			return err
+		}
+		if len(from) > 0 && s.Address != nil { // without --from the networks stay, also for another name
 			s.Address.From = networks
 		}
 		s.On = true
-		return a.serveReady()
+		return nil
 	}); err != nil {
 		return err
 	}
-	up, err := a.serveStart(ctx, m, s.Address, address != "")
+	up, err := a.serveStart(ctx, m, s.Address, given.name != "")
 	if err != nil {
 		return fmt.Errorf("others may search here now, but the search does not run yet: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
 	}
@@ -110,9 +111,9 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 		where = "at " + s.Address.Name
 	}
 	switch {
-	case address != "" && up.err != nil:
+	case given.name != "" && up.err != nil:
 		return a.addressSilent(s.Address, up)
-	case address != "":
+	case given.name != "":
 		a.sayAddressUp(ctx, s.Address, up, true)
 		if len(s.People) > 0 {
 			fmt.Fprintln(a.Out, "  The message for each person on your list, with this address: kp search serve, then People and their search keys")
@@ -131,26 +132,46 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	return nil
 }
 
+// givenAddress is an address as the student gave it: its name, "" for none,
+// and the API token of Cloudflare that its certificate takes, "" to keep the
+// one of before.
+type givenAddress struct{ name, token string }
+
 // askAddress asks at which address others reach this computer, unless want
-// names it, and for the API token of Cloudflare that its certificate takes;
-// "" when it is to have none now. It changes nothing but that token, and
-// that last.
-func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (string, error) {
+// names it, and for the API token. It changes nothing: keepAddress does.
+func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (given givenAddress, err error) {
 	if want == "" {
-		var err error
 		want, err = a.askText("At which address do the others reach this computer? Enter alone: none for now", "search.example.org", nil)
 		if err != nil || want == "" {
-			return "", err
+			return given, err
 		}
 	}
-	name, err := serve.CheckAddress(want)
-	if err != nil {
-		return "", err
+	if given.name, err = serve.CheckAddress(want); err != nil {
+		return given, err
 	}
-	if err := a.mayOpenPort(ctx, m); err != nil {
-		return "", err
+	if err = a.mayOpenPort(ctx, m); err == nil {
+		given.token, err = a.askCloudflareKey(ctx, given.name)
 	}
-	return name, a.askCloudflareKey(ctx, name)
+	return given, err
+}
+
+// keepAddress puts the address that the student gave on the list s, and its
+// API token beside it: both under the lock of the list (changeServing), as
+// addressEnd deletes a token without an address on the list.
+func (a *App) keepAddress(s *serve.List, given givenAddress) error {
+	if given.name == "" {
+		return nil
+	}
+	if given.token != "" {
+		if err := serve.KeepKey(a.Places.ServeAddress(), given.token); err != nil {
+			return err
+		}
+	}
+	if s.Address == nil {
+		s.Address = &serve.Address{}
+	}
+	s.Address.Name = given.name
+	return nil
 }
 
 // addressFiles makes what the container of the address reads (serve.Address)
@@ -222,28 +243,25 @@ func (a *App) mayOpenPort(ctx context.Context, m *apps.Manager) error {
 }
 
 // askCloudflareKey asks for the API token that lets the web server write
-// into the DNS of name's domain, and keeps it once Cloudflare takes it.
-// Enter alone keeps the one of before.
-func (a *App) askCloudflareKey(ctx context.Context, name string) error {
-	dir := a.Places.ServeAddress()
-	has := serve.HasKey(dir)
+// into the DNS of name's domain: one that Cloudflare takes, or "" for the one
+// of before, which Enter alone keeps.
+func (a *App) askCloudflareKey(ctx context.Context, name string) (string, error) {
+	has := serve.HasKey(a.Places.ServeAddress())
 	ask := fmt.Sprintf("Paste the API token of Cloudflare for the domain of %s (Zone: Read, DNS: Edit), then press Enter.", name)
 	if has {
 		ask += " Enter alone keeps the one kingo-pod has."
 	}
 	key, err := a.askSecret(ask + " It stays hidden on the screen.")
 	switch {
-	case err != nil:
-		return err
-	case key == "" && has:
-		return nil
+	case err != nil || key == "" && has:
+		return "", err
 	case key == "":
-		return errors.New("without an API token of Cloudflare, the address gets no certificate. Nothing changed")
+		return "", errors.New("without an API token of Cloudflare, the address gets no certificate. Nothing changed")
 	}
 	if err := serve.CheckKey(ctx, a.HTTP, a.providerURL(serve.CloudflareURL), name, key); err != nil {
-		return fmt.Errorf("%w. Nothing changed", err)
+		return "", fmt.Errorf("%w. Nothing changed", err)
 	}
-	return serve.KeepKey(dir, key)
+	return key, nil
 }
 
 // late reports whether a new certificate should have come by now in the
@@ -367,34 +385,65 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 }
 
 // addressEnd stops the container of the address: with the serving, and at
-// kp down --all. Its certificate stays for the next start.
+// kp down --all. Its certificate stays for the next start. Once the address
+// is off the list, the container goes, and the certificate and the API token
+// with it. The list (kp search serve) and the service do that too: kp search
+// serve remove may have ended after its first step, as with Ctrl-C while it
+// waits for a download in another window, and then the web server would go
+// on answering.
 func (a *App) addressEnd(ctx context.Context) error {
 	if !isDir(a.Places.ServeAddress()) {
 		return nil // it never had one
 	}
 	m, err := a.manager("")
-	if errors.Is(err, apps.ErrNoPodman) {
-		return nil
-	}
-	if err == nil {
-		_, err = m.AddressStop(ctx)
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, apps.ErrNoPodman) {
 		return fmt.Errorf("the web server of the address did not stop: %w", err)
+	}
+	s, err := serve.Load(a.Places.ServeFile())
+	if err == nil && s.Address == nil {
+		return a.addressGone(ctx, m)
+	}
+	if m != nil {
+		if _, err := m.AddressStop(ctx); err != nil {
+			return fmt.Errorf("the web server of the address did not stop: %w", err)
+		}
 	}
 	return nil
 }
 
-// forgetAddress deletes the address of this computer, with its certificate
-// and the API token. The people stay on the list; with nobody on it, the
-// serving ends. The address leaves the list first, so that the service does
-// not start its web server again, and comes back when that did not go.
-func (a *App) forgetAddress(ctx context.Context) error {
-	var was serve.List
-	s, err := a.changeServing(func(s *serve.List) error {
-		if was = *s; s.Address == nil {
-			return errors.New("this computer has no address for others. Nothing changed")
+// addressGone deletes what an address left, unless one is on the list again:
+// its container, its certificate, and the files with the API token. It takes
+// the lock of the apps (m; nil: no Podman here) and then that of the list, in
+// the order of a start.
+func (a *App) addressGone(ctx context.Context, m *apps.Manager) error {
+	if m != nil {
+		release, err := m.Hold()
+		if err != nil {
+			return err
 		}
+		defer release()
+	}
+	unlock, err := fsx.Lock(a.Places.ProjectsLock())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if s, err := serve.Load(a.Places.ServeFile()); err != nil || s.Address != nil {
+		return err
+	}
+	if m != nil {
+		if err := m.AddressRemove(ctx, true); err != nil {
+			return fmt.Errorf("the web server of the address is still there: %w", err)
+		}
+	}
+	return os.RemoveAll(a.Places.ServeAddress())
+}
+
+// forgetAddress takes the address called name off the list, and deletes what
+// belongs to it (addressEnd). The people stay on the list; with nobody on
+// it, the serving ends.
+func (a *App) forgetAddress(ctx context.Context, name string) error {
+	s, err := a.changeServing(func(s *serve.List) error {
 		s.Address = nil
 		s.On = s.Serves()
 		return nil
@@ -402,23 +451,15 @@ func (a *App) forgetAddress(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	m, err := a.manager("")
-	if err == nil {
-		err = m.AddressRemove(ctx, true)
-	}
-	if err == nil || errors.Is(err, apps.ErrNoPodman) {
-		err = os.RemoveAll(a.Places.ServeAddress())
-	}
-	if err != nil {
-		_, back := a.changeServing(func(s *serve.List) error { s.On, s.Address = was.On, was.Address; return nil })
-		return cmp.Or(back, fmt.Errorf("the web server of %[1]s is still there: %[2]w. To try again: kp search serve remove %[1]s", was.Address.Name, err))
+	if err := a.addressEnd(ctx); err != nil {
+		return fmt.Errorf("%w. To try again: kp search serve remove %s", err, name)
 	}
 	if !s.On {
 		if err := a.serveEnd(ctx); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(a.Out, "✓ This computer does not answer at %s any more. kingo-pod deleted the certificate and the API token of Cloudflare. Your list stays.\n", was.Address.Name)
+	fmt.Fprintf(a.Out, "✓ This computer does not answer at %s any more. kingo-pod deleted the certificate and the API token of Cloudflare. Your list stays.\n", name)
 	fmt.Fprintln(a.Out, "  At Cloudflare, the record in the DNS and the API token are still there. Delete them if nothing else uses them.")
 	a.sayPortsOpen()
 	return nil
