@@ -62,7 +62,8 @@ func (a *App) searchCmd() *cobra.Command {
 			"terminal lets you change them: PDF, Word, PowerPoint, Excel, pictures, scans\n" +
 			"and text. The agents ask in their own words, also in another language, and get\n" +
 			"the passage, the file and the page. They may open the files in these folders,\n" +
-			"but not change them. What they find goes to the provider of their model.\n\n" +
+			"and change only those in the project. What they find goes to the provider of\n" +
+			"their model.\n\n" +
 			"This laptop searches a folder itself, in a container without the internet. That\n" +
 			"needs Podman, about 3 GB on the disk and up to 4 GB of memory. Or another\n" +
 			"computer searches it, such as your team's: then nothing runs here.\n\n" +

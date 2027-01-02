@@ -61,11 +61,11 @@ func TestQuickstartCommandsAreTheGuides(t *testing.T) {
 			t.Errorf("STUDENT-QUICKSTART.md has %q, which STUDENT-GUIDE.md does not have", c)
 		}
 	}
-	// the line that installs kingo-pod is in the guide to sharing too
-	if !slices.ContainsFunc(commandsOf(t, "SHARING-GUIDE.md"), func(c string) bool {
+	// the line that installs kingo-pod is in the guide to a team's search too
+	if !slices.ContainsFunc(commandsOf(t, "TEAM-SEARCH-GUIDE.md"), func(c string) bool {
 		return strings.HasPrefix(c, "curl ") && slices.Contains(lines, c)
 	}) {
-		t.Error("SHARING-GUIDE.md does not have the line of STUDENT-GUIDE.md that installs kingo-pod")
+		t.Error("TEAM-SEARCH-GUIDE.md does not have the line of STUDENT-GUIDE.md that installs kingo-pod")
 	}
 }
 

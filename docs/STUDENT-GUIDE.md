@@ -463,19 +463,23 @@ sudo apt-get install -y poppler-utils gcc libc6-dev
 
 The agent can search your documents, such as papers, minutes or exam
 rules. You ask in your own words, also in another language than the
-document's, and the agent names the file and the page. The search is off at
-first.
+document's, and the agent names the file and the page.
 
-**To turn it on**, run `kp projects`, pick the project, and choose
-**Let its agents search documents**. Or name the project in one line:
+**Add a folder with documents.** Type this in the folder of your project;
+anywhere else, kingo-pod asks which project you mean:
 
 ```sh
-kp projects search on ~/ai-mba-2027
+kp search add ~/papers
 ```
 
-**Put your documents into the folder `documents`** of the project. The
-search reads PDF, Word, PowerPoint, Excel, pictures, web pages, CSV,
-Markdown and text, and scans in Korean and English. It reads a new or
+The agents of this project search the folder from their next start. They may
+also open the files in it, but not change them.
+
+**For documents that belong to the project,** `kp search add documents` makes
+the folder `documents` in it. Put them there.
+
+**What the search reads:** PDF, Word, PowerPoint, Excel, pictures, web pages,
+CSV, Markdown and text, and scans in Korean and English. It reads a new or
 changed file by itself; many files or long scans take a while the first
 time. It cannot read HWP, nor the old formats `.doc`, `.xls` and `.ppt`: save
 such a file as a PDF first.
@@ -484,61 +488,65 @@ such a file as a PDF first.
 exam? Search the documents, and name the file and the page." Then look at
 that page yourself, because the agent can misread it.
 
-**To search a folder outside the project too,** such as `~/papers`, add it.
-The agent can search the folder, but not change it:
-
-```sh
-kp projects search add ~/papers ~/ai-mba-2027
-```
-
-**`kp status` shows** how many documents the search has read, and how many
-it could not read.
+**To see your list, and to change it, run `kp search`.** It shows each folder
+and how many documents the search has read there. Pick a folder to take it off
+the list; the folder itself stays as it is. `kp status` also says how many
+documents the search could not read.
 
 **What the agent finds goes to its model's provider**, as everything it
 reads does. The documents and the search itself stay on your laptop.
 
 The search needs Podman, as the apps do, a download of about 1.6 GB (3 GB on
-the disk) and up to 4 GB of memory while it reads. `kp projects search off`
-takes it away again, and `kp down` stops it with the apps, unless you
-[share it with other people](SHARING-GUIDE.md).
+the disk) and up to 4 GB of memory while it reads. `kp down` stops it with the
+apps, until the agent starts again. When no project searches a folder any
+more, kingo-pod deletes what the search noted of it.
 
-#### A search on another computer
+#### A folder that another computer searches
 
-A team can run one document search for everybody, for example on an office
-PC. Your agent then asks that search, and the documents stay there. For it
-you need no Podman, no download and no copy of the documents.
-[The guide to sharing](SHARING-GUIDE.md) says how to run one.
+One computer can search a team's folders for everybody, for example an office
+PC. Your agent then asks that computer, and you need no Podman and no
+download. [The guide to a team's search](TEAM-SEARCH-GUIDE.md) says how to set
+it up.
 
-**Ask the person who runs the search for two things:** its address, and a
-search key of your own.
+**The person who runs it sends you two things:** the name of the folder, such
+as `search.example.org/reports`, and a search key of your own.
 
-**Add the address** as you add a folder. kingo-pod asks for the key, which
-stays hidden on the screen:
+**Add the folder.** kingo-pod asks for the key, which stays hidden on the
+screen:
 
 ```sh
-kp projects search add https://search.example.org ~/ai-mba-2027
+kp search add search.example.org/reports
 ```
 
-**`kp status` shows** whether the search answers. It may answer only in the
-network of your office or university, or over a VPN. When it does not
+**When the same folder is on your laptop too,** for example over OneDrive,
+name both. Your agent can then open the files there, for example a form to
+fill in:
+
+```sh
+kp search add ~/OneDrive/reports --via search.example.org/reports
+```
+
+**`kp search` shows** whether the other computer answers. It may answer only
+in the network of your office or university, or over a VPN. When it does not
 answer, the agent starts without it and kingo-pod says so.
 
-**The person who runs the search can see what your agent asks,** and can
-take your key away. To stop asking there, run the same line with `remove`
-in place of `add`.
+**The person who runs it can see what your agent asks,** and can take your
+key away.
 
 #### A cloud folder on a Mac
 
-**Copy the documents into the folder `documents`** of the project, because
-macOS does not let the search open a folder of OneDrive, iCloud Drive,
-Google Drive or Dropbox. When a document changes in the cloud, copy it
-again.
+**Copy the documents into the folder `documents`** of the project
+(`kp search add documents`), because macOS does not let the search on your
+laptop open a folder of OneDrive, iCloud Drive, Google Drive or Dropbox. When
+a document changes in the cloud, copy it again.
 
 #### Your documents on Windows
 
-**Copy them into the folder `documents`** of the project, because kingo-pod
-takes no Windows folder. [Your project in File
-Explorer](#on-windows-your-project-in-file-explorer) says how.
+**Copy them into the folder `documents`** of the project
+(`kp search add documents`), because kingo-pod takes no Windows folder. [Your
+project in File Explorer](#on-windows-your-project-in-file-explorer) says how.
+A folder that another computer searches needs no copy: add it with the name
+that you got for it.
 
 ### Python and JavaScript packages
 

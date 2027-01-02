@@ -55,7 +55,7 @@ it a `###` heading) and at a link with `#` to no heading of the guide.
 opens a step: on the website, a card with the number in a hexagon, as on
 the landing page, up to the next `##` or `###` heading (`after` in
 `src/lib/guides.mjs`). The quickstarts are made of them; of the guides, only
-`docs/SHARING-GUIDE.md` has some, in its chapter on the address. A part for
+`docs/TEAM-SEARCH-GUIDE.md` has some, in its chapter on the address. A part for
 one laptop inside a step gets a `####` heading.
 
 **Figures.** `scripts/figures.py` draws the figures of the guides and

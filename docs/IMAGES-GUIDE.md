@@ -32,7 +32,7 @@ for and how much room it takes on a laptop.
 | `hermes` | `v1.0.4` | Nous Research: [`nousresearch/hermes-agent`](https://hub.docker.com/r/nousresearch/hermes-agent) on Docker Hub |
 | LibreOffice for the agents | `9.14.0-kingo3` | kingo-pod: [LibreOffice for the agents](#libreoffice-for-the-agents) |
 | The document search for the agents | `1.0.0` | kingo-pod: [The document search](#the-document-search) |
-| The address of a shared document search | `2.11.9-kingo1` | kingo-pod: [The address of a shared document search](#the-address-of-a-shared-document-search) |
+| The address of a team's document search | `2.11.9-kingo1` | kingo-pod: [The address of a team's document search](#the-address-of-a-teams-document-search) |
 
 **Where the last column names the app's maker, the image comes
 unchanged.** kingo-pod takes it as its maker publishes it on Docker Hub.
@@ -272,9 +272,8 @@ image, and only the finished program goes into the image.
 
 ### The document search
 
-**The agents of a project search your documents with it,** once you turn
-the search on with `kp projects search on`, or a course does for its
-project. One container searches for every project on the laptop. Docling
+**The agents of a project search your documents with it,** once you add a
+folder with `kp search`, or a course turns the search on for its project. One container searches for every project on the laptop. Docling
 with RapidOCR reads the documents of a folder, the model Qwen3-Embedding
 with llama.cpp and SQLite find the page that answers a question, and a
 small server of kingo-pod's own,
@@ -305,16 +304,16 @@ says more.
 | `tableformer_accurate.safetensors`, `tm_config.json` | the commit `fc0f2d45e221` | `huggingface.co/docling-project/docling-models`, by its checksum |
 | `ch_PP-OCRv5_det_mobile.onnx`, `korean_PP-OCRv5_rec_mobile.onnx`, `ch_ppocr_mobile_v2.0_cls_mobile.onnx` | `v3.10.0` | `modelscope.cn/models/RapidAI/RapidOCR`, by its checksum |
 
-### The address of a shared document search
+### The address of a team's document search
 
-**A computer that shares its document search with other people gives it an
-address with this image,** such as `https://search.example.org`. In it is
+**A computer that searches documents for other people gets its address with
+this image,** such as `https://search.example.org`. In it is
 [Caddy](https://caddyserver.com/), a web server. It gets the certificate for
 the address from Let's Encrypt and passes each request on to the search. For
 the certificate, Caddy has to show that the domain is yours, with an entry in
 the domain's DNS. Caddy's own image cannot write one, so kingo-pod builds
 Caddy with the module for Cloudflare's DNS. kingo-pod downloads this image
-only for [`kp share address`](SHARING-GUIDE.md).
+only for [`kp search serve on`](TEAM-SEARCH-GUIDE.md).
 
 | What | Version | Where it comes from |
 |---|---|---|

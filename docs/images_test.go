@@ -52,7 +52,7 @@ var pinnedRows = []struct{ name, app string }{
 	{"hermes", "`hermes`"},
 	{"libreoffice", "LibreOffice for the agents"},
 	{"document-search", "The document search for the agents"},
-	{"address", "The address of a shared document search"},
+	{"address", "The address of a team's document search"},
 }
 
 // makers says who makes an image that kingo-pod takes as it is, by its
@@ -76,7 +76,7 @@ var builtImages = []struct{ folder, heading string }{
 	{"mailbox-postgres-sync", "The mail service"},
 	{"libreoffice-gotenberg-recalc", "LibreOffice for the agents"},
 	{"document-search-docling-qwen", "The document search"},
-	{"address-caddy-cloudflare", "The address of a shared document search"},
+	{"address-caddy-cloudflare", "The address of a team's document search"},
 }
 
 // said are words of the guide's text that a build file decides: when the

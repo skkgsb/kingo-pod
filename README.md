@@ -19,8 +19,9 @@ to your first course on one page.
 names every image of the apps, who makes it, what is in it in which
 version, and how to check it.
 
-**One document search for a team:** [docs/SHARING-GUIDE.md](docs/SHARING-GUIDE.md)
-says how a computer that is always on shares it with other people.
+**One document search for a team:**
+[docs/TEAM-SEARCH-GUIDE.md](docs/TEAM-SEARCH-GUIDE.md) says how a computer that
+is always on searches folders for other people.
 
 The design is decided in the instructor's notes ("Kingo 2.0 — Skizze").
 The build goes step by step:
@@ -157,20 +158,21 @@ Linux offers to install it with `sudo apt-get`.
 
 A project's agents can search the student's documents (PDF, Office, scans
 and text), by meaning and by words, and get the passage, the file and the
-page: `kp projects search on`, or `search = true` under `[agents]` in a
-course's `kingo-pod-course.toml`. The search runs in one container for the
-laptop, with no way out of its network; a token per project opens only the
-folders of that project (`docs/sandbox.md`, "A project's document search").
-`kp projects search add https://…` has the agents ask such a search on
-another computer, with a key for it.
+page. `kp search` shows the folders they search, and `kp search add <folder>`
+adds one; `search = true` under `[agents]` in a course's
+`kingo-pod-course.toml` begins with the folder `documents`. The search runs in
+one container for the laptop, with no way out of its network; a token per
+project opens only the folders of that project (`docs/sandbox.md`, "A project's
+document search"). Or another computer searches a folder, and the agents ask
+that one: `kp search add <folder> --via search.example.org/reports`.
 
-Under Linux, on a computer that is always on, the student can share that
-search: `kp share add <person> <documents>` gives a person a search key for
-some folders, and a service of the user's systemd keeps the search running, also
-after a logout and after a restart. The search itself answers on 127.0.0.1
-only; `kp share address <name>` puts a web server in front of it, Caddy, with
-an https address for other computers (`docs/sandbox.md`, "The document search
-for other people").
+Under Linux, a computer that is always on can search for other people:
+`kp search serve add <folder> <person>` says who may search which folder and
+gives each person a search key. A service of the user's systemd keeps the
+search running, also after a logout and after a restart. The search itself
+answers on 127.0.0.1 only; `kp search serve on <address>` puts a web server in
+front of it, Caddy, with an https address for other computers
+(`docs/sandbox.md`, "The document search for other people").
 
 The agents get Python and JavaScript packages as with plain Claude Code:
 kp puts uv, pnpm and Node.js with npm, in fixed versions, on their PATH.

@@ -38,10 +38,11 @@ locks on this page may not hold; NF1 and NF2 show two of them
   course's `[agents] libreoffice = true`), the port of LibreOffice's
   container on this laptop, 3300, as the apps' ports (see "A project's
   LibreOffice")
-- with the document search on in the project (`kp projects search on`, or
-  the course's `[agents] search = true`), the port of the search's
-  container on this laptop, 3301, and through it what the search read in
-  the folders of this project (see "A project's document search")
+- the folders on the project's search list (`kp search`), to read only, and
+  when this laptop searches one of them (also by the course's `[agents]
+  search = true`), the port of the search's container on this laptop, 3301,
+  and through it what the search read there (see "A project's document
+  search")
 - more folders the student gives the project (`kp projects`, then the
   project, then Folders) or one start (`kp claude --read <folder>`, `--write
   <folder>`): to read, or to read and write. The rules are those of a
@@ -654,14 +655,20 @@ and pnpm").
 
 ## A project's document search
 
-`kp projects search on` (or `kp projects`, the project, "Let its agents
-search documents"), or a course's `[agents] search = true`, lets a
-project's agents search the student's documents: PDF, Word, PowerPoint,
-Excel, pictures, scans and text. To begin with they search the folder
-`documents` in the project; `kp projects search add <folder>` gives them
-one more, in the project or outside, and `remove` takes one away. What the
-student chooses counts over the course's line. `kp status` says what the
-search read.
+Each project has a list of folders with documents that its agents search:
+PDF, Word, PowerPoint, Excel, pictures, scans and text. `kp search` shows it
+and changes it, `kp search add <folder>` puts a folder on it, in the project
+or outside, and `remove` takes one away. With a course's `[agents] search =
+true` the list begins with the folder `documents` in the project; what the
+student chooses counts over the course's line. This laptop searches a folder
+itself, as this chapter says, or another computer does (the next one).
+
+**The agents may open the files in every folder of the list** that is on this
+laptop, for example a form that the student names, and the sandbox opens it
+to read only. The rules are those of `kp claude --read`, and each start looks
+again: a folder that became a link, or that no longer passes the rules, stays
+closed. In a folder that the student gave the project to change, and in the
+project itself, the agents change files as before.
 
 The search reads documents with Docling and RapidOCR and holds a model
 for the search by meaning, about 1 GB of memory while it waits and up to
@@ -704,8 +711,9 @@ the search.)
   at every request, so a folder that left it is closed within seconds.
   Without the list the search answers nobody and reads nothing. An agent
   of another project, which knows the port but not the token, gets
-  nothing. `kp projects search off`, then `on`, gives the project a new
-  token, and the one of before opens nothing any more.
+  nothing. With the last folder that this laptop searches off the list, the
+  project's token opens nothing any more, and a list that begins again gets
+  another one.
 - Both tools only read, so the agents call them without a question:
   Claude Code by `permissions.allow`, Codex by the server's approval mode,
   pi by kingo-pod's extension; OpenCode asks for no MCP tool, and gets
@@ -778,27 +786,38 @@ the search.)
   files of the project: kingo-pod commits them and keeps them in its
   backups, with its limits for large files.
 
-### A document search on another computer
+### A folder that another computer searches
 
-`kp projects search add <address>` lets a project's agents ask a document
-search that runs elsewhere, such as a team's on an office PC. It is the
-same search (the image above), behind a server with https; how to run it
-there is not a part of kingo-pod yet.
+`kp search add <folder> --via <computer>/<folder there>` puts a folder on the
+list that another computer searches, such as a team's office PC with `kp
+search serve` (the next chapter). A folder that is not on this laptop has the
+other computer's name for it: `kp search add search.example.org/reports`.
 
 - Nothing starts on the laptop, and the sandbox opens no port. The agent
   gets one more MCP server, named after the address
   (`documents-search` for `https://search.example.org`), and reaches it as
   it reaches the internet. Both tools only read, so the agents call them
   without a question, as those of the search here.
+- The address of that MCP server names the folders on the list, and the
+  search there looks in those alone. **This is no lock:** the search key opens
+  every folder that the person who runs the search gave the student, and an
+  agent that sent its own request with the key could ask in all of them. What
+  an agent must not find, the student's key must not open.
+- kingo-pod asks the other computer which folders the key opens, at the
+  student's word and at each start. A folder that it no longer opens stays on
+  the list and is out of the agent's MCP server, and kingo-pod says so. The
+  names come from the other computer: kingo-pod takes none with a slash or a
+  control character, and none that is `.` or `..`.
 - kingo-pod takes only https addresses with the name of a server: no
   localhost, no IP address, no name of the local network such as
   `office.local`. It sends the key to that server alone and follows no
-  redirect. Before it asks for the key it looks whether the server
-  refuses a request without one.
+  redirect. Before it asks for the key it looks whether a search is there,
+  which refuses a request without one.
 - The key lies in `keys.toml` with the student's other keys, and Touch ID
   guards it with them. `keys.toml` names the search's address with the
   key, and kingo-pod sends the key to that address only, whatever its
-  name is. `projects.toml` holds the address alone. When somebody changes
+  name is. `projects.toml` holds the address and the names of the folders.
+  When somebody changes
   the address in these files to one that kingo-pod would not take, such
   as one with http, it gets no key.
 - The two kinds of keys stay apart. A key that begins like one of a
@@ -819,28 +838,35 @@ there is not a part of kingo-pod yet.
   the note at the start says so. The person who runs the search can see
   what is asked, and what the agent finds goes to its model's provider.
 - When the search does not answer, or no longer takes the key, kingo-pod
-  says so and the agent starts without it. `kp status` and `kp doctor`
-  say it too.
+  says so and the agent starts without it. `kp search`, `kp status` and `kp
+  doctor` say it too.
 - The CI tries it on a Mac and under Linux with the real agents
   (`test/sandbox/searchat_test.go`): Claude Code, OpenCode, Codex and pi
   each ask a stand-in for the search by https under its name, with the
-  key and without a question, and get its answer.
+  key and without a question, for the one folder on the list, and get its
+  answer. Each reads a file of that folder on this laptop, and can neither
+  change it nor put a new one beside it.
 
 ## The document search for other people
 
-`kp share add <person> <documents>...` lets a person search folders with
-documents on this computer, with an agent of their own (`internal/share`,
-`internal/cli/share.go`). It needs a computer that runs Linux itself and is
-always on: WSL ends with its last window. Everything above holds for it too,
-and this comes with it:
+`kp search serve add <folder> <person>...` lets people search a folder with
+documents on this computer, with agents of their own (`internal/serve`,
+`internal/cli/serve.go`). It needs a computer that runs Linux itself and is
+always on: WSL ends with its last window. What this page says of a project's
+document search holds for it too, and this comes with it:
 
 - Each person has a search key of their own, which kp derives from the same
-  secret with a random ID of the person. It opens the folders named for
-  that person, and no project's. `kp share remove` closes them at the next
-  request, and a person who is added again gets another key.
-- The list of people is `~/.config/kingo-pod/share.toml`. No sandbox can
-  read or write it, so no agent lets anybody in. While kp cannot read it,
-  nobody on it searches.
+  secret with a random ID of the person. It opens the folders that the list
+  names for that person, and no project's. `kp search serve remove` closes a
+  folder at the next request. A person with no folder left is off the list,
+  and gets another key when they come on it again.
+- The list is `~/.config/kingo-pod/search-serve.toml`. No sandbox can read or
+  write it, so no agent lets anybody in. While kp cannot read it, nobody on
+  it searches.
+- A person's kingo-pod asks which folders their key opens (`GET /folders`,
+  with the key): it gets the last part of each folder's path and how many
+  documents the search has read there, and no path of this computer. Because
+  that name is how others know a folder, kp takes no two folders of one name.
 - A folder may be a project or hold one, such as the folder of a team in
   which an agent works too. kp refuses what is hidden, and a link that an
   agent can have made; for a folder where an agent writes, it looks at the
@@ -848,29 +874,31 @@ and this comes with it:
   hidden and follows no link, so a person finds no agent's login and nothing
   of git there.
 - The search answers on 127.0.0.1 only, and kp opens no port to the network
-  unless the student gives the search an address (`kp share address`, below).
+  unless the student gives this computer an address (`kp search serve on
+  <address>`, below).
 - `kingo-pod.service`, a service of the user's own systemd
-  (`~/.config/systemd/user`), runs `kp share keep` from the start of the
-  computer on. It looks each minute, sooner after a look that failed, and
+  (`~/.config/systemd/user`), runs `kp search serve keep` from the start of
+  the computer on. It looks each minute, sooner after a look that failed, and
   starts the search when it does not run, with all the checks of a start. For
   that, kp turns on lingering (`loginctl enable-linger`): the user's programs
   then run without a login.
 - `kp down` leaves the search running and says so; `kp down --all` stops it
-  until `kp share on` or the next start of the computer. `kp share off`
-  ends it: the service goes, and nobody on the list can search. The list and
-  what the search noted of the documents stay for `kp share on`. With the
-  last person off the list, that goes too, unless a project searches the
-  folder.
+  until `kp search serve on` or the next start of the computer. `kp search
+  serve off` ends it: the service goes, and nobody on the list can search.
+  The list and what the search noted of the documents stay for `kp search
+  serve on`. With a folder off the list, what the search noted of it goes
+  too, unless a project searches the folder.
 - **What kp cannot see:** which model a person's agent uses. The passages it
   finds go to that model's provider. Whoever has the search key searches
   these folders, so it is a password. And the rights that a cloud folder gives its
   members do not count here: the person finds every file of the folder that
   this computer holds.
 
-`kp share address <name>` gives the shared search an https address for other
-computers (`internal/share/address.go`, `internal/apps/address.go`,
-`internal/cli/shareaddress.go`; for the reader,
-[the guide to sharing](SHARING-GUIDE.md)):
+`kp search serve on <address>`, or the first `kp search serve add`, which asks
+for it, gives this computer an https address at which the computers of the
+others reach the search (`internal/serve/address.go`,
+`internal/apps/address.go`, `internal/cli/serveaddress.go`; for the reader,
+[the guide to a team's search](TEAM-SEARCH-GUIDE.md)):
 
 - Caddy, a web server, runs in a container of its own, `kingo-pod-address`. It
   alone listens in the network, on port 443, and passes each request on to
@@ -885,7 +913,7 @@ computers (`internal/share/address.go`, `internal/apps/address.go`,
 - Port 443 is root's under Linux. kp changes nothing about that itself: it
   shows a line with sudo that lets programs without root open the ports from
   443 up (`net.ipv4.ip_unprivileged_port_start`). From then on, every program
-  of every user of this computer may. `kp share address off` and
+  of every user of this computer may. `kp search serve remove <address>` and
   `kp uninstall` show the line that takes this back.
 - Every computer that reaches this one gets an answer there: 401 without a
   search key. `--from <network>` lets in only the computers of that network
@@ -896,14 +924,14 @@ computers (`internal/share/address.go`, `internal/apps/address.go`,
   public lists of certificates.
 - For that record, Caddy needs an API token of Cloudflare. It can change
   every record of its domain. kp asks for it hidden, and keeps it in
-  `~/.config/kingo-pod/share-address/cloudflare-key` (only the student can
+  `~/.config/kingo-pod/search-address/cloudflare-key` (only the student can
   read it, no sandbox can), which the container reads. It is in no command,
   no variable and no log: kp refuses one of another form, since Caddy would
   write that one into its log. Before kp keeps a token, it asks Cloudflare
   whether the token opens the domain: otherwise a wrong one in place of a good
   one would show only when the certificate ends.
-- The service `kp share keep` starts the web server again too. It ends with
-  the sharing and at `kp down --all`. `kp share address off` deletes the
+- The service starts the web server again too. It ends with `kp search serve
+  off` and at `kp down --all`. `kp search serve remove <address>` deletes the
   token, the certificate and its private key.
 
 ## A project's browser: Playwright's MCP server
