@@ -121,6 +121,9 @@ func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error)
 	return s, s.Save(a.Places.ServeFile())
 }
 
+// errMeanwhile: what kp asked for no longer fits the list.
+var errMeanwhile = errors.New("your list changed in another terminal while kingo-pod asked. Your command changed nothing. Type it again")
+
 // serving is the list for everything beside kp search serve itself: one that
 // cannot be read lets nobody in, and kp says so once.
 func (a *App) serving() *serve.List {
@@ -357,7 +360,8 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 		fmt.Fprintf(a.Out, "%s can search %s already.\n", andList(names), a.shortDirs(dirs))
 		return nil
 	}
-	first, given := !s.On && s.Address == nil && len(s.People) == 0, givenAddress{}
+	begins := func(s *serve.List) bool { return !s.On && s.Address == nil && len(s.People) == 0 }
+	first, given := begins(s), givenAddress{}
 	if first && a.interactive() {
 		if given, err = a.askAddress(ctx, m, ""); err != nil {
 			return err
@@ -369,13 +373,18 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 		if err := clash(s); err != nil {
 			return err
 		}
+		if first && !begins(s) {
+			return errMeanwhile // with others on the list, who may be shut out
+		}
 		if s.On = s.On || first; s.On {
 			if err := a.serveReady(); err != nil {
 				return err
 			}
 		}
-		if err := a.keepAddress(s, given); err != nil {
-			return err
+		if given.name != "" {
+			if err := a.keepAddress(s, given); err != nil {
+				return err
+			}
 		}
 		for _, name := range names {
 			if p := s.Find(name); p != nil {
@@ -725,24 +734,57 @@ func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 	return nil
 }
 
-// sayDismissed says what takeAway did, which left the list s.
+// sayDismissed says what takeAway did, which left the list s. Somebody may
+// still search a folder that they lost, when others of theirs hold it: a line
+// for all people of whom the same is true says so, and what ends it. As
+// nobody is in two of these lines, none spoils another.
 func (a *App) sayDismissed(ctx context.Context, s *serve.List, dirs, names, gone []string) {
-	lead := "  "
-	if len(dirs) == 0 {
-		lead = "✓ "
+	still := func(name string) (open, outer []string) {
+		p := s.Find(name)
+		if p == nil {
+			return nil, nil
+		}
+		for _, dir := range dirs {
+			for _, f := range p.Folders {
+				if holds(f, dir) {
+					open, outer = append(open, dir), append(outer, f)
+				}
+			}
+		}
+		slices.Sort(outer)
+		return once(open), once(outer)
 	}
-	closed, open := a.stillOpen(s, dirs, names)
+	who := names
+	if len(names) == 0 {
+		who = namesOf(s.People)
+	}
+	closed, lines := dirs, []string(nil)
+	for _, who := range alike(who, func(name string) string {
+		open, outer := still(name)
+		return strings.Join(append(append(open, ""), outer...), "\x00")
+	}) {
+		open, outer := still(who[0])
+		if out := without(dirs, open...); len(names) > 0 && len(out) > 0 {
+			lines = append(lines, fmt.Sprintf("✓ %s can no longer search %s.", andList(who), a.shortDirs(out)))
+		}
+		if len(open) > 0 {
+			lines = append(lines, fmt.Sprintf("! %s may still search %s %s", andList(who), because(each(open, a.short), each(outer, a.short), "kp search serve remove"), strings.Join(who, " ")))
+		}
+		closed = without(closed, open...)
+	}
 	switch {
-	case len(closed) == 0:
-	case len(names) > 0:
-		fmt.Fprintf(a.Out, "✓ %s can no longer search %s.\n", andList(names), a.shortDirs(closed))
+	case len(names) > 0 || len(closed) == 0:
 	case len(closed) == 1:
 		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folder stays as it is.\n", a.short(closed[0]))
 	default:
 		fmt.Fprintf(a.Out, "✓ Nobody else can search %s any more. The folders stay as they are.\n", a.shortDirs(closed))
 	}
-	for _, line := range open {
+	for _, line := range lines {
 		fmt.Fprintln(a.Out, line)
+	}
+	lead := "  "
+	if len(dirs) == 0 {
+		lead = "✓ "
 	}
 	if len(gone) == 1 {
 		fmt.Fprintf(a.Out, "%s%s is off your list: the search key opens nothing any more.\n", lead, gone[0])
@@ -757,46 +799,6 @@ func (a *App) sayDismissed(ctx context.Context, s *serve.List, dirs, names, gone
 			a.sayLingers(ctx)
 		}
 	}
-}
-
-// stillOpen sorts the folders dirs, which the people called names lost (none:
-// all), into those that are closed to them now, and lines on the others:
-// other folders on the list s, which some of them may still search, hold
-// it.
-func (a *App) stillOpen(s *serve.List, dirs, names []string) (closed, open []string) {
-	for _, dir := range dirs {
-		// who may search it still, by all the folders that hold it: kp search
-		// serve remove takes folders only from people who have them all
-		type group struct{ outer, who []string }
-		var still []group
-		out := names
-		for _, p := range s.People {
-			outer := slices.DeleteFunc(slices.Sorted(slices.Values(p.Folders)), func(f string) bool { return !holds(f, dir) })
-			if len(outer) == 0 || len(names) > 0 && !slices.Contains(names, p.Name) {
-				continue
-			}
-			i := slices.IndexFunc(still, func(g group) bool { return slices.Equal(g.outer, outer) })
-			if i < 0 {
-				i, still = len(still), append(still, group{outer: outer})
-			}
-			still[i].who = append(still[i].who, p.Name)
-			out = without(out, p.Name)
-		}
-		if len(still) == 0 {
-			closed = append(closed, dir)
-		} else if len(out) > 0 {
-			open = append(open, fmt.Sprintf("✓ %s can no longer search %s.", andList(out), a.short(dir)))
-		}
-		for _, g := range still {
-			off := ""
-			if len(names) > 0 {
-				off = " for " + andList(g.who)
-			}
-			open = append(open, fmt.Sprintf("! %s is off the list%s, but still open to %s, %s %s",
-				a.short(dir), off, andList(g.who), heldBy(each(g.outer, a.short), "kp search serve remove"), strings.Join(g.who, " ")))
-		}
-	}
-	return closed, open
 }
 
 // serveOff is kp search serve off. It does all its steps also when the list

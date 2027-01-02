@@ -438,14 +438,14 @@ func TestSearch(t *testing.T) {
 	drafts := filepath.Join(docs, "drafts")
 	os.MkdirAll(drafts, 0o755)
 	l.must(dir, "search", "add", drafts)
-	if r := l.in(dir, "search", "remove", drafts); r.code != 0 || !strings.HasPrefix(r.out, "! ~/projects/practice/documents/drafts is off the list, but the agents of practice still search what is in it, because ~/projects/practice/documents holds it. To end that too: kp search remove ~/projects/practice/documents\n") {
+	if r := l.in(dir, "search", "remove", drafts); r.code != 0 || !strings.HasPrefix(r.out, "! The agents of practice still search ~/projects/practice/documents/drafts, because ~/projects/practice/documents holds it. To end that too: kp search remove ~/projects/practice/documents\n") {
 		t.Errorf("remove a folder in another one: %d %q %q", r.code, r.out, r.err)
 	}
-	// and in two of them: the line names both, and ends it
-	old := filepath.Join(drafts, "old")
-	os.MkdirAll(old, 0o755)
-	l.must(dir, "search", "add", old, drafts, filepath.Join(l.places.Home, "papers"))
-	if r := l.in(dir, "search", "remove", old); r.code != 0 || !strings.HasPrefix(r.out, "! ~/projects/practice/documents/drafts/old is off the list, but the agents of practice still search what is in it, because ~/projects/practice/documents and ~/projects/practice/documents/drafts hold it. To end that too: kp search remove ~/projects/practice/documents ~/projects/practice/documents/drafts\n") {
+	// two in others, one of them in two: one line ends it all
+	old, notes := filepath.Join(drafts, "old"), filepath.Join(docs, "notes")
+	mkdirs(t, old, notes)
+	l.must(dir, "search", "add", notes, old, drafts, filepath.Join(l.places.Home, "papers"))
+	if r := l.in(dir, "search", "remove", notes, old); r.code != 0 || !strings.HasPrefix(r.out, "! The agents of practice still search ~/projects/practice/documents/notes and ~/projects/practice/documents/drafts/old, because ~/projects/practice/documents and ~/projects/practice/documents/drafts hold them. To end that too: kp search remove ~/projects/practice/documents ~/projects/practice/documents/drafts\n") {
 		t.Errorf("remove a folder in two others: %d %q %q", r.code, r.out, r.err)
 	}
 	l.must(dir, "search", "remove", "~/papers", drafts)

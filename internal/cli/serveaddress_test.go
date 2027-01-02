@@ -349,13 +349,59 @@ func TestServeAddressTokenGoes(t *testing.T) {
 		return keep.form(f)
 	}
 	before := read(t, s.places.ServeFile())
-	r := s.serve("on", "search.example.org")
-	if s.form = nil; r.code == 0 || !strings.Contains(r.err, "the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve on search.example.org\n") || r.out != "" ||
+	r := s.serve("on", "search.example.org", "--from", "192.0.2.0/24", "--from", "198.51.100.7")
+	if s.form = nil; r.code == 0 || !strings.Contains(r.err, "the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve on search.example.org --from 192.0.2.0/24 --from 198.51.100.7/32\n") || r.out != "" ||
 		len(keep.saw) != 1 || !strings.Contains(keep.saw[0], "Enter alone keeps the one kingo-pod has.") || read(t, s.places.ServeFile()) != before || exists(s.places.ServeAddress()) {
 		t.Errorf("on: %d %q %q, asked %q, the list:\n%s", r.code, r.out, r.err, keep.saw, read(t, s.places.ServeFile()))
 	}
 	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
 		t.Errorf("the line again, with the token: %d %q", r.code, r.err)
+	}
+}
+
+// With the API token gone, by hand, the web server cannot start anew with
+// other networks: then the list keeps those that it lets in. And a network
+// that is none, written into the list by hand, goes for a right one.
+func TestServeAddressNetworks(t *testing.T) {
+	s, f := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	file, caddy := s.places.ServeFile(), filepath.Join(s.places.ServeAddress(), "Caddyfile")
+	before := read(t, file) + read(t, caddy)
+	os.Remove(filepath.Join(s.places.ServeAddress(), "cloudflare-key"))
+	if r := s.serve("on", "--from", "192.0.2.0/24"); r.code == 0 || !strings.Contains(r.err, "kp: the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve on search.example.org --from 192.0.2.0/24\n") || read(t, file)+read(t, caddy) != before {
+		t.Errorf("without the token: %d %q %q, the list:\n%s", r.code, r.out, r.err, read(t, file))
+	}
+	if r := s.on(cloudflareKey, "search.example.org", "--from", "192.0.2.0/24"); r.code != 0 || servers(f) != 2 || !strings.Contains(read(t, caddy), "remote_ip 127.0.0.0/8 ::1 192.0.2.0/24\n") {
+		t.Errorf("that line: %d %q %q, made %d times", r.code, r.out, r.err, servers(f))
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(read(t, file), "192.0.2.0/24", "office", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.serve("on", "--from", "198.51.100.7"); r.code != 0 || servers(f) != 3 || !strings.Contains(read(t, caddy), "remote_ip 127.0.0.0/8 ::1 198.51.100.7/32\n") {
+		t.Errorf("for a network that is none: %d %q %q, made %d times", r.code, r.out, r.err, servers(f))
+	}
+}
+
+// The menu deletes the address that it shows, and not one that another
+// terminal put in its place.
+func TestServeAddressForgetsItsOwn(t *testing.T) {
+	s, _ := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	s.serve("off")
+	menu := &student{t: t, answers: []string{"Delete the address and its API token"}}
+	s.form = func(f *huh.Form) error {
+		s.change(func(l *serve.List) { l.Address.Name = "docs.example.org" })
+		return menu.form(f)
+	}
+	r := s.in(s.places.Home, "search", "serve")
+	s.form = nil
+	a, _ := s.app()
+	if now := a.serving(); r.code == 0 || !strings.Contains(r.err, "your list changed in another terminal") || now.Address == nil || now.Address.Name != "docs.example.org" || !exists(s.places.ServeAddress()) {
+		t.Errorf("%d %q %q, the list: %+v", r.code, r.out, r.err, now)
 	}
 }
 

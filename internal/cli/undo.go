@@ -520,6 +520,21 @@ func each[T any](list []T, of func(T) string) []string {
 	return out
 }
 
+// alike groups the words of list for which of says the same, in their order.
+func alike(list []string, of func(string) string) [][]string {
+	var says []string
+	var out [][]string
+	for _, word := range list {
+		said := of(word)
+		i := slices.Index(says, said)
+		if i < 0 {
+			i, says, out = len(says), append(says, said), append(out, nil)
+		}
+		out[i] = append(out[i], word)
+	}
+	return out
+}
+
 // orList joins words with or: "a, b or c".
 func orList(words []string) string { return joinList(words, " or ") }
 

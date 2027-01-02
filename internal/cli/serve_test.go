@@ -3,8 +3,8 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
@@ -504,12 +505,12 @@ func TestServeFolderInAnother(t *testing.T) {
 	mkdirs(t, filepath.Join(papers, "drafts"))
 	s.serve("add", "~/papers", "~/papers/drafts", "~/rules", "kim")
 	s.serve("add", "~/papers/drafts", "lee")
-	const still = "! ~/papers/drafts is off the list%s, but still open to kim, because ~/papers holds it. To end that too: kp search serve remove ~/papers kim\n"
-	if r := s.serve("remove", "~/papers/drafts", "~/rules", "kim"); r.code != 0 || r.out != "✓ kim can no longer search ~/rules.\n"+fmt.Sprintf(still, " for kim") {
+	const still = "! kim may still search ~/papers/drafts, because ~/papers holds it. To end that too: kp search serve remove ~/papers kim\n"
+	if r := s.serve("remove", "~/papers/drafts", "~/rules", "kim"); r.code != 0 || r.out != "✓ kim can no longer search ~/rules.\n"+still {
 		t.Errorf("for kim: %d %q %q", r.code, r.out, r.err)
 	}
 	s.serve("add", "~/papers/drafts", "kim")
-	if r := s.serve("remove", "~/papers/drafts"); r.code != 0 || r.out != fmt.Sprintf(still, "")+"  lee is off your list: the search key opens nothing any more.\n" {
+	if r := s.serve("remove", "~/papers/drafts"); r.code != 0 || r.out != still+"  lee is off your list: the search key opens nothing any more.\n" {
 		t.Errorf("for all: %d %q %q", r.code, r.out, r.err)
 	}
 	s.serve("add", "~/papers/drafts", "kim")
@@ -520,25 +521,107 @@ func TestServeFolderInAnother(t *testing.T) {
 	// closed to one of two
 	s.serve("add", "~/papers", "~/papers/drafts", "kim")
 	s.serve("add", "~/rules", "~/papers/drafts", "choi")
-	if r := s.serve("remove", "~/papers/drafts", "kim", "choi"); r.code != 0 || r.out != "✓ choi can no longer search ~/papers/drafts.\n"+fmt.Sprintf(still, " for kim") {
+	if r := s.serve("remove", "~/papers/drafts", "kim", "choi"); r.code != 0 || r.out != still+"✓ choi can no longer search ~/papers/drafts.\n" {
 		t.Errorf("for kim and choi: %d %q %q", r.code, r.out, r.err)
 	}
 	s.serve("remove", "kim", "choi")
-	// two of theirs hold it: the line names both, and ends it
+	// two of theirs hold it: kp names both, in a line for all people with the
+	// same folders
 	mkdirs(t, filepath.Join(papers, "drafts", "old"))
 	s.serve("add", "~/papers/drafts/old", "~/papers/drafts", "~/papers", "kim")
 	s.serve("add", "~/papers/drafts/old", "~/papers/drafts", "lee")
 	s.serve("add", "~/papers/drafts/old", "~/papers", "choi")
 	r := s.serve("remove", "~/papers/drafts/old")
-	if r.code != 0 || r.out != "! ~/papers/drafts/old is off the list, but still open to lee and kim, because ~/papers and ~/papers/drafts hold it. To end that too: kp search serve remove ~/papers ~/papers/drafts lee kim\n"+
-		"! ~/papers/drafts/old is off the list, but still open to choi, because ~/papers holds it. To end that too: kp search serve remove ~/papers choi\n" {
+	if r.code != 0 || r.out != "! lee and kim may still search ~/papers/drafts/old, because ~/papers and ~/papers/drafts hold it. To end that too: kp search serve remove ~/papers ~/papers/drafts lee kim\n"+
+		"! choi may still search ~/papers/drafts/old, because ~/papers holds it. To end that too: kp search serve remove ~/papers choi\n" {
 		t.Errorf("in two of theirs: %d %q %q", r.code, r.out, r.err)
 	}
-	for line := range strings.Lines(r.out) {
-		_, line, _ = strings.Cut(line, "kp search serve ")
-		if r := s.serve(strings.Fields(line)...); r.code != 0 || strings.Contains(r.out, "!") {
-			t.Errorf("%s: %d %q %q", line, r.code, r.out, r.err)
+}
+
+// Whatever a remove leaves open, the lines that kp prints with it end it, all
+// of them one after the other: here for lists that the dice make.
+func TestServeRemoveEndsIt(t *testing.T) {
+	s, _, _, _ := servingLaptop(t)
+	var dirs []string
+	for _, dir := range []string{"a", "a/b", "a/b/c", "a/d", "e"} {
+		dirs = append(dirs, filepath.Join(s.places.Home, filepath.FromSlash(dir)))
+	}
+	mkdirs(t, dirs...)
+	dice := rand.New(rand.NewPCG(2027, 1))
+	some := func(of []string) []string {
+		return slices.DeleteFunc(slices.Clone(of), func(string) bool { return dice.IntN(3) == 0 })
+	}
+	a, _ := s.app()
+	lines := 0
+	for range 60 {
+		now := serve.List{} // nobody can search, so this needs no Podman
+		for _, name := range []string{"kim", "lee", "choi"} {
+			if theirs := some(dirs); len(theirs) > 0 {
+				now.People = append(now.People, serve.Person{ID: project.NewID(), Name: name, Folders: theirs})
+			}
 		}
+		s.change(func(l *serve.List) { *l = now })
+		names := some(namesOf(now.People))
+		if dice.IntN(3) == 0 {
+			names = nil // from everybody
+		}
+		off := some(slices.DeleteFunc(slices.Clone(dirs), func(dir string) bool { // what all of them have, or anybody
+			has := func(p serve.Person) bool { return slices.Contains(p.Folders, dir) }
+			return !slices.ContainsFunc(now.People, has) || slices.ContainsFunc(now.People, func(p serve.Person) bool { return slices.Contains(names, p.Name) && !has(p) })
+		}))
+		if len(off) == 0 {
+			continue
+		}
+		r := s.serve(slices.Concat([]string{"remove"}, off, names)...)
+		if r.code != 0 {
+			t.Errorf("remove %v %v: %d %q", off, names, r.code, r.err)
+		}
+		for line := range strings.Lines(r.out) {
+			_, line, more := strings.Cut(line, "To end that too: kp search serve ")
+			if !more {
+				continue
+			}
+			lines++
+			if again := s.serve(strings.Fields(line)...); again.code != 0 || strings.Contains(again.out, "!") {
+				t.Errorf("%+v, remove %v %v\nsaid %s%s: %q %q", now.People, off, names, r.out, line, again.out, again.err)
+			}
+		}
+		for _, p := range a.serving().People {
+			for _, dir := range off {
+				if (len(names) == 0 || slices.Contains(names, p.Name)) && slices.ContainsFunc(p.Folders, func(f string) bool { return holds(f, dir) }) {
+					t.Errorf("%+v, remove %v %v\nsaid %s%s still searches %s, with %v", now.People, off, names, r.out, p.Name, dir, p.Folders)
+				}
+			}
+		}
+	}
+	if lines < 20 {
+		t.Errorf("only %d lines tried", lines)
+	}
+}
+
+// Another terminal changes the list while kp asks here for the first
+// address: what this one decided by the old list no longer counts.
+func TestServeFirstWhileAnotherAdds(t *testing.T) {
+	s, _ := noAddress(t)
+	papers, rules := filepath.Join(s.places.Home, "papers"), filepath.Join(s.places.Home, "rules")
+	asks := &student{t: t, answers: []string{"search.example.org", cloudflareKey}}
+	s.form = func(f *huh.Form) error {
+		if len(asks.answers) == 2 { // lee comes on the list, and then it is off
+			s.change(func(l *serve.List) {
+				l.People = []serve.Person{{ID: project.NewID(), Name: "lee", Folders: []string{rules}}}
+			})
+		}
+		return asks.form(f)
+	}
+	r := s.in(s.places.Home, "search", "serve", "add", "~/papers", "kim")
+	s.form = nil
+	a, _ := s.app()
+	if now := a.serving(); r.code == 0 || !strings.Contains(r.err, "your list changed in another terminal while kingo-pod asked. Your command changed nothing. Type it again") || now.On || now.Address != nil || len(now.People) != 1 || exists(s.places.ServeAddress()) {
+		t.Errorf("%d %q %q, the list: %+v", r.code, r.out, r.err, now)
+	}
+	// again: kim comes on the list, and nobody gets in
+	if r := s.serve("add", papers, "kim"); r.code != 0 || !strings.Contains(r.out, "  But nobody can search here now. To go on: kp search serve on\n") || a.serving().On {
+		t.Errorf("again: %d %q %q", r.code, r.out, r.err)
 	}
 }
 

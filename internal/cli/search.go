@@ -796,18 +796,18 @@ func (a *App) dropSearched(ctx context.Context, p *project.Project, gone []searc
 }
 
 // sayDropped says that the agents of p search the rows gone no longer, and
-// of which they still do: other folders on the list, left, hold it.
+// which of them they still do: other folders on the list, left, hold them.
 func (a *App) sayDropped(p *project.Project, gone, left []searchRow) {
-	var closed []searchRow
-	var still []string // a line on each
+	name := func(r searchRow) string { return r.name }
+	var closed, open []searchRow
+	var outer []string
 	for _, r := range gone {
-		outer := slices.DeleteFunc(slices.Clone(left), func(o searchRow) bool { return !holds(o.dir, r.dir) })
-		if len(outer) == 0 {
+		hold := slices.DeleteFunc(slices.Clone(left), func(o searchRow) bool { return !holds(o.dir, r.dir) })
+		if outer = append(outer, each(hold, name)...); len(hold) > 0 {
+			open = append(open, r)
+		} else {
 			closed = append(closed, r)
-			continue
 		}
-		still = append(still, fmt.Sprintf("! %s is off the list, but the agents of %s still search what is in it, %s",
-			r.name, p.Name, heldBy(each(outer, func(o searchRow) string { return o.name }), "kp search remove")))
 	}
 	if len(closed) > 0 {
 		stay := "The folder stays as it is."
@@ -816,20 +816,23 @@ func (a *App) sayDropped(p *project.Project, gone, left []searchRow) {
 		}
 		fmt.Fprintf(a.Out, "✓ The agents of %s no longer search %s. %s\n", p.Name, rowNames(closed), stay)
 	}
-	for _, line := range still {
-		fmt.Fprintln(a.Out, line)
+	if len(open) > 0 {
+		fmt.Fprintf(a.Out, "! The agents of %s still search %s\n", p.Name, because(each(open, name), once(outer), "kp search remove"))
 	}
 }
 
-// heldBy is why a folder off the list is searched all the same: the folders
-// outer on it hold it. remove is the command that takes them off too, all
-// of them: one alone would leave it open.
-func heldBy(outer []string, remove string) string {
-	hold := "holds"
+// because names the folders open, which went off a list, and why they may
+// still be searched: the folders outer on it hold them. remove is the command
+// that takes all of these off too, as one of them alone would keep it so.
+func because(open, outer []string, remove string) string {
+	hold, them := "holds", "it"
 	if len(outer) > 1 {
 		hold = "hold"
 	}
-	return fmt.Sprintf("because %s %s it. To end that too: %s %s", andList(outer), hold, remove, strings.Join(each(outer, quoteArg), " "))
+	if len(open) > 1 {
+		them = "them"
+	}
+	return fmt.Sprintf("%s, because %s %s %s. To end that too: %s %s", andList(open), andList(outer), hold, them, remove, strings.Join(each(outer, quoteArg), " "))
 }
 
 // holds reports whether a search of the folder outer finds what is in the

@@ -37,7 +37,7 @@ func TestCheckNetworks(t *testing.T) {
 	if want := []string{"192.0.2.0/24", "198.51.100.7/32", "2001:db8::/32"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("%v %v, want %v", got, err, want)
 	}
-	if got, err := CheckNetworks([]string{"all"}); err != nil || got != nil {
+	if got, err := CheckNetworks([]string{"all"}); err != nil || got == nil || len(got) != 0 {
 		t.Errorf("all: %v %v", got, err)
 	}
 	for _, want := range []string{"", "192.0.2", "192.0.2.0/33", "example.org", "all", "fe80::1%en0", "192.0.2.0/24 ::/0"} {

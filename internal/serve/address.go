@@ -54,10 +54,11 @@ func CheckAddress(want string) (string, error) {
 }
 
 // CheckNetworks are the networks wants, each such as 192.0.2.0/24 or one
-// address; "all" alone is no list, which lets everybody in.
+// address: nil for no wants, and an empty list, which lets everybody in, for
+// "all" alone.
 func CheckNetworks(wants []string) ([]string, error) {
 	if slices.Equal(wants, []string{"all"}) {
-		return nil, nil
+		return []string{}, nil
 	}
 	var out []string
 	for _, want := range wants {
@@ -100,7 +101,11 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {
-			return "", fmt.Errorf("the API token of Cloudflare for %[1]s is gone. To enter it again: kp search serve on %[1]s", name)
+			again := "kp search serve on " + name
+			for _, network := range from {
+				again += " --from " + network
+			}
+			return "", fmt.Errorf("the API token of Cloudflare for %s is gone. To enter it again: %s", name, again)
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}

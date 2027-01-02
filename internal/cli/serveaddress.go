@@ -78,27 +78,23 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 			return err
 		}
 	}
-	if given.name == "" && s.Address == nil {
-		switch {
-		case len(from) > 0:
-			return usageError{"--from goes with an address, for example: kp search serve on search.example.org --from 192.0.2.0/24"}
-		case len(s.People) == 0:
-			return errors.New("nobody is on your list, and this computer has no address for others. For example: kp search serve add ~/reports kim")
-		}
-	}
+	given.from = networks
 	was := s.On
 	if s, err = a.changeServing(func(s *serve.List) error {
+		none := given.name == "" && s.Address == nil
+		switch {
+		case none && given.from != nil:
+			return usageError{"--from goes with an address, for example: kp search serve on search.example.org --from 192.0.2.0/24"}
+		case none && len(s.People) == 0:
+			return errors.New("nobody is on your list, and this computer has no address for others. For example: kp search serve add ~/reports kim")
+		}
 		if err := a.serveReady(); err != nil {
 			return err
 		}
-		if err := a.keepAddress(s, given); err != nil {
-			return err
+		if s.On = true; none {
+			return nil
 		}
-		if len(from) > 0 && s.Address != nil { // without --from the networks stay, also for another name
-			s.Address.From = networks
-		}
-		s.On = true
-		return nil
+		return a.keepAddress(s, given)
 	}); err != nil {
 		return err
 	}
@@ -132,10 +128,14 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	return nil
 }
 
-// givenAddress is an address as the student gave it: its name, "" for none,
-// and the API token of Cloudflare that its certificate takes, "" to keep the
-// one of before.
-type givenAddress struct{ name, token string }
+// givenAddress is an address as the student gave it: its name, "" for the one
+// on the list, if any; the API token of Cloudflare that its certificate takes,
+// "" to keep the one of before; and the networks that it lets in
+// (serve.CheckNetworks), nil for those of before, also with another name.
+type givenAddress struct {
+	name, token string
+	from        []string
+}
 
 // askAddress asks at which address others reach this computer, unless want
 // names it, and for the API token. It changes nothing: keepAddress does.
@@ -155,25 +155,30 @@ func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (giv
 	return given, err
 }
 
-// keepAddress puts the address that the student gave on the list s, and its
-// files beside it, with the API token: all under the lock of the list
+// keepAddress puts what the student gave on the address of the list s, which
+// has one or gets it, and makes its files: all under the lock of the list
 // (changeServing), as addressEnd deletes the files without an address on the
-// list. When it did so while the student was asked, the token to keep is
-// gone: an error, and nothing changes.
+// list. Without the API token, which addressEnd may have deleted while the
+// student was asked to keep it, this is an error and nothing changes: the web
+// server could not start with what the list would say, and would go on with
+// the networks of before.
 func (a *App) keepAddress(s *serve.List, given givenAddress) error {
-	if given.name == "" {
-		return nil
-	}
-	if given.token != "" {
-		if err := serve.KeepKey(a.Places.ServeAddress(), given.token); err != nil {
-			return err
-		}
-	}
 	if s.Address == nil {
 		s.Address = &serve.Address{}
 	}
-	s.Address.Name = given.name
-	_, err := s.Address.Write(a.Places.ServeAddress(), apps.SearchPort)
+	if given.name != "" {
+		s.Address.Name = given.name
+	}
+	if given.from != nil {
+		s.Address.From = given.from
+	}
+	dir := a.Places.ServeAddress()
+	if given.token != "" {
+		if err := serve.KeepKey(dir, given.token); err != nil {
+			return err
+		}
+	}
+	_, err := s.Address.Write(dir, apps.SearchPort)
 	return err
 }
 
@@ -447,6 +452,9 @@ func (a *App) addressGone(ctx context.Context, m *apps.Manager) error {
 // it, the serving ends.
 func (a *App) forgetAddress(ctx context.Context, name string) error {
 	s, err := a.changeServing(func(s *serve.List) error {
+		if s.Address != nil && s.Address.Name != name {
+			return errMeanwhile
+		}
 		s.Address = nil
 		s.On = s.Serves()
 		return nil
