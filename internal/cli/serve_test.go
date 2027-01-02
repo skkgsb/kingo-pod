@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/huh"
+
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
@@ -61,6 +63,15 @@ func (s searchLaptop) kept() []string { return slices.Sorted(maps.Values(s.acces
 func (s searchLaptop) serving(answers ...string) (result, []string) {
 	s.t.Helper()
 	return s.answering(s.places.Home, answers, "search", "serve")
+}
+
+// change changes the list, as kp in another terminal does.
+func (s searchLaptop) change(do func(*serve.List)) {
+	s.t.Helper()
+	a, _ := s.app()
+	if _, err := a.changeServing(func(l *serve.List) error { do(l); return nil }); err != nil {
+		s.t.Error(err)
+	}
 }
 
 // often is how often kp search serve keep looks in most tests.
@@ -467,6 +478,25 @@ func TestServeSomebodyElse(t *testing.T) {
 	}
 }
 
+// Another terminal lets kim in while the list with ticks is open here: lee,
+// whom the student unticks there, is out all the same.
+func TestServeTicksWhileAnotherAdds(t *testing.T) {
+	s, _, papers, _ := servingLaptop(t)
+	lee := keyIn(s.serve("add", "~/papers", "lee").out)
+	s.serve("add", "~/rules", "kim")
+	ticks := &student{t: t, answers: []string{"~/papers", "kim,lee"}}
+	s.form = func(f *huh.Form) error {
+		if len(ticks.answers) == 1 { // the list with ticks is open
+			s.change(func(l *serve.List) { l.Find("kim").Folders = append(l.Find("kim").Folders, papers) })
+		}
+		return ticks.form(f)
+	}
+	r := s.in(s.places.Home, "search", "serve")
+	if s.form = nil; r.code != 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n  lee is off your list: the search key opens nothing any more.\n✓ kim can search ~/papers.\n") || s.opens(lee) != nil {
+		t.Errorf("%d %q %q, lee opens %v", r.code, r.out, r.err, s.opens(lee))
+	}
+}
+
 // Who loses a folder may still search what is in it, with another one of
 // theirs that holds it: kp says so.
 func TestServeFolderInAnother(t *testing.T) {
@@ -486,6 +516,29 @@ func TestServeFolderInAnother(t *testing.T) {
 	s.serve("add", "~/papers", "lee")
 	if r := s.serve("remove", "~/papers", "~/papers/drafts", "kim"); r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers and ~/papers/drafts.\n  kim is off your list") {
 		t.Errorf("both of kim's: %d %q %q", r.code, r.out, r.err)
+	}
+	// closed to one of two
+	s.serve("add", "~/papers", "~/papers/drafts", "kim")
+	s.serve("add", "~/rules", "~/papers/drafts", "choi")
+	if r := s.serve("remove", "~/papers/drafts", "kim", "choi"); r.code != 0 || r.out != "✓ choi can no longer search ~/papers/drafts.\n"+fmt.Sprintf(still, " for kim") {
+		t.Errorf("for kim and choi: %d %q %q", r.code, r.out, r.err)
+	}
+	s.serve("remove", "kim", "choi")
+	// two of theirs hold it: the line names both, and ends it
+	mkdirs(t, filepath.Join(papers, "drafts", "old"))
+	s.serve("add", "~/papers/drafts/old", "~/papers/drafts", "~/papers", "kim")
+	s.serve("add", "~/papers/drafts/old", "~/papers/drafts", "lee")
+	s.serve("add", "~/papers/drafts/old", "~/papers", "choi")
+	r := s.serve("remove", "~/papers/drafts/old")
+	if r.code != 0 || r.out != "! ~/papers/drafts/old is off the list, but still open to lee and kim, because ~/papers and ~/papers/drafts hold it. To end that too: kp search serve remove ~/papers ~/papers/drafts lee kim\n"+
+		"! ~/papers/drafts/old is off the list, but still open to choi, because ~/papers holds it. To end that too: kp search serve remove ~/papers choi\n" {
+		t.Errorf("in two of theirs: %d %q %q", r.code, r.out, r.err)
+	}
+	for line := range strings.Lines(r.out) {
+		_, line, _ = strings.Cut(line, "kp search serve ")
+		if r := s.serve(strings.Fields(line)...); r.code != 0 || strings.Contains(r.out, "!") {
+			t.Errorf("%s: %d %q %q", line, r.code, r.out, r.err)
+		}
 	}
 }
 

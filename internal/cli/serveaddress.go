@@ -156,8 +156,10 @@ func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (giv
 }
 
 // keepAddress puts the address that the student gave on the list s, and its
-// API token beside it: both under the lock of the list (changeServing), as
-// addressEnd deletes a token without an address on the list.
+// files beside it, with the API token: all under the lock of the list
+// (changeServing), as addressEnd deletes the files without an address on the
+// list. When it did so while the student was asked, the token to keep is
+// gone: an error, and nothing changes.
 func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 	if given.name == "" {
 		return nil
@@ -171,7 +173,8 @@ func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 		s.Address = &serve.Address{}
 	}
 	s.Address.Name = given.name
-	return nil
+	_, err := s.Address.Write(a.Places.ServeAddress(), apps.SearchPort)
+	return err
 }
 
 // addressFiles makes what the container of the address reads (serve.Address)

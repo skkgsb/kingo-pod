@@ -796,17 +796,18 @@ func (a *App) dropSearched(ctx context.Context, p *project.Project, gone []searc
 }
 
 // sayDropped says that the agents of p search the rows gone no longer, and
-// of which they still do: another folder on the list, left, holds it.
+// of which they still do: other folders on the list, left, hold it.
 func (a *App) sayDropped(p *project.Project, gone, left []searchRow) {
-	var closed, still []searchRow // still: with the folder that holds it as via
+	var closed []searchRow
+	var still []string // a line on each
 	for _, r := range gone {
-		i := slices.IndexFunc(left, func(o searchRow) bool { return holds(o.dir, r.dir) })
-		if i < 0 {
+		outer := slices.DeleteFunc(slices.Clone(left), func(o searchRow) bool { return !holds(o.dir, r.dir) })
+		if len(outer) == 0 {
 			closed = append(closed, r)
 			continue
 		}
-		r.via = left[i].name
-		still = append(still, r)
+		still = append(still, fmt.Sprintf("! %s is off the list, but the agents of %s still search what is in it, %s",
+			r.name, p.Name, heldBy(each(outer, func(o searchRow) string { return o.name }), "kp search remove")))
 	}
 	if len(closed) > 0 {
 		stay := "The folder stays as it is."
@@ -815,9 +816,20 @@ func (a *App) sayDropped(p *project.Project, gone, left []searchRow) {
 		}
 		fmt.Fprintf(a.Out, "✓ The agents of %s no longer search %s. %s\n", p.Name, rowNames(closed), stay)
 	}
-	for _, r := range still {
-		fmt.Fprintf(a.Out, "! %s is off the list, but the agents of %s still search what is in it, because %s holds it. To end that too: kp search remove %s\n", r.name, p.Name, r.via, quoteArg(r.via))
+	for _, line := range still {
+		fmt.Fprintln(a.Out, line)
 	}
+}
+
+// heldBy is why a folder off the list is searched all the same: the folders
+// outer on it hold it. remove is the command that takes them off too, all
+// of them: one alone would leave it open.
+func heldBy(outer []string, remove string) string {
+	hold := "holds"
+	if len(outer) > 1 {
+		hold = "hold"
+	}
+	return fmt.Sprintf("because %s %s it. To end that too: %s %s", andList(outer), hold, remove, strings.Join(each(outer, quoteArg), " "))
 }
 
 // holds reports whether a search of the folder outer finds what is in the

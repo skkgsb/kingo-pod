@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -351,7 +350,7 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 	if err := clash(s); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(names, func(name string) bool {
+	if len(off) == 0 && !slices.ContainsFunc(names, func(name string) bool {
 		p := s.Find(name)
 		return p == nil || len(without(dirs, p.Folders...)) > 0
 	}) {
@@ -629,9 +628,13 @@ func (a *App) serveRemove(ctx context.Context, words []string) error {
 		return a.serveShow(ctx)
 	case len(words) == 0:
 		return usageError{"kp search serve remove needs a folder or a person of your list, for example: kp search serve remove ~/reports kim"}
-	case len(words) == 1 && s.Find(words[0]) == nil && (s.Address != nil || isDir(a.Places.ServeAddress())):
+	case len(words) == 1 && s.Find(words[0]) == nil:
 		// without an address on the list, one that did not go all the way
-		if name, err := serve.CheckAddress(words[0]); err == nil && (s.Address == nil || name == s.Address.Name) {
+		at := serve.NameIn(a.Places.ServeAddress())
+		if s.Address != nil {
+			at = s.Address.Name
+		}
+		if name, err := serve.CheckAddress(words[0]); err == nil && name == at {
 			return a.forgetAddress(ctx, name)
 		}
 	}
@@ -758,29 +761,39 @@ func (a *App) sayDismissed(ctx context.Context, s *serve.List, dirs, names, gone
 
 // stillOpen sorts the folders dirs, which the people called names lost (none:
 // all), into those that are closed to them now, and lines on the others:
-// another folder on the list s, which some of them may still search, holds
+// other folders on the list s, which some of them may still search, hold
 // it.
 func (a *App) stillOpen(s *serve.List, dirs, names []string) (closed, open []string) {
 	for _, dir := range dirs {
-		who := map[string][]string{} // by the folder that holds dir
+		// who may search it still, by all the folders that hold it: kp search
+		// serve remove takes folders only from people who have them all
+		type group struct{ outer, who []string }
+		var still []group
+		out := names
 		for _, p := range s.People {
-			i := slices.IndexFunc(p.Folders, func(f string) bool { return holds(f, dir) })
-			if i >= 0 && (len(names) == 0 || slices.Contains(names, p.Name)) {
-				who[p.Folders[i]] = append(who[p.Folders[i]], p.Name)
+			outer := slices.DeleteFunc(slices.Sorted(slices.Values(p.Folders)), func(f string) bool { return !holds(f, dir) })
+			if len(outer) == 0 || len(names) > 0 && !slices.Contains(names, p.Name) {
+				continue
 			}
+			i := slices.IndexFunc(still, func(g group) bool { return slices.Equal(g.outer, outer) })
+			if i < 0 {
+				i, still = len(still), append(still, group{outer: outer})
+			}
+			still[i].who = append(still[i].who, p.Name)
+			out = without(out, p.Name)
 		}
-		if len(who) == 0 {
+		if len(still) == 0 {
 			closed = append(closed, dir)
-			continue
+		} else if len(out) > 0 {
+			open = append(open, fmt.Sprintf("✓ %s can no longer search %s.", andList(out), a.short(dir)))
 		}
-		for _, outer := range slices.Sorted(maps.Keys(who)) {
-			still, off := who[outer], ""
+		for _, g := range still {
+			off := ""
 			if len(names) > 0 {
-				off = " for " + andList(still)
+				off = " for " + andList(g.who)
 			}
-			outer = a.short(outer)
-			open = append(open, fmt.Sprintf("! %s is off the list%s, but still open to %s, because %s holds it. To end that too: kp search serve remove %s %s",
-				a.short(dir), off, andList(still), outer, quoteArg(outer), strings.Join(still, " ")))
+			open = append(open, fmt.Sprintf("! %s is off the list%s, but still open to %s, %s %s",
+				a.short(dir), off, andList(g.who), heldBy(each(g.outer, a.short), "kp search serve remove"), strings.Join(g.who, " ")))
 		}
 	}
 	return closed, open

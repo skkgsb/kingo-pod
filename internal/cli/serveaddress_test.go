@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/huh"
+
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
@@ -256,8 +258,20 @@ func TestServeAddress(t *testing.T) {
 	}
 }
 
-// A kp search serve remove <address> that ended after its first step, as with
-// Ctrl-C while it waits for a download in another window: nothing may go on
+// halfRemoved is addressLaptop after a kp search serve remove <address> that
+// ended after its first step, as with Ctrl-C while it waits for a download
+// in another window.
+func halfRemoved(t *testing.T) (searchLaptop, *fakePodman) {
+	t.Helper()
+	s, f := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	s.change(func(l *serve.List) { l.Address = nil })
+	return s, f
+}
+
+// A kp search serve remove <address> goes only halfway: nothing may go on
 // answering there, nor the API token stay.
 func TestServeAddressGoesHalfway(t *testing.T) {
 	for next, do := range map[string]func(s searchLaptop){
@@ -280,14 +294,7 @@ func TestServeAddressGoesHalfway(t *testing.T) {
 		},
 	} {
 		t.Run(next, func(t *testing.T) {
-			s, f := addressLaptop(t)
-			if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
-				t.Fatalf("on: %d %q", r.code, r.err)
-			}
-			a, _ := s.app()
-			if _, err := a.changeServing(func(l *serve.List) error { l.Address = nil; return nil }); err != nil {
-				t.Fatal(err)
-			}
+			s, f := halfRemoved(t)
 			if do(s); f.runs(apps.AddressContainer) || f.called("volume", "rm", apps.AddressContainer) != 1 || exists(s.places.ServeAddress()) {
 				t.Errorf("the web server runs: %v, and its files are there: %v", f.runs(apps.AddressContainer), exists(s.places.ServeAddress()))
 			}
@@ -295,6 +302,60 @@ func TestServeAddressGoesHalfway(t *testing.T) {
 				t.Error("the search itself does not run any more")
 			}
 		})
+	}
+}
+
+// What is left of an address takes no other word for its own: neither a
+// folder on the list nor a mistyped person.
+func TestServeRemoveBesideAnAddress(t *testing.T) {
+	s, f := halfRemoved(t)
+	mkdirs(t, filepath.Join(s.places.Home, "team.docs"))
+	if r := s.serve("add", "~/team.docs", "kim"); r.code != 0 {
+		t.Fatalf("add: %d %q", r.code, r.err)
+	}
+	for _, word := range []string{"min.ji", "docs.example.org"} {
+		if r := s.serve("remove", word); r.code == 0 || r.out != "" || !strings.Contains(r.err, word+" is not on your list. On it: kim") {
+			t.Errorf("remove %s: %d %q %q", word, r.code, r.out, r.err)
+		}
+	}
+	if r := s.serve("remove", "team.docs"); r.code != 0 || r.out != "✓ Nobody else can search ~/team.docs any more. The folder stays as it is.\n" {
+		t.Errorf("remove the folder: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") || f.runs(apps.AddressContainer) {
+		t.Errorf("remove the address: %d %q %q", r.code, r.out, r.err)
+	}
+	// also one whose web server never started, as in the first download
+	s, f = noAddress(t)
+	s.podman = failing{f, []string{"run", "-d", "--name", apps.SearchContainer}}
+	if r := s.on(cloudflareKey, "search.example.org"); r.code == 0 || servers(f) != 0 || !exists(s.places.ServeAddress()) {
+		t.Fatalf("on, but the search does not start: %d %q %q", r.code, r.out, r.err)
+	}
+	s.change(func(l *serve.List) { l.Address = nil })
+	if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") || exists(s.places.ServeAddress()) {
+		t.Errorf("remove the address that never answered: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// What is left of an address goes while the student is asked for the API
+// token: to keep the one of before is no answer then.
+func TestServeAddressTokenGoes(t *testing.T) {
+	s, _ := halfRemoved(t)
+	keep := &student{t: t, answers: []string{""}}
+	s.form = func(f *huh.Form) error {
+		a, _ := s.app()
+		if err := a.addressEnd(t.Context()); err != nil {
+			t.Error(err)
+		}
+		return keep.form(f)
+	}
+	before := read(t, s.places.ServeFile())
+	r := s.serve("on", "search.example.org")
+	if s.form = nil; r.code == 0 || !strings.Contains(r.err, "the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve on search.example.org\n") || r.out != "" ||
+		len(keep.saw) != 1 || !strings.Contains(keep.saw[0], "Enter alone keeps the one kingo-pod has.") || read(t, s.places.ServeFile()) != before || exists(s.places.ServeAddress()) {
+		t.Errorf("on: %d %q %q, asked %q, the list:\n%s", r.code, r.out, r.err, keep.saw, read(t, s.places.ServeFile()))
+	}
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Errorf("the line again, with the token: %d %q", r.code, r.err)
 	}
 }
 
@@ -564,10 +625,7 @@ func TestServeAddressKeeps(t *testing.T) {
 	}
 	// a kp search serve off that ended after its first step: the service does the
 	// others
-	a, _ := s.app()
-	if _, err := a.changeServing(func(l *serve.List) error { l.On = false; return nil }); err != nil {
-		t.Fatal(err)
-	}
+	s.change(func(l *serve.List) { l.On = false })
 	if code := ended(); code != 0 || f.runs(apps.AddressContainer) || f.runs(apps.SearchContainer) {
 		t.Errorf("after off: %d, and the web server runs: %v, the search: %v", code, f.runs(apps.AddressContainer), f.runs(apps.SearchContainer))
 	}

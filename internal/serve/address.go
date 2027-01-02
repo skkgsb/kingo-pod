@@ -100,7 +100,7 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {
-			return "", fmt.Errorf("the API token of Cloudflare for it is gone. To enter it again: kp search serve on %s", name)
+			return "", fmt.Errorf("the API token of Cloudflare for %[1]s is gone. To enter it again: kp search serve on %[1]s", name)
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
@@ -114,6 +114,19 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(text+string(key)))), nil
+}
+
+// site is the line of Caddy's file (caddyText) with the name.
+var site = regexp.MustCompile(`(?m)^https://(\S+) \{$`)
+
+// NameIn is the name of the address whose files are in the folder dir; ""
+// for none.
+func NameIn(dir string) string {
+	text, _ := os.ReadFile(filepath.Join(dir, caddyFile))
+	if m := site.FindSubmatch(text); m != nil {
+		return string(m[1])
+	}
+	return ""
 }
 
 // caddyText is Caddy's file. It opens port 443 alone: no port to change

@@ -76,6 +76,9 @@ func TestAddressWrite(t *testing.T) {
 	if err := KeepKey(dir, oneKey); err != nil {
 		t.Fatal(err)
 	}
+	if name := NameIn(dir); name != "" {
+		t.Errorf("the name before there is one: %q", name)
+	}
 	write := func(at Address) (text, sum string) {
 		t.Helper()
 		sum, err := at.Write(dir, 3301)
@@ -85,6 +88,9 @@ func TestAddressWrite(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(dir, caddyFile))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if name := NameIn(dir); name != at.Name {
+			t.Errorf("the name of what is written: %q", name)
 		}
 		return string(data), sum
 	}

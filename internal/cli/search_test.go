@@ -441,6 +441,14 @@ func TestSearch(t *testing.T) {
 	if r := l.in(dir, "search", "remove", drafts); r.code != 0 || !strings.HasPrefix(r.out, "! ~/projects/practice/documents/drafts is off the list, but the agents of practice still search what is in it, because ~/projects/practice/documents holds it. To end that too: kp search remove ~/projects/practice/documents\n") {
 		t.Errorf("remove a folder in another one: %d %q %q", r.code, r.out, r.err)
 	}
+	// and in two of them: the line names both, and ends it
+	old := filepath.Join(drafts, "old")
+	os.MkdirAll(old, 0o755)
+	l.must(dir, "search", "add", old, drafts, filepath.Join(l.places.Home, "papers"))
+	if r := l.in(dir, "search", "remove", old); r.code != 0 || !strings.HasPrefix(r.out, "! ~/projects/practice/documents/drafts/old is off the list, but the agents of practice still search what is in it, because ~/projects/practice/documents and ~/projects/practice/documents/drafts hold it. To end that too: kp search remove ~/projects/practice/documents ~/projects/practice/documents/drafts\n") {
+		t.Errorf("remove a folder in two others: %d %q %q", r.code, r.out, r.err)
+	}
+	l.must(dir, "search", "remove", "~/papers", drafts)
 
 	// kp down stops it with the apps
 	if r := l.run("", "down"); r.code != 0 || f.called("stop", "-t", "10", apps.SearchContainer) != 1 {
