@@ -35,7 +35,8 @@ could take the port, and the search keys with it. The web server adds the
 header `Kingo-Pod-Client` with the IP address of the computer that asks, in
 place of one that came with the request. They get an answer only at the
 address that the list names, and with `from` only the computers of these
-networks do; everybody else gets HTTP 403. And only the search keys in `keys`
+networks do, and 127.0.0.1, where this computer looks whether the address
+answers; everybody else gets HTTP 403. And only the search keys in `keys`
 count there: a project's token opens its folders on this computer alone.
 Without `outside` in the list, no other computer gets in:
 
