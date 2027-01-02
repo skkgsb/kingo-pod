@@ -63,14 +63,14 @@ def folders(token):
         return e.code
 
 
-def outside(computer, at="search.example.org"):
+def outside(computer, at="search.example.org", token="chair"):
     """The status that another computer gets, whose request kp's web server
     passes on over the line."""
     c = http.client.HTTPConnection(at, timeout=20)
     c.sock = socket.socket(socket.AF_UNIX)
     try:
         c.sock.connect(str(line / "search.sock"))
-        c.request("GET", "/folders", headers={"Authorization": "Bearer chair-token", "Kingo-Pod-Client": computer})
+        c.request("GET", "/folders", headers={"Authorization": f"Bearer {token}-token", "Kingo-Pod-Client": computer})
         return c.getresponse().status
     except (OSError, http.client.HTTPException):  # it is starting
         return 0
@@ -113,11 +113,16 @@ course.mkdir()
 shutil.copy(COURSE / "Course.pptx", course)
 
 
+def sum_of(token):
+    return hashlib.sha256(f"{token}-token".encode()).hexdigest()
+
+
 def allow(others=None, **tokens):
-    """others: the address for other computers, and their networks."""
-    listed = {"tokens": {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}}
+    """others: the address for other computers, and their networks. The token
+    of the chair counts there."""
+    listed = {"tokens": {sum_of(t): folders for t, folders in tokens.items()}}
     if others:
-        listed["outside"] = others
+        listed["outside"] = {**others, "keys": [sum_of("chair")]}
     (access / "new").write_text(json.dumps(listed))
     os.replace(access / "new", access / "access.json")
 
@@ -267,6 +272,7 @@ asyncio.run(main())"""
         allow({"address": "search.example.org", "from": ["192.0.2.0/24"]}, **every)
         wait("those of the networks do", lambda: [outside(c) for c in ("127.0.0.1", "192.0.2.7", "198.51.100.7")] == [200, 200, 403], 5)
         ok("  at the address", outside("192.0.2.7", at="old.example.org") == 403)
+        ok("  with a search key that counts there", outside("192.0.2.7", token="course") == 401 and post("course-token", "tools/list")[0] == 200)
         allow({"address": "search.example.org"}, **every)
         wait("  or every one", lambda: outside("198.51.100.7") == 200, 5)
         podman("kill", NAME)

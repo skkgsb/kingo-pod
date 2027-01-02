@@ -16,7 +16,7 @@ passage, the file and the page.
 | `/line`, where other computers can ask too | the same for them: the search makes the Unix socket `/line/search.sock` in it, for kp's web server |
 
 ```json
-{"tokens": {"<sha256 of a project's token>": {"Chair": "k3x9", "Course": "p2m7"}}}
+{"tokens": {"<sha256 of a token>": {"Chair": "k3x9", "Course": "p2m7"}}}
 ```
 
 A token is the one of a project, or the search key of a person on another
@@ -35,11 +35,12 @@ could take the port, and the search keys with it. The web server adds the
 header `Kingo-Pod-Client` with the IP address of the computer that asks, in
 place of one that came with the request. They get an answer only at the
 address that the list names, and with `from` only the computers of these
-networks do, and this one; everybody else gets HTTP 403. Without `outside` in
-the list, no other computer gets in:
+networks do; everybody else gets HTTP 403. And only the search keys in `keys`
+count there: a project's token opens its folders on this computer alone.
+Without `outside` in the list, no other computer gets in:
 
 ```json
-{"tokens": {…}, "outside": {"address": "search.example.org", "from": ["192.0.2.0/24"]}}
+{"tokens": {…}, "outside": {"address": "search.example.org", "from": ["192.0.2.0/24"], "keys": ["<sha256 of a token>"]}}
 ```
 
 The server looks at the list at every request, so a change counts within

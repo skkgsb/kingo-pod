@@ -93,8 +93,11 @@ class Search(unittest.TestCase):
         server.access, server.embedder, server.worker = self.access, w.embedder, w
         return w
 
+    def sums(self, *tokens):
+        return [hashlib.sha256(t.encode()).hexdigest() for t in tokens]
+
     def allow(self, tokens, **more):
-        tokens = {hashlib.sha256(t.encode()).hexdigest(): folders for t, folders in tokens.items()}
+        tokens = dict(zip(self.sums(*tokens), tokens.values()))
         (self.root / "access.new").write_text(json.dumps({"tokens": tokens, **more}))
         os.replace(self.root / "access.new", self.root / "access.json")
 
@@ -212,28 +215,33 @@ class Search(unittest.TestCase):
         self.assertIn("open.md", self.ask("guests"))
 
     def test_other_computers(self):
-        """They get in at the address of the list alone, and with networks on
-        it, only theirs. A change counts for the next request."""
-        at, tokens = "search.example.org", {"one": {"Chair": "a"}}
+        """They get in at the address of the list alone, with a search key of
+        "keys" alone, and with networks on it, only theirs. A change counts for
+        the next request."""
+        at, tokens, keys = "search.example.org", {"one": {"Chair": "a"}, "project": {"Chair": "a"}}, self.sums("one", "gone")
         here, theirs = ("127.0.0.1", "127.3.2.1", "::1"), ("192.0.2.7", "2001:db8::7")
         others, nobody = ("192.0.3.7", "198.51.100.7", "2001:db9::7", "::ffff:198.51.100.7"), ("", "nobody", "192.0.2.7, 198.51.100.7")
         every = here + theirs + others
-        nets = {"address": at, "from": ["192.0.2.0/24", "2001:db8::/32"]}
-        for outside, may in ((None, ()), ({"address": at}, every), (nets, here + theirs), ({"address": at, "from": ["0.0.0.0/0", "::/0"]}, every), (None, ())):
+        all, nets = {"address": at, "keys": keys}, {"address": at, "from": ["192.0.2.0/24", "2001:db8::/32"], "keys": keys}
+        for outside, may in ((None, ()), (all, every), (nets, here + theirs), ({**all, "from": ["0.0.0.0/0", "::/0"]}, every), (None, ())):
             self.allow(tokens, **({} if outside is None else {"outside": outside}))
             for computer in every + nobody:
                 for path in ("/mcp", "/folders", "/health"):
                     self.assertEqual(self.door(computer, path=path), 200 if computer in may else 403, (outside, computer, path))
                     self.assertEqual(self.door(computer, path=path, at="old.example.org"), 403, (outside, computer, path))
-                self.assertEqual(self.door(computer, "nobody"), 401 if computer in may else 403, (outside, computer))
+                for no in ("nobody", "", "gone", "project"):
+                    self.assertEqual(self.door(computer, no), 401 if computer in may else 403, (outside, computer, no))
                 self.assertEqual(self.door(computer, at="Search.Example.ORG:443"), 200 if computer in may else 403, (outside, computer))
-            self.assertEqual((self.door(None), self.door(None, "nobody"), self.door(None, "nobody", "/health")), (200, 401, 200), outside)
+            self.assertEqual((self.door(None), self.door(None, "project"), self.door(None, "nobody"), self.door(None, "nobody", "/health")), (200, 200, 401, 200), outside)
+        # a search key that the list takes back counts here alone
+        self.allow(tokens, outside={**all, "keys": []})
+        self.assertEqual((self.door("192.0.2.7"), self.door(None)), (401, 200))
         # a list that cannot be read changes nothing, and lets nobody in who was out
-        self.allow(tokens, outside={"address": at, "from": ["192.0.2.0/24"]})
+        self.allow(tokens, outside={**all, "from": ["192.0.2.0/24"]})
         self.assertEqual(self.door("198.51.100.7"), 403)
-        for broken in ({"address": at, "from": ["192.0.2.7/24"]}, {"address": at, "from": 7}, {"address": at, "from": None}, {"from": []}, {"address": None}, at, 7, None):
+        for broken in ({**all, "from": ["192.0.2.7/24"]}, {**all, "from": 7}, {**all, "from": None}, {"from": [], "keys": keys}, {**all, "address": None}, {"address": at}, {**all, "keys": None}, at, 7, None):
             self.allow(tokens, outside=broken)
-            self.assertEqual((self.door("198.51.100.7"), self.door("192.0.2.7")), (403, 200), broken)
+            self.assertEqual((self.door("198.51.100.7"), self.door("192.0.2.7"), self.door("192.0.2.7", "project")), (403, 200, 401), broken)
         self.access = server.access = Access(self.root / "access.json")  # from the start
         self.assertEqual((self.door("192.0.2.7"), self.door(None)), (403, 401))
 
@@ -251,7 +259,7 @@ class Search(unittest.TestCase):
         line.parent.mkdir()
         doors()
         port, outside = doors()  # the socket of the time before is still there
-        self.allow({"one": {"Chair": "a"}}, outside={"address": "search.example.org", "from": ["192.0.2.0/24"]})
+        self.allow({"one": {"Chair": "a"}, "project": {"Chair": "a"}}, outside={"address": "search.example.org", "from": ["192.0.2.0/24"], "keys": self.sums("one")})
 
         async def app(_, __, send):
             await send({"type": "http.response.start", "status": 200, "headers": []})
@@ -277,6 +285,8 @@ class Search(unittest.TestCase):
         for says, status in (({}, 403), ({asks: theirs}, 200), ({asks: "198.51.100.7"}, 403), ({asks: theirs, "Host": "old.example.org"}, 403)):
             for more in ({}, {"X-Forwarded-For": "127.0.0.1"}, {"X-Forwarded-For": theirs, "Forwarded": f"for={theirs}", "X-Real-IP": theirs}):
                 self.assertEqual((ask(outside, says | more), ask(port, says | more)), (status, 200), (says, more))
+        project = {asks: theirs, "Authorization": "Bearer project"}
+        self.assertEqual((ask(outside, project), ask(port, project)), (401, 200))
 
     def test_the_folders_of_an_address(self):
         """An address that names folders leaves out the others that its key
