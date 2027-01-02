@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,8 +73,9 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	if err != nil {
 		return err
 	}
+	seen := s.Address
 	var given givenAddress
-	if want != "" || s.Address == nil && a.interactive() {
+	if want != "" || seen == nil && a.interactive() {
 		if given, err = a.askAddress(ctx, m, want); err != nil {
 			return err
 		}
@@ -81,6 +83,9 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	given.from = networks
 	was := s.On
 	if s, err = a.changeServing(func(s *serve.List) error {
+		if !reflect.DeepEqual(s.Address, seen) {
+			return errMeanwhile // without --from, the networks of seen were to stay
+		}
 		none := given.name == "" && s.Address == nil
 		switch {
 		case none && given.from != nil:
@@ -102,10 +107,7 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	if err != nil {
 		return fmt.Errorf("others may search here now, but the search does not run yet: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
 	}
-	where := "on this computer only"
-	if s.Address != nil {
-		where = "at " + s.Address.Name
-	}
+	where := answersAt(s.Address)
 	switch {
 	case given.name != "" && up.err != nil:
 		return a.addressSilent(s.Address, up)
@@ -160,8 +162,8 @@ func (a *App) askAddress(ctx context.Context, m *apps.Manager, want string) (giv
 // (changeServing), as addressEnd deletes the files without an address on the
 // list. Without the API token, which addressEnd may have deleted while the
 // student was asked to keep it, this is an error and nothing changes: the web
-// server could not start with what the list would say, and would go on with
-// the networks of before.
+// server could not start with what the list would say. So the line that
+// enters the token again gives the networks again too, if there were any.
 func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 	if s.Address == nil {
 		s.Address = &serve.Address{}
@@ -179,6 +181,9 @@ func (a *App) keepAddress(s *serve.List, given givenAddress) error {
 		}
 	}
 	_, err := s.Address.Write(dir, apps.SearchPort)
+	if gone, ok := errors.AsType[*serve.NoKeyError](err); ok && given.from != nil {
+		gone.Flags = " --from " + cmp.Or(strings.Join(given.from, " --from "), "all")
+	}
 	return err
 }
 
@@ -202,15 +207,19 @@ func (a *App) addressFiles() (dir, sum string, err error) {
 type addressUp struct {
 	again bool              // it started anew, for a new certificate
 	cert  serve.Certificate // what it answers with; zero for no answer
-	err   error             // why it does not answer yet, or has no new certificate
+	err   error             // why it does not answer yet, or does as before
 }
 
 // addressSilent is up's error for the address at, in a sentence.
 func (a *App) addressSilent(at *serve.Address, up addressUp) error {
-	if !up.cert.Until.IsZero() { // it answers, with the certificate of before
-		return fmt.Errorf("the search answers at %s, but its certificate is good only until %s, and no new one came: %w. kingo-pod goes on trying, and kp search serve says how it is", at.Name, day(up.cert.Until), up.err)
+	why := fmt.Errorf("%w. kingo-pod goes on trying, and kp search serve says how it is", up.err)
+	switch {
+	case up.cert.Until.IsZero():
+		return fmt.Errorf("the search does not answer at %s yet: %w", at.Name, why)
+	case a.late(up.cert):
+		return fmt.Errorf("the search answers at %s, but its certificate is good only until %s, and no new one came: %w", at.Name, day(up.cert.Until), why)
 	}
-	return fmt.Errorf("the search does not answer at %s yet: %w. kingo-pod goes on trying, and kp search serve says how it is", at.Name, up.err)
+	return fmt.Errorf("the search answers at %s, but its web server could not start anew: %w", at.Name, why)
 }
 
 // sayAddressUp says how the address at (nil: none) stands after a start: of
@@ -390,6 +399,18 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 		return err
 	}
 	return fmt.Errorf("the web server of the address ended: %s", trouble)
+}
+
+// addressShut ends what must not go on at the address, before the search
+// starts: whom the list lets in counts at once, also when the search takes
+// long to start, or does not. That is a web server with other networks than
+// those of now, or without the search behind it (AddressShut); and with no
+// address on the list, what is left of one (addressEnd).
+func (a *App) addressShut(ctx context.Context, m *apps.Manager, address bool) error {
+	if !address {
+		return a.addressEnd(ctx)
+	}
+	return m.AddressShut(ctx, a.addressFiles)
 }
 
 // addressEnd stops the container of the address: with the serving, and at

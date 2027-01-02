@@ -197,6 +197,20 @@ echo | address --from 192.0.2.0/24
 echo | address --from all
 [ "$(ask "$kim" x)" = 200 ] || fail "not every computer gets in"
 
+step "another program takes the port of the search: the address does not pass on to it"
+systemctl --user stop $service # which would start the search again in between
+podman kill $name >/dev/null
+for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . || break; sleep 0.1; done
+python3 -m http.server 3301 --bind 127.0.0.1 --directory /tmp/colleague >/dev/null 2>&1 &
+other=$!
+for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . && break; sleep 0.1; done
+if $kp search serve on >/tmp/address 2>&1; then fail "the search starts at a port that another program holds"; fi
+grep -q "port 3301, which the document search needs, is taken by another program" /tmp/address || fail "kp does not say that port 3301 is taken: $(cat /tmp/address)"
+[ "$(ask "$kim" x)" = 000 ] || fail "the address passes on to another program"
+kill $other
+$kp search serve on || fail "no start with the port free again"
+finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 60 || fail "no answer with the port free again"
+
 sudo systemctl stop somebody # from here on, nobody is logged in
 out=$SECONDS
 

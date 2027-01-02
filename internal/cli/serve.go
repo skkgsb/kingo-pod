@@ -481,6 +481,9 @@ func (a *App) serveReady() error {
 // search: up says so. kp waits for its certificate, and for a new address
 // (fresh) as long as the first one takes.
 func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address, fresh bool) (up addressUp, err error) {
+	if up.err = a.addressShut(ctx, m, at != nil); up.err != nil && at == nil {
+		fmt.Fprintf(a.Err, "! %s.\n", upper(up.err.Error()))
+	}
 	if err = m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}); err == nil && at != nil {
 		if fresh {
 			fmt.Fprintf(a.Err, "kingo-pod starts a web server for %s and waits for its certificate, %.0f minutes at most …\n", at.Name, addressWait.Minutes())
@@ -489,7 +492,9 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 			was, silent := a.AskAddress(ctx, at.Name)
 			up.again = silent != nil || a.late(was)
 		}
-		up.err = m.AddressUp(ctx, a.addressFiles, up.again)
+		if up.err = m.AddressUp(ctx, a.addressFiles, up.again); up.err != nil {
+			up.cert, _ = a.AskAddress(ctx, at.Name) // the one of before may run on
+		}
 	}
 	service := a.serveService("restart")
 	a.serveLinger(ctx)
@@ -874,6 +879,19 @@ func (a *App) uninstallServe(ctx context.Context) {
 	}
 }
 
+// answersAt says where the search answers others: at is its address, nil
+// for none.
+func answersAt(at *serve.Address) string {
+	if at == nil {
+		return "on this computer only"
+	}
+	where := "at " + at.Name
+	if len(at.From) > 0 {
+		where += ", from " + andList(at.From) + " only"
+	}
+	return where
+}
+
 // servingTitle says, above the list s, who can search here.
 func servingTitle(s *serve.List) string {
 	switch {
@@ -881,17 +899,10 @@ func servingTitle(s *serve.List) string {
 		return "Nobody else can search here now. Your list is still there"
 	case !s.On:
 		return "Nobody else can search here now"
-	case s.Address == nil:
-		return "Others search here, on this computer only"
+	case len(s.People) == 0:
+		return "This computer answers " + answersAt(s.Address) + ", but nobody may search yet"
 	}
-	at := s.Address.Name
-	if len(s.Address.From) > 0 {
-		at += ", from " + andList(s.Address.From) + " only"
-	}
-	if len(s.People) == 0 {
-		return "This computer answers at " + at + ", but nobody may search yet"
-	}
-	return "Others search here, at " + at
+	return "Others search here, " + answersAt(s.Address)
 }
 
 // serveShow is kp search serve alone: the list, in a terminal as a menu, and
@@ -1113,19 +1124,16 @@ func (a *App) serveKeep(ctx context.Context) error {
 const serveSilent = 3
 
 // serveLook starts the search unless it runs as it should, is open, and
-// answers, and then the same for its address, when it has one; else it ends
-// what is left of one (addressEnd). silent counts the looks before this one
-// without an answer.
+// answers, and then the same for its address, when it has one (addressShut).
+// silent counts the looks before this one without an answer.
 func (a *App) serveLook(ctx context.Context, address bool, silent *int) error {
 	m, err := a.manager("")
 	if err != nil {
 		return err
 	}
-	switch err := a.searchLookAgain(ctx, m, silent); {
-	case err != nil:
+	shut := a.addressShut(ctx, m, address)
+	if err = cmp.Or(a.searchLookAgain(ctx, m, silent), shut); err != nil || !address {
 		return err
-	case !address:
-		return a.addressEnd(ctx)
 	}
 	return a.addressLook(ctx, m)
 }

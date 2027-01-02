@@ -101,11 +101,7 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {
-			again := "kp search serve on " + name
-			for _, network := range from {
-				again += " --from " + network
-			}
-			return "", fmt.Errorf("the API token of Cloudflare for %s is gone. To enter it again: %s", name, again)
+			return "", &NoKeyError{Name: name}
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
@@ -119,6 +115,15 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(text+string(key)))), nil
+}
+
+// NoKeyError is Write's error when the API token of Cloudflare is gone. It
+// gives the line that enters it again, at whose end stand the Flags of a
+// line that changed more, such as " --from all".
+type NoKeyError struct{ Name, Flags string }
+
+func (e *NoKeyError) Error() string {
+	return fmt.Sprintf("the API token of Cloudflare for %[1]s is gone. To enter it again: kp search serve on %[1]s%[2]s", e.Name, e.Flags)
 }
 
 // site is the line of Caddy's file (caddyText) with the name.
