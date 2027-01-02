@@ -11,12 +11,12 @@ import (
 
 // side is a container of kingo-pod's own beside the apps of the courses,
 // one for the whole laptop: LibreOffice (office.go), the document search
-// (search.go) and, where it is shared, the search's address (address.go).
+// (search.go) and, where others search too, the search's address (address.go).
 // What they share: an image by its digest, and no course label, so that
 // none ever counts as another course's app (others). The first two have a
 // network with no way out (--internal) and a port on 127.0.0.1 only; the
 // address is there for other computers (host). kp down stops them with the
-// apps, unless the search is shared.
+// apps, unless others search here.
 type side struct {
 	app   App    // its label, its port inside, its health address, its room on the disk
 	name  string // of its container and of its network
@@ -218,14 +218,23 @@ func (m *Manager) sideStop(ctx context.Context, s side) (bool, error) {
 	return err == nil, err
 }
 
-// sideRuns reports whether a side container runs; without Podman's
-// machine nothing does.
+// sideRuns reports whether a side container runs.
 func (m *Manager) sideRuns(ctx context.Context, s side) (bool, error) {
+	k, err := m.sideRunning(ctx, s)
+	return k != nil, err
+}
+
+// sideRunning is a side container that runs, as podman ps shows it; nil
+// when it does not. Without Podman's machine nothing does.
+func (m *Manager) sideRunning(ctx context.Context, s side) (*psRow, error) {
 	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return false, err
+		return nil, err
 	}
 	k, err := m.sideRow(ctx, s)
-	return err == nil && k != nil && k.State == "running", err
+	if err != nil || k == nil || k.State != "running" {
+		return nil, err
+	}
+	return k, nil
 }
 
 // sideRemove deletes a side container and its network, and with data its

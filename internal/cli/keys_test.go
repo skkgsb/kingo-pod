@@ -21,13 +21,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/huh"
+
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
 	"github.com/skkgsb/kingo-pod/v2/internal/rightclick"
-	"github.com/skkgsb/kingo-pod/v2/internal/share"
+	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
 
 const goodKey = "sk-or-v1-0123456789abcdef0123456789abcdef3f9a"
@@ -104,10 +106,11 @@ type laptop struct {
 	offers    map[string]string                                                      // its APIs, by the path of a request, with what the model answers
 	status    map[string]int                                                         // its answers that are this error and no more, by the path; -1: none
 	team      atomic.Pointer[http.HandlerFunc]                                       // a document search on another computer; nil: none (teamIs)
-	address   func(name string) (share.Certificate, error)                           // the shared search at its address for other computers
+	address   func(name string) (serve.Certificate, error)                           // the search at its address for other computers
 	leads     []netip.Addr                                                           // where a name leads in the DNS
 	portStart string                                                                 // App.PortStart
 	portFile  string                                                                 // App.PortFile
+	form      func(*huh.Form) error                                                  // App.Form; nil: no terminal (answering)
 }
 
 func newLaptop(t *testing.T) *laptop {
@@ -178,7 +181,7 @@ func newLaptop(t *testing.T) *laptop {
 			fmt.Fprint(w, cmp.Or(lap.listed, `{"object":"list","data":[{"id":"glm-5","object":"model"},{"id":"deepseek-chat","object":"model"}]}`))
 			return
 		}
-		if team := lap.team.Load(); team != nil && (r.URL.Path == "/search.example.org/mcp" || r.URL.Path == "/search.example.org/mcp/mcp") { // searchat_test.go
+		if team := lap.team.Load(); team != nil && r.URL.Path == "/search.example.org/folders" { // searchvia_test.go
 			(*team)(w, r)
 			return
 		}
@@ -356,10 +359,11 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		Enclave:          l.enclave,
 		KeyPeer:          func(int) error { return nil }, // the test asks from its own process
 		KeySockets:       l.sockets,
-		AskAddress:       func(_ context.Context, name string) (share.Certificate, error) { return l.address(name) },
+		AskAddress:       func(_ context.Context, name string) (serve.Certificate, error) { return l.address(name) },
 		LookUp:           func(context.Context, string) ([]netip.Addr, error) { return l.leads, nil },
 		PortStart:        l.portStart,
 		PortFile:         l.portFile,
+		Form:             l.form,
 	}
 	a.DiskEncrypted = a.diskCheck()
 	return a

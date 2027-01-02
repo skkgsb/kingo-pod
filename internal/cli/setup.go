@@ -513,7 +513,7 @@ func (a *App) uninstall(yes, all bool) error {
 			}
 		}
 	}
-	a.uninstallShare(context.Background())
+	a.uninstallServe(context.Background())
 	a.uninstallApps(context.Background(), all)
 	for _, rc := range a.rcFiles() {
 		res, err := shell.Write(rc, "", a.Now())
@@ -551,7 +551,7 @@ func (a *App) uninstall(yes, all bool) error {
 		// reaches its students (plan of step 3, "uninstall")
 		aside, _ := filepath.Glob(a.Places.KeysFile() + ".locked-*") // keys set aside (Touch ID)
 		gone = append(gone, aside...)
-		gone = append(gone, a.Places.KeysFile(), a.Places.ModelsFile(), a.Places.SettingsFile(), a.Places.SearchSecret(), a.Places.ShareFile(), a.Places.ShareAddress(),
+		gone = append(gone, a.Places.KeysFile(), a.Places.ModelsFile(), a.Places.SettingsFile(), a.Places.SearchSecret(), a.Places.ServeFile(), a.Places.ServeAddress(),
 			a.Places.ProjectsFile(), filepath.Join(a.Places.Share, "agents"), a.Places.State,
 			a.Places.CoursesFile(), a.Places.Courses(), a.Places.WrittenLists(),
 			// the backups of projects without a course: without projects.toml

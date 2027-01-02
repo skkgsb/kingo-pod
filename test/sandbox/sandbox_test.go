@@ -620,7 +620,21 @@ func (w *world) kingoCtx(ctx context.Context, env []string, stdin string, wait t
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	return saying(w.command(ctx, env, args...), stdin)
+}
+
+// kingoIn is kingoEnv in the folder dir.
+func (w *world) kingoIn(dir string, env []string, stdin string, wait time.Duration, args ...string) (string, error) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
 	cmd := w.command(ctx, env, args...)
+	cmd.Dir = dir
+	return saying(cmd, stdin)
+}
+
+// saying runs cmd and returns all that it wrote.
+func saying(cmd *exec.Cmd, stdin string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out

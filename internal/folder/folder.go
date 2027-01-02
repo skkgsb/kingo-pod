@@ -384,6 +384,19 @@ func Cloud(dir, home string) string {
 	return ""
 }
 
+// InCloud is the folder called name right below the top of one of the cloud
+// folders, where a folder that others share with the student lies; "" for
+// none.
+func InCloud(name, home string) string {
+	for _, c := range cloudRoots(real(home)) {
+		dir := filepath.Join(c, name)
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
+
 // Within reports whether the folder a lies in the folder b, or is b; both
 // full paths with links resolved.
 func Within(a, b string) bool {

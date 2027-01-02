@@ -118,7 +118,7 @@ VARIANTLIST
 # the file and the page. The search then runs on each laptop in a
 # container of its own, without the internet, which needs Podman, about
 # 3 GB on the disk and up to 4 GB of memory. A student can turn it off
-# again: kp projects search off. To turn it on, take out the # in front
+# again: kp search remove documents. To turn it on, take out the # in front
 # of [agents] above and of this line:
 # search = true
 # In the apps, the agents have limited permissions of their own: they read

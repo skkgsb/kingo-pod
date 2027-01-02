@@ -97,11 +97,12 @@ type Project struct {
 	// project's token for the search is made of it (search.Token), so that
 	// off and on again gives a new token.
 	SearchRound int `toml:"search-round,omitempty"`
-	// SearchAt are the addresses of document searches on other computers
-	// that the agents ask too (Frank, 31 Dec 2026), whether Search is on
-	// or off: that one is the search on this laptop. The key for each lies
-	// with the student's keys, by the address (keys.File.ForSearch).
-	SearchAt []string `toml:"search-at,omitempty"`
+	// SearchVia are folders that the agents search too, and another computer
+	// does the searching (Frank, 2 Jan 2027: "kp search ~/OneDrive/aimba
+	// --via jikji.example.org/aimba"), whether Search is on or off: that one
+	// is the search on this laptop. The key for each computer lies with the
+	// student's keys, by its address (keys.File.ForSearch).
+	SearchVia []Via `toml:"search-via,omitempty"`
 	// PermissionsInApps is what the agents may do in the course's apps:
 	// "limited" or "full" (apps.Rights; Frank, 19 Dec 2026). "" takes
 	// the course's, else limited.
@@ -233,6 +234,16 @@ func (p Project) Uses(kind, id string) bool {
 type Folder struct {
 	Dir   string `toml:"dir"` // full path, links resolved
 	Write bool   `toml:"write,omitempty"`
+}
+
+// Via is a folder that another computer searches for the project's agents.
+type Via struct {
+	At     string `toml:"at"`     // that computer's address: https://search.example.org
+	Folder string `toml:"folder"` // the folder's name there
+	// Here is the same folder on this laptop, such as one that a cloud
+	// keeps the same on both: the agents may open its files. Its full path,
+	// links resolved; "" when it is not here.
+	Here string `toml:"here,omitempty"`
 }
 
 // How says what the agents may do in f: "read", or "read and write".

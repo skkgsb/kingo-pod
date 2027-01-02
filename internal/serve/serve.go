@@ -1,16 +1,18 @@
-// Package share is kingo-pod's list of the people who may search the
-// document search of this computer (Frank, 31 Dec 2026: the search on his
+// Package serve is kingo-pod's list of who else may search which folder on
+// this computer (kp search serve; Frank, 31 Dec 2026: the search on his
 // office PC, for colleagues with agents of their own), and the service of
 // systemd that keeps the search running for them: without an agent, after
 // a logout and after a restart. The list lies beside the keys, where no
 // project's agent reaches it, so that no agent lets anybody in.
-package share
+package serve
 
 import (
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -18,6 +20,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 // Person is somebody who may search.
@@ -32,8 +35,8 @@ type Person struct {
 	Folders []string `toml:"folders"`
 }
 
-// List is the people, whether the search is shared with them now, and the
-// address for other computers, when it has one.
+// List is the people, whether they may search now, and the address at which
+// their computers reach this one, when it has one.
 type List struct {
 	On      bool     `toml:"on"`
 	Address *Address `toml:"address,omitempty"`
@@ -42,7 +45,7 @@ type List struct {
 	Broken bool `toml:"-"`
 }
 
-const header = "# Who may search the document search of this computer. kingo-pod writes this file; change it with: kp share\n\n"
+const header = "# Who else may search which folder on this computer. kingo-pod writes this file; change it with: kp search serve\n\n"
 
 // Load reads the list; a missing file is an empty list.
 func Load(file string) (*List, error) {
@@ -78,6 +81,10 @@ func (l *List) Now() []Person {
 	return l.People
 }
 
+// Serves reports whether the search runs for others now: for the people on
+// the list, or at its address, for those who come on it.
+func (l *List) Serves() bool { return l.On && (len(l.People) > 0 || l.Address != nil) }
+
 // Find is the person called name, as typed, or nil.
 func (l *List) Find(name string) *Person {
 	name = norm.NFC.String(name)
@@ -87,6 +94,37 @@ func (l *List) Find(name string) *Person {
 		}
 	}
 	return nil
+}
+
+// Called is the folder on the list whose last name is name, as typed; ""
+// for none.
+func (l *List) Called(name string) string {
+	for _, p := range l.People {
+		for _, dir := range p.Folders {
+			if search.Names(name, filepath.Base(dir)) {
+				return dir
+			}
+		}
+	}
+	return ""
+}
+
+// Clash is a folder of dirs and another one with its last name, on the list
+// or in dirs too; "" for none. People elsewhere know a folder of this
+// computer by that name, which must not lead to another folder one day.
+func (l *List) Clash(dirs []string) (one, other string) {
+	all := dirs
+	for _, p := range l.People {
+		all = append(slices.Clip(all), p.Folders...)
+	}
+	for _, one := range dirs {
+		for _, other := range all {
+			if one != other && norm.NFC.String(filepath.Base(one)) == norm.NFC.String(filepath.Base(other)) {
+				return one, other
+			}
+		}
+	}
+	return "", ""
 }
 
 // CheckName is name as the list keeps it, or why it is no name for a
@@ -112,21 +150,24 @@ func CheckName(name string) (string, error) {
 // stay on the computers that have it.
 const Service = "kingo-pod.service"
 
+// Keep is the command of kingo-pod that the service runs.
+var Keep = []string{"search", "serve", "keep"}
+
 // Unit is the file of the service: the systemd of the user (not the
-// system's) runs program share keep from the start of the computer on.
+// system's) runs program with Keep from the start of the computer on.
 // KillMode: a stop ends kp alone, not Podman's helpers of the container,
 // which kp started and which the search needs. env are variables the
 // service needs, "NAME=value": where this user's kingo-pod keeps its
 // files, when that is not the usual place.
 func Unit(program string, env []string) string {
 	var b strings.Builder
-	b.WriteString("# kingo-pod writes this file: kp share on. kp share off takes it away.\n" +
-		"[Unit]\nDescription=kingo-pod's document search, for the people it is shared with\nStartLimitIntervalSec=0\n\n" +
+	b.WriteString("# kingo-pod writes this file: kp search serve on. kp search serve off takes it away.\n" +
+		"[Unit]\nDescription=kingo-pod's document search, for the people on the list of kp search serve\nStartLimitIntervalSec=0\n\n" +
 		"[Service]\n")
 	for _, e := range env {
 		b.WriteString("Environment=" + quoted(e, false) + "\n")
 	}
-	b.WriteString("ExecStart=" + quoted(program, true) + " share keep\n" +
+	b.WriteString("ExecStart=" + quoted(program, true) + " " + strings.Join(Keep, " ") + "\n" +
 		"Restart=on-failure\nRestartSec=30\nKillMode=process\n\n" +
 		"[Install]\nWantedBy=default.target\n")
 	return b.String()

@@ -1,4 +1,4 @@
-package share
+package serve
 
 import (
 	"crypto/x509"
@@ -70,7 +70,7 @@ func TestKeepKey(t *testing.T) {
 func TestAddressWrite(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "address")
 	at := Address{Name: "search.example.org"}
-	if _, err := at.Write(dir, 3301); err == nil || !strings.Contains(err.Error(), "kp share address search.example.org") {
+	if _, err := at.Write(dir, 3301); err == nil || !strings.Contains(err.Error(), "kp search serve on search.example.org") {
 		t.Errorf("without a key: %v", err)
 	}
 	if err := KeepKey(dir, oneKey); err != nil {
@@ -117,7 +117,7 @@ func TestAddressWrite(t *testing.T) {
 	if text, _ := write(Address{Name: at.Name, Issuer: "internal"}); !strings.Contains(text, "\ttls internal\n") {
 		t.Errorf("for the test:\n%s", text)
 	}
-	// share.toml changed by hand
+	// search-serve.toml changed by hand
 	for _, at := range []Address{{Name: "search.example.org {\n"}, {Name: at.Name, From: []string{"192.0.2.0/24\n"}}} {
 		if _, err := at.Write(dir, 3301); err == nil {
 			t.Errorf("%+v is written", at)

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// The address of a document search that other people use too (kp share
-// address; Frank, 1 Jan 2027: all of it in kp): Caddy, a web server, in a
+// The address of a document search that other people use too (kp search
+// serve on; Frank, 1 Jan 2027: all of it in kp): Caddy, a web server, in a
 // container of its own (side.go), from kingo-pod's own image with the
 // module for Cloudflare's DNS (images/address-caddy-cloudflare). It answers
 // by https under the name the student gave it, gets the certificate for it
@@ -65,8 +65,8 @@ func (m *Manager) addressLook(ctx context.Context, files AddressFiles) (sideIs, 
 // between two tries for a certificate, then tries at once. Each start
 // makes a container of its own, so that its log tells of this start alone
 // (AddressTrouble); what Caddy has to keep is in the volume. It asks for the
-// files under the lock of the apps, so that a start behind a kp share off
-// finds none. It does not wait until the address answers: the first
+// files under the lock of the apps, so that a start behind a kp search
+// serve off finds none. It does not wait until the address answers: the first
 // certificate takes a while.
 func (m *Manager) AddressUp(ctx context.Context, files AddressFiles, again bool) error {
 	release, err := m.Hold()

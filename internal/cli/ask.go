@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
@@ -17,7 +18,7 @@ import (
 // errAborted means the student pressed Esc or Ctrl-C in a menu or a question.
 var errAborted = errors.New("you stopped. Nothing changed")
 
-func (a *App) interactive() bool { return ui.Interactive(a.In, a.Out) }
+func (a *App) interactive() bool { return a.Form != nil || ui.Interactive(a.In, a.Out) }
 
 // newForm is a form whose every menu and question Esc leaves, as the
 // menus say (menuHint), like Ctrl-C. huh leaves only on Ctrl-C and
@@ -38,7 +39,11 @@ func newForm(search bool, fields ...huh.Field) *huh.Form {
 func (a *App) runForm(fields ...huh.Field) error { return a.run(newForm(false, fields...)) }
 
 func (a *App) run(f *huh.Form) error {
-	err := f.WithInput(a.In).WithOutput(a.Out).Run()
+	show := (*huh.Form).Run
+	if a.Form != nil {
+		show = a.Form
+	}
+	err := show(f.WithInput(a.In).WithOutput(a.Out))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return errAborted
 	}
@@ -127,14 +132,24 @@ const (
 // chooseSome shows a list to tick, with the values in ticked ticked
 // already; nothing ticked is an answer too.
 func (a *App) chooseSome(title string, choices []choice, ticked []string) ([]string, error) {
-	opts := make([]huh.Option[string], len(choices))
-	for i, c := range choices {
-		opts[i] = huh.NewOption(c.label, c.value).Selected(slices.Contains(ticked, c.value))
-	}
 	var v []string
-	err := a.runForm(huh.NewMultiSelect[string]().Title(title + tickHint).Options(opts...).Value(&v))
+	list := huh.NewMultiSelect[string]().Title(title + tickHint).Options(options(choices)...).Value(&v)
+	f := newForm(false, list)
+	for _, c := range choices {
+		if slices.Contains(ticked, c.value) {
+			press(list, tea.KeySpace)
+		}
+		press(list, tea.KeyDown)
+	}
+	press(list, tea.KeyHome)
+	err := a.run(f)
 	return v, err
 }
+
+// press presses a key in a menu before the student sees it. That is how a
+// menu gets its ticks and the line it starts at: one that huh gets a value
+// for scrolls all lines above that one out of sight (found 2 Jan 2027).
+func press(f huh.Field, k tea.KeyType) { f.Update(tea.KeyMsg{Type: k}) }
 
 // choice is one entry of a menu.
 type choice struct{ label, value string }
@@ -146,8 +161,13 @@ func (a *App) choose(title string, choices []choice) (string, error) {
 
 // chooseAt is choose with the cursor at the choice whose value is at.
 func (a *App) chooseAt(title string, choices []choice, at string) (string, error) {
-	v := at // huh's Select starts at the option with its value
-	err := a.runForm(menu(title+menuHint, choices, &v))
+	var v string
+	m := menu(title+menuHint, choices, &v)
+	f := newForm(false, m)
+	for range slices.IndexFunc(choices, func(c choice) bool { return c.value == at }) {
+		press(m, tea.KeyDown)
+	}
+	err := a.run(f)
 	return v, err
 }
 
@@ -160,11 +180,15 @@ func (a *App) chooseSearch(title string, choices []choice) (string, error) {
 
 // menu is the menu of choices, which puts the one picked into v.
 func menu(title string, choices []choice, v *string) *huh.Select[string] {
+	return huh.NewSelect[string]().Title(title).Options(options(choices)...).Value(v)
+}
+
+func options(choices []choice) []huh.Option[string] {
 	opts := make([]huh.Option[string], len(choices))
 	for i, c := range choices {
 		opts[i] = huh.NewOption(c.label, c.value)
 	}
-	return huh.NewSelect[string]().Title(title).Options(opts...).Value(v)
+	return opts
 }
 
 // when says a time the way students say it: "today 11:40",

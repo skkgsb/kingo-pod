@@ -141,11 +141,12 @@ type looked struct {
 	login    bool     // a Claude login for kcl
 
 	apps *appsLook // the apps of appsOf; nil for none
-	// search: the document search of p; nil when its agents search none
+	// search: the document search on this laptop, for p; nil when it
+	// searches no folder for p's agents
 	search *searchLook
-	// searchAt: whether each document search elsewhere that p's agents ask
-	// answers
-	searchAt []finding
+	// searchVia: the other computers that search folders for p's agents,
+	// and what each answered
+	searchVia *searchesVia
 
 	wait func() // until the answer from GitHub (and the size) is in
 }
@@ -239,7 +240,7 @@ func (a *App) look(ctx context.Context, wait time.Duration, sizes bool) *looked 
 	wg.Go(func() { lk.apps = a.lookAtApps(ctx, lk.appsOf, wait) })
 	wg.Go(func() { lk.search = a.lookAtSearch(ctx, lk.p, wait) })
 	if !lk.keysBroken {
-		wg.Go(func() { lk.searchAt = a.lookAtSearchAt(ctx, lk.keys, lk.p, wait) })
+		wg.Go(func() { lk.searchVia = a.lookAtSearchVia(ctx, lk.keys, lk.p, wait) })
 	}
 	lk.laptop = a.Laptop(ctx)
 	lk.rc, _, lk.rcErr = shell.RC(a.Getenv("SHELL"), a.Places.Home, a.Getenv("ZDOTDIR"), a.GOOS)
@@ -284,7 +285,7 @@ func (a *App) problems(lk *looked) []finding {
 	add(a.keyFinding(lk))
 	add(a.courseFinding(lk.c))
 	add(a.appsFinding(lk.apps))
-	for _, f := range lk.searchAt {
+	for _, f := range lk.searchVia.findings() {
 		if f.sign == bad { // no answer is no problem: the student may be outside of its network
 			add(f)
 		}
@@ -499,23 +500,21 @@ func (a *App) writeStatus(w io.Writer, lk *looked) {
 		if len(lk.p.Folders) > 0 {
 			row("Folders", a.foldersLine(*lk.p))
 		}
-		if lk.search != nil {
-			row("Documents", a.searchText(lk.search))
-		}
-		for _, f := range lk.searchAt {
-			if f.sign != bad { // said above
-				row("Documents", f.text)
-			}
+		for _, line := range searchLines(a.lookAtSearched(lk.p, lk.search, lk.searchVia, true)) {
+			row("Documents", line)
 		}
 	} else {
 		row("kpc opens", makesPlayground)
 	}
-	if s := a.shared(); len(s.Now()) > 0 {
-		at := ""
-		if s.Address != nil {
-			at = ", at " + s.Address.URL()
+	if s := a.serving(); s.Serves() {
+		text := "may search here, but nobody is on your list"
+		if len(s.People) > 0 {
+			text = "search here: " + personNames(s.People)
 		}
-		row("Shared", "the document search, with "+sharedWith(s.People)+at+" · who may search what: kp share")
+		if s.Address != nil {
+			text += ", at " + s.Address.Name
+		}
+		row("Others", text+" · who may search what: kp search serve")
 	}
 	if lk.c != lk.p {
 		courseLines()
@@ -719,12 +718,11 @@ func (a *App) writeAll(w io.Writer, lk *looked) {
 		row(r[0], r[1])
 	}
 	rows("Apps", a.appsRows(lk.apps))
-	if len(lk.searchAt) > 0 {
-		var said []string
-		for _, f := range lk.searchAt {
-			said = append(said, f.sign.String()+" "+f.text)
+	if lk.p != nil {
+		rows("Documents", searchLines(a.lookAtSearched(lk.p, lk.search, lk.searchVia, true)))
+		for _, f := range lk.searchVia.findings() {
+			row("", f.sign.String()+" "+f.text)
 		}
-		rows("Documents", said)
 	}
 	var keyLines []string
 	for _, k := range lk.keys.Keys {

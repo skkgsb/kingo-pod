@@ -169,9 +169,10 @@ func (a *App) moreFolder(l *project.List, p *project.Project, want string, write
 	return dir, nil
 }
 
-// startFolders are the more folders of this start: the project's, and
-// those of kc --read and --write. A folder of the project that is gone,
-// is a link now, or no longer passes the rules, kc leaves out and says so.
+// startFolders are the more folders of this start: the project's, those of
+// kc --read and --write, and those the agent searches, to read
+// (readSearched). A folder of the project that is gone, is a link now, or
+// no longer passes the rules, kc leaves out and says so.
 func (a *App) startFolders(l *project.List, p *project.Project, read, write []string) (r, w []string, err error) {
 	for _, f := range p.Folders {
 		err := folder.Still(f.Dir)
@@ -202,9 +203,12 @@ func (a *App) startFolders(l *project.List, p *project.Project, read, write []st
 		}
 		w = append(w, dir)
 	}
-	// each once; a folder to change is one to read too
+	r = append(r, a.readSearched(l, p)...)
+	// each once; a folder to change, and one in it, is one to read too
 	w = once(w)
-	r = slices.DeleteFunc(once(r), func(d string) bool { return slices.Contains(w, d) })
+	r = slices.DeleteFunc(once(r), func(d string) bool {
+		return slices.ContainsFunc(w, func(in string) bool { return folder.Within(d, in) })
+	})
 	return r, w, nil
 }
 

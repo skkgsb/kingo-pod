@@ -95,8 +95,11 @@ func TestSearchInTheSandbox(t *testing.T) {
 	// two projects, each with a document of its own
 	admin := filepath.Join(w.home, "projects", "admin")
 	kp("projects new", time.Minute, "projects", "new", "~/projects/admin")
-	kp("search on", time.Minute, "projects", "search", "on", "~/projects/practice")
-	kp("search on", time.Minute, "projects", "search", "on", "~/projects/admin")
+	for _, dir := range []string{w.project, admin} {
+		if out, err := w.kingoIn(dir, env, "", time.Minute, "search", "add", "documents"); err != nil {
+			t.Fatalf("kp search add in %s: %v\n%s", dir, err, out)
+		}
+	}
 	writeFiles(t, filepath.Join(w.project, "documents"), map[string][]byte{"colloquium.md": []byte(
 		"# The colloquium of the Institute for Tidal Mills\n\nThe colloquium on tidal mills is on 14 March at 10:00 in room B 204. " + tidalMark + "\n\nBring the printed handout.\n")})
 	writeFiles(t, filepath.Join(admin, "documents"), map[string][]byte{"cellar.md": []byte(
@@ -152,7 +155,7 @@ func TestSearchInTheSandbox(t *testing.T) {
 	cmd := w.command(ctx, env, "status")
 	cmd.Dir = w.project
 	st, _ := cmd.CombinedOutput()
-	if !strings.Contains(string(st), "1 document read in ~/projects/practice/documents") {
+	if !strings.Contains(string(st), "~/projects/practice/documents   1 document\n") {
 		t.Errorf("kp status does not say what the search read:\n%s", st)
 	}
 

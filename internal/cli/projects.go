@@ -98,7 +98,7 @@ func (a *App) projectsCmd() *cobra.Command {
 		"sends the provider your questions, the names of tables and columns, some of\n" +
 		"their values, and the rows of the queries it runs. A course may choose for\n" +
 		"its project; what you choose here counts over it."
-	cmd.AddCommand(add, pack, load, a.ownAppsCmd(), browser, office, a.searchCmd(), a.rightsCmd(), ai, remove)
+	cmd.AddCommand(add, pack, load, a.ownAppsCmd(), browser, office, formerSearchCmd(), a.rightsCmd(), ai, remove)
 	return cmd
 }
 
@@ -281,8 +281,9 @@ func (a *App) setLast(p *project.Project) {
 	a.writeUsed(append([]string{p.ID}, without(a.used(), p.ID)...))
 }
 
-func without(ids []string, id string) []string {
-	return slices.DeleteFunc(ids, func(u string) bool { return u == id })
+// without is list but the words out.
+func without(list []string, out ...string) []string {
+	return slices.DeleteFunc(slices.Clone(list), func(s string) bool { return slices.Contains(out, s) })
 }
 
 func (a *App) writeUsed(ids []string) {
@@ -1150,7 +1151,7 @@ func (a *App) projectLine(p project.Project, f *keys.File, ms *models) string {
 	if a.libreOfficeOn(&p) {
 		parts = append(parts, "libreoffice")
 	}
-	if a.searchOn(&p) || len(p.SearchAt) > 0 {
+	if a.searchOn(&p) || len(p.SearchVia) > 0 {
 		parts = append(parts, "document search")
 	}
 	if spec := a.appsSpec(&p); spec != nil {
@@ -1215,7 +1216,7 @@ func (a *App) projectsMenu(ctx context.Context) error {
 		office.label = "Take LibreOffice from its agents"
 	}
 	docs := choice{"Let its agents search documents", "search"}
-	if a.searchOn(p) || len(p.SearchAt) > 0 {
+	if a.searchOn(p) || len(p.SearchVia) > 0 {
 		docs.label = "Choose the documents its agents search"
 	}
 	var rights []choice

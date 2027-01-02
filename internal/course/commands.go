@@ -36,7 +36,7 @@ type Command struct {
 var KingoCommands = slices.Concat([]string{
 	"apps", "backup", "claude", "codex", "completion", "course", "doctor", "down", "help", "hermes", "install", "keys",
 	"listen-check", "login", "logs", "mailbox", "opencode", "pi",
-	"projects", "right-click", "sandbox-exec", "setup", "share", "status", "undo", "uninstall",
+	"projects", "right-click", "sandbox-exec", "search", "setup", "status", "undo", "uninstall",
 	"up", "update", "version",
 }, shortcut.Reserved())
 

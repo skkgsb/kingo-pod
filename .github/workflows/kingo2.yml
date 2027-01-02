@@ -218,12 +218,13 @@ jobs:
         run: test/apps/podman-setup.sh
       - run: go test -tags 'sandbox search' -run '^TestSearchInTheSandbox$' -v -timeout 45m ./test/sandbox
 
-  # The document search shared with a person (kp share, test/share/run.sh):
-  # with the runner's own systemd and Podman, kp's service brings the
-  # search back after a crash and after the end of all of the user's
-  # programs, as at a restart of the computer, with nobody logged in.
-  share:
-    name: share (${{ matrix.os }})
+  # The document search for other people (kp search serve,
+  # test/serve/run.sh): with the runner's own systemd and Podman, kp's
+  # service brings the search back after a crash and after the end of all
+  # of the user's programs, as at a restart of the computer, with nobody
+  # logged in; and another kingo-pod searches it at its address.
+  serve:
+    name: serve (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -237,14 +238,22 @@ jobs:
           go-version-file: go.mod
       - name: Podman
         run: test/apps/podman-setup.sh
-      # until its image is published: the one of this branch
+      # until they are published: the images of this branch. The document
+      # search's differs from the published one in its folder search alone
+      - name: the image of the document search
+        run: |
+          base=$(tr -d '\n' <internal/apps/search.go | sed -n 's/.*searchImage = Image{Repo: "\([^"]*\)", Tag: "[^"]*",[[:space:]]*Digest: "\([^"]*\)".*/\1@\2/p')
+          printf 'FROM %s\nCOPY search /opt/kingo/search\n' "$base" | podman build -q -t localhost/document-search-docling-qwen:ci -f - images/document-search-docling-qwen
+          digest=$(podman image inspect --format '{{.Digest}}' localhost/document-search-docling-qwen:ci)
+          sed -i "s|${base%@*}|localhost/document-search-docling-qwen|; s|${base#*@}|$digest|" internal/apps/search.go
+          grep -A2 "searchImage = " internal/apps/search.go
       - name: the image of the address
         run: |
           test/apps/build-image.sh address-caddy-cloudflare
           digest=$(podman image inspect --format '{{.Digest}}' localhost/address-caddy-cloudflare:ci)
           sed -i "s|ghcr.io/skkgsb/kingo-pod-address-caddy-cloudflare|localhost/address-caddy-cloudflare|; s|sha256:0\{64\}|$digest|" internal/apps/address.go
           grep -A1 "addressImage = " internal/apps/address.go
-      - run: test/share/run.sh
+      - run: test/serve/run.sh
 
   # Python and JavaScript packages for the agents (part T,
   # test/sandbox/packages_test.go): two projects of a course with

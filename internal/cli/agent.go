@@ -240,7 +240,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// the document search, when the project's agents have it (plan 3,
 	// part B)
 	docs := a.searchFor(ctx, p)
-	elsewhere := a.searchAtFor(ctx, p) // on other computers
+	elsewhere := a.searchViaFor(ctx, p) // on other computers
 	started := a.startApps(ctx, p, officeSide, docs.start())
 	lk := a.lookAtCourse(ctx, p)
 	defer lk.close()
@@ -266,8 +266,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	if req.LibreOffice = office; office {
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
 	}
-	req.Search = docs.names()
-	req.SearchAt = p.SearchAt
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so
 	// that a version that came just now counts (simplify of 7q)
@@ -360,6 +358,10 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		sessEnv = sess.Env()
 	}
 	elsewhere.wait(a)
+	opens := func(dir string) bool { // the agent may open the files there
+		return slices.ContainsFunc(slices.Concat([]string{p.Dir}, req.Read, req.Write), func(d string) bool { return folder.Within(dir, d) })
+	}
+	req.Search, req.SearchAt = docs.forAgent(opens), elsewhere.forAgent(p, opens)
 	appPorts := appPorts(onLaptop, l)
 	up, upCA := modelUpstream(a.Getenv)
 	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -49,12 +50,12 @@ func (a *App) appsCmds() []*cobra.Command {
 		Use:   "down",
 		Short: "stop the apps; their data stays",
 		Long: "Stops the apps and kingo-pod's own containers for the agents. Their data stays.\n" +
-			"The document search runs on while you share it with other people (kp share);\n" +
+			"The document search runs on while other people search here (kp search serve);\n" +
 			"--all stops it too.",
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context(), all) },
 	}
-	down.Flags().BoolVar(&all, "all", false, "stop the document search too, while you share it")
+	down.Flags().BoolVar(&all, "all", false, "stop the document search too, while others search here")
 	logs := &cobra.Command{
 		Use:   "logs [<app>]",
 		Short: "show what the apps wrote last",
@@ -131,7 +132,7 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 // up has set them up, with office to LibreOffice's container (part P), and
 // to the document search that answered at this start (docs; plan 3, part
 // B) and to those on other computers (elsewhere); nil for none of them.
-func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesAt) *agent.Apps {
+func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesVia) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
@@ -951,14 +952,14 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 }
 
 // appsDown stops the apps of every course; only one course's run at a time.
-// The document search runs on while it is shared (kp share), unless all:
-// its people do not work with the apps, and do not see this terminal
+// The document search runs on while others search here (kp search serve),
+// unless all: they do not work with the apps, and do not see this terminal
 // (Frank, 31 Dec 2026: "ok, aber mit hinweis und kp down --all").
 func (a *App) appsDown(ctx context.Context, all bool) error {
-	people := a.shared().Now()
-	if len(people) > 0 && all {
-		if err := a.shareService("stop"); err != nil { // the apps stop all the same
-			fmt.Fprintf(a.Err, "! %v. So the search starts again within a minute. To end the sharing: kp share off\n", err)
+	s := a.serving()
+	if s.Serves() && all {
+		if err := a.serveService("stop"); err != nil { // the apps stop all the same
+			fmt.Fprintf(a.Err, "! %v. So the search starts again within a minute. To stop it: kp search serve off\n", err)
 		}
 	}
 	m, err := a.manager("")
@@ -977,7 +978,7 @@ func (a *App) appsDown(ctx context.Context, all bool) error {
 		return err
 	}
 	docs := false
-	if len(people) == 0 || all {
+	if !s.Serves() || all {
 		if docs, err = m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
 			return err
 		}
@@ -997,10 +998,12 @@ func (a *App) appsDown(ctx context.Context, all bool) error {
 		fmt.Fprintf(a.Out, "  %s for the agents stopped too. The next start of an agent that uses it starts it again.\n", upper(strings.Join(too, " and ")))
 	}
 	switch {
-	case len(people) > 0 && all:
-		fmt.Fprintf(a.Out, "  You share it with %s: they cannot search until it runs again. kp share on starts it, and so does a restart of this computer.\n", sharedWith(people))
-	case len(people) > 0:
-		fmt.Fprintf(a.Out, "  The document search goes on running, because you share it with %s. To stop it too: kp down --all\n", sharedWith(people))
+	case s.Serves() && all:
+		fmt.Fprintf(a.Out, "  Until it runs again, %s cannot search here. kp search serve on starts it, and so does a restart of this computer.\n", cmp.Or(personNames(s.People), "others"))
+	case len(s.Now()) > 0:
+		fmt.Fprintf(a.Out, "  The document search goes on running, because others search here: %s. To stop it too: kp down --all\n", personNames(s.People))
+	case s.Serves():
+		fmt.Fprintf(a.Out, "  The document search goes on running, because this computer answers at %s. To stop it too: kp down --all\n", s.Address.Name)
 	}
 	return nil
 }
@@ -1140,7 +1143,7 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The document search's container for the agents stays in Podman: %v\n", err)
 	}
-	if isDir(a.Places.ShareAddress()) {
+	if isDir(a.Places.ServeAddress()) {
 		if err := m.AddressRemove(ctx, all); err != nil {
 			fmt.Fprintf(a.Err, "! The web server for the address of the document search stays in Podman: %v\n", err)
 		}

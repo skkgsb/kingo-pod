@@ -1,4 +1,4 @@
-package share
+package serve
 
 import (
 	"os"
@@ -26,7 +26,7 @@ func TestCheckName(t *testing.T) {
 }
 
 func TestListComesBack(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "kingo-pod", "share.toml")
+	file := filepath.Join(t.TempDir(), "kingo-pod", "search-serve.toml")
 	l, err := Load(file)
 	if err != nil || l.On || len(l.People) != 0 {
 		t.Fatalf("no file: %+v %v", l, err)
@@ -41,10 +41,10 @@ func TestListComesBack(t *testing.T) {
 	}
 	got, err := Load(file)
 	if err != nil || !got.On || len(got.Now()) != 1 || got.Find("kim") == nil || got.Find("park") != nil || !slices.Equal(got.People[0].Folders, l.People[0].Folders) ||
-		got.Address == nil || got.Address.URL() != "https://search.example.org" || !slices.Equal(got.Address.From, l.Address.From) {
+		got.Address == nil || got.Address.Name != "search.example.org" || !slices.Equal(got.Address.From, l.Address.From) {
 		t.Errorf("back: %+v %v", got, err)
 	}
-	if got.On = false; got.Now() != nil {
+	if got.On = false; got.Now() != nil || got.Serves() {
 		t.Error("somebody may search while it is off")
 	}
 	if err := os.WriteFile(file, []byte("on = maybe"), 0o600); err != nil {
@@ -55,10 +55,50 @@ func TestListComesBack(t *testing.T) {
 	}
 }
 
+// Others know a folder by its last name, so no two have the same.
+func TestNamesOfFolders(t *testing.T) {
+	l := &List{People: []Person{{Name: "kim", Folders: []string{"/home/f/a/reports", "/home/f/papers"}}, {Name: "lee", Folders: []string{"/home/f/papers"}}}}
+	for name, is := range map[string]string{"reports": "/home/f/a/reports", "papers": "/home/f/papers", "Papers": "", "a": "", "kim": "", "": ""} {
+		if got := l.Called(name); got != is {
+			t.Errorf("Called(%q) = %q, want %q", name, got, is)
+		}
+	}
+	for _, c := range []struct{ dirs, clash []string }{
+		{[]string{"/home/f/b/reports"}, []string{"/home/f/b/reports", "/home/f/a/reports"}},
+		{[]string{"/home/f/x/new", "/home/f/y/new"}, []string{"/home/f/x/new", "/home/f/y/new"}},
+		{[]string{"/home/f/papers", "/home/f/new"}, []string{"", ""}},
+		{nil, []string{"", ""}},
+	} {
+		if one, other := l.Clash(c.dirs); one != c.clash[0] || other != c.clash[1] {
+			t.Errorf("Clash(%q) = %q, %q", c.dirs, one, other)
+		}
+	}
+	if len(l.People[0].Folders) != 2 {
+		t.Errorf("the list changed: %q", l.People)
+	}
+}
+
+// The search runs for others as long as it is on and somebody may come: who
+// is on the list, or whoever gets on it, at the address.
+func TestServes(t *testing.T) {
+	people, at := []Person{{Name: "kim"}}, &Address{Name: "search.example.org"}
+	for _, c := range []struct {
+		l  List
+		is bool
+	}{
+		{List{}, false}, {List{On: true}, false}, {List{On: true, People: people}, true}, {List{On: true, Address: at}, true},
+		{List{People: people, Address: at}, false},
+	} {
+		if c.l.Serves() != c.is {
+			t.Errorf("%+v: %v", c.l, !c.is)
+		}
+	}
+}
+
 func TestUnit(t *testing.T) {
 	u := Unit(`/home/a b/50%/$x/"kp"`, []string{"XDG_CONFIG_HOME=/home/a b/$c%"})
 	for _, want := range []string{
-		"\nExecStart=\"/home/a b/50%%/$$x/\\\"kp\\\"\" share keep\n",
+		"\nExecStart=\"/home/a b/50%%/$$x/\\\"kp\\\"\" search serve keep\n",
 		"\nEnvironment=\"XDG_CONFIG_HOME=/home/a b/$c%%\"\n",
 		"\nRestart=on-failure\n", "\nKillMode=process\n", "\nWantedBy=default.target\n",
 	} {

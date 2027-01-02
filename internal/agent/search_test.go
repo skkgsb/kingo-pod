@@ -27,7 +27,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	dir := filepath.Join(e.Places.Home, "practice")
 	build := func(agent string, e Env) Plan {
 		t.Helper()
-		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []string{"documents", "Chair"}}, e)
+		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []Searched{{Name: "documents", Dir: dir + "/documents"}, {Name: "Chair"}}}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +46,7 @@ func TestTheDocumentSearch(t *testing.T) {
 		t.Fatalf("no file %s", name)
 		return ""
 	}
-	const note = "They search these folders: documents, Chair."
+	note := "They search these folders: documents (its files: " + dir + "/documents), Chair (you cannot open its files)."
 
 	// Claude Code: every tool of the server is allowed, Jupyter's are not
 	p := build("claude", e)
@@ -140,10 +140,20 @@ func TestTheDocumentSearch(t *testing.T) {
 			search.Server:      {URL: "http://127.0.0.1:3301/mcp", TokenVar: search.TokenVar, OnlyReads: true, Direct: true},
 			"documents-search": {URL: search.MCP(at), TokenVar: search.TokenVarAt(0), OnlyReads: true, Direct: true},
 		}}
+	elsewhere := func(e Env) []SearchedAt {
+		at := SearchedAt{At: "search.example.org", Server: "documents-search"}
+		folders := []Searched{{Name: "reports", Dir: "/home/kim/OneDrive/reports"}, {Name: "minutes"}}
+		if e.Apps != nil {
+			at.Folders, at.Shut = folders, []Searched{{Name: "drafts"}}
+		} else {
+			at.Shut = folders
+		}
+		return []SearchedAt{at}
+	}
 	buildAt := func(agent string, e Env) Plan {
 		t.Helper()
-		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []string{"documents"},
-			SearchAt: []string{at}}, e)
+		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []Searched{{Name: "documents", Dir: dir + "/documents"}},
+			SearchAt: elsewhere(e)}, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,7 +167,8 @@ func TestTheDocumentSearch(t *testing.T) {
 		}
 		return p
 	}
-	const atNote = "documents that other people share with the student, on another computer: the MCP server documents-search (" + at + ")"
+	const atNote = "Another computer, search.example.org, searches documents for you: the MCP server documents-search, with the tools search and read. " +
+		"They search these folders: reports (its files: /home/kim/OneDrive/reports), minutes (you cannot open its files)."
 	p = buildAt("claude", both)
 	if allow, _ := perms(p); !slices.Equal(allow, []string{"mcp__documents", "mcp__documents-search"}) {
 		t.Errorf("Claude Code with a search elsewhere: allow %v", allow)
@@ -165,7 +176,8 @@ func TestTheDocumentSearch(t *testing.T) {
 	if mcp := file(p, "kingo-mcp.json"); !strings.Contains(mcp, `"url": "`+at+`/mcp"`) || !strings.Contains(mcp, `"Bearer ${`+search.TokenVarAt(0)+`}"`) {
 		t.Errorf("Claude Code's servers: %s", mcp)
 	}
-	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, atNote) || !strings.Contains(argv, "They search these folders: documents.") || strings.Count(argv, searchRules) != 1 {
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, atNote) || !strings.Contains(argv, "They search these folders: documents (its files: "+dir+"/documents).") || strings.Count(argv, searchRules) != 1 || strings.Count(argv, searchFiles) != 1 ||
+		!strings.Contains(argv, "You cannot search these folders on another computer, search.example.org, this time: drafts (you cannot open its files).") {
 		t.Errorf("Claude Code's note: %q", p.Argv)
 	}
 	p = buildAt("opencode", both)
@@ -188,7 +200,8 @@ func TestTheDocumentSearch(t *testing.T) {
 	}
 	// it did not answer: the note says so, and that is all
 	p = buildAt("claude", down)
-	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, "another computer ("+at+"), but that search did not answer this time") || strings.Contains(argv, atNote) || strings.Contains(argv, searchRules) {
+	if argv := strings.Join(p.Argv, " "); !strings.Contains(argv, "You cannot search these folders on another computer, search.example.org, this time: reports (its files: /home/kim/OneDrive/reports), minutes") ||
+		strings.Contains(argv, atNote) || strings.Contains(argv, searchRules) || !strings.Contains(argv, searchFiles) {
 		t.Errorf("no answer: %q", p.Argv)
 	}
 

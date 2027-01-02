@@ -1,4 +1,4 @@
-package share
+package serve
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 )
 
 // Address is the name under which other computers reach the search, by
-// https (kp share address; Frank, 1 Jan 2027: all of it in kp). Caddy, in
+// https (kp search serve on; Frank, 1 Jan 2027: all of it in kp). Caddy, in
 // a container of its own (apps.AddressUp), answers there with a
 // certificate for the name, and passes each request on to the search,
 // which listens on this computer only.
@@ -33,12 +33,9 @@ type Address struct {
 	From []string `toml:"from,omitempty"`
 	// Issuer "internal": Caddy makes the certificate itself, which no other
 	// computer trusts. Only kingo-pod's own test writes it
-	// (test/share/run.sh): a made-up name gets none from Let's Encrypt.
+	// (test/serve/run.sh): a made-up name gets none from Let's Encrypt.
 	Issuer string `toml:"issuer,omitempty"`
 }
-
-// URL is the address as a browser takes it, and kp projects search add.
-func (a Address) URL() string { return "https://" + a.Name }
 
 // hostName is a server's name as it stands in the DNS: parts of small
 // letters, digits and hyphens, with dots between them.
@@ -78,7 +75,7 @@ func CheckNetworks(wants []string) ([]string, error) {
 	return out, nil
 }
 
-// What lies in the folder of the address (places.ShareAddress), which the
+// What lies in the folder of the address (places.ServeAddress), which the
 // container reads: how Caddy answers, and the key with which it writes into
 // the domain's DNS at Cloudflare (cloudflare.go).
 const (
@@ -89,7 +86,7 @@ const (
 // Write writes Caddy's file for the address into the folder dir, unless it
 // is there, for a search at port of this computer, and returns the sum of
 // what is in the folder now. It checks again what goes into that file:
-// share.toml may be changed by hand.
+// search-serve.toml may be changed by hand.
 func (a Address) Write(dir string, port int) (sum string, err error) {
 	name, err := CheckAddress(a.Name)
 	if err != nil {
@@ -103,7 +100,7 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {
-			return "", fmt.Errorf("the API token of Cloudflare for it is gone. Type it again: kp share address %s", name)
+			return "", fmt.Errorf("the API token of Cloudflare for it is gone. To enter it again: kp search serve on %s", name)
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
@@ -121,7 +118,7 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 
 // caddyText is Caddy's file. It opens port 443 alone: no port to change
 // Caddy by (admin), none for http, and none for HTTP/3.
-const caddyText = `# kingo-pod writes this file: kp share address
+const caddyText = `# kingo-pod writes this file: kp search serve on
 {
 	admin off
 	persist_config off

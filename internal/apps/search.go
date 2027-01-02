@@ -255,7 +255,7 @@ func (m *Manager) searchLook(ctx context.Context, access string, folders []Searc
 
 // SearchRuns reports whether the search's container runs as SearchUp
 // would start it now, with the folders of list: one question to Podman,
-// for kp share keep, which asks it each minute.
+// for kp search serve keep, which asks it each minute.
 func (m *Manager) SearchRuns(ctx context.Context, access string, list SearchList) (bool, error) {
 	folders, err := list.Folders()
 	if err != nil {
@@ -318,7 +318,7 @@ for id in sys.argv[1:]:
 func (m *Manager) searchForget(ctx context.Context, ids []string) {
 	args := slices.Concat(searchOnce(), []string{"-v", SearchContainer + ":/data", searchImage.Ref(), "-c", forgetScript}, ids)
 	if _, err := output(ctx, m.Podman, nil, args...); err != nil {
-		m.say("! kingo-pod could not delete what the document search noted under a wrong folder: %v. To delete all it noted: kp projects search off in every project, then on again", err)
+		m.say("! kingo-pod could not delete what the document search noted under a wrong folder: %v. To delete all it noted: take every folder off the lists of your projects, with kp search, and then add them again", err)
 	}
 }
 
@@ -444,6 +444,9 @@ type SearchIndex struct {
 	// Looked: the folder was looked at since the container's start; until
 	// then, what is new in it is not known.
 	Looked bool `json:"looked"`
+	// Later: the folder came on kp's list after the container started,
+	// which gets it at the next start of an agent.
+	Later bool `json:"-"`
 	// Closed is what of it could not be opened, {"rules/": why}, with ""
 	// for the folder itself.
 	Closed map[string]string `json:"closed"`
@@ -460,7 +463,8 @@ type SearchIndex struct {
 // folders' IDs; running is false, and nothing is asked, while its
 // container does not run.
 func (m *Manager) SearchStatus(ctx context.Context) (indexes map[string]SearchIndex, running bool, err error) {
-	if runs, err := m.sideRuns(ctx, searchSide); err != nil || !runs {
+	k, err := m.sideRunning(ctx, searchSide)
+	if err != nil || k == nil {
 		return nil, false, err
 	}
 	out, err := output(ctx, m.Podman, nil, "exec", SearchContainer, "python", "-m", "search.status")
@@ -469,6 +473,13 @@ func (m *Manager) SearchStatus(ctx context.Context) (indexes map[string]SearchIn
 	}
 	if err := json.Unmarshal(out, &indexes); err != nil {
 		return nil, true, fmt.Errorf("the document search's status cannot be read: %w", err)
+	}
+	if is := k.Labels[labelSearchIs]; is != "" {
+		left := strings.Split(k.Labels[labelSearchLeft], ",")
+		for id, ix := range indexes {
+			ix.Later = !strings.Contains(","+is, ","+id+"=") && !slices.Contains(left, id)
+			indexes[id] = ix
+		}
 	}
 	return indexes, true, nil
 }

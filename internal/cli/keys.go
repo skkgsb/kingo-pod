@@ -239,14 +239,15 @@ func (a *App) newKey(ctx context.Context, name, kind, modelID string, tokens int
 	old, existed := f.Find(name)
 	if at := old.Search(); at != "" { // the search looks at it, no provider
 		if kind != "" || modelID != "" || tokens != 0 || len(addresses) > 0 {
-			return usageError{fmt.Sprintf("your key %q is for the document search at %s. To replace it: kp keys add %q --replace", old.Name, at, old.Name)}
+			return usageError{fmt.Sprintf("your key %q is for %s. To replace it: kp keys add %q --replace", old.Name, keys.KindName(old.Kind), old.Name)}
 		}
 		if !replace {
 			if yes, err := a.confirmReplace(old); err != nil || !yes {
 				return err
 			}
 		}
-		return a.newSearchKey(ctx, f, old, true)
+		_, err := a.newSearchKey(ctx, f, old, true)
+		return err
 	}
 	ms, _ := a.loadModels(nil, nil) // what a broken models.toml stops, ownKind and addLocal say
 	if local {

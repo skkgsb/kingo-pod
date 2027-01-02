@@ -254,12 +254,12 @@ func Listed(dir string) (out []Folder) {
 }
 
 // Row is a row of the list of who may search what: a project whose agents
-// search, or a person on the list of kp share.
+// search, or a person on the list of kp search serve.
 type Row struct {
 	Project string // its ID; "" for a person
-	// Token opens Folders; "" opens nothing: a person's, while the search is
-	// not shared (kp share off). The search then keeps what it noted of the
-	// folders, for kp share on.
+	// Token opens Folders; "" opens nothing: a person's, after kp search
+	// serve off. The search then keeps what it noted of the folders, for kp
+	// search serve on.
 	Token   string
 	Folders []Folder
 }
