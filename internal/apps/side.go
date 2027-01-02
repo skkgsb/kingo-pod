@@ -10,16 +10,21 @@ import (
 )
 
 // side is a container of kingo-pod's own beside the apps of the courses,
-// one for the whole laptop: LibreOffice (office.go) and the document
-// search (search.go). What they share: a network with no way out
-// (--internal), a port on 127.0.0.1 only, an image by its digest, and no
-// course label, so that neither ever counts as another course's app
-// (others). kp down stops them with the apps.
+// one for the whole laptop: LibreOffice (office.go), the document search
+// (search.go) and, where others search too, the search's address (address.go).
+// What they share: an image by its digest, and no course label, so that
+// none ever counts as another course's app (others). The first two have a
+// network with no way out (--internal) and a port on 127.0.0.1 only; the
+// address is there for other computers (host). kp down stops them with the
+// apps, unless others search here.
 type side struct {
 	app   App    // its label, its port inside, its health address, its room on the disk
 	name  string // of its container and of its network
 	label string // marks both
 	port  int    // on the laptop
+	// host: it is in the computer's own network, and answers other
+	// computers at its port
+	host  bool
 	image Image
 	// what kp says while the image comes, with the image's tag:
 	// "LibreOffice for the agents (%s, about 390 MB)"
@@ -31,8 +36,11 @@ type side struct {
 // runLine is its podman run line up to the image: the name, the label, the
 // network and the port, then flags, which say what else holds it in.
 func (s side) runLine(flags ...string) []string {
-	return slices.Concat([]string{"run", "-d", "--name", s.name, "--label", s.label + "=1",
-		"--network", s.name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", s.port, s.app.Port)}, flags)
+	net := []string{"--network", s.name, "-p", fmt.Sprintf("127.0.0.1:%d:%d", s.port, s.app.Port)}
+	if s.host {
+		net = []string{"--network", "host"}
+	}
+	return slices.Concat([]string{"run", "-d", "--name", s.name, "--label", s.label + "=1"}, net, flags)
 }
 
 // sideUp starts a side container, making what is missing: the network,
@@ -60,7 +68,7 @@ func (m *Manager) sideUp(ctx context.Context, s side, run, command []string) err
 			return err
 		}
 	}
-	return m.sideWait(ctx, s, is)
+	return m.sideWait(ctx, s)
 }
 
 // sideIs is how a side container stands against how it should be made.
@@ -91,7 +99,8 @@ func (m *Manager) sideLook(ctx context.Context, s side, run, command []string) (
 
 // sideClear gets the image for a side container that is made anew
 // (sideLook), and only then takes the one of before away: without the
-// image, that one runs on. After it, no container of the name runs.
+// image, that one runs on. After it, no container of the name runs, and
+// the image of that one is gone when nothing needs it any more (part U).
 func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 	if is.there && !is.replaced {
 		return nil
@@ -100,8 +109,10 @@ func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 		return err
 	}
 	if is.replaced {
-		_, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name)
-		return err
+		if _, err := output(ctx, m.Podman, nil, "rm", "-f", "-t", s.app.wait(), s.name); err != nil {
+			return err
+		}
+		m.pruneOld(ctx)
 	}
 	return nil
 }
@@ -109,15 +120,21 @@ func (m *Manager) sideClear(ctx context.Context, s side, is sideIs) error {
 // sideStart starts a side container after sideClear: the one that is
 // there, or a new one, with its network.
 func (m *Manager) sideStart(ctx context.Context, s side, is sideIs) error {
-	if err := m.freePort(ctx, s.app, s.port); err != nil {
+	if s.host {
+		if PortTaken(s.port) {
+			return &PortError{App: s.app.Label, Port: s.port}
+		}
+	} else if err := m.freePort(ctx, s.app, s.port); err != nil {
 		return err
 	}
 	if is.there && !is.replaced {
 		_, err := output(ctx, m.Podman, nil, "start", s.name)
 		return err
 	}
-	if err := m.sideNetwork(ctx, s); err != nil {
-		return err
+	if !s.host {
+		if err := m.sideNetwork(ctx, s); err != nil {
+			return err
+		}
 	}
 	if _, err := output(ctx, m.Podman, nil, is.line...); err != nil {
 		healed, herr := m.healGhost(ctx, s.name)
@@ -131,13 +148,10 @@ func (m *Manager) sideStart(ctx context.Context, s side, is sideIs) error {
 }
 
 // sideWait waits until a side container answers, for its wait at most.
-func (m *Manager) sideWait(ctx context.Context, s side, is sideIs) error {
+func (m *Manager) sideWait(ctx context.Context, s side) error {
 	wait := min(m.Wait, s.wait)
 	if !poll(ctx, wait, func() bool { return m.answersAt(ctx, s.port, s.app.Health) }) {
 		return fmt.Errorf("%s did not answer within %s. See what it does with: podman logs %s", s.app.Label, wait, s.name)
-	}
-	if is.replaced {
-		m.pruneOld(ctx) // the image of the container of before may be old now (part U)
 	}
 	return nil
 }
@@ -204,20 +218,30 @@ func (m *Manager) sideStop(ctx context.Context, s side) (bool, error) {
 	return err == nil, err
 }
 
-// sideRuns reports whether a side container runs; without Podman's
-// machine nothing does.
+// sideRuns reports whether a side container runs.
 func (m *Manager) sideRuns(ctx context.Context, s side) (bool, error) {
-	if down, err := m.machineState(ctx); err != nil || down != "" {
-		return false, err
-	}
-	k, err := m.sideRow(ctx, s)
-	return err == nil && k != nil && k.State == "running", err
+	k, err := m.sideRunning(ctx, s)
+	return k != nil, err
 }
 
-// sideRemove deletes a side container, its network and the volumes named.
-// Its image goes with RemoveImages. While Podman's machine stands still
-// on a Mac, nothing can go: ErrMachineStopped.
-func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) error {
+// sideRunning is a side container that runs, as podman ps shows it; nil
+// when it does not. Without Podman's machine nothing does.
+func (m *Manager) sideRunning(ctx context.Context, s side) (*psRow, error) {
+	if down, err := m.machineState(ctx); err != nil || down != "" {
+		return nil, err
+	}
+	k, err := m.sideRow(ctx, s)
+	if err != nil || k == nil || k.State != "running" {
+		return nil, err
+	}
+	return k, nil
+}
+
+// sideRemove deletes a side container and its network, and with data its
+// volume too: all of one name. Its image goes with RemoveImages. While
+// Podman's machine stands still on a Mac, nothing can go:
+// ErrMachineStopped.
+func (m *Manager) sideRemove(ctx context.Context, s side, data bool) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
@@ -240,18 +264,15 @@ func (m *Manager) sideRemove(ctx context.Context, s side, volumes ...string) err
 			return err
 		}
 	}
-	if ok, err := exists(ctx, m.Podman, "network", s.name); err != nil {
-		return err
-	} else if ok {
-		if _, err := output(ctx, m.Podman, nil, "network", "rm", s.name); err != nil {
-			return err
-		}
+	rest := []string{"network"}
+	if data {
+		rest = append(rest, "volume")
 	}
-	for _, v := range volumes {
-		if ok, err := exists(ctx, m.Podman, "volume", v); err != nil {
+	for _, what := range rest {
+		if ok, err := exists(ctx, m.Podman, what, s.name); err != nil {
 			return err
 		} else if ok {
-			if _, err := output(ctx, m.Podman, nil, "volume", "rm", v); err != nil {
+			if _, err := output(ctx, m.Podman, nil, what, "rm", s.name); err != nil {
 				return err
 			}
 		}

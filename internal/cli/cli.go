@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -20,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
@@ -30,6 +33,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
@@ -102,6 +106,22 @@ type App struct {
 	// AppsMailSync is how long kp up waits for the first sync of a
 	// mailbox (apps.Manager.MailSync); tests: 0.
 	AppsMailSync time.Duration
+	// ServeEvery is how long kp search serve keep waits between two looks
+	// at the document search; tests: less.
+	ServeEvery time.Duration
+	serveSaid  sync.Once // the list of kp search serve cannot be read (App.serving)
+	// AskAddress asks the search at its address for other computers
+	// (serve.Ask); LookUp is where a name leads in the DNS; PortStart is the
+	// file of the kernel with the first port that programs without root may
+	// open, "" for none; PortFile is where the student's line for it is kept.
+	// Tests: their own.
+	AskAddress func(ctx context.Context, name string) (serve.Certificate, error)
+	LookUp     func(ctx context.Context, name string) ([]netip.Addr, error)
+	PortStart  string
+	PortFile   string
+	// Form shows a menu or a question in the terminal; nil: huh. Tests
+	// answer in the student's place (student, in ask_test.go).
+	Form func(*huh.Form) error
 	// Enclave locks and opens the keys with Touch ID (part 7d); nil: this
 	// Mac's Secure Enclave, through age-plugin-se (App.enclave).
 	Enclave keys.Enclave
@@ -167,9 +187,18 @@ func Main() int {
 		Restart:       func(path string, argv []string) error { return syscall.Exec(path, argv, os.Environ()) },
 		AppsSettle:    3 * time.Second,
 		AppsMailSync:  20 * time.Second,
+		ServeEvery:    time.Minute,
+		PortStart:     "/proc/sys/net/ipv4/ip_unprivileged_port_start",
+		PortFile:      "/etc/sysctl.d/90-kingo-pod.conf",
 
 		// nono starts kp login store without the environment: no test URL
 		ClaudeTokenURL: login.TokenURL,
+	}
+	a.AskAddress = func(ctx context.Context, name string) (serve.Certificate, error) {
+		return serve.Ask(ctx, name, fmt.Sprintf("127.0.0.1:%d", apps.Address.Port), nil)
+	}
+	a.LookUp = func(ctx context.Context, name string) ([]netip.Addr, error) {
+		return net.DefaultResolver.LookupNetIP(ctx, "ip", name)
 	}
 	a.Open = a.openFolder
 	a.DiskEncrypted = a.diskCheck()
@@ -269,7 +298,7 @@ func init() {
 // Each part of the build adds its own here.
 func (a *App) commands() []*cobra.Command {
 	return slices.Concat(a.agentCmds(),
-		[]*cobra.Command{a.statusCmd(), a.projectsCmd(), a.keysCmd(), a.undoCmd(), a.updateCmd(), a.doctorCmd(), a.installCmd()},
+		[]*cobra.Command{a.statusCmd(), a.projectsCmd(), a.searchCmd(), a.keysCmd(), a.undoCmd(), a.updateCmd(), a.doctorCmd(), a.installCmd()},
 		a.setupCmds(),
 		a.appsCmds(),
 		[]*cobra.Command{a.loginCmd(), a.mailCmd(), a.courseCmd(), a.backupCmd()})

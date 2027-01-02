@@ -24,10 +24,18 @@ func (m *Manager) Hold() (release func(), err error) {
 	if m.Lock == "" {
 		return func() {}, nil
 	}
+	return hold(m.Lock, fsx.Lock)
+}
+
+// TryHold is Hold for the lock file, without the wait: fsx.ErrHeld while
+// another kingo holds it.
+func TryHold(file string) (release func(), err error) { return hold(file, fsx.TryLock) }
+
+func hold(file string, lock func(string) (func(), error)) (release func(), err error) {
 	held.Lock()
 	defer held.Unlock()
 	if held.n == 0 {
-		if held.release, err = fsx.Lock(m.Lock); err != nil {
+		if held.release, err = lock(file); err != nil {
 			return nil, err
 		}
 	}

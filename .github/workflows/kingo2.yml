@@ -227,6 +227,28 @@ jobs:
         run: test/apps/podman-setup.sh
       - run: go test -tags 'sandbox search' -run '^TestSearchInTheSandbox$' -v -timeout 45m ./test/sandbox
 
+  # The document search for other people (kp search serve,
+  # test/serve/run.sh): with the runner's own systemd and Podman, kp's
+  # service brings the search back after a crash and after the end of all
+  # of the user's programs, as at a restart of the computer, with nobody
+  # logged in; and another kingo-pod searches it at its address.
+  serve:
+    name: serve (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Podman
+        run: test/apps/podman-setup.sh
+      - run: test/serve/run.sh
+
   # Python and JavaScript packages for the agents (part T,
   # test/sandbox/packages_test.go): two projects of a course with
   # pyproject.toml, uv.lock, package.json and pnpm-lock.yaml; in the first

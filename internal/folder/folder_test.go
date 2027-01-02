@@ -112,6 +112,28 @@ func TestCloudWarning(t *testing.T) {
 	}
 }
 
+// A folder that others share with the student lies right below the top of a
+// cloud folder, and its name alone finds it.
+func TestInCloud(t *testing.T) {
+	f := newFixture(t)
+	cloud := filepath.Join(f.home, "Library", "CloudStorage", "OneDrive-SKKU")
+	if got := InCloud("course", f.home); got != filepath.Join(cloud, "course") {
+		t.Errorf("course: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(cloud, "notes"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a file, a folder deeper down, and a folder outside of the clouds
+	if err := os.MkdirAll(filepath.Join(cloud, "course", "week 1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"notes", "week 1", "Documents", "reports"} {
+		if got := InCloud(name, f.home); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
 func TestRelativeWithoutCwd(t *testing.T) {
 	f := newFixture(t)
 	f.env.Cwd = ""

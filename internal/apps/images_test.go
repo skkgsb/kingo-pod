@@ -53,6 +53,7 @@ func TestPruneImagesKeepsAllButTheOld(t *testing.T) {
 		row("theirs", "docker.io/library/alpine@sha256:"+strings.Repeat("a", 64)), // not kingo-pod's (1)
 		row("office", officeImage.Ref()),                                          // LibreOffice's of now
 		row("search", searchImage.Ref()),                                          // the document search's of now
+		row("address", addressImage.Ref()),                                        // the web server's for its address
 		row("busy", formerImages[3]),                                              // rmi fails: taken since
 		other,                                                                     // someone else's name too (1)
 		two,                                                                       // goes
@@ -138,7 +139,7 @@ func TestTagged(t *testing.T) {
 }
 
 // pinFiles are the files of this package that pin images.
-var pinFiles = []string{"apps.toml", "office.go", "search.go"}
+var pinFiles = []string{"apps.toml", "office.go", "search.go", "address.go"}
 
 // pinned are the images a version of pinFiles pins.
 var pinned = []*regexp.Regexp{
@@ -171,6 +172,9 @@ func TestFormerImagesKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		now += string(data) + "\n"
+	}
+	if strings.Contains(now, strings.Repeat("0", 64)) {
+		t.Error("an image is pinned by zeros: put its digest in once it is published")
 	}
 	if got := setOf(pinsIn(now)); !maps.Equal(pinnedImages(), got) {
 		t.Fatalf("the patterns find %v in today's files, which pin %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(pinnedImages())))
@@ -239,6 +243,24 @@ func TestUpDeletesOldImagesAfterAStart(t *testing.T) {
 	}
 	if got := again.called("images"); len(got) != 0 {
 		t.Errorf("podman images while nothing started: %v", got)
+	}
+}
+
+// So does a container beside the apps that is made anew, once the one of
+// before is gone.
+func TestSideDeletesOldImages(t *testing.T) {
+	f := &fake{missing: map[string]bool{}, images: imagesJSON(t, row("old", formerImages[0]), row("office", officeImage.Ref()))}
+	m := newManager(t, f)
+	m.Needed = func() ([]Course, error) { return nil, nil }
+	if err := m.sideClear(context.Background(), officeSide, sideIs{there: true, replaced: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.called("rmi"); len(got) != 1 || got[0][1] != "old" {
+		t.Errorf("rmi: %v", got)
+	}
+	rm := slices.IndexFunc(f.calls, func(c []string) bool { return c[0] == "rm" })
+	if rmi := slices.IndexFunc(f.calls, func(c []string) bool { return c[0] == "rmi" }); rm < 0 || rmi < rm {
+		t.Errorf("rmi before the container went: %v", f.calls)
 	}
 }
 

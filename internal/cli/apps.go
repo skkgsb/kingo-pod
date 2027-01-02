@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,12 +45,17 @@ func (a *App) appsCmds() []*cobra.Command {
 			return a.appsUp(c.Context(), firstArg(args))
 		},
 	}
+	var all bool
 	down := &cobra.Command{
 		Use:   "down",
 		Short: "stop the apps; their data stays",
-		Args:  cobra.NoArgs,
-		RunE:  func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context()) },
+		Long: "Stops the apps and kingo-pod's own containers for the agents. Their data stays.\n" +
+			"The document search runs on while other people search here (kp search serve);\n" +
+			"--all stops it too.",
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error { return a.appsDown(c.Context(), all) },
 	}
+	down.Flags().BoolVar(&all, "all", false, "stop the document search too, while others search here")
 	logs := &cobra.Command{
 		Use:   "logs [<app>]",
 		Short: "show what the apps wrote last",
@@ -126,7 +132,7 @@ func (a *App) hermes(ctx context.Context, args []string) error {
 // up has set them up, with office to LibreOffice's container (part P), and
 // to the document search that answered at this start (docs; plan 3, part
 // B) and to those on other computers (elsewhere); nil for none of them.
-func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesAt) *agent.Apps {
+func (a *App) agentApps(p *project.Project, office bool, docs *documentSearch, elsewhere *searchesVia) *agent.Apps {
 	out := &agent.Apps{Env: map[string]string{}}
 	if c, err := a.projectApps(p); err == nil {
 		if access, ok := a.appAccess(c); ok {
@@ -239,7 +245,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	case err != nil:
 		return err
 	case picked == "stop":
-		return a.appsDown(ctx)
+		return a.appsDown(ctx, false)
 	case picked == "start":
 		return a.appsUp(ctx, c.Dir)
 	case picked == "memory":
@@ -347,6 +353,9 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
 	m.Shown = a.appsShown
+	if a.othersCould() {
+		m.SearchLine = a.Places.SearchLine()
+	}
 	return m, nil
 }
 
@@ -867,12 +876,9 @@ func (a *App) startApps(ctx context.Context, p *project.Project, sides ...*sideS
 // saySideDown says why one of kingo-pod's own containers for the agents
 // (what: "LibreOffice", "the document search") did not start (err).
 func (a *App) saySideDown(what string, err error) {
-	var port *apps.PortError
 	switch {
 	case errors.Is(err, apps.ErrNoPodman):
 		fmt.Fprintf(a.Err, "! %s for the agents runs in Podman, which is not on this laptop. Get it with %s. The agent starts without %s.\n", upper(what), a.podmanHow(), what)
-	case errors.As(err, &port):
-		fmt.Fprintf(a.Err, "! Port %d, which %s for the agents needs, is taken by another program on this laptop. The agent starts without %s. Stop that program, then start the agent again.\n", port.Port, what, what)
 	default:
 		fmt.Fprintf(a.Err, "! %s for the agents did not start: %v. The agent starts without it.\n", upper(what), err)
 	}
@@ -949,7 +955,16 @@ func (s *startingApps) wait(ctx context.Context, a *App) {
 }
 
 // appsDown stops the apps of every course; only one course's run at a time.
-func (a *App) appsDown(ctx context.Context) error {
+// The document search runs on while others search here (kp search serve),
+// unless all: they do not work with the apps, and do not see this terminal
+// (Frank, 31 Dec 2026: "ok, aber mit hinweis und kp down --all").
+func (a *App) appsDown(ctx context.Context, all bool) error {
+	s := a.serving()
+	if s.Serves() && all {
+		if err := a.serveService("stop"); err != nil { // the apps stop all the same
+			fmt.Fprintf(a.Err, "! %v. So the search starts again within a minute. To stop it: kp search serve off\n", err)
+		}
+	}
 	m, err := a.manager("")
 	if errors.Is(err, apps.ErrNoPodman) {
 		fmt.Fprintln(a.Out, "No apps are running, because Podman is not on this laptop.")
@@ -965,9 +980,19 @@ func (a *App) appsDown(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	docs, err := m.SearchStop(ctx) // and the document search's (plan 3, part B)
-	if err != nil {
-		return err
+	docs := false
+	if !s.Serves() || all {
+		if docs, err = m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
+			return err
+		}
+		if s.Serves() { // its address stays on the list
+			_, err = m.AddressStop(ctx)
+		} else {
+			err = a.addressEnd(ctx)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	fmt.Fprintln(a.Out, "✓ The apps are stopped now. Your data in the apps stays. Start them again with: kp up")
 	var too []string
@@ -979,6 +1004,14 @@ func (a *App) appsDown(ctx context.Context) error {
 	}
 	if len(too) > 0 {
 		fmt.Fprintf(a.Out, "  %s for the agents stopped too. The next start of an agent that uses it starts it again.\n", upper(strings.Join(too, " and ")))
+	}
+	switch {
+	case s.Serves() && all:
+		fmt.Fprintf(a.Out, "  Until it runs again, %s cannot search here. kp search serve on starts it, and so does a restart of this computer.\n", cmp.Or(personNames(s.People), "others"))
+	case len(s.Now()) > 0:
+		fmt.Fprintf(a.Out, "  The document search goes on running, because others search here: %s. To stop it too: kp down --all\n", personNames(s.People))
+	case s.Serves():
+		fmt.Fprintf(a.Out, "  The document search goes on running, because this computer answers at %s. To stop it too: kp down --all\n", s.Address.Name)
 	}
 	return nil
 }
@@ -1117,6 +1150,11 @@ func (a *App) uninstallApps(ctx context.Context, all bool) {
 		}
 	case err != nil:
 		fmt.Fprintf(a.Err, "! The document search's container for the agents stays in Podman: %v\n", err)
+	}
+	if isDir(a.Places.ServeAddress()) {
+		if err := m.AddressRemove(ctx, all); err != nil {
+			fmt.Fprintf(a.Err, "! The web server for the address of the document search stays in Podman: %v\n", err)
+		}
 	}
 	a.stopCourses(ctx, m, all)
 	m.Say = func(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) } // beside uninstall's other lines

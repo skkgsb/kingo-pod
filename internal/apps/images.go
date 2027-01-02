@@ -59,6 +59,7 @@ var formerImages = []string{
 	"ghcr.io/frankhuettner/kingo-pod-mail@sha256:c0ecdb98960211a1106ee63427dd02ae711a8a6a337f389d6ae7dd122b99cd82",                     // 1.0.0
 	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:222886d4ef1d41a8935007127bccd076af3e3e7dbcee32d48f0d4b538392b131",              // 2.47.7-kingo2
 	"ghcr.io/frankhuettner/kingo-pod-n8n-runners@sha256:f9b3116e749e2cb87ab54dd62bbd40215818f44b3e3a4148bcffda40ad7b62a5",              // 2.47.7-kingo1
+	"ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen@sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c",    // 1.0.0
 	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:46d968288f3aeaae8b550ad6479e98a6ea3ee7f8132de46b37f91ee107524bde", // 2026-12-06-kingo5
 	"ghcr.io/skkgsb/kingo-pod-jupyter-python-julia-jump-ipopt@sha256:959c7a0d3c53c0453f247c8b005dd55bf0815e2741729fbd6d4fb1467b121716", // 2026-12-08-kingo6
 	"ghcr.io/skkgsb/kingo-pod-jupyter-tensorflow-mnist@sha256:170a3bc679716f45941da224c5510ee643c4a3af260bac43b502714b68500c97",        // 2026-12-08-tf2.22.0-kingo6
@@ -75,14 +76,14 @@ var formerImages = []string{
 // (side.go), by the names Pinned gives them: no apps.toml names them, and
 // every list of kingo-pod's images takes them from here.
 func sideImages() map[string]Image {
-	return map[string]Image{"libreoffice": officeImage, "document-search": searchImage}
+	return map[string]Image{"libreoffice": officeImage, "document-search": searchImage, "address": addressImage}
 }
 
 // Pinned are the images this kingo-pod downloads for a course on the newest
 // set, by their names in apps.toml ("jupyter:project-packages"), and those
-// of its own containers beside the apps, as "libreoffice" and
-// "document-search". docs/IMAGES-GUIDE.md lists them, and its test reads
-// them here.
+// of its own containers beside the apps, as "libreoffice",
+// "document-search" and "address". docs/IMAGES-GUIDE.md lists them, and its
+// test reads them here.
 func Pinned() map[string]Image {
 	pinned := maps.Clone(sets[Latest()])
 	maps.Copy(pinned, sideImages())
@@ -191,9 +192,9 @@ func (m *Manager) pruneImages(ctx context.Context, keep map[string]bool) {
 }
 
 // pruneOld deletes the images that nothing on this laptop needs any more:
-// all but those of kingo-pod's own containers beside the apps (LibreOffice
-// and the document search, which a project turns on with one word) and
-// those of the courses Needed names (rule 3), without gone, whose data is
+// all but those of kingo-pod's own containers beside the apps (LibreOffice,
+// the document search and its address, which one word turns on) and those
+// of the courses Needed names (rule 3), without gone, whose data is
 // deleted. Without Needed, or when it cannot tell, nothing goes.
 func (m *Manager) pruneOld(ctx context.Context, gone ...string) {
 	if m.Needed == nil {

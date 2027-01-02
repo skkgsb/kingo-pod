@@ -52,13 +52,13 @@ func KindName(kind string) string {
 		return p.Name
 	}
 	if at, ok := strings.CutPrefix(kind, searchKind); ok {
-		return "the document search at " + at
+		return "the document search at " + strings.TrimPrefix(at, "https://")
 	}
 	return kind
 }
 
 // searchKind begins the kind of a key for a document search on another
-// computer (kp projects search add <address>); the search's address
+// computer (kp search add … --via); the search's address
 // follows. So the key itself says where it goes, whatever its name is, and
 // kingo-pod sends it to no other server.
 const searchKind = "document-search@"

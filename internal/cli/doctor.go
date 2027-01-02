@@ -85,8 +85,8 @@ func (a *App) doctor(ctx context.Context) error {
 	for _, f := range slices.Concat(courses, appsF) {
 		show(f)
 	}
-	for _, f := range lk.searchAt {
-		if f.sign == warn { // no answer (searchAtSays): nothing for the student to do
+	for _, f := range lk.searchVia.findings() {
+		if f.sign == warn { // no answer (searchVia.said): nothing for the student to do
 			fmt.Fprintf(a.Out, "· %s\n", f.text)
 			continue
 		}

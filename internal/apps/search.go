@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,7 +34,7 @@ import (
 // it makes the machine for it (at most 3.0 GB while it reads big
 // documents, about 1 GB with nothing to read; 30 Dec 2026), and what its
 // image takes on the disk (2.9 GB), with room for the download beside it.
-var Search = App{Name: "document-search", Label: "The document search", Port: 8080, Health: "/health", Memory: 3072, Disk: 4600}
+var Search = App{Name: "document-search", Label: "the document search", Port: 8080, Health: "/health", Memory: 3072, Disk: 4600}
 
 // SearchPort is its port on the laptop, only on 127.0.0.1: beside
 // LibreOffice's, none of the apps' ports and below those of every course.
@@ -50,12 +51,16 @@ const labelSearch = "io.kp.search"
 // without, because Podman may not open them.
 const labelSearchLeft = "io.kp.search.left"
 
+// labelSearchIs names, on its container, which folder each place held when
+// it was made (SearchFolder.Is).
+const labelSearchIs = "io.kp.search.is"
+
 // searchImage is Docling with RapidOCR, llama.cpp with Qwen3-Embedding and
 // kingo-pod's own server (images/document-search-docling-qwen), by the
 // digest of its index: 1.64 GB to download on amd64, 1.56 GB on arm64
 // (ghcr.io, 30 Dec 2026).
-var searchImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen", Tag: "1.0.0",
-	Digest: "sha256:b8c73c0152e6250a46e311858b4beaaaf32c15ccb6abfc5250ea56453d9fbf5c"}
+var searchImage = Image{Repo: "ghcr.io/skkgsb/kingo-pod-document-search-docling-qwen", Tag: "1.1.0",
+	Digest: "sha256:b38aa8fa06727c9d5d81455bb5e0940527491c327b14c62563b5c6bd1c043a70"}
 
 // searchWait is how long kp waits for it to answer: it loads its model
 // first (the image's own test waits a minute too).
@@ -68,13 +73,24 @@ var searchSide = side{app: Search, name: SearchContainer, label: labelSearch, po
 // SearchMCP is where the agents reach it, with their project's token.
 func SearchMCP() string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", SearchPort) }
 
+// searchLine is the folder m.SearchLine in the containers of the search and
+// of its address: the search (search/server.py in the image) listens at a
+// socket in it for other computers, and the web server passes their
+// requests on there (serve.Address). Not at SearchPort: while the search's
+// container is away, as when it is made anew, another program could take
+// that port, and the search keys of the others with it.
+const searchLine = "/line"
+
 // SearchFolder is a folder with documents: Dir on the laptop, the full
 // path with links resolved, and ID, its name in the container
-// (/folders/<ID>) and of its index, of small letters and digits. A folder
-// where an agent can write, in a project or elsewhere, has Root, the
-// outermost folder that agents write and that holds it, and Path, its path
-// from there (searchSame); any other has neither.
-type SearchFolder struct{ Dir, ID, Root, Path string }
+// (/folders/<ID>) and of its index, of small letters and digits. Is is the
+// number of the folder that is at that place now: a container that runs
+// keeps the folder it was given, also when another took its place since, as
+// with a disk that came later or a cloud's program that made its folder
+// anew. A folder where an agent can write, in a project or elsewhere, also
+// has Root, the outermost folder that agents write and that holds it, and
+// Path, its path from there (searchSame).
+type SearchFolder struct{ Dir, ID, Root, Path, Is string }
 
 // searchRun is its podman run line up to the image, as the image's own
 // test starts it (tests/whole.py): at most 4 GB of memory and no swap
@@ -82,16 +98,27 @@ type SearchFolder struct{ Dir, ID, Root, Path string }
 // capabilities, no new privileges, a file system it can only read (Podman
 // puts a folder in memory on /tmp); the volume with the indexes; the
 // folder access with kp's list, as a folder, because kp writes a new file
-// and renames it; and each of folders, only to read, but those of the IDs
-// left (labelSearchLeft).
-func searchRun(access string, folders []SearchFolder, left []string) []string {
+// and renames it; the line (searchLine), also while this computer has no
+// address, so that an address does not make the search anew; and each of
+// folders, only to read, but those of the IDs left (labelSearchLeft).
+func (m *Manager) searchRun(access string, folders []SearchFolder, left []string) []string {
 	args := searchSide.runLine("--memory", "4g", "--memory-swap", "4g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Search.wait(),
 		"-v", SearchContainer+":/data", "-v", access+":/access:ro")
+	if m.SearchLine != "" {
+		args = append(args, "-v", m.SearchLine+":"+searchLine)
+	}
+	var is []string
 	for _, f := range folders {
 		if !slices.Contains(left, f.ID) {
 			args = append(args, "-v", f.Dir+":/folders/"+f.ID+":ro")
+			if f.Is != "" {
+				is = append(is, f.ID+"="+f.Is)
+			}
 		}
+	}
+	if len(is) > 0 { // in the run line, so that another folder makes the container anew
+		args = append(args, "--label", labelSearchIs+"="+strings.Join(is, ","))
 	}
 	if len(left) > 0 {
 		args = append(args, "--label", labelSearchLeft+"="+strings.Join(left, ","))
@@ -107,8 +134,10 @@ type SearchList interface {
 	// Folders are the folders with documents, as the projects are now;
 	// an error when no project searches any more.
 	Folders() ([]SearchFolder, error)
-	// Shut takes the list of who may search what away: a search that
-	// starts without it answers nobody and reads nothing.
+	// Shut takes the list of who may search what away, and makes its
+	// folder: a search that starts without the list answers nobody and
+	// reads nothing. An error when no project searches any more: then none
+	// starts.
 	Shut() error
 	// Open writes that list.
 	Open() error
@@ -137,6 +166,12 @@ type SearchList interface {
 // removed, with what it noted under that folder's ID. The look is taken
 // at every start, also at a container that runs: one whose folder was
 // replaced since is made anew once.
+//
+// The folder access says that there may be a container: Shut makes it right
+// before the first one, once the image is here, and only while somebody
+// searches. So a kp that took the last one off the list during the download
+// had nothing to end, and no container comes. One that does it later sees
+// the folder, waits for this start, and ends the search then.
 func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) error {
 	release, err := m.Hold()
 	if err != nil {
@@ -164,7 +199,7 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 			if err := list.Open(); err != nil {
 				return err
 			}
-			return m.sideWait(ctx, searchSide, is)
+			return m.sideWait(ctx, searchSide)
 		}
 		// it must go, also when the student pressed Ctrl-C meanwhile
 		gone := context.WithoutCancel(ctx)
@@ -190,27 +225,20 @@ func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) 
 // folders. A container that runs without some keeps doing so; a new
 // start, as after kp down, tries them again.
 func (m *Manager) searchStart(ctx context.Context, access string, folders []SearchFolder, shut func() error) (is sideIs, left []string, err error) {
-	look := func() (sideIs, error) {
-		return m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil)
+	if is, left, err = m.searchLook(ctx, access, folders); err != nil || is.runs {
+		return is, left, err
 	}
-	if is, err = look(); err != nil || is.runs {
-		return is, nil, err
-	}
-	if is.now != nil && is.now.State == "running" && is.now.Labels[labelSearchLeft] != "" {
-		left = strings.Split(is.now.Labels[labelSearchLeft], ",")
-		if is, err := look(); err != nil || is.runs {
-			return is, left, err
-		}
-		left = nil
-	}
-	replaced := is.replaced // the tries take the container of before away
 	for {
-		is.replaced = is.replaced || replaced
 		if err := m.sideClear(ctx, searchSide, is); err != nil {
 			return is, left, err
 		}
 		if err := shut(); err != nil {
 			return is, left, err
+		}
+		if m.SearchLine != "" {
+			if err := os.MkdirAll(m.SearchLine, 0o700); err != nil {
+				return is, left, err
+			}
 		}
 		failed := m.sideStart(ctx, searchSide, is)
 		if failed == nil {
@@ -230,10 +258,37 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 		if len(left) == len(folders) {
 			return is, left, failed
 		}
-		if is, err = look(); err != nil {
+		if is, err = m.sideLook(ctx, searchSide, m.searchRun(access, folders, left), nil); err != nil {
 			return is, left, err
 		}
 	}
+}
+
+// searchLook says how the search's container stands against folders. One
+// that runs without some of them, as Podman may not open those, runs as
+// it should: left has their IDs.
+func (m *Manager) searchLook(ctx context.Context, access string, folders []SearchFolder) (is sideIs, left []string, err error) {
+	is, err = m.sideLook(ctx, searchSide, m.searchRun(access, folders, nil), nil)
+	if err != nil || is.runs || is.now == nil || is.now.State != "running" || is.now.Labels[labelSearchLeft] == "" {
+		return is, nil, err
+	}
+	left = strings.Split(is.now.Labels[labelSearchLeft], ",")
+	if without, err := m.sideLook(ctx, searchSide, m.searchRun(access, folders, left), nil); err != nil || without.runs {
+		return without, left, err
+	}
+	return is, nil, nil
+}
+
+// SearchRuns reports whether the search's container runs as SearchUp
+// would start it now, with the folders of list: one question to Podman,
+// for kp search serve keep, which asks it each minute.
+func (m *Manager) SearchRuns(ctx context.Context, access string, list SearchList) (bool, error) {
+	folders, err := list.Folders()
+	if err != nil {
+		return false, err
+	}
+	is, _, err := m.searchLook(ctx, access, folders)
+	return is.runs, err
 }
 
 // notOpened is the ID of the folder, of folders but those of the IDs
@@ -289,7 +344,7 @@ for id in sys.argv[1:]:
 func (m *Manager) searchForget(ctx context.Context, ids []string) {
 	args := slices.Concat(searchOnce(), []string{"-v", SearchContainer + ":/data", searchImage.Ref(), "-c", forgetScript}, ids)
 	if _, err := output(ctx, m.Podman, nil, args...); err != nil {
-		m.say("! kingo-pod could not delete what the document search noted under a wrong folder: %v. To delete all it noted: kp projects search off in every project, then on again", err)
+		m.say("! kingo-pod could not delete what the document search noted under a wrong folder: %v. To delete all it noted: take every folder off the lists of your projects, with kp search, and then add them again", err)
 	}
 }
 
@@ -389,6 +444,11 @@ func (m *Manager) searchSame(ctx context.Context, folders []SearchFolder) error 
 // down, beside StopAll.
 func (m *Manager) SearchStop(ctx context.Context) (bool, error) { return m.sideStop(ctx, searchSide) }
 
+// SearchAnswers reports whether the search answers now.
+func (m *Manager) SearchAnswers(ctx context.Context) bool {
+	return m.answersAt(ctx, SearchPort, searchSide.app.Health)
+}
+
 // SearchRemove deletes the document search's container and its network,
 // and with data the volume with its indexes too, which hold the text of
 // the documents: once no project searches any more, and at kp uninstall,
@@ -397,10 +457,7 @@ func (m *Manager) SearchStop(ctx context.Context) (bool, error) { return m.sideS
 // goes with RemoveImages. While Podman's machine stands still, the error
 // is ErrMachineStopped: all of it is still there.
 func (m *Manager) SearchRemove(ctx context.Context, data bool) error {
-	if data {
-		return m.sideRemove(ctx, searchSide, SearchContainer)
-	}
-	return m.sideRemove(ctx, searchSide)
+	return m.sideRemove(ctx, searchSide, data)
 }
 
 // SearchIndex is what the index of one folder holds (search/status.py of
@@ -409,6 +466,10 @@ type SearchIndex struct {
 	// Looked: the folder was looked at since the container's start; until
 	// then, what is new in it is not known.
 	Looked bool `json:"looked"`
+	// Later: the container does not have the folder, and gets it at the next
+	// start of an agent: it came on kp's list after the container's start,
+	// or could not be mounted then.
+	Later bool `json:"-"`
 	// Closed is what of it could not be opened, {"rules/": why}, with ""
 	// for the folder itself.
 	Closed map[string]string `json:"closed"`
@@ -425,7 +486,8 @@ type SearchIndex struct {
 // folders' IDs; running is false, and nothing is asked, while its
 // container does not run.
 func (m *Manager) SearchStatus(ctx context.Context) (indexes map[string]SearchIndex, running bool, err error) {
-	if runs, err := m.sideRuns(ctx, searchSide); err != nil || !runs {
+	k, err := m.sideRunning(ctx, searchSide)
+	if err != nil || k == nil {
 		return nil, false, err
 	}
 	out, err := output(ctx, m.Podman, nil, "exec", SearchContainer, "python", "-m", "search.status")
@@ -434,6 +496,13 @@ func (m *Manager) SearchStatus(ctx context.Context) (indexes map[string]SearchIn
 	}
 	if err := json.Unmarshal(out, &indexes); err != nil {
 		return nil, true, fmt.Errorf("the document search's status cannot be read: %w", err)
+	}
+	if is := k.Labels[labelSearchIs]; is != "" {
+		left := strings.Split(k.Labels[labelSearchLeft], ",")
+		for id, ix := range indexes {
+			ix.Later = !strings.Contains(","+is, ","+id+"=") && !slices.Contains(left, id)
+			indexes[id] = ix
+		}
 	}
 	return indexes, true, nil
 }

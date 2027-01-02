@@ -47,10 +47,10 @@ func (a *App) wantsMemory(l *project.List, c *apps.Course) wants {
 	if first(a.libreOfficeOn) != nil {
 		w.own, w.mib = append(w.own, "LibreOffice"), w.mib+apps.Office.Memory
 	}
-	if p := first(a.searchOn); p != nil {
+	if first(a.searchOn) != nil {
 		w.own, w.mib = append(w.own, "the document search"), w.mib+apps.Search.Memory
 		if w.how == "" {
-			w.how = moreForSearch(p)
+			w.how = moreForSearch
 		}
 	}
 	return w
@@ -60,10 +60,10 @@ func (a *App) wantsMemory(l *project.List, c *apps.Course) wants {
 // more memory.
 const moreMemoryChoice = "Give Podman's machine more memory"
 
-// moreForSearch is the way to that line, in the menu of p's search.
-func moreForSearch(p *project.Project) string {
-	return fmt.Sprintf("run kp projects, choose %s, then Choose the documents its agents search, then %s", p.Name, moreMemoryChoice)
-}
+// moreForSearch is the way to that line, in the menu of the folders that
+// the agents of a project search: kp search asks which project, when it
+// has to, and the line is the same for each.
+const moreForSearch = "type kp search and choose " + moreMemoryChoice
 
 // beside is the memory, in MiB, that kingo-pod's own containers for the
 // agents want beside a course's apps (apps.Manager.Beside).
@@ -255,7 +255,7 @@ func (a *App) machineFinding(lk *looked) finding {
 		}
 	case lk.search != nil && lk.search.machine != nil:
 		w := a.wantsMemory(lk.projects, nil)
-		w.how = moreForSearch(lk.p)
+		w.how = moreForSearch
 		return memoryFinding(w, *lk.search.machine, lk.laptop.MemTotal, true)
 	}
 	return finding{}

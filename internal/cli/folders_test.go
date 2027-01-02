@@ -304,7 +304,7 @@ func TestProjectBehindAnAgentsLink(t *testing.T) {
 		t.Errorf("the start of the apps: %v", err)
 	}
 	for _, line := range [][]string{{"kpc"}, {"kpc", inner}, {"up", inner}, {"undo", inner}, {"backup", inner}, {"projects", "pack", inner},
-		{"projects", "search", "on", inner}} {
+		{"search", "add", "documents"}} {
 		if r := l.run("", line...); r.code == 0 || !strings.Contains(r.err, inner+isALink) || len(l.exec) != 0 {
 			t.Errorf("swapped, %q: %d %q, started %q", line, r.code, r.err, l.exec)
 		}
@@ -623,9 +623,7 @@ func TestFolderSwappedDuringTheStart(t *testing.T) {
 			}
 			f := serveSearch(t)
 			l.podman = f
-			if r := l.run("", "projects", "search", "on", inner); r.code != 0 {
-				t.Fatal(r.err)
-			}
+			l.must(inner, "search", "add", "documents")
 			serve, swapped := f.onRun, false
 			f.onRun = func(args []string) {
 				if !swapped {

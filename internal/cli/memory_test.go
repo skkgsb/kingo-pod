@@ -45,7 +45,7 @@ func TestMemoryCountsTheAgentsContainers(t *testing.T) {
 	if r := l.run("", "status"); strings.Contains(r.out, "of memory, and") {
 		t.Errorf("the apps and LibreOffice fit:\n%s", r.out)
 	}
-	if r := l.run("", "projects", "search", "on", other); r.code != 0 {
+	if r := l.in(other, "search", "add", "documents"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	all := advice("the apps of ai-mba-2027-preview, LibreOffice and the document search want", "7 GB") + "run kp apps and choose Give the apps more memory"
@@ -88,7 +88,7 @@ func TestMemoryOfTheSearchAlone(t *testing.T) {
 	if out := doctor(); strings.Contains(out, "Podman") {
 		t.Errorf("nothing needs Podman:\n%s", out)
 	}
-	if r := l.run("", "projects", "search", "on", dir); r.code != 0 {
+	if r := l.in(dir, "search", "add", "documents"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	if out := doctor(); !strings.Contains(out, "The document search needs Podman, which is not on this laptop") {
@@ -104,7 +104,7 @@ func TestMemoryOfTheSearchAlone(t *testing.T) {
 	}
 	l.podman = &fakePodman{machines: machineOf(gb2)}
 	if out := doctor(); !strings.Contains(out, "✓ Podman's machine podman-machine-default, for the document search, has 2 GB of memory and runs") || !strings.Contains(out, "✓ Podman 4.9.3 runs the document search") ||
-		!strings.Contains(out, "! The document search wants 3 GB of memory, and Podman's machine has 2 GB. To give it more, run kp projects, choose practice, ") {
+		!strings.Contains(out, "! The document search wants 3 GB of memory, and Podman's machine has 2 GB. To give it more, type kp search and choose Give Podman's machine more memory") {
 		t.Errorf("a small machine:\n%s", out)
 	}
 	if r := l.run("", "projects", "libreoffice", "on", dir); r.code != 0 {
@@ -112,7 +112,7 @@ func TestMemoryOfTheSearchAlone(t *testing.T) {
 	}
 	l.cwd = dir
 	if r := l.run("", "status"); !strings.Contains(r.out, "LibreOffice and the document search want 4 GB of memory, and Podman's machine has 2 GB. "+
-		"To give it more, run kp projects, choose practice, then Choose the documents its agents search, then Give Podman's machine more memory") {
+		"To give it more, type kp search and choose Give Podman's machine more memory") {
 		t.Errorf("status:\n%s", r.out)
 	}
 	l.machine.MemTotal = 5 << 30
@@ -132,7 +132,7 @@ func TestBeforeTheMachineRestarts(t *testing.T) {
 	f := &fakePodman{ps: `[{"Names":["kingo-pod-om-2027-preview-n8n"],"State":"running","Labels":{"io.kp.course":"om-2027-preview"}},` +
 		`{"Names":["kingo-pod-document-search"],"State":"running","Labels":{"io.kp.search":"1"}},{"Names":["thesis-db"],"State":"running","Labels":{}}]`}
 	l.podman = f
-	if r := l.run("", "projects", "search", "on", other); r.code != 0 {
+	if r := l.in(other, "search", "add", "documents"); r.code != 0 {
 		t.Fatal(r.err)
 	}
 	a, _ := l.app()
@@ -224,15 +224,13 @@ func TestBeforeTheMachineRestarts(t *testing.T) {
 // what to do while there is no machine whose memory could grow.
 func TestMoreMemoryInTheSearchsMenu(t *testing.T) {
 	l := newLaptop(t)
-	practice(t, l)
+	dir := practice(t, l)
 	f := &fakePodman{machines: "[]"}
 	l.podman = f
+	l.must(dir, "search", "add", "documents")
 	a, _ := l.app()
-	has := func() bool {
-		return slices.ContainsFunc(a.searchChoices(searchFolders(&project.Project{Dir: t.TempDir()}), nil), func(c choice) bool { return c == choice{moreMemoryChoice, "memory"} })
-	}
-	if !has() {
-		t.Error("a Mac: no line for more memory")
+	if r, saw := l.answering(dir, []string{moreMemoryChoice}, "search"); len(saw) != 1 || !strings.Contains(r.err, "makes it at the next start of an agent, with memory for the document search") {
+		t.Errorf("a Mac: %d %q, %q", r.code, r.err, saw)
 	}
 	m, err := a.manager("")
 	if err != nil {
@@ -245,9 +243,8 @@ func TestMoreMemoryInTheSearchsMenu(t *testing.T) {
 		t.Errorf("no machine, with apps: %v", err)
 	}
 	l.goos = "linux"
-	a, _ = l.app()
-	if has() {
-		t.Error("Linux has no machine")
+	if _, saw := l.answering(dir, []string{"esc"}, "search"); strings.Contains(saw[0], moreMemoryChoice) {
+		t.Errorf("Linux has no machine: %s", saw[0])
 	}
 }
 

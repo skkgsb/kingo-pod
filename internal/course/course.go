@@ -103,7 +103,7 @@ type Agents struct {
 	LibreOffice bool `toml:"libreoffice"`
 	// Search: they search the documents in the project's folder documents,
 	// with the document search in a container of its own, until a student
-	// chooses with kp projects search (plan 3, part B).
+	// chooses with kp search (plan 3, part B).
 	Search            bool   `toml:"search"`
 	PermissionsInApps string `toml:"permissions-in-apps"`
 	// RightsInApps is PermissionsInApps as rc.32 named it, "limited" or

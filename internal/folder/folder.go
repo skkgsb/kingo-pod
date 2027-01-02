@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Env is what the rules look at besides the folder itself.
@@ -119,12 +120,14 @@ func check(want string, env Env, write bool) (Result, error) {
 			return Result{}, fmt.Errorf("%s holds %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
 	}
-	if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in && write {
-		return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
-	}
-	for _, p := range commandPlaces(env) {
-		if _, holds := seen.below(p, dir); holds && write {
-			return Result{}, fmt.Errorf("%s is or holds %s, a folder where your terminal finds its commands. A program that the agent put there would run outside the sandbox. Choose a folder without commands in it. Is a Python environment on in this terminal? Type deactivate, then start again", dir, p)
+	if write { // commandPlaces looks at each folder of PATH: not at every start for a folder to read
+		if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in {
+			return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
+		}
+		for _, p := range commandPlaces(env) {
+			if _, holds := seen.below(p, dir); holds {
+				return Result{}, fmt.Errorf("%s is or holds %s, a folder where your terminal finds its commands. A program that the agent put there would run outside the sandbox. Choose a folder without commands in it. Is a Python environment on in this terminal? Type deactivate, then start again", dir, p)
+			}
 		}
 	}
 	res := Result{Dir: dir}
@@ -222,6 +225,21 @@ func Still(dir string) error {
 // folders, not names"; found again on 31 Dec 2026, when a folder typed
 // with other capitals passed the rules for a place with keys).
 func below(p, top string) (string, bool) { return asked{}.below(p, top) }
+
+// Number is the number of the folder that is at dir now, its disk's and its
+// own ("2049:131073"); "" when there is none. Another folder that takes its
+// place has another number.
+func Number(dir string) string {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return ""
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
+}
 
 // asked keeps what the folders said (os.Stat) while the rules look at
 // one folder: they ask about the same folders, and the folders above
@@ -363,6 +381,19 @@ func Cloud(dir, home string) string {
 	for _, c := range cloudRoots(real(home)) {
 		if Within(dir, c) {
 			return c
+		}
+	}
+	return ""
+}
+
+// InCloud is the folder called name right below the top of one of the cloud
+// folders, where a folder that others share with the student lies; "" for
+// none.
+func InCloud(name, home string) string {
+	for _, c := range cloudRoots(real(home)) {
+		dir := filepath.Join(c, name)
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			return dir
 		}
 	}
 	return ""

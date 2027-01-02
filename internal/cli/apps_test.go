@@ -68,6 +68,8 @@ type fakePodman struct {
 	mail string
 	// docs: what the document search says of its indexes (search.status)
 	docs string
+	// logs: what podman logs shows
+	logs string
 	// shut: folders that Podman may not open, so that podman run fails with
 	// them (macOS, a folder of OneDrive)
 	shut []string
@@ -87,7 +89,9 @@ type fakePodman struct {
 	searchAccess string // the folder with that list, from the run line
 	// stopped: the containers that podman stop stopped (with live)
 	stopped map[string]bool
-	// pullFails: podman pull fails with it; psFails: podman ps does
+	// pullFails: podman pull fails with it; psFails: podman ps does;
+	// onPull: one begins, and another kp may call Podman meanwhile
+	onPull    func()
 	pullFails error
 	psFails   error
 }
@@ -151,6 +155,8 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Write
 			}
 			f.sameLines(out, args)
 		}
+	case "logs":
+		io.WriteString(errOut, f.logs)
 	case "network":
 		if args[1] == "inspect" {
 			io.WriteString(out, "10.89.3.0/24 \n")
@@ -199,6 +205,11 @@ func (f *fakePodman) Run(ctx context.Context, in io.Reader, out, errOut io.Write
 			f.machines = runningMachine
 		}
 	case "pull":
+		if f.onPull != nil {
+			f.mu.Unlock()
+			f.onPull()
+			f.mu.Lock()
+		}
 		if f.pullFails != nil {
 			return f.pullFails
 		}
@@ -275,6 +286,13 @@ func (f *fakePodman) images() string {
 	return "[" + strings.Join(rows, ",") + "]"
 }
 
+// runs reports whether the container of this name runs (live).
+func (f *fakePodman) runs(name string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.stopped[name] && slices.ContainsFunc(f.made, func(run []string) bool { return slices.Contains(run, name) })
+}
+
 // livePS is ps's JSON of the containers made, with the label that args
 // filter on (--filter label=<name>[=<value>]), as podman's.
 func (f *fakePodman) livePS(args []string) string {
@@ -340,12 +358,17 @@ func (f *fakePodman) pgDump(ctx context.Context, out io.Writer, args []string) e
 // runningMachine is a Mac's Podman machine that runs, with 4 GB.
 const runningMachine = `[{"Name":"podman-machine-default*","Default":true,"Running":true,"Memory":"4294967296"}]`
 
+// begins reports whether the command line c begins with words.
+func begins(c, words []string) bool {
+	return len(c) >= len(words) && slices.Equal(c[:len(words)], words)
+}
+
 func (f *fakePodman) called(prefix ...string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := 0
 	for _, c := range f.calls {
-		if len(c) >= len(prefix) && slices.Equal(c[:len(prefix)], prefix) {
+		if begins(c, prefix) {
 			n++
 		}
 	}

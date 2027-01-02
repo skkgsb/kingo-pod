@@ -24,7 +24,12 @@ func TestHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tried, err := TryHold(m.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	inner()
+	tried()
 	if _, err := fsx.TryLock(m.Lock); !errors.Is(err, fsx.ErrHeld) {
 		t.Fatal("free while the outer still holds it:", err)
 	}
@@ -33,6 +38,9 @@ func TestHold(t *testing.T) {
 	free, err := fsx.TryLock(m.Lock)
 	if err != nil {
 		t.Fatal("still held:", err)
+	}
+	if _, err := TryHold(m.Lock); !errors.Is(err, fsx.ErrHeld) {
+		t.Fatal("another kingo holds it:", err)
 	}
 
 	// another kingo holds it: StopAll waits

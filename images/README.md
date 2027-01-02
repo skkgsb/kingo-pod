@@ -47,8 +47,8 @@ downloads after `kp update`.
 | `jupyter-uv-project-packages` | `jupyter`, variant `project-packages` (`variants = { jupyter = "project-packages" }`), and Jupyter in a project of a student's own | [Jupyter with the packages of the project](../docs/IMAGES-GUIDE.md#jupyter-with-the-packages-of-the-project) |
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
-| `document-search-docling-qwen` | none: `kp projects search on`, or a course's `[agents] search = true` | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
-| `address-caddy-cloudflare` | none, and nothing uses it yet: it is for the address of a document search that other people use too | [The address of a team's document search](../docs/IMAGES-GUIDE.md#the-address-of-a-teams-document-search) |
+| `document-search-docling-qwen` | none: `kp search`, or a course's `[agents] search = true` | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
+| `address-caddy-cloudflare` | none: `kp search serve on` | [The address of a team's document search](../docs/IMAGES-GUIDE.md#the-address-of-a-teams-document-search) |
 
 
 ## Licences

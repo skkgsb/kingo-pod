@@ -293,6 +293,15 @@ func errorText(body []byte) string {
 			text = in.Message
 		}
 	}
+	if text = Line(text); text == "" {
+		return ""
+	}
+	return ": " + text
+}
+
+// Line is a stranger's text as the end of a sentence: one line of printable
+// characters, at most 200, without the full stop.
+func Line(text string) string {
 	text = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
 			return r
@@ -302,8 +311,5 @@ func errorText(body []byte) string {
 	if r := []rune(text); len(r) > 200 {
 		text = string(r[:200]) + "…"
 	}
-	if text = strings.TrimRight(text, "."); text == "" {
-		return ""
-	}
-	return ": " + text
+	return strings.TrimRight(text, ".")
 }

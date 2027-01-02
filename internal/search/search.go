@@ -8,7 +8,6 @@
 package search
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -56,14 +55,10 @@ type Folder struct {
 // Inside reports whether f lies in its project.
 func (f Folder) Inside() bool { return !filepath.IsAbs(f.Kept) }
 
-// Folders are the folders of the list kept of a project in dir; without
-// a list, Default in the project. A folder in the project is called by its
-// path from there, one outside by its last name; a name that is taken
-// gets a number.
+// Folders are the folders of the list kept of a project in dir, or of a
+// person. A folder in the project is called by its path from there, one
+// outside by its last name; a name that is taken gets a number.
 func Folders(dir string, kept []string) []Folder {
-	if len(kept) == 0 {
-		kept = []string{Default}
-	}
 	var out []Folder
 	for _, k := range kept {
 		f := Folder{Kept: k, Dir: k, Name: filepath.Base(k)}
@@ -102,7 +97,7 @@ func Keep(project, dir string) (string, error) {
 	}
 	for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
 		if strings.HasPrefix(part, ".") {
-			return "", errors.New("it is hidden, or lies in a hidden folder of the project")
+			return "", errors.New("it is hidden, or lies in a hidden folder")
 		}
 	}
 	return rel, nil
@@ -206,6 +201,15 @@ func Token(secret []byte, id string, round int) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// PersonToken is the token of a person on the list of kp search serve
+// (package serve), by the person's ID: of the same secret as the projects'
+// tokens, and never one of theirs.
+func PersonToken(secret []byte, id string) string {
+	mac := hmac.New(sha256.New, secret)
+	fmt.Fprintf(mac, "kingo-pod document search, shared\n%s", id)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 // accessFile is the list of who may search what, in the folder that the
 // search's container reads.
 const accessFile = "access.json"
@@ -232,33 +236,94 @@ func Shut(dir string) error {
 	return nil
 }
 
+// Listed are the folders on the list in the folder dir, by their IDs alone.
+func Listed(dir string) (out []Folder) {
+	data, _ := os.ReadFile(filepath.Join(dir, accessFile))
+	var list struct {
+		Tokens map[string]map[string]string `json:"tokens"`
+	}
+	if json.Unmarshal(data, &list) != nil {
+		return nil
+	}
+	for _, opens := range list.Tokens {
+		for _, id := range opens {
+			out = append(out, Folder{ID: id})
+		}
+	}
+	return out
+}
+
+// Row is a row of the list of who may search what: a project whose agents
+// search, or a person on the list of kp search serve.
+type Row struct {
+	Project string // its ID; "" for a person
+	// Token opens Folders; "" opens nothing: a person's, after kp search
+	// serve off. The search then keeps what it noted of the folders, for kp
+	// search serve on.
+	Token   string
+	Folders []Folder
+}
+
+// Outside is what the list says of other computers, which ask through
+// kingo-pod's own web server: they get in at Address alone, and with
+// networks in From, only the computers of those. Without it, none gets in.
+// Of the rows, only the people's search keys count there. Programs on this
+// computer may ask in any case, and with a project's token too.
+type Outside struct {
+	Address string   `json:"address"`
+	From    []string `json:"from,omitempty"`
+}
+
 // WriteAccess writes the list of who may search what into the folder dir,
 // as access.json: for each token the folders it opens, by their names for
-// the agent. The file holds each token's SHA-256, not the token: the
+// the agent, and whether other computers get in at all, with which of them
+// ("keys"). The file holds each token's SHA-256, not the token: the
 // container that reads it learns no token from it. A new file takes the
 // place of the old one at once, and the search reads it again within
-// seconds; an index whose folder no token opens any more, it deletes. A
-// list that says the same as the file is not written again.
-func WriteAccess(dir string, byToken map[string][]Folder) error {
+// seconds; an index whose folder is not in the list any more, it deletes.
+// So the folders of a row without a token stay in it, by their IDs, under a
+// name that is no SHA-256, which no token opens. A list that says the same
+// as the file is not written again.
+func WriteAccess(dir string, rows []Row, others *Outside) error {
 	tokens := map[string]map[string]string{}
-	for token, folders := range byToken {
-		sum := sha256.Sum256([]byte(token))
-		opens := map[string]string{}
-		for _, f := range folders {
-			opens[f.Name] = f.ID
+	people := []string{} // never null: the search could not read such a list, and would go on with the one of before
+	for _, r := range rows {
+		key := "kept"
+		if r.Token != "" {
+			sum := sha256.Sum256([]byte(r.Token))
+			key = hex.EncodeToString(sum[:])
+			if r.Project == "" {
+				people = append(people, key)
+			}
 		}
-		tokens[hex.EncodeToString(sum[:])] = opens
+		if tokens[key] == nil {
+			tokens[key] = map[string]string{}
+		}
+		for _, f := range r.Folders {
+			if r.Token == "" { // two people's folders may have one name
+				f.Name = f.ID
+			}
+			tokens[key][f.Name] = f.ID
+		}
 	}
-	data, err := json.MarshalIndent(map[string]any{"tokens": tokens}, "", "  ")
+	type outside struct {
+		*Outside
+		Keys []string `json:"keys"`
+	}
+	list := struct {
+		Tokens  map[string]map[string]string `json:"tokens"`
+		Outside *outside                     `json:"outside,omitempty"`
+	}{Tokens: tokens}
+	if others != nil {
+		list.Outside = &outside{others, people}
+	}
+	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
 	file := filepath.Join(dir, accessFile)
-	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, data) {
-		return nil
-	}
 	// 0755 and 0644: whoever the container's user is on the laptop must
 	// read it, and it holds no token
-	return fsx.WriteFile(file, data, 0o644, 0o755)
+	return fsx.WriteChanged(file, data, 0o644, 0o755)
 }

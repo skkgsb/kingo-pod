@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
-	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
@@ -286,10 +285,7 @@ func TestUpdateWaitsAndMakesNoProject(t *testing.T) {
 	l, srv, dir := installedCourse(t)
 	installed(t, l, versions.Names...)
 	srv.put("/ai-mba-2027.kp", buildCourse(t, l, "ai-mba-2027", "1.1.0", "More.", "", nil))
-	unlock, err := fsx.Lock(l.places.CourseLock("ai-mba-2027"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	unlock := anotherHolds(t, l.places.CourseLock("ai-mba-2027"))
 	done := make(chan result)
 	go func() { done <- l.run("", "install", l.tls.URL+"/ai-mba-2027.kp") }()
 	select {

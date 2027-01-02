@@ -173,10 +173,29 @@ func (p Places) AppsSecrets(name string) string {
 // nothing.
 func (p Places) SearchSecret() string { return filepath.Join(p.Config, "search-secret") }
 
+// ServeFile lists who else may search which folder on this computer (kp
+// search serve): beside the keys, where no agent reaches it.
+func (p Places) ServeFile() string { return filepath.Join(p.Config, "search-serve.toml") }
+
+// ServeAddress is the folder with what the address of that search needs (kp
+// search serve on): Caddy's file, and the key for the domain's DNS. The
+// container of the address reads it.
+func (p Places) ServeAddress() string { return filepath.Join(p.Config, "search-address") }
+
+// UserUnit is the file of the service name of the user's own systemd, which
+// does not see the XDG_CONFIG_HOME of a shell.
+func (p Places) UserUnit(name string) string {
+	return filepath.Join(p.Home, ".config", "systemd", "user", name)
+}
+
 // SearchAccess is the folder with kingo-pod's list of who may search which
 // folder (access.json): the document search's container reads it, and no
 // project holds it.
 func (p Places) SearchAccess() string { return filepath.Join(p.State, "search", "access") }
+
+// SearchLine is the folder in which the document search listens for the web
+// server of its address (apps.Manager.SearchLine).
+func (p Places) SearchLine() string { return filepath.Join(p.State, "search", "line") }
 
 // AppsSecretsDir holds the secrets of every course's apps.
 func (p Places) AppsSecretsDir() string { return filepath.Join(p.Config, "apps") }
