@@ -2,7 +2,8 @@
 project or the search key of a person. Two tools, search and read; both only
 read, and only in the folders that the token opens. Its address may name some
 of them (/mcp?folder=Chair&folder=Course): then only in those. For kp there
-are /health and, for a kp on another computer, /folders."""
+are /health and, for a kp on another computer, /folders. Other computers ask
+through a web server, which says with each request who asks (ASKS)."""
 
 import re
 import signal
@@ -26,6 +27,7 @@ from .text import nfc
 from .worker import Worker
 
 PORT = 8080
+ASKS = "kingo-pod-client"  # the header with the address of the computer that asks: the web server sets it, whatever that computer sent
 MOST = 50  # hits at a time
 WHOLE = 20  # of them come with their passage: 12,000 tokens, and Claude Code puts more than 25,000 into a file
 LONG = 24000  # characters that read gives at a time
@@ -201,22 +203,28 @@ async def read_tool(file: str, ctx: Context, pages: str = "") -> str:
     return problem or await anyio.to_thread.run_sync(careful, show, chosen, nfc(file), pages)
 
 
-class Token:
-    """Lets nobody in without a token of the list, but to /health."""
+class Door:
+    """Lets in no computer of another network than those of the list, when it
+    names some, and nobody without a token of the list, but to /health."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope["path"] != "/health" and access.of(token(Request(scope).headers)) is None:
-            answer = JSONResponse({"error": "a token is missing, or nobody has it"}, 401, {"WWW-Authenticate": "Bearer"})
-            return await answer(scope, receive, send)
-        await self.app(scope, receive, send)
+        answer = self.app
+        if scope["type"] == "http":
+            headers = Request(scope).headers
+            if not access.lets_in(headers.get(ASKS)):
+                answer = JSONResponse({"error": "this computer's network is not one of those that may ask"}, 403)
+            elif scope["path"] != "/health" and access.of(token(headers)) is None:
+                answer = JSONResponse({"error": "a token is missing, or nobody has it"}, 401, {"WWW-Authenticate": "Bearer"})
+        await answer(scope, receive, send)
 
 
 @mcp.custom_route("/health", methods=["GET"])
 async def health(_):
-    return JSONResponse({"status": "ok"})
+    """With its name: the web server passes on only to who says it."""
+    return JSONResponse({"status": "ok", "name": "kingo-pod-document-search"})
 
 
 @mcp.custom_route("/folders", methods=["GET"])
@@ -228,7 +236,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     access.load()
     worker.start()
-    app = Token(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0"))
+    app = Door(mcp.streamable_http_app(stateless_http=True, json_response=True, host="0.0.0.0"))
     try:
         uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning", access_log=False)
     finally:

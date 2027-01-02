@@ -38,8 +38,11 @@ def ok(what, right, more=""):
         bad.append(what)
 
 
-def post(token, method, params=None):
+def post(token, method, params=None, computer=None):
+    """computer: the address of who asks, as a web server before it says it."""
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
+    if computer:
+        headers["Kingo-Pod-Client"] = computer
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
@@ -95,9 +98,11 @@ course.mkdir()
 shutil.copy(COURSE / "Course.pptx", course)
 
 
-def allow(**tokens):
-    tokens = {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}
-    (access / "new").write_text(json.dumps({"tokens": tokens}))
+def allow(networks=None, **tokens):
+    listed = {"tokens": {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}}
+    if networks is not None:
+        listed["from"] = networks
+    (access / "new").write_text(json.dumps(listed))
     os.replace(access / "new", access / "access.json")
 
 
@@ -108,7 +113,7 @@ def start():
 
     def healthy():
         try:
-            return urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2).status == 200
+            return json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)) == {"status": "ok", "name": "kingo-pod-document-search"}
         except OSError:
             return False
 
@@ -238,7 +243,13 @@ asyncio.run(main())"""
     ok("its documents stay in the index", "rules/Travel rules 2026.pdf, page 2" in call("chair-token", "search", query="a night in Busan"))
     wait("  and it is open again", lambda: "is missing" not in call("chair-token", "search", query="anything"), 40)
 
-    # ---- a folder taken away from a project (a Mac hands the list on after a second)
+    # ---- the networks, for a web server before it (a Mac hands the list on after a second)
+    allow(["192.0.2.0/24"], chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
+    wait("only the networks of the list", lambda: [post("chair-token", "tools/list", computer=c)[0] for c in (None, "127.0.0.1", "192.0.2.7", "198.51.100.7")] == [200, 200, 200, 403], 5)
+    allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
+    wait("  and every one again", lambda: post("chair-token", "tools/list", computer="198.51.100.7")[0] == 200, 5)
+
+    # ---- a folder taken away from a project
     allow(chair={"Chair": "c1"}, both={"Chair": "c1"})
     wait("a folder taken away is gone", lambda: "Course.pptx" not in call("both-token", "search", query="excursion") and post("course-token", "tools/list")[0] == 401, 5)
     allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})

@@ -12,7 +12,7 @@ passage, the file and the page.
 | `/folders/<id>`, only to read | a folder with documents; the id is of small letters and digits |
 | `/access/access.json`, only to read | who may search what (below). Mount the folder, not the file: kp writes a new file and renames it |
 | `/data`, a volume | the indexes, one SQLite file for each folder. They can be made again from the documents, so nobody backs them up |
-| port 8080 | `/mcp` for the agents, `/folders` for kp on another computer, `/health` for kp on this one |
+| port 8080 | `/mcp` for the agents, `/folders` for kp on another computer, `/health` for kp on this one and for a web server before the search: it has the search's name |
 
 ```json
 {"tokens": {"<sha256 of a project's token>": {"Chair": "k3x9", "Course": "p2m7"}}}
@@ -26,6 +26,15 @@ far each folder is read:
 
 ```json
 {"folders": [{"name": "Chair", "looked": true, "closed": false, "read": 412, "waiting": 3}]}
+```
+
+Other computers ask through a web server, which adds the header
+`Kingo-Pod-Client` with the address of the computer that asks, and takes away
+one that came with the request. When the list names networks, only their
+computers get an answer, and this one; the others get HTTP 403:
+
+```json
+{"tokens": {…}, "from": ["192.0.2.0/24"]}
 ```
 
 The server looks at the list at every question, so a change counts within
