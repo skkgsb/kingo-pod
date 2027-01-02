@@ -164,7 +164,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		chose = a.takeLogin(l, p, name)
 	case !login && opts.key == "" && takesLogin(p, name):
 		login = true
-		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose with --login. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
+		fmt.Fprintf(a.Err, "%s takes your Claude login, as you chose. For a key: %s\n", versions.Label(name), a.backToKey(l, p, name))
 	}
 	if opts.cont && !agent.Started(a.Places, name, p.ID) {
 		// no session to go on with, and Claude Code would stop: "No
@@ -193,12 +193,6 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 			return err
 		}
 		defer leave()
-		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
-		if login {
-			if err := a.moveOldLogin(ctx); err != nil {
-				return err
-			}
-		}
 	}
 	// the key first, which asks nothing; then Touch ID, if it guards the
 	// keys, before the apps start: a cancel stops here, and the apps do
@@ -213,10 +207,13 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		switch {
 		case errors.Is(err, errLoginInstead):
 			login, chose = true, a.takeLogin(l, p, name)
-			if err := a.moveOldLogin(ctx); err != nil {
-				return err
-			}
 		case err != nil:
+			return err
+		}
+	}
+	if login && !a.DryRun() {
+		// a login of kp 2.0.0-rc.25 and before, without a new login (part M3)
+		if err := a.moveOldLogin(ctx); err != nil {
 			return err
 		}
 	}
@@ -588,7 +585,8 @@ func (a *App) switchesAgain(p *project.Project, name string, s startLine, again 
 // picks, or, when no key fits, one the student pastes now (keyAtStart);
 // with what kp knows of the models and of where the key goes as the
 // courses on this laptop are now (the start then takes a new version). It
-// opens no key.
+// opens no key. Its error is errLoginInstead when the student took the
+// Claude login in place of a key: the start goes on with that.
 func (a *App) findKey(ctx context.Context, l *project.List, p *project.Project, agentName, named string, chose *string) (keys.Key, *keys.File, keys.Checks, *models, error) {
 	f, checks, err := a.loadKeys()
 	if err != nil {
@@ -672,6 +670,8 @@ func (a *App) keyAtStart(ctx context.Context, ms *models, f *keys.File, p *proje
 		return a.noAgentKey(ms, f, p, agent)
 	}
 	label, name := versions.Label(agent), a.keyNameFor(f)
+	fmt.Fprintf(a.Out, "%s has no key for the model that it can take in %s.\n", label, p.Name)
+	fmt.Fprintln(a.Out, "  For a key of another provider than OpenRouter, press Esc, then run: kp keys add <name>")
 	if shortcut.TakesLogin(agent) {
 		own, at := "My Claude subscription (Pro or Max): log in when "+label+" asks", "key"
 		if a.claudeLogin() {
@@ -689,8 +689,7 @@ func (a *App) keyAtStart(ctx context.Context, ms *models, f *keys.File, p *proje
 			return errLoginInstead
 		}
 	}
-	fmt.Fprintf(a.Out, "%s needs a key for the model, and you have none that it can take. kingo-pod will keep the one you paste as %q.\n", label, name)
-	fmt.Fprintln(a.Out, "  For a key of another provider than OpenRouter, press Esc, then run: kp keys add <name>")
+	fmt.Fprintf(a.Out, "kingo-pod will keep the key you paste as %q.\n", name)
 	return a.newKey(ctx, name, "", "", 0, nil, false, func(*keys.File, keys.Key) {})
 }
 

@@ -313,13 +313,16 @@ func BriefingIn(root *os.Root) []string {
 	return out
 }
 
-// programsNote is for programs that the student installed in the home
-// folder, where the sandbox runs none: an agent took the "Permission denied"
-// for missing file permissions, and stopped all its work for a program that
-// only a later step needed (ffmpeg, 2 Jan 2027).
-const programsNote = "**\"Permission denied\" outside this folder comes from the sandbox.** chmod does not help there. " +
-	"Programs of the system run here, such as those in `/usr/bin`, and on a Mac Homebrew's. Programs in the home folder, such as in `~/.local/share`, do not. " +
-	"When the work needs one that is missing, ask the student to install it for the whole laptop, in their own terminal (`sudo apt install <package>` under Ubuntu, `brew install <package>` on a Mac). " +
+// programsNote is for a program in a part of the home folder that the
+// sandbox closes: an agent took the "Permission denied" for missing file
+// permissions, and stopped all its work for a program that only a later step
+// needed (ffmpeg in ~/.local/share/<name>, 2 Jan 2027). Some folders with
+// programs are open (~/.local/bin, uv's, pnpm's: nono's groups user_tools,
+// node_runtime and python_runtime), so the note does not say that nothing in
+// the home folder runs.
+const programsNote = "**\"Permission denied\" or \"Operation not permitted\" outside this folder comes from the sandbox.** chmod does not help there. " +
+	"The sandbox blocks most of the home folder, also programs in it, for example in `~/.local/share/<name>`. Programs of the system run, such as those in `/usr/bin`, and so do uv, pnpm, Node.js and, on a Mac, Homebrew's programs. " +
+	"When the sandbox blocks a program that the work needs, ask the student to install it for the whole laptop, in their own terminal (`sudo apt install <package>` under Ubuntu, `brew install <package>` on a Mac). " +
 	"Look for a program only when the next step uses it, and go on with the steps that do without it."
 
 // agentsMD is the text of AGENTS.md. Claude Code puts the text of each

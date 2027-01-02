@@ -626,7 +626,7 @@ func TestKclWithoutKey(t *testing.T) {
 		t.Errorf("login settings pick a model: %v", s["env"])
 	}
 	// kpc takes the login from now on (TestAgentKeys)
-	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json") || !strings.Contains(r.err, "as you chose with --login. For a key: kp claude --key <name>") {
+	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.out, "/kingo-claude-login.json") || !strings.Contains(r.err, "as you chose. For a key: kp claude --key <name>") {
 		t.Errorf("kpc after kpc --login: %d %q", r.code, r.err)
 	}
 	if r := l.run("", "kpc", dir, "--key", "mine"); r.code != 1 || !strings.Contains(r.err, `no key "mine"`) {

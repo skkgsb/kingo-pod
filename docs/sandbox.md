@@ -485,7 +485,7 @@ or close something):
 | `--credential`, `--env-credential` | keys that nono finds in the system's keychain, in the agent's requests or in its environment |
 | `--upstream-proxy`, `--upstream-bypass` | sends all of the agent's traffic through another proxy, with the key that nono's proxy puts in; `--upstream-bypass` names hosts that go past it |
 | `--trust-override` | nono skips its check of signed instruction files (its trust policy). kingo-pod signs no such file |
-| `--block-net`, `--allow-domain`, `--deny-domain`, `--network-profile` | close more and open nothing, but may cut the way to the model: the agent starts and gets no answer |
+| `--block-net`, `--allow-domain`, `--deny-domain`, `--network-profile` | close more and open nothing, but may cut the way to the model: the agent starts and gets no answer. With your Claude login, Anthropic's hosts stay open next to those that you name |
 | `--memory`, `--max-processes`, `--isolate` | close more |
 
 What holds with `--nono`: under Linux and WSL the lock on Unix sockets

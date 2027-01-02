@@ -272,7 +272,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 	if err != nil {
 		return err
 	}
-	url := fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), app.Page)
+	base := fmt.Sprintf("http://localhost:%d", c.HostPort(app))
 	switch do {
 	case "open":
 		sec, _ := apps.LoadSecrets(a.Places.AppsSecrets(c.Name))
@@ -281,9 +281,9 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 			// the page asks for it, and a student may take it for a login
 			// of their own (first test under Windows, 1 Jan 2027); Jupyter
 			// opens logged in
-			a.writeLogin(app.Label, url, login)
+			a.writeLogin(app.Label, base+app.Page, login)
 		}
-		return a.Browse(fmt.Sprintf("http://localhost:%d%s", c.HostPort(app), page))
+		return a.Browse(base + page)
 	case "restart":
 		return m.Restart(ctx, c, app.Name)
 	case "login":
@@ -295,7 +295,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 		if len(login) == 0 {
 			return fmt.Errorf("kingo-pod has no login for %s yet. Start the apps first: kp up", app.Label)
 		}
-		a.writeLogin(app.Label, url, login)
+		a.writeLogin(app.Label, base+app.Page, login)
 		return nil
 	case "reset":
 		yes, err := a.confirmWith(ask, say)
@@ -306,7 +306,7 @@ func (a *App) appsMenu(ctx context.Context, want string) error {
 		if err != nil {
 			return err
 		}
-		a.writeLogin(app.Label, url, login)
+		a.writeLogin(app.Label, base+app.Page, login)
 	}
 	return nil
 }

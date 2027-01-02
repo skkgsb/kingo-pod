@@ -75,7 +75,7 @@ func TestAgentKeys(t *testing.T) {
 	// the login is kept the same way (rule 9), and goes not with --key
 	// (rule 8)
 	start(0, "kingo-claude-login", "✓ Claude Code takes your Claude login in practice now, and next time too. To use a key again: kp claude --key 'course key'", "kpc", "--login", dir)
-	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose with --login. For a key: kp claude --key 'course key'", "kpc", dir)
+	start(0, "kingo-claude-login", "Claude Code takes your Claude login, as you chose. For a key: kp claude --key 'course key'", "kpc", dir)
 	start(2, "", "--key and --login do not go together", "kpc", "--login", dir, "--key", "claude")
 	if p := find(dir); p.AgentKeys["claude"] != project.Login || len(p.AgentKeys) != 1 {
 		t.Errorf("practice: %+v", p)

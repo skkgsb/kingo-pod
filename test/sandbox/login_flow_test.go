@@ -295,9 +295,13 @@ func TestClaudeLoginInNono(t *testing.T) {
 		profile string
 		open    bool
 	}{{profile, true}, {w.narrowed(profile), false}} {
-		out, _ := w.nonoRun(c.profile, "curl", "-sS", "-o", "/dev/null", "-w", "HTTP %{http_code}\n", "https://pypi.org/simple/six/")
-		if strings.Contains(out, "HTTP 200") != c.open {
-			t.Errorf("PyPI with %s: open should be %v", filepath.Base(c.profile), c.open)
+		out, _ := w.nonoRun(c.profile, "curl", "-sS", "--retry", "3", "--max-time", "60", "-o", "/dev/null", "-w", "HTTP %{http_code}\n", "https://pypi.org/simple/six/")
+		want := "HTTP 200"
+		if !c.open {
+			want = "response 403" // curl's words for the refusal of nono's proxy
+		}
+		if !strings.Contains(out, want) {
+			t.Errorf("PyPI with %s: no %q", filepath.Base(c.profile), want)
 		}
 	}
 

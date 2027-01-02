@@ -726,6 +726,7 @@ func Build(r Request, e Env) (Plan, error) {
 		// environment but HOME, so the command names kp's state folder.
 		p.Profile.Way = sandbox.Login
 		p.Profile.StoreCommand = []string{e.Kingo, "login", "store", "--state", e.Places.State}
+		p.Profile.OwnHosts = sandbox.NamesHosts(r.Nono)
 	}
 	if e.GOOS == "darwin" {
 		// /tmp is readable for every program on a Mac (nono's group

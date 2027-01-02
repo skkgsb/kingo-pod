@@ -115,7 +115,7 @@ type looked struct {
 	key       *keys.Key // the key kc takes without asking
 	keyChoice bool      // several keys: kc asks
 	askKey    bool      // key is a course's: the playground takes it after a question
-	kcLogin   bool      // kc takes the login in p, as the student chose with --login
+	kcLogin   bool      // kc takes the login in p, as the student chose
 	keptErr   error     // kc cannot take the key kept for it with --key
 
 	newer      newer
@@ -310,7 +310,7 @@ func (a *App) problems(lk *looked) []finding {
 func (a *App) keyFinding(lk *looked) finding {
 	switch {
 	case lk.kcLogin:
-		s := "kpc takes your Claude login in this project, as you chose with --login"
+		s := "kpc takes your Claude login in this project, as you chose"
 		if !lk.login {
 			s += ". It asks you to log in when it starts"
 		}

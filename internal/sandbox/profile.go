@@ -44,6 +44,9 @@ type Spec struct {
 	// StoreCommand is the command nono runs outside the sandbox to keep
 	// the login, kp login store (part M); Login only.
 	StoreCommand []string
+	// OwnHosts: the student's own nono flags say which hosts the agent
+	// reaches (NamesHosts), so a login's profile opens no others.
+	OwnHosts bool
 	// MachRegister: the beginnings of names of Mach services the agent's
 	// programs may register (macOS only; Chrome for look and clickthrough).
 	MachRegister []string
@@ -222,7 +225,13 @@ func Profile(s Spec) map[string]any {
 		// and uv, pnpm and git get 403 from nono's proxy (uv: "tunnel
 		// error: unsuccessful"; nono issue 2446, found by the first test
 		// under Windows on 1 Jan 2027). nono 0.84 has narrow_network for it.
-		p["network"] = map[string]any{"block": false, "allow_domain": []string{"*"}}
+		// nono adds the hosts of the student's --allow-domain to this list,
+		// so "*" would undo what the student closes with it (OwnHosts).
+		network := map[string]any{"block": false}
+		if !s.OwnHosts {
+			network["allow_domain"] = []string{"*"}
+		}
+		p["network"] = network
 		var fields []any
 		var nonces []string
 		for _, f := range ClaudeFields {

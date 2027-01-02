@@ -58,6 +58,13 @@ func TestProfileLoginAndOpenCode(t *testing.T) {
 	if open := login["network"].(map[string]any)["allow_domain"]; fmt.Sprint(open) != "[*]" {
 		t.Errorf("the login's network is open to %v, not to every host", open)
 	}
+	// but the student's own --allow-domain keeps closing the other hosts
+	for flag, own := range map[string]bool{"--allow-domain=example.org": true, "--network-profile=minimal": true, "--deny-domain=example.org": false, "--block-net": false} {
+		p := Profile(Spec{Name: "kingo-claude-login", Agent: "claude", Way: Login, ConfigDir: "/c", OwnHosts: NamesHosts([]string{"--read=/opt", flag})})
+		if _, all := p["network"].(map[string]any)["allow_domain"]; all == own {
+			t.Errorf("with %s, the profile opens every host: %v", flag, all)
+		}
+	}
 	data, _ := json.Marshal(login)
 	for _, want := range []string{
 		`"store":"cmd://kingo_login"`,

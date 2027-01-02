@@ -123,6 +123,12 @@ func Names(flags []string) []string {
 	return out
 }
 
+// NamesHosts reports whether flags name the hosts that the agent may
+// reach, so that nono closes all others.
+func NamesHosts(flags []string) bool {
+	return slices.ContainsFunc(Names(flags), func(f string) bool { return f == "--allow-domain" || f == "--network-profile" })
+}
+
 // LineNames are the names of the flags in a line for --nono, without
 // their values: what kp shows of a kept line (kp projects, and kp status
 // --all, which a student sends to the teacher).

@@ -593,8 +593,8 @@ mind when an agent works with code or files that you do not trust.
 | find out what is wrong | `kp status`, and `kp doctor` in detail |
 | get the newest version | `kp update` |
 
-**`kp help` lists every command,** and `--help` behind a command explains
-it, such as `kp undo --help`.
+**`kp help` lists every command.** To read more about one that begins with
+`kp` and a space, put `--help` behind it, such as `kp undo --help`.
 
 ## The apps of your course
 
@@ -922,8 +922,8 @@ teacher.
 | A port is taken by another program on this laptop | Stop that program, for example your own n8n or Langflow, then run `kp up`. |
 | **On Windows:** WSL does not turn on (for example "Virtual Machine Platform" or 0x80370102) | [Microsoft's page for WSL's problems](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting#installation-issues) says what to do. Then run the PowerShell line again. |
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
-| **On a Mac:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in your home folder, where the sandbox runs none. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. |
-| **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in your home folder, where the sandbox runs none. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. |
+| **On a Mac:** the agent says "Operation not permitted" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. |
+| **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |
