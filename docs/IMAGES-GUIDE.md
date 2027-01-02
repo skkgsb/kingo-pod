@@ -302,10 +302,10 @@ says more.
 | `tableformer_accurate.safetensors`, `tm_config.json` | the commit `fc0f2d45e221` | `huggingface.co/docling-project/docling-models`, by its checksum |
 | `ch_PP-OCRv5_det_mobile.onnx`, `korean_PP-OCRv5_rec_mobile.onnx`, `ch_ppocr_mobile_v2.0_cls_mobile.onnx` | `v3.10.0` | `modelscope.cn/models/RapidAI/RapidOCR`, by its checksum |
 
-### The address of a shared document search
+### The address of a team's document search
 
-**A computer that shares its document search with other people gives it an
-address with this image,** such as `https://search.example.org`. In it is
+**A computer that searches documents for other people gets its address with
+this image,** such as `https://search.example.org`. In it is
 [Caddy](https://caddyserver.com/), a web server. It gets the certificate for
 the address from Let's Encrypt and passes each request on to the search. For
 the certificate, Caddy has to show that the domain is yours, with an entry in
