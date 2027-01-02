@@ -5,8 +5,8 @@
      "from": ["192.0.2.0/24", …]}
 
 The documents of a folder are in /folders/<id>, and its index in /data.
-"from" is there when other computers ask through a web server, and only
-those of some networks may."""
+"from" are the networks whose computers may ask through the web server:
+every computer without it, and none with an empty list."""
 
 import hashlib
 import json
