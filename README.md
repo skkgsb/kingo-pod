@@ -158,13 +158,14 @@ Linux offers to install it with `sudo apt-get`.
 
 A project's agents can search the student's documents (PDF, Office, scans
 and text), by meaning and by words, and get the passage, the file and the
-page. `kp search` shows the folders they search, and `kp search add <folder>`
-adds one; `search = true` under `[agents]` in a course's
-`kingo-pod-course.toml` begins with the folder `documents`. The search runs in
-one container for the laptop, with no way out of its network; a token per
-project opens only the folders of that project (`docs/sandbox.md`, "A project's
-document search"). Or another computer searches a folder, and the agents ask
-that one: `kp search add <folder> --via search.example.org/reports`.
+page (RAG, retrieval-augmented generation). `kp search` shows the folders
+they search, and `kp search add <folder>` adds one; `search = true` under
+`[agents]` in a course's `kingo-pod-course.toml` begins with the folder
+`documents`. The search runs in one container for the laptop, with no way out
+of its network; a token per project opens only the folders of that project
+(`docs/sandbox.md`, "A project's document search"). Or another computer
+searches a folder, and the agents ask that one:
+`kp search add <folder> --via search.example.org/reports`.
 
 Under Linux, a computer that is always on can search for other people:
 `kp search serve add <folder> <person>` says who may search which folder and

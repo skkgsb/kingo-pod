@@ -463,7 +463,9 @@ sudo apt-get install -y poppler-utils gcc libc6-dev
 
 The agent can search your documents, such as papers, minutes or exam
 rules. You ask in your own words, also in another language than the
-document's, and the agent names the file and the page.
+document's, and the agent names the file and the page. This is called RAG
+(retrieval-augmented generation): the search finds the passages, and the
+agent writes its answer from them.
 
 **Add a folder with documents.** Type this in the folder of your project;
 anywhere else, kingo-pod asks which project you mean:

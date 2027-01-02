@@ -1,9 +1,10 @@
 # kingo-pod: a document search for your team
 
 A computer that is always on, such as an office PC, can search folders for
-several people. Each person asks with an agent on their own laptop, in their
-own words, and gets the passage, the file and the page. This guide is for the
-person who sets it up on that computer.
+several people: RAG (retrieval-augmented generation) for a team. Each person
+asks with an agent on their own laptop, in their own words, and gets the
+passage, the file and the page. This guide is for the person who sets it up
+on that computer.
 
 > **Jump to:** [What you need](#what-you-need) ·
 > [Prepare the address](#prepare-the-address) ·
