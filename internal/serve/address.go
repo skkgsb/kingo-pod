@@ -101,8 +101,9 @@ func (a Address) Ready(dir string) error {
 }
 
 // Write writes Caddy's file for the address into the folder dir, unless it
-// is there, and returns the sum of what is in the folder now. It is the last
-// step before a web server starts with them (Started). The name went through
+// is there, and returns the sum of what is in the folder now. The first time,
+// it is the last step before a web server starts with them: whoever calls it
+// for another reason asks Started first. The name went through
 // CheckAddress, as each one that the student types and each one on the list
 // (Load): nothing in it ends a line of that file.
 func (a Address) Write(dir string) (sum string, err error) {

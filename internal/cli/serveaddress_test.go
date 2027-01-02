@@ -426,7 +426,7 @@ func TestServeRemoveBesideAnAddress(t *testing.T) {
 	if stuck := filepath.Join(s.places.ServeAddress(), "stuck"); os.Getuid() != 0 { // the same line again, until its files can go
 		mkdirs(t, filepath.Join(stuck, "file"))
 		os.Chmod(stuck, 0o555)
-		if r := s.serve("remove", "search.example.org"); r.code == 0 || r.out != "" || !serve.HasKey(s.places.ServeAddress()) {
+		if r := s.serve("remove", "search.example.org"); r.code == 0 || r.out != "" || !strings.HasSuffix(r.err, "permission denied. It stays on your list. To try again: kp search serve remove search.example.org\n") || !serve.HasKey(s.places.ServeAddress()) {
 			t.Errorf("remove the address, and its files cannot go: %d %q %q", r.code, r.out, r.err)
 		}
 		os.Chmod(stuck, 0o755)
@@ -441,6 +441,20 @@ func TestServeRemoveBesideAnAddress(t *testing.T) {
 	a, _ := s.app()
 	if err := s.waitsForTheList(func() error { return a.addressEnd(t.Context()) }); err != nil || exists(s.places.ServeAddress()) {
 		t.Errorf("the end of an address: %v, the API token is there: %v", err, exists(s.places.ServeAddress()))
+	}
+}
+
+// An address takes the place of another, whose web server still runs, and its
+// kp search serve remove goes only halfway: the same line again ends both.
+func TestServeRemoveAnAddressAfterAnother(t *testing.T) {
+	s, f := atAddress(t)
+	a, _ := s.app()
+	if _, err := a.changeServing(func(l *serve.List) error { return a.keepAddress(l, givenAddress{name: "docs.example.org"}) }); err != nil {
+		t.Fatal(err)
+	}
+	s.change(func(l *serve.List) { l.Address = nil })
+	if r := s.serve("remove", "docs.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at docs.example.org any more.") || f.runs(apps.AddressContainer) || exists(s.places.ServeAddress()) {
+		t.Errorf("remove the address that came after another: %d %q %q", r.code, r.out, r.err)
 	}
 }
 
@@ -566,7 +580,8 @@ func TestServeChangesNothing(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			s, f := atAddress(t)
 			lists := func() string {
-				return fmt.Sprint(read(t, s.places.ServeFile()), s.access(), s.others(), read(t, serve.KeyFile(s.places.ServeAddress())))
+				dir := s.places.ServeAddress()
+				return fmt.Sprint(read(t, s.places.ServeFile()), s.access(), s.others(), read(t, serve.KeyFile(dir)), serve.NameIn(dir))
 			}
 			mend, before := c.spoil(t, s), lists()
 			defer mend()

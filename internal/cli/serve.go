@@ -143,6 +143,12 @@ func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error)
 		}
 		return nil, err
 	}
+	// The file of a web server that started follows the list: kp search serve
+	// remove finds an address there that went only halfway (serve.NameIn). If
+	// kp cannot write it, the next start says so (addressFiles).
+	if dir := a.Places.ServeAddress(); s.Address != nil && serve.Started(dir) {
+		s.Address.Write(dir)
+	}
 	return s, nil
 }
 
@@ -537,7 +543,16 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 			up.cert, _ = a.AskAddress(ctx, at.Name) // the one of before may run on
 		}
 	}
-	if off := a.endedMeanwhile(nil); off != nil { // the service, too
+	if off := a.endedMeanwhile(nil); off != nil {
+		// that terminal ends what started here, unless it was interrupted,
+		// and no service runs yet that would
+		if err := a.endIdleServing(ctx); err != nil {
+			again := ". To try again: kp search serve off"
+			if strings.Contains(err.Error(), "To try again: ") {
+				again = ""
+			}
+			fmt.Fprintf(a.Err, "! %v%s\n", err, again)
+		}
 		return up, off
 	}
 	service := a.serveService("restart")

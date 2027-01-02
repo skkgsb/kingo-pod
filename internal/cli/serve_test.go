@@ -968,6 +968,23 @@ func TestServeEndsInTheFirstDownload(t *testing.T) {
 	}
 }
 
+// The other terminal turns it off, and ends before it ended the search, as
+// with Ctrl-C: the start does that itself then.
+func TestServeOffHalfwayInAStart(t *testing.T) {
+	s, f := noAddress(t)
+	f.noImages, f.onPull = true, func() {
+		if f.runs(apps.SearchContainer) { // the download of the web server
+			s.change(func(l *serve.List) { l.On = false })
+			s.refuse("systemctl", "--user", "disable")
+		}
+	}
+	r, _ := s.answering(s.places.Home, []string{"search.example.org", cloudflareKey}, "search", "serve", "add", "~/papers", "kim")
+	if r.code == 0 || !strings.Contains(r.err, "but another terminal turned the search off meanwhile. To go on: kp search serve on. ") || strings.Count(r.err, ". To try again: kp search serve off\n") != 1 || searches(f) != 1 ||
+		f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) || s.enabled() {
+		t.Errorf("add: %d %q %q, made %d times, the search runs: %v, the web server: %v, the service: %v", r.code, r.out, r.err, searches(f), f.runs(apps.SearchContainer), f.runs(apps.AddressContainer), s.enabled())
+	}
+}
+
 // Once there may be a container, which the search's folder says, an off waits
 // for the start, and ends the search then.
 func TestServeOffInAStart(t *testing.T) {

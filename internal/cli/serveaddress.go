@@ -475,7 +475,9 @@ func (a *App) forgetAddress(ctx context.Context, name string) error {
 		s.Address = nil
 		s.On = s.Serves()
 		if dir := a.Places.ServeAddress(); !serve.Started(dir) {
-			return os.RemoveAll(dir)
+			if err := os.RemoveAll(dir); err != nil {
+				return fmt.Errorf("the files of the address are still there: %w. It stays on your list. To try again: kp search serve remove %s", err, name)
+			}
 		}
 		return nil
 	})
