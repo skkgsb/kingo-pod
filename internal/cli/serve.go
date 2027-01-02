@@ -151,8 +151,11 @@ func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error)
 func putBack(file string, perm, dirPerm os.FileMode) func() error {
 	was, none := os.ReadFile(file)
 	return func() error {
-		if none == nil {
+		switch {
+		case none == nil:
 			return fsx.WriteChanged(file, was, perm, dirPerm)
+		case !errors.Is(none, fs.ErrNotExist):
+			return none
 		}
 		if err := os.Remove(file); !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -774,7 +777,7 @@ func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 		return err
 	}
 	if !s.On && len(s.People) == 0 {
-		if err := a.serveEnd(ctx); err != nil {
+		if err := a.endIdleServing(ctx); err != nil {
 			return err
 		}
 	}
@@ -872,14 +875,9 @@ func (a *App) serveOff(ctx context.Context) error {
 	return nil
 }
 
-// serveEnd ends the serving: nobody on the list can search any more, the
-// search stops when no project uses it (syncSearch), its address does not
-// answer any more, and the service ends. With a list that cannot be read,
-// too: nobody on it searches then.
-// What goes wrong at one of these steps does not hold up the next, and each
-// can be done again. Each goes by the list as it is by then: a step may wait
-// for a download in another window, and that window may have turned the
-// serving on again.
+// serveEnd turns the serving off: nobody on the list can search any more, and
+// what ran for them ends. With a list that cannot be read, too: nobody on it
+// searches then.
 func (a *App) serveEnd(ctx context.Context) error {
 	s, broken := serve.Load(a.Places.ServeFile())
 	if broken == nil && s.On {
@@ -887,7 +885,17 @@ func (a *App) serveEnd(ctx context.Context) error {
 			return err
 		}
 	}
-	return cmp.Or(broken, a.syncSearch(ctx), a.addressEnd(ctx), a.endServeService())
+	return cmp.Or(broken, a.endIdleServing(ctx))
+}
+
+// endIdleServing ends what ran for the people of a list that is off: the
+// search stops when no project uses it (syncSearch), its address does not
+// answer any more, and the service ends. What goes wrong at one of these
+// steps does not hold up the next, and each can be done again. Each goes by
+// the list as it is by then: a step may wait for a download in another
+// window, and that window may have turned the serving on again.
+func (a *App) endIdleServing(ctx context.Context) error {
+	return cmp.Or(a.syncSearch(ctx), a.addressEnd(ctx), a.endServeService())
 }
 
 // endServeService turns the service off unless the serving is on, under the

@@ -13,9 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/project"
 	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/testkit/fakeapps"
 )
@@ -562,6 +565,40 @@ func TestSearchOfTwoProjects(t *testing.T) {
 	if r := l.run("", "projects", "remove", admin, "--yes"); r.code != 0 || f.called("volume", "rm", apps.SearchContainer) != 1 ||
 		s.access() != nil || isDir(l.places.SearchAccess()) || strings.Contains(r.err, "document search") {
 		t.Errorf("forget the last project that searched: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// A project's search may go without kp search remove, as with a course's new
+// version, and then the next start of an agent ends it. That start waits for
+// nobody: while another kp is at the apps, as for a download, a later one
+// does it.
+func TestSearchEndsAtALaterStart(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	s, f := searchLaptop{l, t}, serveSearch(t)
+	l.podman = f
+	dir := practice(t, l)
+	installed(t, l, "nono", "claude")
+	l.must(dir, "search", "add", "documents")
+	if r := l.run("", "kpc", dir); r.code != 0 || len(s.access()) != 1 {
+		t.Fatalf("kpc: %d %q, the list %v", r.code, r.err, s.access())
+	}
+	l.changeProjects(func(now *project.List) { now.Projects[0].Search, now.Projects[0].SearchFolders = "", nil })
+	release, err := fsx.Lock(l.places.AppsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := time.AfterFunc(5*time.Second, release)
+	r := l.run("", "kpc", dir)
+	if !late.Stop() {
+		t.Error("the start of an agent waited for another kp")
+	}
+	release()
+	if r.code != 0 || strings.Contains(r.err, "search") || len(s.access()) != 0 || !f.runs(apps.SearchContainer) {
+		t.Errorf("kpc beside another kp: %d %q, the list %v, the search runs: %v", r.code, r.err, s.access(), f.runs(apps.SearchContainer))
+	}
+	if r := l.run("", "kpc", dir); r.code != 0 || f.runs(apps.SearchContainer) || isDir(l.places.SearchAccess()) {
+		t.Errorf("the next one: %d %q, the search runs: %v", r.code, r.err, f.runs(apps.SearchContainer))
 	}
 }
 

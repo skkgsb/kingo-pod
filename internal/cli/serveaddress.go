@@ -470,7 +470,7 @@ func (a *App) forgetAddress(ctx context.Context, name string) error {
 		return fmt.Errorf("%w. To try again: kp search serve remove %s", err, name)
 	}
 	if !s.On {
-		if err := a.serveEnd(ctx); err != nil {
+		if err := a.endIdleServing(ctx); err != nil {
 			return err
 		}
 	}

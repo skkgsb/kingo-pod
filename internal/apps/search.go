@@ -168,23 +168,34 @@ type SearchList interface {
 // The folder access says that the search is here, or comes: it is there
 // before SearchUp reads the list and downloads anything. So a kp that takes
 // the last one off the list meanwhile sees it, waits for this start, and
-// ends the search then.
+// ends the search then. When the first start fails before there is a
+// container, the folder goes again.
 func (m *Manager) SearchUp(ctx context.Context, access string, list SearchList) error {
 	release, err := m.Hold()
 	if err != nil {
 		return err
 	}
 	defer release()
+	_, never := os.Stat(access)
 	if err := os.MkdirAll(access, 0o755); err != nil {
 		return err
 	}
+	shut := func() error {
+		never = nil
+		return list.Shut()
+	}
+	defer func() {
+		if never != nil {
+			os.Remove(access) // one that is not empty stays
+		}
+	}()
 	var told []string
 	for try := 0; ; try++ {
 		folders, err := list.Folders()
 		if err != nil {
 			return err
 		}
-		is, left, err := m.searchStart(ctx, access, folders, list.Shut)
+		is, left, err := m.searchStart(ctx, access, folders, shut)
 		if len(left) > 0 && !slices.Equal(left, told) {
 			told = left
 			for _, line := range list.Left(left) {
@@ -439,10 +450,6 @@ func (m *Manager) searchSame(ctx context.Context, folders []SearchFolder) error 
 	}
 	return nil
 }
-
-// SearchOn reports whether the search's container runs, whatever its
-// folders.
-func (m *Manager) SearchOn(ctx context.Context) (bool, error) { return m.sideRuns(ctx, searchSide) }
 
 // SearchStop stops the document search's container, when it runs: at kp
 // down, beside StopAll.

@@ -897,23 +897,6 @@ func (a *App) searchEnd(ctx context.Context) error {
 	return os.RemoveAll(a.Places.SearchAccess())
 }
 
-// searchRests reports whether the search only waits for kp search serve on:
-// kp search serve off left people on the list, and its container does not
-// run. Then an agent's start has nothing to end, and must not wait for the
-// lock of the apps, which a download in another window holds for minutes
-// (searchEnd).
-func (a *App) searchRests(ctx context.Context) bool {
-	if s := a.serving(); s.On || len(s.People) == 0 {
-		return false
-	}
-	m, err := a.manager("")
-	if err != nil {
-		return false
-	}
-	on, err := m.SearchOn(ctx)
-	return err == nil && !on
-}
-
 // syncSearch brings kingo-pod's list for the document search in line with
 // the projects and with kp search serve, after a change that may have taken
 // a search away without kp search remove: its token leaves the list, and
@@ -1311,11 +1294,22 @@ func (a *App) searchFor(ctx context.Context, p *project.Project) *documentSearch
 	if !a.searchOn(p) {
 		// off without kp search remove, as when the course's new
 		// version has no search any more
-		if !a.DryRun() && isDir(a.Places.SearchAccess()) && !a.searchRests(ctx) {
-			// quiet while Podman's machine stands still: a later start tries again
-			if err := a.syncSearch(ctx); err != nil && !errors.Is(err, apps.ErrMachineStopped) {
-				fmt.Fprintf(a.Err, "! %v\n", err)
-			}
+		if a.DryRun() || !isDir(a.Places.SearchAccess()) {
+			return nil
+		}
+		list, err := a.writeSearchList(false)
+		// A later start ends the search, when this one would have to wait
+		// (searchEnd) for a download in another window, which takes minutes,
+		// or while Podman's machine stands still.
+		unlock, held := fsx.TryLock(a.Places.AppsLock())
+		if held == nil {
+			unlock()
+		}
+		if err == nil && !errors.Is(held, fsx.ErrHeld) {
+			err = a.endIdleSearch(ctx, list)
+		}
+		if err != nil && !errors.Is(err, apps.ErrMachineStopped) {
+			fmt.Fprintf(a.Err, "! %v\n", err)
 		}
 		return nil
 	}

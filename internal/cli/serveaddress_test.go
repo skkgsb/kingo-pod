@@ -674,6 +674,38 @@ func TestServeAddressEndsLate(t *testing.T) {
 	}
 }
 
+// Another terminal goes on with the serving, without an address, while this one
+// waits to end the web server of the address that it takes off the list: the
+// serving stays on.
+func TestServeAddressGoesLate(t *testing.T) {
+	s, f := addressLaptop(t)
+	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
+		t.Fatalf("on: %d %q", r.code, r.err)
+	}
+	s.serve("off")
+	disabled := s.ran("systemctl", "--user", "disable")
+	release, err := fsx.Lock(s.places.AppsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { release() }()
+	done := make(chan result, 1)
+	go func() { done <- s.serve("remove", "search.example.org") }()
+	until(t, "the list without the address", func() bool {
+		l, err := serve.Load(s.places.ServeFile())
+		return err == nil && l.Address == nil
+	})
+	s.change(func(l *serve.List) { l.On = true })
+	release()
+	r := <-done
+	if l, err := serve.Load(s.places.ServeFile()); r.code != 0 || err != nil || !l.On || s.ran("systemctl", "--user", "disable") != disabled || exists(s.places.ServeAddress()) {
+		t.Errorf("remove the address, and on meanwhile: %d %q %q, the list: %+v %v, the address is there: %v", r.code, r.out, r.err, l, err, exists(s.places.ServeAddress()))
+	}
+	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) {
+		t.Errorf("on: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
 // updated is Podman after a kp update, when the next image of the container
 // called name does not come: the one that is there was made by the kp before.
 func (f *fakePodman) updated(name string) {

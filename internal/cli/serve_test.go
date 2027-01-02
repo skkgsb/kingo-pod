@@ -859,8 +859,61 @@ func TestServeOffAndOn(t *testing.T) {
 		!s.enabled() || !f.runs(apps.SearchContainer) {
 		t.Errorf("off, and on meanwhile: %d %q %q, the service: %v, the search runs: %v", r.code, r.out, r.err, s.enabled(), f.runs(apps.SearchContainer))
 	}
+	// its last step waits for whoever changes the list just then
+	unlock, err := fsx.Lock(s.places.ProjectsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := s.app()
+	ended := make(chan error, 1)
+	go func() { ended <- a.endServeService() }()
+	select {
+	case <-ended:
+		t.Error("the service's end did not wait for the list")
+		ended <- nil
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	if err := <-ended; err != nil || !s.enabled() {
+		t.Errorf("the service's end, and it is on: %v, the service: %v", err, s.enabled())
+	}
 	if r := s.serve("off"); r.code != 0 || !strings.HasPrefix(r.out, "✓ Nobody else can search here now.") || s.enabled() || f.runs(apps.SearchContainer) {
 		t.Errorf("off: %d %q %q", r.code, r.out, r.err)
+	}
+}
+
+// putBack undoes what came after it: another text, a file that was not
+// there. What it could not read, it leaves.
+func TestPutBack(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "in", "file")
+	write := func(text string) {
+		t.Helper()
+		if err := fsx.WriteFile(file, []byte(text), 0o600, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	back := putBack(file, 0o600, 0o700)
+	if err := back(); err != nil {
+		t.Errorf("nothing came: %v", err)
+	}
+	write("new")
+	if err := back(); err != nil || exists(file) {
+		t.Errorf("none was there: %v, and it is there: %v", err, exists(file))
+	}
+	write("before")
+	back = putBack(file, 0o600, 0o700)
+	write("new")
+	if err := back(); err != nil || read(t, file) != "before" {
+		t.Errorf("another text: %v, %q", err, read(t, file))
+	}
+	if os.Getuid() == 0 {
+		return // root reads every file
+	}
+	os.Chmod(file, 0)
+	back = putBack(file, 0o600, 0o700)
+	write("new")
+	if err := back(); err == nil || read(t, file) != "new" {
+		t.Errorf("one that it could not read: %v, %q", err, read(t, file))
 	}
 }
 
@@ -876,8 +929,19 @@ func TestServeOffInTheFirstDownload(t *testing.T) {
 			t.Error("no folder for the list during the download")
 		}
 	}
-	if r := s.serve("add", "~/papers", "kim"); r.code != 0 || pulls == 0 {
-		t.Fatalf("add: %d %q, %d downloads", r.code, r.err, pulls)
+	f.pullFails = errors.New("no network")
+	if r := s.serve("add", "~/papers", "kim"); !strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: ") || pulls == 0 || isDir(s.places.SearchAccess()) {
+		t.Errorf("add without a network: %d %q, %d downloads, the folder stays: %v", r.code, r.err, pulls, isDir(s.places.SearchAccess()))
+	}
+	// from podman run on there may be a container, and kp goes by the folder
+	// to delete it
+	f.pullFails, f.runFails = nil, errors.New("no room")
+	if r := s.serve("on"); r.code == 0 || !isDir(s.places.SearchAccess()) {
+		t.Errorf("on, and the container does not start: %d %q, the folder stays: %v", r.code, r.err, isDir(s.places.SearchAccess()))
+	}
+	f.runFails = nil
+	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {
+		t.Fatalf("on: %d %q", r.code, r.err)
 	}
 	// the other terminal's command, which waits for the start
 	release, err := fsx.Lock(s.places.AppsLock())
