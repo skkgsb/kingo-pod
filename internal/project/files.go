@@ -369,6 +369,13 @@ kingo-pod commits the student's files before and after each session. What kingo-
 	for _, f := range briefing {
 		b.WriteString(atLine(f))
 	}
+	if c != nil && len(c.Programs) > 0 {
+		b.WriteString("\n## Programs of the course\n\nThe course's work needs these programs on the laptop:\n\n")
+		for _, p := range c.Programs {
+			b.WriteString("- " + p + "\n")
+		}
+		b.WriteString("\nkingo-pod offers the student to install what is missing, each time it starts you. When one is missing, tell the student to end this session, start you again and say yes to that question. Until then, go on with the work that does without it, and say what waits for it.\n")
+	}
 	if ap != nil {
 		b.WriteString(appsSection(ap))
 	}

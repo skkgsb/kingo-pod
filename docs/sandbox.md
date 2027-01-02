@@ -500,7 +500,28 @@ NF1 and NF2 (`test/sandbox/nono_test.go`, Ubuntu and macOS, Claude Code): a
 hidden folder of the home opens with `--nono '--read=…'` and is closed
 again at the next `kp claude` without it (NF1); a Unix socket with `--nono
 '--allow-unix-socket=…'` answers on a Mac and stays closed under Linux
-(NF2).
+(NF2). NF3 shows a program in such a folder: with `--nono '--read=…'` it runs.
+
+## Programs on the PATH
+
+The agent gets the student's `PATH`, with kingo-pod's own commands first.
+Under Linux and WSL, kingo-pod takes the folders out that the sandbox closes
+(`sandbox.OpenPath`, inside the sandbox, right before the agent starts): most
+of the home folder's, and under WSL those of Windows. Landlock does not hide a
+file that it closes. A shell would find such a program first and say
+"Permission denied", also when the system has one of the same name in
+`/usr/bin`. NF3 shows that the system's runs then. This opens nothing. On a
+Mac the `PATH` stays as it is.
+
+A course may name programs of the system that its work needs (`[programs]`
+in `kingo-pod-course.toml`), and kingo-pod offers to install them, **outside
+the sandbox and with the student's yes**: with `sudo apt-get install`, which
+runs as root, or with `brew install`. So that a teacher's file can bring
+nothing but a package of Ubuntu's or Homebrew's own lists, kingo-pod takes no
+name that `apt-get` or `brew` would read as something else: a flag, a package
+to remove (`name-`), a version or release (`name=…`, `name/…`), a pattern, a
+tap of somebody's (`owner/tap/name`) or a file. Such a package still is a
+program on the whole laptop, and every agent may run it, in the sandbox.
 
 ## look and clickthrough: a browser in the sandbox
 

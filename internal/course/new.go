@@ -176,6 +176,15 @@ VARIANTLIST
 # command waits for kp update, which shows it first.
 # [commands]
 # check = { run = "commands/check.sh", about = "check your answers" }
+
+# Programs that the course's work needs on the laptop go into [programs],
+# each by its command. kp install and kpc offer to install one that is
+# missing: from Ubuntu's packages (apt) under Linux and on Windows, with
+# Homebrew (brew) on a Mac. Name the package where it is not called like the
+# command. about says what the course needs the program for.
+# [programs]
+# ffmpeg = { about = "cut the videos of week 5" }
+# pdftotext = { apt = "poppler-utils", brew = "poppler" }
 `,
 
 	"course-material/welcome.md": `# Welcome to NAME

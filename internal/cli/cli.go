@@ -33,6 +33,7 @@ import (
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/programs"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 	"github.com/skkgsb/kingo-pod/v2/internal/shortcut"
 	"github.com/skkgsb/kingo-pod/v2/internal/version"
@@ -94,7 +95,14 @@ type App struct {
 	// LibreOfficeNeeds are what the agents lack beside LibreOffice on this
 	// laptop (libreoffice.Missing; part P).
 	LibreOfficeNeeds func(ctx context.Context, goos string) []string
-	Laptop           func(context.Context) machine.Info // what kingo status says about the laptop
+	// HasProgram reports whether the agents have a program of the system
+	// on this laptop (programs.Has), and Brew is Homebrew's (programs.Brew).
+	HasProgram func(goos, name string) bool
+	Brew       func() string
+	// HasApt reports whether kp can install packages under Linux
+	// (browser.CanInstall: apt-get and sudo).
+	HasApt func() bool
+	Laptop func(context.Context) machine.Info // what kingo status says about the laptop
 	// FinderFree is the room the Finder shows on a Mac (machine.FinderFree);
 	// nil: none
 	FinderFree func(context.Context) (uint64, bool)
@@ -211,6 +219,7 @@ func Main() int {
 	}
 	a.BrowserNeeds = browser.Missing
 	a.LibreOfficeNeeds = libreoffice.Missing
+	a.HasProgram, a.Brew, a.HasApt = programs.Has, programs.Brew, browser.CanInstall
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}

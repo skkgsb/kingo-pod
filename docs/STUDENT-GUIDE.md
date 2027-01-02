@@ -924,6 +924,8 @@ teacher.
 | **On Windows:** a folder is "a Windows folder" | Take a folder in Ubuntu, such as `~/projects/thesis`. |
 | **On a Mac:** the agent says "Operation not permitted" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it with Homebrew, in your own terminal: `brew install ffmpeg`. |
 | **On Windows:** the agent says "Permission denied" for a program that works in your own terminal, such as `ffmpeg` | The program is in a folder that the sandbox blocks, as it does most of your home folder. Install it for all of Ubuntu, in your own terminal: `sudo apt install ffmpeg`. |
+| kingo-pod says your course needs a program that this laptop does not have, such as `ffmpeg` | Start `kpc` in the course's project and answer the question with **Yes**. kingo-pod installs the program, and you type your laptop's password if it asks. With **No**, kpc starts without it and asks again next time. |
+| **On a Mac:** kingo-pod says that such a program needs Homebrew first | Install Homebrew with the line on [brew.sh](https://brew.sh). Then start `kpc` again. |
 | Your key stopped working | Run `kp keys`, pick the key and choose **Replace it**. |
 | kingo-pod says nothing answers at `http://localhost:11434` (or another port) | Start Ollama, or the model server at that port, then the agent again. |
 | The apps are slow | Close the programs and browser tabs you do not need. Stop the apps with `kp down` while you do not use them. |

@@ -131,6 +131,18 @@ func (p Paths) shims() map[string]string {
 	return out
 }
 
+// Brings reports whether kingo-pod itself brings the command name to the
+// agents of every project: a course need not ask a laptop for it.
+func Brings(name string) bool {
+	for _, f := range files {
+		if f.name == "bin/"+name {
+			return true
+		}
+	}
+	_, shim := Paths{Node: "node", UV: "uv", PNPM: "pnpm"}.shims()["bin/"+name]
+	return shim || name == "psql"
+}
+
 // Write puts look, clickthrough, browser-mcp, soffice, psql and the
 // commands for packages into <programs>/tools/<name> and returns that
 // folder; its bin/ goes on the agent's PATH. Other folders there go, but

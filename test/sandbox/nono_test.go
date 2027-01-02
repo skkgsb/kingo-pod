@@ -9,7 +9,10 @@
 // network-outbound rule in proxy mode): kp's warning is true, and Podman's
 // socket would open the same way. Under Linux kp's own lock (seccomp)
 // still refuses it: no flag of nono's takes that lock off
-// (docs/sandbox.md, "Flags of your own for nono").
+// (docs/sandbox.md, "Flags of your own for nono"). NF3: a program in such a
+// hidden folder, first on the PATH, where the system has one of the same
+// name: with --read= it runs, and without it, under Linux, the system's does
+// (sandbox.OpenPath), where the agent's shell said "Permission denied" before.
 package sandbox
 
 import (
@@ -33,8 +36,14 @@ func TestNonoFlags(t *testing.T) {
 	// a socket that answers outside the sandbox (unixSocket checks it)
 	sock := filepath.Join(w.home, ".kingo-nf2", "nf2.sock")
 	unixSocket(t, sock)
+	// fold is a program that every system has in /usr/bin
+	if err := os.WriteFile(filepath.Join(hidden, "fold"), []byte("#!/bin/sh\necho "+ownMark+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + w.bin + ":" + hidden + ":/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
 	w.model.Probe = `echo "NF1=$(cat '` + hidden + `/nf1.txt' 2>&1 | head -c 160)"; ` +
 		`echo "NF2=$(curl -sS -m 5 --unix-socket '` + sock + `' http://kingo-pod/ 2>&1 | head -c 200)"; ` +
+		`echo "NF3=$(echo SYSTEMS-FOLD | fold 2>&1 | head -c 160)"; ` +
 		`echo PROBE-END`
 	flags := "--read=" + hidden + " --allow-unix-socket=" + sock
 	// the long name without --nono last: it keeps nothing, and the locks
@@ -48,7 +57,7 @@ func TestNonoFlags(t *testing.T) {
 		{"kp claude", append([]string{"claude", "~/projects/practice"}, strict...), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := w.kingo("", 15*time.Minute, c.args...)
+			out, err := w.kingoEnv(env, "", 15*time.Minute, c.args...)
 			t.Logf("kp:\n%s", out)
 			if err != nil {
 				t.Fatalf("%s failed: %v", c.name, err)
@@ -64,6 +73,17 @@ func TestNonoFlags(t *testing.T) {
 			open := c.own && runtime.GOOS == "darwin"
 			if v := line("NF2"); v == "" || strings.Contains(v, "UNIX-SOCKET") != open {
 				t.Errorf("NF2: with --nono %v on %s, the Unix socket answered: %q (want %v)", c.own, runtime.GOOS, v, open)
+			}
+			want := "SYSTEMS-FOLD"
+			if c.own {
+				want = ownMark
+			}
+			if v := line("NF3"); !strings.Contains(v, want) {
+				if runtime.GOOS == "linux" || c.own {
+					t.Errorf("NF3: with --nono %v, the program fold of the PATH said %q, not %s", c.own, v, want)
+				} else {
+					t.Logf("NF3: on a Mac, without --nono, the program fold of the PATH said %q", v)
+				}
 			}
 		})
 	}

@@ -72,6 +72,7 @@ func (a *App) projectCourse(p *project.Project) (*project.Course, *course.Spec) 
 	}
 	c.Title, c.Version, c.Dir, c.Lines = in.Spec.Title, in.Spec.Version, in.Dir, in.Spec.Ignore.Lines
 	c.New = p.CourseVersion != in.Spec.Version
+	c.Programs = agentsPrograms(&in.Spec)
 	return c, &in.Spec
 }
 

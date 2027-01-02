@@ -94,6 +94,7 @@ func (a *App) agentCmds() []*cobra.Command {
 				if err := sandbox.LockUnixSockets(); err != nil {
 					return fmt.Errorf("kingo-pod could not start the agent with the lock that the sandbox needs. The error was: %w. Send these lines and the output of kp status --all to your teacher", err)
 				}
+				os.Setenv("PATH", sandbox.OpenPath(os.Getenv("PATH")))
 			}
 			if inner != "" {
 				argv, set, err := agent.Inside(inner, args, os.Getenv)
@@ -270,6 +271,9 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 	// starts, where a warning would scroll away
 	if req.LibreOffice = office; office {
 		a.offerLibreOffice(ctx, a.Err, a.interactive())
+	}
+	if p.Course != "" { // and the course's programs, such as ffmpeg
+		a.offerPrograms(a.Err, p.Course, spec, a.interactive())
 	}
 	// the courses on this laptop, read once: their apps' ports, and the
 	// model of the key, with the project's course as ensure took it, so
@@ -948,20 +952,25 @@ func (a *App) offerPackages(ctx context.Context, ask bool) {
 // it runs apt-get update and asks need again. Not in a dry run, and not
 // without apt-get and sudo.
 func (a *App) aptGet(question string, pkgs []string, need func() []string) bool {
-	if a.DryRun() || !browser.CanInstall() {
+	if a.DryRun() || !a.HasApt() {
 		return false
 	}
 	yes, err := a.confirmAsked(question, "kingo-pod runs sudo apt-get, which asks for your Linux password.")
 	if err != nil || !yes {
 		return false
 	}
+	a.aptInstall(pkgs, need)
+	return len(need()) == 0
+}
+
+// aptInstall is aptGet after the yes.
+func (a *App) aptInstall(pkgs []string, need func() []string) {
 	install := func() error { return a.Terminal("sudo", append([]string{"apt-get", "install", "-y"}, pkgs...)...) }
 	if install() != nil && a.Terminal("sudo", "apt-get", "update") == nil {
 		if pkgs = need(); len(pkgs) > 0 {
 			install()
 		}
 	}
-	return len(need()) == 0
 }
 
 // lacksPackages says which packages look and clickthrough lack, with the

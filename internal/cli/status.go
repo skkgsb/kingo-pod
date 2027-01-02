@@ -284,6 +284,7 @@ func (a *App) problems(lk *looked) []finding {
 	}
 	add(a.keyFinding(lk))
 	add(a.courseFinding(lk.c))
+	add(a.programsFinding(lk.c))
 	add(a.appsFinding(lk.apps))
 	for _, f := range lk.searchVia.findings() {
 		if f.sign == bad { // no answer is no problem: the student may be outside of its network

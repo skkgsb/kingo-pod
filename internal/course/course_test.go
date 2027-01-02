@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,11 @@ func TestStarterIsGood(t *testing.T) {
 		!strings.Contains(files[SpecFile], "# [commands]\n# check = { run = \"commands/check.sh\", about = \"check your answers\" }\n") {
 		t.Errorf("kingo-pod-course.toml does not say what comes later")
 	}
+	// [programs] without its #, as a teacher takes it
+	_, text, _ := strings.Cut(files[SpecFile], "# [programs]\n")
+	if s, err := Parse([]byte(strings.Split(files[SpecFile], "# [programs]\n")[0] + "[programs]\n" + strings.ReplaceAll(text, "# ", ""))); err != nil || len(s.Programs) != 2 {
+		t.Errorf("the starter's [programs]: %+v %v", s.Programs, err)
+	}
 	// no year in the name: the year kingo course new runs in
 	if text := Starter("om", 2030)[SpecFile]; !strings.Contains(text, "# port-offset = 2045\n") {
 		t.Errorf("om in 2030: %s", text)
@@ -124,6 +130,22 @@ func contains(list []string, s string) bool {
 }
 
 // Each error names its line, so that a teacher finds it.
+func TestParsePrograms(t *testing.T) {
+	s, err := Parse([]byte("title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n[programs]\nffmpeg = { about = \"cut the videos\" }\n" +
+		"pdftotext = { apt = \"poppler-utils\", brew = \"poppler\" }\n\"g++\" = { brew = \"gcc@14\" }\nR = { apt = \"r-base\", brew = \"r\" }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string][2]string{"ffmpeg": {"ffmpeg", "ffmpeg"}, "pdftotext": {"poppler-utils", "poppler"}, "g++": {"g++", "gcc@14"}, "R": {"r-base", "r"}} {
+		if p := s.Programs[name]; p.Package("linux", name) != want[0] || p.Package("darwin", name) != want[1] {
+			t.Errorf("%s: %q and %q, not %q", name, p.Package("linux", name), p.Package("darwin", name), want)
+		}
+	}
+	if got := s.ProgramNames(); !slices.Equal(got, []string{"R", "ffmpeg", "g++", "pdftotext"}) {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	head := "title = \"ABP\"\nversion = \"1.0.0\"\nchanges = \"New.\"\n"
 	cases := []struct{ doc, want string }{
@@ -145,6 +167,20 @@ func TestParseErrors(t *testing.T) {
 		{head + "[commands]\nletters = { run = \"commands\", about = \"x\" }\n", "must name a file in commands/"},
 		{head + "[commands]\nletters = { run = \"commands/letters.sh\" }\n", "on line 5 of kingo-pod-course.toml, the about line of the command letters is missing. Write one line on what the command does"},
 		{head + "[commands.letters]\nrun = \"commands/letters.sh\"\nabout = \"x\"\nshell = \"bash\"\n", `on line 7 of kingo-pod-course.toml, kingo-pod does not know "commands.letters.shell"`},
+		// the course's programs; each name goes into a line that runs as root
+		{"programs = [\"ffmpeg\"]\n" + head, "on line 1 of kingo-pod-course.toml, write [programs] on a line of its own, and below it a line for each program, such as ffmpeg = {}"},
+		{head + "[programs]\nffmpeg = \"ffmpeg\"\n", "on line 5 of kingo-pod-course.toml, write [programs] on a line of its own"},
+		{head + "[programs]\n\"-y\" = {}\n", `on line 5 of kingo-pod-course.toml, "-y" in [programs] cannot be the command of a program`},
+		{head + "[programs]\n\"a b\" = {}\n", `"a b" in [programs] cannot be the command of a program`},
+		{head + "[programs]\nuv = {}\n", "on line 5 of kingo-pod-course.toml, kingo-pod itself brings uv to the agents of every project"},
+		{head + "[programs]\nR = { brew = \"r\" }\n", `on line 5 of kingo-pod-course.toml, Ubuntu's package cannot have the name R. Name the package that brings the program, such as R = { apt = "…" }`},
+		{head + "[programs]\nx = { apt = \"ffmpeg-\" }\n", `on line 5 of kingo-pod-course.toml, apt names "ffmpeg-" for x, which kingo-pod does not take as the name of a package`},
+		{head + "[programs]\nx = { apt = \"ffmpeg nano\" }\n", `apt names "ffmpeg nano" for x`},
+		{head + "[programs]\nx = { apt = \"ffmpeg=1\" }\n", `apt names "ffmpeg=1" for x`},
+		{head + "[programs]\nx = { apt = \"ff.*\" }\n", `apt names "ff.*" for x`},
+		{head + "[programs]\nffmpeg = { brew = \"somebody/tap/ffmpeg\" }\n", `on line 5 of kingo-pod-course.toml, brew names "somebody/tap/ffmpeg" for ffmpeg, which kingo-pod does not take as the name of a package. It takes one package, by the name that Homebrew's own list gives it`},
+		{head + "[programs]\nffmpeg = { brew = \"ffmpeg.rb\" }\n", `brew names "ffmpeg.rb" for ffmpeg`},
+		{head + "[programs]\nffmpeg = { winget = \"ffmpeg\" }\n", `on line 5 of kingo-pod-course.toml, kingo-pod does not know "programs.ffmpeg.winget"`},
 		// the apps (plan of step 4)
 		{head + "[apps]\non = [\"n8n\"]\n", "on line 4 of kingo-pod-course.toml, from is missing in [apps]"},
 		{head + "[apps]\non = [\"n8n\"]\nfrom = \"2.0.0\"\n", "on line 4 of kingo-pod-course.toml, a course with apps needs a port-offset"},

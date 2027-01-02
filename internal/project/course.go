@@ -30,6 +30,9 @@ type Course struct {
 	// and AGENTS.md, and places no file.
 	Dir   string
 	Lines []string // the course's lines for .gitignore
+	// Programs are what the course needs on the laptop ([programs]), a
+	// line of AGENTS.md each: "`ffmpeg`: cut the videos of week 5".
+	Programs []string
 	// New is a version this project has not had yet.
 	New bool
 	// Written is the list of what kingo wrote into the project from the

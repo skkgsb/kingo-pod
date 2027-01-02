@@ -20,6 +20,7 @@ address.](img/teacher-overview.svg)
 > [Fill the course folder](#fill-the-course-folder) ·
 > [Keys and the model](#keys-and-the-model) · [Apps](#apps) ·
 > [A course with Python notebooks](#a-course-with-python-notebooks) ·
+> [Programs on your students' laptops](#programs-on-your-students-laptops) ·
 > [Commands for your students](#commands-for-your-students) ·
 > [See the course as your students will](#see-the-course-as-your-students-will) ·
 > [Build and publish](#build-and-publish) ·
@@ -68,7 +69,7 @@ Your students never get that page.
 
 | In the course folder | What you put there | What your students get |
 |---|---|---|
-| `kingo-pod-course.toml` | the title, the version, one sentence on what changed, the keys and the apps | the title at the install and in `kp status`; the sentence when a new version arrives |
+| `kingo-pod-course.toml` | the title, the version, one sentence on what changed, the keys, the apps and the programs your course needs | the title at the install and in `kp status`; the sentence when a new version arrives |
 | `course-material/` | what your students read and use: workbooks, data, slides | the folder `course-material/` in their project, with its files read only. Claude Code reads them. |
 | `ai-briefing/` | what Claude Code should know: the goal of the course, the tools the class uses, your rules for the AI | `ai-briefing/from-kingo-pod/`, which Claude Code reads at the start of each session |
 | `ai-skills/` | skills: one folder per task, each with a `SKILL.md` that says how to do the task, step by step | `ai-skills/from-kingo-pod/` |
@@ -617,6 +618,42 @@ file with `pd.read_csv(DATA + "sales.csv")`. Leave out what only Colab
 has, such as `google.colab.drive` and paths under `/content/`. Colab has
 its own Python and its own versions of the packages: there the notebook
 runs with the same packages, in other versions.
+
+## Programs on your students' laptops
+
+**Name the programs that your course needs** and that kingo-pod does not
+bring itself, such as ffmpeg, in `[programs]`:
+
+```toml
+[programs]
+ffmpeg = { about = "cut the videos of week 5" }
+pdftotext = { apt = "poppler-utils", brew = "poppler" }
+```
+
+**kingo-pod offers each student to install them.** `kp install` asks as soon
+as the course is installed, and the program comes from the system's own
+source: with `sudo apt-get` from Ubuntu under Linux and on Windows, with
+Homebrew on a Mac. A student who says no gets the same question at each
+start of an agent in the course's project, until the program is there. The
+course works without it in the meantime, `kp status` names what is missing,
+and the agents know what your course needs each program for.
+
+**Write a program by its command,** as one types it in a terminal. Where
+the package has another name, name it: `apt` for Ubuntu, `brew` for
+Homebrew. Look them up at [packages.ubuntu.com](https://packages.ubuntu.com)
+and [formulae.brew.sh](https://formulae.brew.sh). `kp course build` does not
+check whether the packages exist, so try the course on both systems.
+`about` says in a few words what the course needs the program for.
+
+**Know two limits.** A Mac without Homebrew cannot install the programs:
+kingo-pod then names the line and links to [brew.sh](https://brew.sh). And a
+student without the rights of an administrator cannot install any of them,
+so say in your course what to do then.
+
+**You need no line for** uv, pnpm, Node.js, `psql` and LibreOffice's
+`soffice`, which kingo-pod brings itself, nor for Python packages, which go
+into `pyproject.toml` (see
+[A course with Python notebooks](#a-course-with-python-notebooks)).
 
 ## Commands for your students
 

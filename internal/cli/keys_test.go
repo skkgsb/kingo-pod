@@ -95,6 +95,9 @@ type laptop struct {
 	imported  string                                                                 // what kingo gave defaults import for pbs
 	needs     []string                                                               // packages the browser lacks (Linux)
 	office    []string                                                               // what LibreOffice for the agents lacks
+	programs  []string                                                               // programs of the system there are, such as ffmpeg (App.HasProgram)
+	brew      string                                                                 // Homebrew's program; "": none
+	runs      func(command []string) error                                           // what a program in the terminal does; nil: nothing
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
 	enclave   keys.Enclave                                                           // Touch ID's stand-in (part 7d); nil: the real one
 	sockets   string                                                                 // the folder of the sessions' sockets; "": kp's
@@ -352,10 +355,16 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		FinderFree: func(context.Context) (uint64, bool) { return l.finder, l.finder > 0 },
 		Terminal: func(name string, args ...string) error {
 			l.terminal = append(l.terminal, append([]string{name}, args...))
+			if l.runs != nil {
+				return l.runs(append([]string{name}, args...))
+			}
 			return nil
 		},
 		BrowserNeeds:     func(context.Context, string) []string { return l.needs },
 		LibreOfficeNeeds: func(context.Context, string) []string { return l.office },
+		HasProgram:       func(_, name string) bool { return slices.Contains(l.programs, name) },
+		Brew:             func() string { return l.brew },
+		HasApt:           func() bool { return true },
 		Podman:           l.podman,
 		FindPodman:       func() (string, error) { return "", apps.ErrNoPodman },
 		Enclave:          l.enclave,

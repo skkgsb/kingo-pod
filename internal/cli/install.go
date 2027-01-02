@@ -285,6 +285,13 @@ func (a *App) install(ctx context.Context, src string, newKey bool, only string)
 			fmt.Fprintln(a.Out, s)
 		}
 	}
+	if len(spec.Programs) > 0 {
+		text := "The course needs " + programsText(spec.Programs, spec.ProgramNames()) + " on this laptop."
+		if len(a.lackedPrograms(&spec)) > 0 {
+			text += " kingo-pod offers to install what is missing."
+		}
+		fmt.Fprintln(a.Out, text)
+	}
 	fmt.Fprintln(a.Out, "The course opens nothing outside its project folder.")
 	news, err := commandNews(was, oldDir, spec, dir)
 	if err != nil {
@@ -422,6 +429,7 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 		}
 		fmt.Fprintf(a.Out, "✓ Your project for %s is in %s. The next time you start kpc, it puts the course's new files into the project.\n", name, a.short(p.Dir))
 		a.moveMoments(p) // what a move before left (code review of 7o)
+		a.offerPrograms(a.Out, name, spec, a.interactive())
 		a.getApps(ctx, p)
 		if newData {
 			a.offerData(ctx, p)
@@ -474,6 +482,8 @@ func (a *App) courseProject(ctx context.Context, name string, spec *course.Spec,
 	}
 	a.moveMoments(p) // when it had no course before
 	a.setLast(p)
+	// before the long download, for it asks
+	a.offerPrograms(a.Out, name, spec, a.interactive())
 	a.getApps(ctx, p)
 	fmt.Fprintf(a.Out, "\nOpen it with: kpc %s\n", quoteArg(a.short(p.Dir)))
 	return p, nil

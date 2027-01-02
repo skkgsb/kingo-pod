@@ -89,6 +89,9 @@ type Spec struct {
 	// Commands are the course's commands for the students' terminal, by
 	// name: kingo mail runs commands/mail.sh (part 4i).
 	Commands map[string]Command `toml:"commands"`
+	// Programs are programs of the system that the course's work needs on
+	// the laptop, by their command: ffmpeg (programs.go).
+	Programs map[string]Program `toml:"programs"`
 	// Agents says what the agents of the course's project get.
 	Agents Agents `toml:"agents"`
 }
@@ -460,6 +463,8 @@ func Parse(data []byte) (Spec, error) {
 			case strings.HasPrefix(msg, "cannot decode TOML") && len(bad.Key()) == 2 && bad.Key()[0] == "commands":
 				name := bad.Key()[1]
 				msg = fmt.Sprintf(`write [commands] %s like this: %s = { run = "%s/%s.sh", about = "what it does" }`, name, name, CommandsFolder, name)
+			case strings.HasPrefix(msg, "cannot decode TOML") && len(bad.Key()) > 0 && bad.Key()[0] == "programs":
+				msg = `write [programs] on a line of its own, and below it a line for each program, such as ffmpeg = {} or ffmpeg = { about = "cut the videos" }`
 			case strings.HasPrefix(msg, "cannot decode TOML") && len(bad.Key()) > 0:
 				msg = "the value of " + strings.Join(bad.Key(), ".") + ` has the wrong kind. Text goes in quotes, such as "1.0.0", and a list goes in [ ]`
 			default:
@@ -550,6 +555,9 @@ func Parse(data []byte) (Spec, error) {
 		return s, err
 	}
 	if err := checkCommands(s, lines); err != nil {
+		return s, err
+	}
+	if err := checkPrograms(s, lines); err != nil {
 		return s, err
 	}
 
