@@ -27,6 +27,7 @@ import (
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
 	"github.com/skkgsb/kingo-pod/v2/internal/browser"
+	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/libreoffice"
 	"github.com/skkgsb/kingo-pod/v2/internal/login"
@@ -100,6 +101,9 @@ type App struct {
 	// (programs.Brew).
 	Program func(goos, name, pkg string) string
 	Brew    func() string
+	// Homebrew is the download of Homebrew's package for this Mac, for a
+	// Mac without it, or an error where Homebrew takes no new Mac.
+	Homebrew func() (fetch.Item, error)
 	// HasApt reports whether kp can install packages under Linux
 	// (browser.CanInstall: apt-get and sudo).
 	HasApt func() bool
@@ -220,7 +224,11 @@ func Main() int {
 	}
 	a.BrowserNeeds = browser.Missing
 	a.LibreOfficeNeeds = libreoffice.Missing
+	if a.GOOS == "darwin" {
+		programs.BrewOnPath()
+	}
 	a.Program, a.Brew, a.HasApt = programs.Find, programs.Brew, browser.CanInstall
+	a.Homebrew = func() (fetch.Item, error) { return versions.Item("homebrew", versions.Platform()) }
 	a.Laptop = func(ctx context.Context) machine.Info {
 		return machine.Read(ctx, a.GOOS, a.WSL, a.Places.Home, a.windowsDrive(ctx))
 	}

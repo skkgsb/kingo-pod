@@ -650,6 +650,20 @@ func TestProjectsLibreOffice(t *testing.T) {
 
 	// on a Mac: brew's line
 	l.goos, l.office = "darwin", []string{"poppler"}
+	l.terminal = nil
+	l.runs = func(command []string) error { // a Mac without Homebrew gets it first
+		if command[0] == "sudo" {
+			l.brew = "/opt/homebrew/bin/brew"
+		} else {
+			l.office = nil
+		}
+		return nil
+	}
+	if r, saw := l.answering(dir, []string{"y"}, "kpc"); r.code != 0 || len(l.terminal) != 2 || !slices.Equal(l.terminal[1], []string{"/opt/homebrew/bin/brew", "install", "poppler"}) ||
+		!strings.Contains(strings.Join(saw, "\n"), "LibreOffice for the agents needs poppler beside it") || !strings.Contains(r.err, "✓ kingo-pod installed it. The agents can make pictures") {
+		t.Errorf("a yes on a Mac: %d %q, ran %v", r.code, r.err, l.terminal)
+	}
+	l.office, l.runs = []string{"poppler"}, nil
 	if r := l.run("", "kpc", dir); r.code != 0 || !strings.Contains(r.err, "Install it once: brew install poppler") {
 		t.Errorf("on, Mac: %d %q", r.code, r.err)
 	}

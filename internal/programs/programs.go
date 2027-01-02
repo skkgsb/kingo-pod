@@ -73,6 +73,18 @@ func Brew() string {
 	return shell.LookPath("brew", strings.Join(append([]string{os.Getenv("PATH")}, brews...), string(os.PathListSeparator)))
 }
 
+// BrewOnPath puts Homebrew's folder at the end of this program's PATH, and so
+// of the agents', on a Mac where it lacks it: in a terminal that was open
+// before Homebrew came (kp gets it, or brew.sh's script, whose last step many
+// leave out).
+func BrewOnPath() {
+	path := os.Getenv("PATH")
+	if fi, err := os.Stat(brews[0]); err != nil || !fi.IsDir() || slices.Contains(filepath.SplitList(path), brews[0]) {
+		return
+	}
+	os.Setenv("PATH", path+string(os.PathListSeparator)+brews[0])
+}
+
 // InstallLine is the line that installs pkgs, for the student to type:
 // without kp's -y, so that apt-get asks before it removes anything.
 func InstallLine(goos string, pkgs []string) string {

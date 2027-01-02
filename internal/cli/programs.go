@@ -82,10 +82,11 @@ func programsText(list map[string]course.Program, names []string) string {
 }
 
 // canInstallPrograms reports whether kp can offer to install programs: with
-// apt-get and sudo, or with Homebrew, and not in a dry run.
+// apt-get and sudo, or with Homebrew, which it gets first where a Mac lacks
+// it, and not in a dry run.
 func (a *App) canInstallPrograms() bool {
 	if a.GOOS == "darwin" {
-		return !a.DryRun() && a.Brew() != ""
+		return !a.DryRun() && (a.Brew() != "" || a.noHomebrew() == "")
 	}
 	return !a.DryRun() && a.HasApt()
 }
@@ -109,7 +110,7 @@ func (a *App) offerPrograms(w io.Writer, c string, spec *course.Spec, ask bool) 
 		pkgs := a.programPackages(spec, lacks)
 		how := "kingo-pod runs this line, which asks for your Linux password: " + strings.Join(append(slices.Clone(aptInstall), pkgs...), " ")
 		if a.GOOS == "darwin" {
-			how = "kingo-pod runs this line: " + programs.InstallLine(a.GOOS, pkgs)
+			how = a.brewHow(pkgs)
 		}
 		yes, err := a.confirmAsked(fmt.Sprintf("The course %s needs %s, which this laptop does not have. Install %s now?", c, what, them), how)
 		if err == nil && yes {
@@ -137,23 +138,22 @@ func pronoun(names []string) string {
 // installPrograms installs the packages of names in the student's terminal
 // and returns the programs that are missing after that.
 func (a *App) installPrograms(spec *course.Spec, names []string) []string {
-	command, pkgs := []string{a.Brew(), "install"}, a.programPackages(spec, names)
-	run := func(command []string, more ...string) error {
-		return a.Terminal(command[0], append(slices.Clone(command[1:]), more...)...)
+	pkgs := a.programPackages(spec, names)
+	if a.GOOS == "darwin" {
+		a.brewInstall(pkgs)
+		return a.lackedPrograms(spec)
 	}
-	if a.GOOS != "darwin" {
-		// all at once; a fresh Ubuntu may lack the lists of packages. When
-		// sudo lets nobody in, update fails too: no more questions for the
-		// password then
-		command = aptInstall
-		if run(command, pkgs...) == nil || run([]string{"sudo", "apt-get", "update"}) != nil {
-			return a.lackedPrograms(spec)
+	install := func(pkgs ...string) error {
+		return a.Terminal(aptInstall[0], append(slices.Clone(aptInstall[1:]), pkgs...)...)
+	}
+	// all at once; a fresh Ubuntu may lack the lists of packages. When sudo
+	// lets nobody in, update fails too: no more questions for the password
+	// then. After that each by itself: a name that apt-get does not know must
+	// not keep the others away
+	if install(pkgs...) != nil && a.Terminal("sudo", "apt-get", "update") == nil {
+		for _, pkg := range pkgs {
+			install(pkg)
 		}
-	}
-	// each by itself: a name that apt-get or Homebrew does not know must
-	// not keep the other programs away
-	for _, pkg := range pkgs {
-		run(command, pkg)
 	}
 	return a.lackedPrograms(spec)
 }
@@ -163,7 +163,11 @@ func (a *App) installPrograms(spec *course.Spec, names []string) []string {
 func (a *App) installProgramsLine(spec *course.Spec, names []string) string {
 	line := programs.InstallLine(a.GOOS, a.programPackages(spec, names))
 	if a.GOOS == "darwin" && a.Brew() == "" {
-		line += ". This needs Homebrew first: https://brew.sh"
+		line += ". This needs Homebrew first"
+		if why := a.noHomebrew(); why != "" {
+			return line + ", " + why + "."
+		}
+		line += ": https://brew.sh"
 	}
 	return line
 }

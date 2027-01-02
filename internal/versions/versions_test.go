@@ -52,6 +52,19 @@ func TestAgePluginOnMacsOnly(t *testing.T) {
 	}
 }
 
+// Homebrew takes new Macs with Apple's chip only.
+func TestHomebrewOnApplesChipOnly(t *testing.T) {
+	it, err := Item("homebrew", "darwin-arm64")
+	if err != nil || !hex64.MatchString(it.SHA256) || !strings.Contains(it.URL, "/"+it.Version+"/") || !strings.HasSuffix(it.URL, ".pkg") {
+		t.Errorf("%+v %v", it, err)
+	}
+	for _, platform := range []string{"darwin-amd64", "linux-arm64", "linux-amd64"} {
+		if _, err := Item("homebrew", platform); err == nil {
+			t.Errorf("Homebrew for %s", platform)
+		}
+	}
+}
+
 // kp login logout edits nono's file of logins (internal/sandbox/loginstore.go),
 // as nono 0.83.0 writes it (crates/nono-proxy/src/oauth_capture/persist.rs)
 // and names who may use a token (crates/nono-cli/src/proxy_runtime.rs and,

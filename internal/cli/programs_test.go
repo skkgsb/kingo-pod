@@ -3,14 +3,20 @@ package cli
 import (
 	"errors"
 	"maps"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/course"
+	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
+	"github.com/skkgsb/kingo-pod/v2/internal/places"
+	"github.com/skkgsb/kingo-pod/v2/internal/programs"
 	"github.com/skkgsb/kingo-pod/v2/internal/shell"
+	"github.com/skkgsb/kingo-pod/v2/internal/versions"
 )
 
 // packagesOf is what the packages of the tests bring, as apt-get and
@@ -175,12 +181,93 @@ func TestCourseShims(t *testing.T) {
 	}
 }
 
-// A Mac without Homebrew: kp cannot ask, and says what it needs first.
+// A Mac without Homebrew gets it from kp, with the same yes (Frank, 2 Jan
+// 2027); one with an Intel chip cannot, and the others' way is in the line.
 func TestCourseProgramsWithoutHomebrew(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "darwin"
-	r := l.run("", "install", withPrograms(t, l, "ffmpeg = {}\n"))
+	file := withPrograms(t, l, "ffmpeg = {}\n")
+	r := l.run("", "install", file) // no terminal: the line
 	if r.code != 0 || !strings.Contains(r.out, "Install it in your own terminal: brew install ffmpeg. This needs Homebrew first: https://brew.sh\n") || len(l.terminal) > 0 {
 		t.Errorf("%d %q, ran %v", r.code, r.out, l.terminal)
+	}
+	dir := filepath.Join(l.places.Home, "vid-2027")
+	installed(t, l, "nono", "claude")
+	if r := l.run(goodKey+"\n", "keys", "add", "course key"); r.code != 0 {
+		t.Fatal(r.err)
+	}
+
+	// the installer stops (a wrong password, an old macOS): no brew, and the agent starts
+	l.runs = func([]string) error { return errors.New("exit status 1") }
+	r, saw := l.answering(dir, []string{"y"}, "claude")
+	if r.code != 0 || l.exec == nil || len(l.terminal) != 1 {
+		t.Errorf("no Homebrew: %d %q, ran %v", r.code, r.err, l.terminal)
+	}
+	contains(t, "the question", strings.Join(saw, "\n"), "This needs Homebrew, which your Mac does not have yet.", "which asks for your Mac password. Then it runs this line: brew install ffmpeg")
+	contains(t, "no Homebrew", r.err, "! kingo-pod could not install Homebrew: its installer stopped: exit status 1.\n", "! kingo-pod could not install ffmpeg.")
+
+	l.terminal = nil
+	l.gets()
+	brews := l.runs
+	l.runs = func(command []string) error {
+		if command[0] != "sudo" {
+			return brews(command)
+		}
+		if data, err := os.ReadFile(command[3]); err != nil || string(data) != "Homebrew's package" {
+			t.Errorf("the package: %q %v", data, err)
+		}
+		l.brew = "/opt/homebrew/bin/brew"
+		return nil
+	}
+	r, _ = l.answering(dir, []string{"y"}, "claude")
+	if r.code != 0 || len(l.terminal) != 2 || !slices.Equal(l.terminal[1], []string{"/opt/homebrew/bin/brew", "install", "ffmpeg"}) {
+		t.Fatalf("%d %q, ran %v", r.code, r.err, l.terminal)
+	}
+	if c := l.terminal[0]; !slices.Equal(c[:3], []string{"sudo", "/usr/sbin/installer", "-pkg"}) || !strings.HasSuffix(c[3], ".pkg") || !slices.Equal(c[4:], []string{"-target", "/"}) {
+		t.Errorf("the installer: %q", c)
+	} else if _, err := os.Stat(c[3]); err == nil {
+		t.Error("the package is still there")
+	}
+	contains(t, "with Homebrew", r.err, "kingo-pod is downloading Homebrew 7.0.0 …\n", "✓ kingo-pod installed Homebrew.", "✓ kingo-pod installed ffmpeg.\n")
+}
+
+func TestCourseProgramsOnAnIntelMac(t *testing.T) {
+	l := newLaptop(t)
+	l.goos, l.intel = "darwin", true
+	r, _ := l.answering(l.places.Home, []string{"y", "", ""}, "install", withPrograms(t, l, "ffmpeg = {}\n"))
+	if r.code != 0 || len(l.terminal) > 0 || strings.Contains(r.out, "offers to install") ||
+		!strings.Contains(r.out, "Install it in your own terminal: brew install ffmpeg. This needs Homebrew first, which can no longer be installed on a Mac with an Intel chip. Ask your teacher for another way.\n") {
+		t.Errorf("%d %q %q, ran %v", r.code, r.out, r.err, l.terminal)
+	}
+}
+
+// The real Homebrew, on a Mac of the CI whose own is moved away
+// (kingo2.yml): its package installs without a question, brew installs a
+// small program, and kp finds it where the agents do.
+func TestRealHomebrew(t *testing.T) {
+	if os.Getenv("KINGO_TEST_REAL_HOMEBREW") == "" {
+		t.Skip("only in the CI: it installs Homebrew on this Mac")
+	}
+	if at := programs.Brew(); at != "" {
+		t.Fatalf("this Mac has Homebrew: %s", at)
+	}
+	dir := t.TempDir()
+	a := &App{GOOS: "darwin", Out: os.Stdout, Err: os.Stderr, HTTP: &http.Client{}, Places: places.Places{Cache: dir},
+		Program: programs.Find, Brew: programs.Brew,
+		Homebrew: func() (fetch.Item, error) { return versions.Item("homebrew", versions.Platform()) },
+		Terminal: func(name string, args ...string) error {
+			cmd := exec.Command(name, args...)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			return cmd.Run()
+		}}
+	spec := &course.Spec{Programs: map[string]course.Program{"tree": {}, "nosuch": {Brew: "no-such-package-of-kp"}}}
+	if left := a.installPrograms(spec, spec.ProgramNames()); !slices.Equal(left, []string{"nosuch"}) {
+		t.Fatalf("missing: %q", left)
+	}
+	if out, err := exec.Command(a.programAt(spec, "tree"), "--version").CombinedOutput(); err != nil {
+		t.Errorf("tree: %v %s", err, out)
+	}
+	if left, _ := os.ReadDir(dir); len(left) > 0 {
+		t.Errorf("kp left files: %v", left)
 	}
 }

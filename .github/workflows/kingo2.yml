@@ -79,6 +79,16 @@ jobs:
         run: go test -v -count=1 -run TestRealAgePluginSE ./internal/keys
         env:
           KINGO_TEST_REAL_AGE_PLUGIN: "1"
+      # A Mac without Homebrew, which kp installs for a course's programs
+      # (internal/cli/homebrew.go): the runner's own is out of the way for
+      # the rest of the job, so this is its last step.
+      - name: Homebrew on a Mac that has none
+        if: runner.os == 'macOS'
+        run: |
+          sudo mv /opt/homebrew /opt/homebrew.runner
+          go test -v -count=1 -timeout 12m -run TestRealHomebrew ./internal/cli
+        env:
+          KINGO_TEST_REAL_HOMEBREW: "1"
 
   build:
     runs-on: ubuntu-latest

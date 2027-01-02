@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"github.com/charmbracelet/huh"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/fetch"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/logx"
 	"github.com/skkgsb/kingo-pod/v2/internal/machine"
@@ -97,6 +99,7 @@ type laptop struct {
 	office    []string                                                               // what LibreOffice for the agents lacks
 	programs  []string                                                               // programs of the system there are, such as ffmpeg (App.Program)
 	brew      string                                                                 // Homebrew's program; "": none
+	intel     bool                                                                   // a Mac with an Intel chip, which Homebrew takes no more (App.Homebrew)
 	runs      func(command []string) error                                           // what a program in the terminal does; nil: nothing
 	podman    apps.Runner                                                            // nil: no Podman on this laptop
 	enclave   keys.Enclave                                                           // Touch ID's stand-in (part 7d); nil: the real one
@@ -370,6 +373,7 @@ func (l *laptop) newApp(stdin string, out, errb *bytes.Buffer, log *slog.Logger)
 		},
 		Brew:       func() string { return l.brew },
 		HasApt:     func() bool { return true },
+		Homebrew:   l.homebrew,
 		Podman:     l.podman,
 		FindPodman: func() (string, error) { return "", apps.ErrNoPodman },
 		Enclave:    l.enclave,
@@ -653,6 +657,18 @@ func TestKeysOfAnyKind(t *testing.T) {
 	if r = l.run("", "keys", "get", "naver"); r.out != "naver-0123456789abcdef" {
 		t.Errorf("get: %q", r.out)
 	}
+}
+
+// homebrew is the download of Homebrew's package: a small file.
+func (l *laptop) homebrew() (fetch.Item, error) {
+	if l.intel {
+		return fetch.Item{}, errors.New("no Homebrew for darwin-amd64")
+	}
+	f := filepath.Join(l.places.Home, "..", "Homebrew.pkg")
+	if err := os.WriteFile(f, []byte("Homebrew's package"), 0o644); err != nil {
+		return fetch.Item{}, err
+	}
+	return fetch.Item{Name: "homebrew", Version: "7.0.0", URL: "file://" + filepath.Clean(f), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("Homebrew's package")))}, nil
 }
 
 // client reaches the fake OpenRouter, and a course's server with https

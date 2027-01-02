@@ -651,10 +651,14 @@ name of a package for Ubuntu may have small letters, digits and `-`:
 kingo-pod refuses names with a dot or a `+`, such as `docker.io`, because
 `apt-get` may take them for a pattern.
 
-**Know two limits.** A Mac without Homebrew cannot install the programs:
-kingo-pod then names the line and links to [brew.sh](https://brew.sh). And a
-student without the rights of an administrator cannot install any of them,
-so say in your course what to do then.
+**A Mac without Homebrew gets it from kingo-pod,** with the same yes: a
+download of 170 MB from Homebrew's makers, whose installer asks for the Mac's
+password once.
+
+**Know who cannot install the programs:** a student without the rights of an
+administrator, and on a Mac without Homebrew one with an Intel chip or a macOS
+older than 15, for which Homebrew has no installer any more. Say in your
+course what these students can do instead.
 
 **You need no line for** uv, pnpm, Node.js, `psql` and LibreOffice's
 `soffice`, which kingo-pod brings itself, nor for Python packages, which go

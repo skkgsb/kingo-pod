@@ -223,8 +223,8 @@ func (a *App) courseAgents(p *project.Project) course.Agents {
 
 // offerLibreOffice asks to install what the agents lack beside
 // LibreOffice on this laptop (libreoffice.Missing): under Linux with sudo apt-get, as for the browser
-// (aptGet). On a Mac, when it may not ask (ask), and after a no, it names
-// the line in w.
+// (aptGet), and on a Mac with Homebrew (brewInstall). When it may not ask
+// (ask), and after a no, it names the line in w.
 func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
 	need := func() []string { return a.LibreOfficeNeeds(ctx, a.GOOS) }
 	pkgs := need()
@@ -235,6 +235,15 @@ func (a *App) offerLibreOffice(ctx context.Context, w io.Writer, ask bool) {
 		pkgs, func() []string { pkgs = need(); return pkgs }) {
 		fmt.Fprintln(w, "✓ kingo-pod installed the packages. The agents can turn documents and slides into PDF and pictures, and recalculate workbooks, now.")
 		return
+	}
+	if ask && a.GOOS == "darwin" && a.canInstallPrograms() {
+		if yes, err := a.confirmAsked("LibreOffice for the agents needs "+andList(pkgs)+" beside it, which makes pictures of the pages. Install it now?", a.brewHow(pkgs)); err == nil && yes {
+			a.brewInstall(pkgs)
+			if pkgs = need(); len(pkgs) == 0 {
+				fmt.Fprintln(w, "✓ kingo-pod installed it. The agents can make pictures of documents and slides now.")
+				return
+			}
+		}
 	}
 	fmt.Fprintln(w, "! "+libreoffice.Lacks(a.GOOS, pkgs))
 }
