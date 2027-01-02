@@ -879,13 +879,11 @@ func (a *App) serveOff(ctx context.Context) error {
 // what ran for them ends. With a list that cannot be read, too: nobody on it
 // searches then.
 func (a *App) serveEnd(ctx context.Context) error {
-	s, broken := serve.Load(a.Places.ServeFile())
-	if broken == nil && s.On {
-		if _, err := a.changeServing(func(s *serve.List) error { s.On = false; return nil }); err != nil {
-			return err
-		}
+	s, err := serve.Load(a.Places.ServeFile())
+	if err == nil && s.On {
+		_, err = a.changeServing(func(s *serve.List) error { s.On = false; return nil })
 	}
-	return cmp.Or(broken, a.endIdleServing(ctx))
+	return cmp.Or(err, a.endIdleServing(ctx)) // which ends nothing while the list says on
 }
 
 // endIdleServing ends what ran for the people of a list that is off: the

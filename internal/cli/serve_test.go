@@ -1110,7 +1110,9 @@ func TestServeKeeps(t *testing.T) {
 	}
 	ended = s.keep(often)
 	until(t, "a list with nobody", func() bool { return s.opens(kim) == nil })
-	if err := os.WriteFile(s.places.ServeFile(), []byte(list), 0o600); err != nil {
+	// in one step, as kp writes it: of half a list the service would think
+	// that nobody is on it, and end
+	if err := fsx.WriteFile(s.places.ServeFile(), []byte(list), 0o600, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "the search with the list that is back", func() bool { return s.opens(kim) != nil })
