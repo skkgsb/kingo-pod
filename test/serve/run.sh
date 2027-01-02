@@ -191,22 +191,34 @@ $kp search serve remove rules kim
 for _ in $(seq 60); do [ "$(ask "$kim" "Where is the key of the bicycle cellar?")" = 200 ] && ! grep -q KINGO-BICYCLE-CELLAR /tmp/answer && break; sleep 1; done
 ! grep -q KINGO-BICYCLE-CELLAR /tmp/answer || fail "kim still finds the folder that was taken away"
 
-step "only computers of a network"
+step "only computers of a network, and the web server goes on"
+before=$(podman inspect -f '{{.Id}} {{.State.StartedAt}}' $web)
 echo | address --from 192.0.2.0/24
 [ "$(ask "$kim" x)" = 403 ] || fail "a computer of another network gets in"
-echo | address --from all
+# nor does one that gives itself the address of this computer, or asks for no more than the health
+for more in "-H Kingo-Pod-Client:127.0.0.1" "-H Kingo-Pod-Client:192.0.2.7" ""; do
+	[ "$(curl -s -o /dev/null -w '%{http_code}' $more "https://$at/health")" = 403 ] || fail "a computer of another network gets in with: $more"
+done
+$kp search serve on --from all
 [ "$(ask "$kim" x)" = 200 ] || fail "not every computer gets in"
+[ "$(podman inspect -f '{{.Id}} {{.State.StartedAt}}' $web)" = "$before" ] || fail "other networks took another web server"
 
-step "another program takes the port of the search: the address does not pass on to it"
+step "another program takes the port of the search: the web server passes nothing on to it"
 systemctl --user stop $service # which would start the search again in between
 podman kill $name >/dev/null
 for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . || break; sleep 0.1; done
-python3 -m http.server 3301 --bind 127.0.0.1 --directory /tmp/colleague >/dev/null 2>&1 &
+mkdir /tmp/other
+echo ok >/tmp/other/health # it is well too, and is not the search
+python3 -u -m http.server 3301 --bind 127.0.0.1 --directory /tmp/other >/tmp/other.log 2>&1 &
 other=$!
 for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . && break; sleep 0.1; done
 if $kp search serve on >/tmp/address 2>&1; then fail "the search starts at a port that another program holds"; fi
 grep -q "port 3301, which the document search needs, is taken by another program" /tmp/address || fail "kp does not say that port 3301 is taken: $(cat /tmp/address)"
-[ "$(ask "$kim" x)" = 000 ] || fail "the address passes on to another program"
+for _ in $(seq 20); do grep -q "GET /health" /tmp/other.log && break; sleep 0.5; done
+[ "$(ask "$kim" x)" = 503 ] || fail "with another program behind it, the web server does not answer 503"
+grep -q "GET /health" /tmp/other.log && ! grep -q "/mcp" /tmp/other.log || fail "the web server passes on to another program: $(cat /tmp/other.log)"
+podman logs $web 2>&1 | grep -q health_checker && fail "the web server logs each look at the search" || true
+podman logs $web 2>&1 | grep -q "$kim" && fail "the web server logs a search key" || true
 kill $other
 $kp search serve on || fail "no start with the port free again"
 finds "$kim" "When is the colloquium on tidal mills?" KINGO-TIDAL-MILLS 60 || fail "no answer with the port free again"

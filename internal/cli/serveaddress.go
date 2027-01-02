@@ -51,7 +51,7 @@ func (a *App) serveOnCmd() *cobra.Command {
 			"more. --from all lets in every computer again.\n\n" +
 			"The guide: https://skkgsb.github.io/kingo-pod/team-search-guide/",
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(c *cobra.Command, args []string) error { return a.serveOn(c.Context(), firstArg(args), from) },
+		RunE: func(c *cobra.Command, args []string) error { return a.serveOn(c.Context(), firstArg(args), from, nil) },
 	}
 	cmd.Flags().StringArrayVar(&from, "from", nil, "let in only this `network`, such as 192.0.2.0/24")
 	return cmd
@@ -60,7 +60,9 @@ func (a *App) serveOnCmd() *cobra.Command {
 // serveOn is kp search serve on: want is the address, "" for the one of
 // before, for which kp asks when there is none. An address that the student
 // names kp sets up anew, also the one of before: so a new API token gets in.
-func (a *App) serveOn(ctx context.Context, want string, from []string) error {
+// seen is the list as the student saw it in the menu; nil: as it is now. When
+// another one counts by the time the student has answered, nothing changes.
+func (a *App) serveOn(ctx context.Context, want string, from []string, seen *serve.List) error {
 	m, err := a.canServe()
 	if err != nil {
 		return err
@@ -69,22 +71,21 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 	if err != nil {
 		return err
 	}
-	s, err := serve.Load(a.Places.ServeFile())
-	if err != nil {
-		return err
+	if seen == nil {
+		if seen, err = serve.Load(a.Places.ServeFile()); err != nil {
+			return err
+		}
 	}
-	seen := s.Address
 	var given givenAddress
-	if want != "" || seen == nil && a.interactive() {
+	if want != "" || seen.Address == nil && a.interactive() {
 		if given, err = a.askAddress(ctx, m, want); err != nil {
 			return err
 		}
 	}
 	given.from = networks
-	was := s.On
-	if s, err = a.changeServing(func(s *serve.List) error {
-		if !reflect.DeepEqual(s.Address, seen) {
-			return errMeanwhile // without --from, the networks of seen were to stay
+	s, err := a.changeServing(func(s *serve.List) error {
+		if s.On != seen.On || !reflect.DeepEqual(s.Address, seen.Address) {
+			return errMeanwhile // also as the networks of seen were to stay, without --from
 		}
 		none := given.name == "" && s.Address == nil
 		switch {
@@ -100,12 +101,13 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 			return nil
 		}
 		return a.keepAddress(s, given)
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	up, err := a.serveStart(ctx, m, s.Address, given.name != "")
 	if err != nil {
-		return fmt.Errorf("others may search here now, but the search does not run yet: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
+		return fmt.Errorf("others may search here now, but the search did not start: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
 	}
 	where := answersAt(s.Address)
 	switch {
@@ -116,7 +118,7 @@ func (a *App) serveOn(ctx context.Context, want string, from []string) error {
 		if len(s.People) > 0 {
 			fmt.Fprintln(a.Out, "  The message for each person on your list, with this address: kp search serve, then People and their search keys")
 		}
-	case was || len(s.People) == 0:
+	case seen.On || len(s.People) == 0:
 		fmt.Fprintf(a.Out, "✓ Others can search here, %s, also after a restart.\n", where)
 		a.sayAddressUp(ctx, s.Address, up, false)
 	default:
@@ -399,18 +401,6 @@ func (a *App) addressLook(ctx context.Context, m *apps.Manager) error {
 		return err
 	}
 	return fmt.Errorf("the web server of the address ended: %s", trouble)
-}
-
-// addressShut ends what must not go on at the address, before the search
-// starts: whom the list lets in counts at once, also when the search takes
-// long to start, or does not. That is a web server with other networks than
-// those of now, or without the search behind it (AddressShut); and with no
-// address on the list, what is left of one (addressEnd).
-func (a *App) addressShut(ctx context.Context, m *apps.Manager, address bool) error {
-	if !address {
-		return a.addressEnd(ctx)
-	}
-	return m.AddressShut(ctx, a.addressFiles)
 }
 
 // addressEnd stops the container of the address: with the serving, and at

@@ -99,26 +99,39 @@ func TestAddressWrite(t *testing.T) {
 	tls {
 		dns cloudflare {file./etc/caddy/cloudflare-key}
 	}
-	reverse_proxy 127.0.0.1:3301
+	reverse_proxy 127.0.0.1:3301 {
+		header_up Kingo-Pod-Client {remote_host}
+		health_uri /health
+		health_body kingo-pod-document-search
+		health_interval 2s
+		health_timeout 30s
+		lb_try_duration 3s
+	}
 	header -Server
 }
 `; !strings.HasSuffix(text, "\n\n"+want) || !strings.Contains(text, "\tadmin off\n") || strings.Contains(text, oneKey) {
 		t.Errorf("Caddy's file:\n%s", text)
+	}
+	// what that file says to the search, and of it, is what the search takes
+	// and says
+	server, err := os.ReadFile("../../images/document-search-docling-qwen/search/server.py")
+	if err != nil || !strings.Contains(string(server), `"kingo-pod-client"`) || !strings.Contains(string(server), `"kingo-pod-document-search"`) {
+		t.Errorf("the search knows another header, or has another name: %v", err)
 	}
 	was, _ := os.Stat(filepath.Join(dir, caddyFile))
 	_, again := write(at)
 	if now, _ := os.Stat(filepath.Join(dir, caddyFile)); again != sum || !os.SameFile(was, now) {
 		t.Error("the same address again is another one")
 	}
-	// another key, other networks: another sum, so a new container
+	// another key: another sum, so a new container. Not for other networks,
+	// which the search reads from its own list
 	if err := KeepKey(dir, oneKey+"C"); err != nil {
 		t.Fatal(err)
 	}
 	_, key := write(at)
 	at.From = []string{"192.0.2.0/24", "2001:db8::/32"}
-	text, from := write(at)
-	if key == sum || from == key || !strings.Contains(text, "\t@outside not remote_ip 127.0.0.0/8 ::1 192.0.2.0/24 2001:db8::/32\n\trespond @outside 403\n\treverse_proxy ") {
-		t.Errorf("for two networks:\n%s", text)
+	if _, from := write(at); key == sum || from != key {
+		t.Errorf("the sums: %s, with another key %s, with networks %s", sum, key, from)
 	}
 	if text, _ := write(Address{Name: at.Name, Issuer: "internal"}); !strings.Contains(text, "\ttls internal\n") {
 		t.Errorf("for the test:\n%s", text)

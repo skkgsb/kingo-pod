@@ -85,6 +85,25 @@ func (l *List) Now() []Person {
 // the list, or at its address, for those who come on it.
 func (l *List) Serves() bool { return l.On && (len(l.People) > 0 || l.Address != nil) }
 
+// Networks are those whose computers get in at the address
+// (search.WriteAccess): nil, without --from, for every computer. It is empty,
+// for none, when the list has no address or is off, also while the web
+// server is still about to end; and with something that is no network, in a
+// list that was changed by hand: Address.Write names that.
+func (l *List) Networks() []string {
+	if !l.On || l.Address == nil {
+		return []string{}
+	}
+	from, err := CheckNetworks(l.Address.From)
+	switch {
+	case err != nil:
+		return []string{}
+	case len(from) == 0:
+		return nil
+	}
+	return from
+}
+
 // Find is the person called name, as typed, or nil.
 func (l *List) Find(name string) *Person {
 	name = norm.NFC.String(name)

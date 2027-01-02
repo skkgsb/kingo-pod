@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,8 @@ import (
 	"github.com/charmbracelet/huh"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/apps"
+	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 	"github.com/skkgsb/kingo-pod/v2/internal/serve"
 )
 
@@ -30,10 +33,10 @@ import (
 const cloudflareKey = "abcdefghijklmnopqrstuvwxyz0123456789_-AB"
 
 // addressLaptop is servingLaptop, where kim searches ~/papers, on that
-// computer only. The web server of the address answers there while its
-// container runs, with a certificate for 80 days. Cloudflare takes
-// cloudflareKey, also with one more letter (what it refuses: TestCheckKey of
-// package serve).
+// computer only. The web server of the address answers at the name that it
+// read at its start, while the search runs behind it, with a certificate for
+// 80 days. Cloudflare takes cloudflareKey, also with one more letter (what it
+// refuses: TestCheckKey of package serve).
 func addressLaptop(t *testing.T) (s searchLaptop, f *fakePodman) {
 	s, f = noAddress(t)
 	if r := s.serve("add", "~/papers", "kim"); r.code != 0 {
@@ -58,12 +61,25 @@ func noAddress(t *testing.T) (s searchLaptop, f *fakePodman) {
 	}))
 	t.Cleanup(cloudflare.Close)
 	s.env["KINGO_PROVIDER_URL"] = cloudflare.URL
-	s.address = func(name string) (serve.Certificate, error) {
-		if !strings.HasSuffix(name, ".example.org") {
-			t.Errorf("asked %s", name)
+	named := ""
+	reads := func(starts bool) {
+		if starts {
+			named = serve.NameIn(s.places.ServeAddress())
 		}
-		if !f.runs(apps.AddressContainer) {
+	}
+	made, started := f.onRun, f.onStart
+	f.onRun = func(args []string) { reads(slices.Contains(args, apps.AddressContainer)); made(args) }
+	f.onStart = func(name string) { reads(name == apps.AddressContainer); started(name) }
+	s.address = func(name string) (serve.Certificate, error) {
+		switch {
+		case !strings.HasSuffix(name, ".example.org"):
+			t.Errorf("asked %s", name)
+		case !f.runs(apps.AddressContainer):
 			return serve.Certificate{}, errors.New("connection refused")
+		case name != named:
+			return serve.Certificate{}, errors.New("remote error: tls: internal error")
+		case !f.runs(apps.SearchContainer):
+			return serve.Certificate{}, errors.New("the search does not answer there (HTTP 503)")
 		}
 		return serve.Certificate{Until: time.Date(2027, 5, 21, 0, 0, 0, 0, time.Local), Late: time.Date(2027, 5, 6, 0, 0, 0, 0, time.Local)}, nil
 	}
@@ -90,6 +106,21 @@ func searches(f *fakePodman) int { return f.called("run", "-d", "--name", apps.S
 
 // servers counts the containers made for the address.
 func servers(f *fakePodman) int { return f.called("run", "-d", "--name", apps.AddressContainer) }
+
+// letsIn are the networks that the search lets in at the address, as its
+// own list says now: "all" or "none" for that.
+func (s searchLaptop) letsIn() string {
+	s.t.Helper()
+	data, err := os.ReadFile(filepath.Join(s.places.SearchAccess(), "access.json"))
+	var list struct{ From *[]string }
+	if err != nil || json.Unmarshal(data, &list) != nil {
+		s.t.Errorf("the search's list: %v\n%s", err, data)
+	}
+	if list.From == nil {
+		return "all"
+	}
+	return cmp.Or(strings.Join(*list.From, " "), "none")
+}
 
 // The address: the search at a name for other computers, as long as others
 // can search here.
@@ -151,8 +182,8 @@ func TestServeAddress(t *testing.T) {
 		t.Errorf("status: %q", r.out)
 	}
 
-	// again, with Enter for the key: the same container. Other networks or
-	// another key: another one
+	// again, with Enter for the key, and with other networks: the same
+	// container. With another key: another one
 	set := func(key string, args ...string) result {
 		t.Helper()
 		r := s.on(key, append([]string{"search.example.org"}, args...)...)
@@ -161,23 +192,23 @@ func TestServeAddress(t *testing.T) {
 		}
 		return r
 	}
-	if set(""); servers(f) != 1 || read(t, filepath.Join(dir, "cloudflare-key")) != cloudflareKey {
-		t.Errorf("again: made %d times", servers(f))
+	if set(""); servers(f) != 1 || s.letsIn() != "all" || read(t, filepath.Join(dir, "cloudflare-key")) != cloudflareKey {
+		t.Errorf("again: made %d times, lets in %s", servers(f), s.letsIn())
 	}
-	if r := set("", "--from", "192.0.2.0/24", "--from", "198.51.100.7"); servers(f) != 2 || !strings.Contains(r.out, "It lets in only computers of 192.0.2.0/24 and 198.51.100.7/32, with a search key.") {
-		t.Errorf("two networks: made %d times, %q", servers(f), r.out)
+	if r := set("", "--from", "192.0.2.0/24", "--from", "198.51.100.7"); servers(f) != 1 || s.letsIn() != "192.0.2.0/24 198.51.100.7/32" || !strings.Contains(r.out, "It lets in only computers of 192.0.2.0/24 and 198.51.100.7/32, with a search key.") {
+		t.Errorf("two networks: made %d times, lets in %s, %q", servers(f), s.letsIn(), r.out)
 	}
-	if r := set(""); servers(f) != 2 || !strings.Contains(r.out, "only computers of 192.0.2.0/24") {
-		t.Errorf("without --from, the networks stay: made %d times, %q", servers(f), r.out)
+	if r := set(""); servers(f) != 1 || s.letsIn() != "192.0.2.0/24 198.51.100.7/32" || !strings.Contains(r.out, "only computers of 192.0.2.0/24") {
+		t.Errorf("without --from, the networks stay: made %d times, lets in %s, %q", servers(f), s.letsIn(), r.out)
 	}
 	if r := s.serve(); !strings.HasPrefix(r.out, "Others search here, at search.example.org, from 192.0.2.0/24 and 198.51.100.7/32 only:\n") {
 		t.Errorf("the list with networks: %q", r.out)
 	}
 	// the networks alone: kp asks nothing more
-	if r := s.serve("on", "--from", "all"); r.code != 0 || servers(f) != 3 || r.out != "✓ Others can search here, at search.example.org, also after a restart.\n" || strings.Contains(s.serve().out, "from") {
-		t.Errorf("all again: made %d times, %d %q %q", servers(f), r.code, r.out, r.err)
+	if r := s.serve("on", "--from", "all"); r.code != 0 || servers(f) != 1 || s.letsIn() != "all" || r.out != "✓ Others can search here, at search.example.org, also after a restart.\n" || strings.Contains(s.serve().out, "from") {
+		t.Errorf("all again: made %d times, lets in %s, %d %q %q", servers(f), s.letsIn(), r.code, r.out, r.err)
 	}
-	if set(cloudflareKey + "C"); servers(f) != 4 {
+	if set(cloudflareKey + "C"); servers(f) != 2 {
 		t.Errorf("another key: made %d times", servers(f))
 	}
 
@@ -199,7 +230,7 @@ func TestServeAddress(t *testing.T) {
 		if _, _, err := a.addressFiles(); (err != nil) != (off[0] == "search") {
 			t.Errorf("the files after %v: %v", off, err)
 		}
-		if r := s.serve("on"); r.code != 0 || !f.runs(apps.AddressContainer) || servers(f) != 5+i || strings.Contains(r.err, "!") {
+		if r := s.serve("on"); r.code != 0 || !f.runs(apps.AddressContainer) || servers(f) != 3+i || strings.Contains(r.err, "!") {
 			t.Errorf("on after %v: %d %q, made %d times", off, r.code, r.err, servers(f))
 		}
 	}
@@ -278,24 +309,25 @@ func halfRemoved(t *testing.T) (searchLaptop, *fakePodman) {
 // A kp search serve remove <address> goes only halfway: nothing may go on
 // answering there, nor the API token stay.
 func TestServeAddressGoesHalfway(t *testing.T) {
-	for next, do := range map[string]func(s searchLaptop){
-		"the same line again": func(s searchLaptop) {
+	for next, do := range map[string]func(searchLaptop, *fakePodman){
+		"the same line again": func(s searchLaptop, _ *fakePodman) {
 			if r := s.serve("remove", "search.example.org"); r.code != 0 || !strings.HasPrefix(r.out, "✓ This computer does not answer at search.example.org any more.") {
 				s.t.Errorf("remove: %d %q %q", r.code, r.out, r.err)
 			}
 		},
-		"the list": func(s searchLaptop) {
+		"the list": func(s searchLaptop, _ *fakePodman) {
 			if r := s.serve(); r.code != 0 || !strings.HasPrefix(r.out, "Others search here, on this computer only:\n") {
 				s.t.Errorf("the list: %d %q %q", r.code, r.out, r.err)
 			}
 		},
-		"off": func(s searchLaptop) { s.serve("off") },
-		"on": func(s searchLaptop) {
+		"off": func(s searchLaptop, _ *fakePodman) { s.serve("off") },
+		"on": func(s searchLaptop, _ *fakePodman) {
 			if r := s.serve("on"); r.code != 0 || r.out != "✓ Others can search here, on this computer only, also after a restart.\n" || r.err != "" {
 				s.t.Errorf("on: %d %q %q", r.code, r.out, r.err)
 			}
 		},
-		"the service": func(s searchLaptop) {
+		"the service, which cannot start the search anew": func(s searchLaptop, f *fakePodman) {
+			f.updated(apps.SearchContainer)
 			ended := s.keep(often)
 			until(s.t, "the end of the address", func() bool { return !exists(s.places.ServeAddress()) })
 			systemctlStop(s.t)
@@ -304,7 +336,7 @@ func TestServeAddressGoesHalfway(t *testing.T) {
 	} {
 		t.Run(next, func(t *testing.T) {
 			s, f := halfRemoved(t)
-			if do(s); f.runs(apps.AddressContainer) || f.called("volume", "rm", apps.AddressContainer) != 1 || exists(s.places.ServeAddress()) {
+			if do(s, f); f.runs(apps.AddressContainer) || f.called("volume", "rm", apps.AddressContainer) != 1 || exists(s.places.ServeAddress()) {
 				t.Errorf("the web server runs: %v, and its files are there: %v", f.runs(apps.AddressContainer), exists(s.places.ServeAddress()))
 			}
 			if next != "off" && !f.runs(apps.SearchContainer) {
@@ -367,35 +399,30 @@ func TestServeAddressTokenGoes(t *testing.T) {
 	}
 }
 
-// With the API token gone, by hand, the web server cannot start anew with
-// other networks: then the list keeps those that it lets in, and the line
-// that kp prints does what the first one should have done. And a network
-// that is none, written into the list by hand, goes for a right one.
+// With the API token gone, by hand, the web server could not start any more:
+// then nothing changes, and the line that kp prints does what the first one
+// should have done. And a network that is none, written into the list by
+// hand, lets nobody in until a right one comes.
 func TestServeAddressNetworks(t *testing.T) {
 	s, f := addressLaptop(t)
 	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
 		t.Fatalf("on: %d %q", r.code, r.err)
 	}
-	file, caddy := s.places.ServeFile(), filepath.Join(s.places.ServeAddress(), "Caddyfile")
-	only := func() string { // the networks that it lets in, as Caddy reads them
-		_, after, _ := strings.Cut(read(t, caddy), "remote_ip 127.0.0.0/8 ::1")
-		networks, _, _ := strings.Cut(after, "\n")
-		return networks
-	}
+	file := s.places.ServeFile()
 	for i, c := range []struct{ line, again, only string }{
-		{"on --from 192.0.2.0/24", "on search.example.org --from 192.0.2.0/24", " 192.0.2.0/24"},
-		{"on", "on search.example.org", " 192.0.2.0/24"},
-		{"on --from all", "on search.example.org --from all", ""},
+		{"on --from 192.0.2.0/24", "on search.example.org --from 192.0.2.0/24", "192.0.2.0/24"},
+		{"on", "on search.example.org", "192.0.2.0/24"},
+		{"on --from all", "on search.example.org --from all", "all"},
 	} {
-		before := read(t, file) + read(t, caddy)
+		before := read(t, file) + s.letsIn()
 		os.Remove(filepath.Join(s.places.ServeAddress(), "cloudflare-key"))
-		if r := s.serve(strings.Fields(c.line)...); r.code == 0 || r.err != "kp: the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve "+c.again+"\n" || read(t, file)+read(t, caddy) != before {
+		if r := s.serve(strings.Fields(c.line)...); r.code == 0 || r.err != "kp: the API token of Cloudflare for search.example.org is gone. To enter it again: kp search serve "+c.again+"\n" || read(t, file)+s.letsIn() != before {
 			t.Errorf("%s without the token: %d %q %q, the list:\n%s", c.line, r.code, r.out, r.err, read(t, file))
 		}
 		made := servers(f)
-		token := cloudflareKey + strings.Repeat("D", i) // another one, so that its web server starts anew
-		if r := s.run(token+"\n", append([]string{"search", "serve"}, strings.Fields(c.again)...)...); r.code != 0 || servers(f) != made+1 || only() != c.only {
-			t.Errorf("%s: %d %q %q, lets in%s, made %d times", c.again, r.code, r.out, r.err, only(), servers(f)-made)
+		token := cloudflareKey + strings.Repeat("D", i+1) // another one, so that its web server starts anew
+		if r := s.run(token+"\n", append([]string{"search", "serve"}, strings.Fields(c.again)...)...); r.code != 0 || servers(f) != made+1 || s.letsIn() != c.only {
+			t.Errorf("%s: %d %q %q, lets in %s, made %d times", c.again, r.code, r.out, r.err, s.letsIn(), servers(f)-made)
 		}
 	}
 	s.serve("on", "--from", "192.0.2.0/24")
@@ -403,9 +430,16 @@ func TestServeAddressNetworks(t *testing.T) {
 		t.Fatal(err)
 	}
 	made := servers(f)
-	if r := s.serve("on", "--from", "198.51.100.7"); r.code != 0 || servers(f) != made+1 || only() != " 198.51.100.7/32" ||
+	if r := s.serve("on"); r.code == 0 || !strings.Contains(r.err, `"office" is no network`) {
+		t.Errorf("with a network that is none: %d %q %q", r.code, r.out, r.err)
+	}
+	a, _ := s.app()
+	if _, err := a.writeSearchList(false); err != nil || s.letsIn() != "none" { // as at each look of the service
+		t.Errorf("with a network that is none: %v, lets in %s", err, s.letsIn())
+	}
+	if r := s.serve("on", "--from", "198.51.100.7"); r.code != 0 || servers(f) != made || s.letsIn() != "198.51.100.7/32" ||
 		r.out != "✓ Others can search here, at search.example.org, from 198.51.100.7/32 only, also after a restart.\n" {
-		t.Errorf("for a network that is none: %d %q %q, lets in%s, made %d times", r.code, r.out, r.err, only(), servers(f)-made)
+		t.Errorf("for a network that is none: %d %q %q, lets in %s, made %d times", r.code, r.out, r.err, s.letsIn(), servers(f)-made)
 	}
 }
 
@@ -447,101 +481,75 @@ func imageOf(run []string) string {
 	return run[slices.IndexFunc(run, func(a string) bool { return strings.Contains(a, "@sha256:") })]
 }
 
-// Other networks count at once, also when the search or the web server
-// itself cannot start, as when their next images do not come after a kp
-// update: the web server of before, which lets in the others too, ends. With
-// the networks of the list it runs on.
+// Other networks count at once, whatever holds the containers up: another
+// kp, which downloads, or a next image that does not come after a kp update.
+// For them, neither the search nor its web server ends.
 func TestServeAddressNetworksFirst(t *testing.T) {
 	s, f := addressLaptop(t)
 	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
 		t.Fatalf("on: %d %q", r.code, r.err)
 	}
 	both := func() bool { return f.runs(apps.SearchContainer) && f.runs(apps.AddressContainer) }
+	lets := func(from string) func() bool { return func() bool { return s.letsIn() == from } }
+
+	release, err := fsx.Lock(s.places.AppsLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { release() }() // the next test waits for it too
+	done := make(chan result, 1)
+	go func() { done <- s.serve("on", "--from", "192.0.2.0/24") }()
+	until(t, "the network, while another kp is at the apps", lets("192.0.2.0/24"))
+	release()
+	if r := <-done; r.code != 0 || servers(f) != 1 || searches(f) != 1 || !both() {
+		t.Errorf("behind another kp: %d %q %q, made %d and %d", r.code, r.out, r.err, servers(f), searches(f))
+	}
 
 	f.updated(apps.SearchContainer)
-	if r := s.serve("on"); r.code == 0 || !strings.Contains(r.err, "others may search here now, but the search does not run yet: ") || !both() {
-		t.Errorf("the search's next image does not come: %d %q %q", r.code, r.out, r.err)
+	if r := s.serve("on", "--from", "198.51.100.7"); r.code == 0 || !strings.Contains(r.err, "others may search here now, but the search did not start: ") || s.letsIn() != "198.51.100.7/32" || !both() {
+		t.Errorf("the search's next image does not come: %d %q %q, lets in %s", r.code, r.out, r.err, s.letsIn())
 	}
-	if r := s.serve("on", "--from", "192.0.2.0/24"); r.code == 0 || !f.runs(apps.SearchContainer) || f.runs(apps.AddressContainer) {
-		t.Errorf("with other networks: %d %q %q, and the web server runs: %v", r.code, r.out, r.err, f.runs(apps.AddressContainer))
-	}
-	// the service does the same, and starts it once the image is there
+	// the service does the same
 	ended := s.keep(often)
-	f.comes()
-	until(t, "the web server", both)
-	f.updated(apps.SearchContainer)
-	s.change(func(l *serve.List) { l.Address.From = []string{"198.51.100.7/32"} })
-	until(t, "the end of the web server with the networks of before", func() bool { return !f.runs(apps.AddressContainer) })
-	s.change(func(l *serve.List) { l.Address = nil })
-	until(t, "the end of the address", func() bool { return !exists(s.places.ServeAddress()) })
+	s.change(func(l *serve.List) { l.Address.From = []string{"203.0.113.0/24"} })
+	until(t, "the network, at a look of the service", lets("203.0.113.0/24"))
 	s.change(func(l *serve.List) { l.On = false })
-	ended()
-
+	if ended(); s.letsIn() != "none" || f.runs(apps.AddressContainer) {
+		t.Errorf("off: lets in %s, and the web server runs: %v", s.letsIn(), f.runs(apps.AddressContainer))
+	}
 	f.comes()
-	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
-		t.Fatalf("on: %d %q", r.code, r.err)
+	if r := s.serve("on"); r.code != 0 || !both() || s.letsIn() != "203.0.113.0/24" {
+		t.Fatalf("on: %d %q, lets in %s", r.code, r.err, s.letsIn())
 	}
-	f.updated(apps.AddressContainer)
-	if r := s.serve("on"); !strings.Contains(r.err, "! The search answers at search.example.org, but its web server could not start anew: podman pull -q failed: no network. kingo-pod goes on trying, and kp search serve says how it is.\n") || !both() {
-		t.Errorf("the web server's next image does not come: %d %q %q", r.code, r.out, r.err)
-	}
-	if r := s.serve("on", "--from", "192.0.2.0/24"); !strings.Contains(r.err, "! The search does not answer at search.example.org yet: ") || f.runs(apps.AddressContainer) {
-		t.Errorf("with other networks: %d %q %q, and the web server runs: %v", r.code, r.out, r.err, f.runs(apps.AddressContainer))
-	}
-}
 
-// The search ended, and another program took its port: the web server does
-// not pass on to that one, also when kp could not start it again, as
-// without the API token.
-func TestServeAddressBeforeAnotherProgram(t *testing.T) {
-	for _, token := range []bool{true, false} {
-		s, f := addressLaptop(t)
-		if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 {
-			t.Fatalf("on: %d %q", r.code, r.err)
-		}
-		if !token {
-			os.Remove(filepath.Join(s.places.ServeAddress(), "cloudflare-key"))
-		}
-		f.Run(t.Context(), nil, nil, nil, "stop", "-t", "10", apps.SearchContainer) // as a crash
-		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(apps.SearchPort))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer l.Close()
-		ended := s.keep(often)
-		until(t, "the end of the web server", func() bool { return !f.runs(apps.AddressContainer) })
-		l.Close()
-		until(t, "the search again, and its web server with the token", func() bool {
-			return f.runs(apps.SearchContainer) && f.runs(apps.AddressContainer) == token
-		})
-		s.change(func(l *serve.List) { l.On = false })
-		ended()
+	f.updated(apps.AddressContainer)
+	if r := s.serve("on", "--from", "all"); !strings.Contains(r.err, "! The search answers at search.example.org, but its web server could not start anew: podman pull -q failed: no network. kingo-pod goes on trying, and kp search serve says how it is.\n") || s.letsIn() != "all" || !both() {
+		t.Errorf("the web server's next image does not come: %d %q %q, lets in %s", r.code, r.out, r.err, s.letsIn())
+	}
+
+	// the address goes, and its web server cannot end yet: nobody gets in
+	if release, err = fsx.Lock(s.places.AppsLock()); err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- s.serve("remove", "search.example.org") }()
+	until(t, "the end of the address", lets("none"))
+	if !f.runs(apps.AddressContainer) {
+		t.Error("the web server ended, though another kp is at the apps")
+	}
+	release()
+	if r := <-done; r.code != 0 || f.runs(apps.AddressContainer) || !f.runs(apps.SearchContainer) {
+		t.Errorf("remove the address: %d %q %q", r.code, r.out, r.err)
 	}
 }
 
 // Whatever a student types, whatever fails or ends, and whenever the service
-// looks: the list says what the lines asked for, and the web server lets in
-// the networks on it, with kp's own search behind it. Here for steps that
+// looks: the list says what the lines asked for, the search lets in whom the
+// list says, and the address answers while it should. Here for steps that
 // the dice choose.
 func TestServeAddressHolds(t *testing.T) {
 	s, f := addressLaptop(t)
 	dice := rand.New(rand.NewPCG(2027, 18))
 	dir, key := s.places.ServeAddress(), filepath.Join(s.places.ServeAddress(), "cloudflare-key")
-	lets := "" // what the web server read at its start
-	reads := func() { data, _ := os.ReadFile(filepath.Join(dir, "Caddyfile")); lets = string(data) }
-	made, started := f.onRun, f.onStart
-	f.onRun = func(args []string) {
-		if slices.Contains(args, apps.AddressContainer) {
-			reads()
-		}
-		made(args)
-	}
-	f.onStart = func(name string) {
-		if name == apps.AddressContainer {
-			reads()
-		}
-		started(name)
-	}
 	if r := s.on(cloudflareKey, "search.example.org"); r.code != 0 { // both images were here once
 		t.Fatalf("on: %d %q", r.code, r.err)
 	}
@@ -621,9 +629,12 @@ func TestServeAddressHolds(t *testing.T) {
 			default:
 				want, settled = next, true
 			}
-			for said, runs := range map[string]bool{"does not answer at": false, "search answers at": true, "This computer answers at": true} {
-				if strings.Contains(r.out+r.err, said) && f.runs(apps.AddressContainer) != runs {
-					t.Errorf("%s said %q, and the web server runs: %v", did, said, !runs)
+			if want != nil {
+				_, silent := s.address(want.Name)
+				for said, answers := range map[string]bool{"does not answer at": false, "search answers at": true, "This computer answers at": true} {
+					if strings.Contains(r.out+r.err, said) && answers != (silent == nil) {
+						t.Errorf("%s said %q, and there: %v", did, said, silent)
+					}
 				}
 			}
 		case 8:
@@ -641,17 +652,15 @@ func TestServeAddressHolds(t *testing.T) {
 			}
 		case 12, 13, 14, 15:
 			did, settled = "a look: "+fmt.Sprint(look()), true
-			if want == nil && (f.runs(apps.AddressContainer) || exists(dir)) {
-				t.Errorf("an address that is off the list is still there")
-			}
-			if l := a.serving(); want != nil && l.On && f.pullFails == nil && port == nil && exists(key) && !(f.runs(apps.SearchContainer) && f.runs(apps.AddressContainer)) {
-				t.Errorf("nothing is in the way, and the search runs: %v, the web server: %v", f.runs(apps.SearchContainer), f.runs(apps.AddressContainer))
+			if l := a.serving(); want != nil && l.On && f.pullFails == nil && port == nil && exists(key) {
+				if _, err := s.address(want.Name); err != nil {
+					t.Errorf("nothing is in the way, and at the address: %v", err)
+				}
 			}
 		case 16:
 			ends := []string{apps.SearchContainer, apps.AddressContainer}[dice.IntN(2)]
 			did = ends + " ends"
 			if f.runs(ends) {
-				settled = false
 				f.Run(t.Context(), nil, nil, nil, "stop", "-t", "10", ends)
 			}
 			if port == nil && !f.runs(apps.SearchContainer) && dice.IntN(2) == 0 {
@@ -663,16 +672,16 @@ func TestServeAddressHolds(t *testing.T) {
 			}
 		case 17:
 			next := []string{apps.SearchContainer, apps.AddressContainer}[dice.IntN(2)]
-			did, settled = "no next image of "+next, false
+			did = "no next image of " + next
 			f.updated(next)
 		case 18:
 			did = "the images come, the port is free"
 			f.comes()
 			free()
 		case 19: // as after Ctrl-C right behind the list
-			did, settled = "the token goes", false
+			did = "the token goes"
 			if os.Remove(key); dice.IntN(2) == 0 {
-				did, want = "the address goes from the list", nil
+				did, want, settled = "the address goes from the list", nil, false
 				s.change(func(l *serve.List) { l.Address, l.On = nil, l.On && len(l.People) > 0 })
 			}
 		}
@@ -683,14 +692,19 @@ func TestServeAddressHolds(t *testing.T) {
 		if now := l.Address; (now == nil) != (want == nil) || now != nil && (now.Name != want.Name || !slices.Equal(now.From, want.From)) {
 			t.Errorf("the list has %+v, want %+v", now, want)
 		}
-		if settled && f.runs(apps.AddressContainer) {
-			only := ""
-			if l.Address != nil && len(l.Address.From) > 0 {
-				only = "remote_ip 127.0.0.0/8 ::1 " + strings.Join(l.Address.From, " ") + "\n"
+		// at once, whatever holds the containers up
+		if search.IsOpen(s.places.SearchAccess()) {
+			lets := "none"
+			if l.On && want != nil {
+				lets = cmp.Or(strings.Join(want.From, " "), "all")
 			}
-			if !l.On || l.Address == nil || !strings.Contains(lets, "https://"+l.Address.Name+" {") || !strings.Contains(lets, only) || only == "" && strings.Contains(lets, "remote_ip") || !f.runs(apps.SearchContainer) {
-				t.Errorf("the web server runs, with the search behind it: %v, on: %v, the address %+v, and it read:\n%s", f.runs(apps.SearchContainer), l.On, l.Address, lets)
+			keys := s.access()
+			if delete(keys, "kept"); len(keys) != len(l.Now()) || s.letsIn() != lets {
+				t.Errorf("the search knows %d search keys of %d, and lets in %s, want %s", len(keys), len(l.Now()), s.letsIn(), lets)
 			}
+		}
+		if settled && (!l.On || want == nil) && f.runs(apps.AddressContainer) || settled && want == nil && exists(dir) {
+			t.Errorf("on: %v, the address %+v, and the web server runs: %v", l.On, want, f.runs(apps.AddressContainer))
 		}
 		if t.Failed() {
 			t.Fatalf("step %d, the steps before:\n  %s\nthe last one said: %d %q %q", i, strings.Join(past, "\n  "), r.code, r.out, r.err)
@@ -700,8 +714,9 @@ func TestServeAddressHolds(t *testing.T) {
 
 // Another terminal takes the address away while kp asks for the API token
 // of another name, which should keep the networks of that one; or it gives
-// the address, while kp asks for the first one. Then the student did not
-// see what the answer would change, and nothing changes.
+// the address, while kp asks for the first one; or it ends the serving, while
+// the menu of a list that serves is open. Then the student did not see what
+// the answer would change, and nothing changes.
 func TestServeAddressWhileAnother(t *testing.T) {
 	s, f := addressLaptop(t)
 	try := func(meanwhile func(*serve.List), answers []string, args ...string) (result, *serve.Address) {
@@ -728,6 +743,10 @@ func TestServeAddressWhileAnother(t *testing.T) {
 	r, now = try(func(l *serve.List) { l.Address = nil }, []string{cloudflareKey}, "on", "docs.example.org")
 	if r.code == 0 || r.err != changed || now != nil || servers(f) != 1 {
 		t.Errorf("another name: %d %q %q, now %+v, made %d times", r.code, r.out, r.err, now, servers(f))
+	}
+	r, now = try(func(l *serve.List) { l.On = false }, []string{"Give this computer an address", ""})
+	if a, _ := s.app(); r.code == 0 || r.err != changed || now != nil || a.serving().On {
+		t.Errorf("the menu: %d %q %q, now %+v, on: %v", r.code, r.out, r.err, now, a.serving().On)
 	}
 }
 
@@ -892,9 +911,9 @@ func TestServeAddressTrouble(t *testing.T) {
 	s.address = func(string) (serve.Certificate, error) {
 		return serve.Certificate{}, errors.New("remote error: tls: internal error")
 	}
-	log := began + failed
+	log, run := began+failed, f.onRun
 	f.onRun = func(args []string) { // each container has a log of its own
-		if slices.Contains(args, apps.AddressContainer) {
+		if run(args); slices.Contains(args, apps.AddressContainer) {
 			f.logs = log
 		}
 	}
@@ -969,7 +988,7 @@ func TestServeAddressTrouble(t *testing.T) {
 	// the web server ended by itself
 	s.address = good
 	f.onRun = func(args []string) {
-		if slices.Contains(args, apps.AddressContainer) {
+		if run(args); slices.Contains(args, apps.AddressContainer) {
 			f.logs, f.stopped = "Error: loading initial config: listening on :443: bind: permission denied\n", map[string]bool{apps.AddressContainer: true}
 		}
 	}

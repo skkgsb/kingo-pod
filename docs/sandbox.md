@@ -909,7 +909,9 @@ others reach the search (`internal/serve/address.go`,
   alone listens in the network, on port 443, and passes each request on to
   the search on 127.0.0.1:3301. Nothing else of this computer is behind it:
   its file has one name and one place to pass on to, no port for changing it
-  (`admin off`), none for http and none for HTTP/3.
+  (`admin off`), none for http and none for HTTP/3. It asks that port every 2
+  seconds for the search's name. While another program is there, or none, it
+  passes nothing on and answers 503.
 - The container is in the computer's own network (`--network host`). In a
   network of its own, rootless Podman would hide from which computer a
   request comes, and `--from` could not work. So Caddy could reach every port
@@ -923,6 +925,12 @@ others reach the search (`internal/serve/address.go`,
 - Every computer that reaches this one gets an answer there: 401 without a
   search key. `--from <network>` lets in only the computers of that network
   and this one; others get 403.
+- The search itself decides who gets in, anew for each request. Caddy only adds
+  the address of the computer that asks (`Kingo-Pod-Client`), in the place of
+  one that came with the request. The networks, the search keys and the
+  folders are in one list, which kp writes, so a change to any of them counts
+  for the next request. Without an address in `search-serve.toml`, and after
+  `kp search serve off`, that list lets nobody in through Caddy.
 - The certificate is from Let's Encrypt. Caddy proves that the name is the
   student's with a record in the domain's DNS at Cloudflare (DNS-01), so
   nothing on the internet has to reach this computer. The name stands in the

@@ -2,7 +2,6 @@ package apps
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -13,7 +12,8 @@ import (
 // container of its own (side.go), from kingo-pod's own image with the
 // module for Cloudflare's DNS (images/address-caddy-cloudflare). It answers
 // by https under the name the student gave it, gets the certificate for it
-// by itself, and passes each request on to the search.
+// by itself, and passes each request on to the search, which decides who
+// gets in (serve.Address).
 //
 // What keeps it apart: no capability, no new privileges, a file system it
 // can only read, but its volume with the certificate. Unlike the other two
@@ -49,39 +49,16 @@ var addressSide = side{app: Address, name: AddressContainer, label: labelAddress
 // is no address any more.
 type AddressFiles func() (dir, sum string, err error)
 
-// addressLook says how the container of the address stands against files,
-// and whether it was made with other ones.
-func (m *Manager) addressLook(ctx context.Context, files AddressFiles) (is sideIs, others bool, err error) {
+// addressLook says how the container of the address stands against files.
+func (m *Manager) addressLook(ctx context.Context, files AddressFiles) (sideIs, error) {
 	dir, sum, err := files()
 	if err != nil {
-		return is, false, err
+		return sideIs{}, err
 	}
 	run := addressSide.runLine("--memory", "512m", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Address.wait(), "-v", dir+":/etc/caddy:ro", "-v", AddressContainer+":/data",
 		"--label", labelAddressFiles+"="+sum)
-	is, err = m.sideLook(ctx, addressSide, run, nil)
-	return is, is.now != nil && is.now.Labels[labelAddressFiles] != sum, err
-}
-
-// AddressShut stops the container of the address when it must not go on as
-// it runs: with other files than these, as it may let in other networks, or
-// without the search's container, whose port another program may have by
-// now. It comes before the start of the search, which may take long or
-// fail; AddressUp comes after it.
-func (m *Manager) AddressShut(ctx context.Context, files AddressFiles) error {
-	release, err := m.Hold()
-	if err != nil {
-		return err
-	}
-	defer release()
-	_, others, err := m.addressLook(ctx, files)
-	if !others { // also without files to compare with
-		if on, serr := m.SearchOn(ctx); serr != nil || on {
-			return cmp.Or(err, serr)
-		}
-	}
-	_, serr := m.AddressStop(ctx)
-	return cmp.Or(err, serr)
+	return m.sideLook(ctx, addressSide, run, nil)
 }
 
 // AddressUp starts the container of the address unless it runs with these
@@ -98,7 +75,7 @@ func (m *Manager) AddressUp(ctx context.Context, files AddressFiles, again bool)
 		return err
 	}
 	defer release()
-	is, _, err := m.addressLook(ctx, files)
+	is, err := m.addressLook(ctx, files)
 	if err != nil || is.runs && !again {
 		return err
 	}
@@ -112,7 +89,7 @@ func (m *Manager) AddressUp(ctx context.Context, files AddressFiles, again bool)
 // AddressRuns reports whether the container of the address runs as
 // AddressUp would start it now.
 func (m *Manager) AddressRuns(ctx context.Context, files AddressFiles) (bool, error) {
-	is, _, err := m.addressLook(ctx, files)
+	is, err := m.addressLook(ctx, files)
 	return is.runs, err
 }
 

@@ -273,7 +273,11 @@ type Row struct {
 // So the folders of a row without a token stay in it, by their IDs, under a
 // name that is no SHA-256, which no token opens. A list that says the same
 // as the file is not written again.
-func WriteAccess(dir string, rows []Row) error {
+//
+// from are the networks whose computers may ask at all, through
+// kingo-pod's own web server (serve.List.Networks): nil for every computer,
+// and an empty list for none. What asks on this computer always may.
+func WriteAccess(dir string, rows []Row, from []string) error {
 	tokens := map[string]map[string]string{}
 	for _, r := range rows {
 		key := "kept"
@@ -291,7 +295,11 @@ func WriteAccess(dir string, rows []Row) error {
 			tokens[key][f.Name] = f.ID
 		}
 	}
-	data, err := json.MarshalIndent(map[string]any{"tokens": tokens}, "", "  ")
+	list := map[string]any{"tokens": tokens}
+	if from != nil {
+		list["from"] = from
+	}
+	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
 	}

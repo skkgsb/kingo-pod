@@ -25,7 +25,9 @@ import (
 // https (kp search serve on; Frank, 1 Jan 2027: all of it in kp). Caddy, in
 // a container of its own (apps.AddressUp), answers there with a
 // certificate for the name, and passes each request on to the search,
-// which listens on this computer only.
+// which listens on this computer only. Whom the address lets in is in the
+// search's own list, the networks too (List.Networks): a change counts for
+// the next request, and the web server goes on.
 type Address struct {
 	Name string `toml:"name"`
 	// From are the networks it lets in, such as "192.0.2.0/24"; none:
@@ -93,9 +95,8 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 	if err != nil {
 		return "", err
 	}
-	from, err := CheckNetworks(a.From)
-	if err != nil {
-		return "", err
+	if _, err := CheckNetworks(a.From); err != nil {
+		return "", err // nobody gets in with it (List.Networks)
 	}
 	key, _ := os.ReadFile(filepath.Join(dir, cloudflareKey)) // none with an issuer of its own
 	cert := "internal"
@@ -105,12 +106,8 @@ func (a Address) Write(dir string, port int) (sum string, err error) {
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
-	only := ""
-	if len(from) > 0 { // and this computer itself, for kingo-pod's own look
-		only = "\t@outside not remote_ip 127.0.0.0/8 ::1 " + strings.Join(from, " ") + "\n\trespond @outside 403\n"
-	}
 	file := filepath.Join(dir, caddyFile)
-	text := fmt.Sprintf(caddyText, name, cert, only, port)
+	text := fmt.Sprintf(caddyText, name, cert, port)
 	if err := fsx.WriteChanged(file, []byte(text), 0o600, 0o700); err != nil {
 		return "", err
 	}
@@ -141,6 +138,14 @@ func NameIn(dir string) string {
 
 // caddyText is Caddy's file. It opens port 443 alone: no port to change
 // Caddy by (admin), none for http, and none for HTTP/3.
+//
+//   - It tells the search which computer asks (header_up): the search lets it
+//     in, or not. It puts that in the place of whatever the computer sent.
+//   - It asks every 2 seconds whether the search itself is behind the port
+//     (health_…), and passes nothing on to another program there. A search that
+//     has much to do may take 30 seconds for its answer. While it starts anew, a
+//     request waits for it for 3 seconds (lb_try_duration). These looks stay out
+//     of the log, in which kp finds what is wrong with the certificate.
 const caddyText = `# kingo-pod writes this file: kp search serve on
 {
 	admin off
@@ -149,11 +154,21 @@ const caddyText = `# kingo-pod writes this file: kp search serve on
 	servers {
 		protocols h1 h2
 	}
+	log {
+		exclude http.handlers.reverse_proxy.health_checker.active
+	}
 }
 
 https://%s {
 	tls %s
-%s	reverse_proxy 127.0.0.1:%d
+	reverse_proxy 127.0.0.1:%d {
+		header_up Kingo-Pod-Client {remote_host}
+		health_uri /health
+		health_body kingo-pod-document-search
+		health_interval 2s
+		health_timeout 30s
+		lb_try_duration 3s
+	}
 	header -Server
 }
 `

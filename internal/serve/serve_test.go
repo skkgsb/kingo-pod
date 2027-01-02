@@ -95,6 +95,29 @@ func TestServes(t *testing.T) {
 	}
 }
 
+// The networks that get in at the address: all without --from, and none as
+// long as the list does not say that the address answers.
+func TestNetworks(t *testing.T) {
+	two := []string{"192.0.2.0/24", "2001:db8::/32"}
+	for _, c := range []struct {
+		name string
+		l    List
+		want []string
+	}{
+		{"without --from", List{On: true, Address: &Address{Name: "search.example.org"}}, nil},
+		{"with two networks", List{On: true, Address: &Address{Name: "search.example.org", From: two}}, two},
+		{"typed by hand", List{On: true, Address: &Address{Name: "search.example.org", From: []string{"192.0.2.9/24"}}}, two[:1]},
+		{"one that is none", List{On: true, Address: &Address{Name: "search.example.org", From: []string{"192.0.2.0/24", "office"}}}, []string{}},
+		{"off", List{Address: &Address{Name: "search.example.org"}}, []string{}},
+		{"without an address", List{On: true}, []string{}},
+		{"a list that cannot be read", List{Broken: true}, []string{}},
+	} {
+		if got := c.l.Networks(); (got == nil) != (c.want == nil) || !slices.Equal(got, c.want) {
+			t.Errorf("%s: %#v, want %#v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestUnit(t *testing.T) {
 	u := Unit(`/home/a b/50%/$x/"kp"`, []string{"XDG_CONFIG_HOME=/home/a b/$c%"})
 	for _, want := range []string{

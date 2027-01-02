@@ -470,7 +470,7 @@ func TestServeSomebodyElse(t *testing.T) {
 	// the search does not start now: who goes is gone all the same
 	f.psFails = errors.New("exit status 125")
 	r = swap("lee", "park")
-	if f.psFails = nil; r.code == 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n") || !strings.Contains(r.err, "park can search ~/papers from now on, but the search does not run yet: ") || s.opens(lee) != nil {
+	if f.psFails = nil; r.code == 0 || !strings.HasPrefix(r.out, "✓ lee can no longer search ~/papers.\n") || !strings.Contains(r.err, "park can search ~/papers from now on, but the search did not start: ") || s.opens(lee) != nil {
 		t.Errorf("park for lee, without Podman: %d %q %q, lee opens %v", r.code, r.out, r.err, s.opens(lee))
 	}
 	s.serve("off")
@@ -824,7 +824,7 @@ func TestServePortTaken(t *testing.T) {
 	r := s.serve("add", "kim", "~/papers")
 	l.Close()
 	if r.code == 0 || f.runs(apps.SearchContainer) ||
-		!strings.Contains(r.err, "kim can search ~/papers from now on, but the search does not run yet: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person") {
+		!strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person") {
 		t.Errorf("add: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {

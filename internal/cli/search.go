@@ -921,7 +921,7 @@ func (a *App) searchRests(ctx context.Context) bool {
 func (a *App) syncSearch(ctx context.Context) error {
 	list, err := a.writeSearchList(false)
 	if err != nil {
-		return fmt.Errorf("kingo-pod could not write its list for the document search: %w", err)
+		return err
 	}
 	return a.endIdleSearch(ctx, list)
 }
@@ -1166,15 +1166,23 @@ func (a *App) writeSearchList(open bool) ([]search.Row, error) {
 		return nil, err
 	}
 	defer unlock()
+	return a.searchListNow(open)
+}
+
+// searchListNow is writeSearchList for who holds the lock of the list of
+// projects already.
+func (a *App) searchListNow(open bool) (list []search.Row, err error) {
 	l, err := a.loadProjects()
+	if err == nil {
+		list, err = a.searchTokens(l)
+	}
+	if err == nil && (open || search.IsOpen(a.Places.SearchAccess())) {
+		err = search.WriteAccess(a.Places.SearchAccess(), list, a.serving().Networks())
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("kingo-pod could not write its list for the document search: %w", err)
 	}
-	list, err := a.searchTokens(l)
-	if err != nil || !open && !search.IsOpen(a.Places.SearchAccess()) {
-		return list, err
-	}
-	return list, search.WriteAccess(a.Places.SearchAccess(), list)
+	return list, nil
 }
 
 // searchDoor is kingo-pod's list for the document search at the start of

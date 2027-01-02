@@ -203,7 +203,7 @@ func TestSecretAndToken(t *testing.T) {
 func TestWriteAccess(t *testing.T) {
 	dir := filepath.Join(home(t), "state", "search", "access")
 	thesis := Folders("/home/a/thesis", []string{"documents", "/home/a/OneDrive/Chair"})
-	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "access.json"))
@@ -224,7 +224,7 @@ func TestWriteAccess(t *testing.T) {
 	// the same list again: the file stays the one it is, so the search
 	// does not read it again
 	before, _ := os.Stat(filepath.Join(dir, "access.json"))
-	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}, {Token: "token-of-admin"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.Stat(filepath.Join(dir, "access.json")); !os.SameFile(before, after) {
@@ -232,7 +232,7 @@ func TestWriteAccess(t *testing.T) {
 	}
 	// folders that nobody searches now: the search keeps what it noted of
 	// them, and no token opens them
-	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis[:1]}, {Folders: thesis}}); err != nil {
+	if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis[:1]}, {Folders: thesis}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(filepath.Join(dir, "access.json"))
@@ -246,8 +246,19 @@ func TestWriteAccess(t *testing.T) {
 	if ids := Listed(dir); len(ids) != 1+len(thesis) || !slices.ContainsFunc(ids, func(f Folder) bool { return f.ID == thesis[1].ID }) {
 		t.Errorf("the folders listed: %+v", ids)
 	}
+	// the networks that get in: these, none, or all
+	for _, from := range [][]string{{"192.0.2.0/24", "2001:db8::/32"}, {}, nil} {
+		if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}}, from); err != nil {
+			t.Fatal(err)
+		}
+		var list struct{ From *[]string }
+		if data, err = os.ReadFile(filepath.Join(dir, "access.json")); err != nil || json.Unmarshal(data, &list) != nil ||
+			(list.From == nil) != (from == nil) || from != nil && !slices.Equal(*list.From, from) {
+			t.Errorf("for the networks %q: %s", from, data)
+		}
+	}
 	// nobody: the search then deletes every index
-	if err := WriteAccess(dir, nil); err != nil {
+	if err := WriteAccess(dir, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "access.json")); !strings.Contains(string(data), `"tokens": {}`) {

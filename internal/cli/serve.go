@@ -103,8 +103,9 @@ func (a *App) serveCmd() *cobra.Command {
 	return cmd
 }
 
-// changeServing changes the list under the lock of the projects, which the
-// search's list is made under too (writeSearchList).
+// changeServing changes the list, and hands the change on to the search under
+// the same lock (searchListNow): whom it shuts out gets no answer from then
+// on, whatever the command still has to wait for.
 func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error) {
 	unlock, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
@@ -118,7 +119,11 @@ func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error)
 	if err := change(s); err != nil {
 		return nil, err
 	}
-	return s, s.Save(a.Places.ServeFile())
+	if err := s.Save(a.Places.ServeFile()); err != nil {
+		return nil, err
+	}
+	_, err = a.searchListNow(false)
+	return s, err
 }
 
 // errMeanwhile: what kp asked for no longer fits the list.
@@ -402,17 +407,14 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 	}); err != nil {
 		return err
 	}
-	if len(off) > 0 { // also when the search does not run yet
-		if err := a.syncSearch(ctx); err != nil {
-			return err
-		}
+	if len(off) > 0 { // also when the search does not start
 		a.sayDismissed(ctx, s, dirs, off, gone)
 	}
 	can := fmt.Sprintf("%s can search %s", andList(names), a.shortDirs(dirs))
 	if s.On {
 		up, err := a.serveStart(ctx, m, s.Address, given.name != "")
 		if err != nil {
-			return fmt.Errorf("%s from now on, but the search does not run yet: %w. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person", can, err)
+			return fmt.Errorf("%s from now on, but the search did not start: %w. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person", can, err)
 		}
 		a.sayAddressUp(ctx, s.Address, up, given.name != "")
 	}
@@ -481,8 +483,10 @@ func (a *App) serveReady() error {
 // search: up says so. kp waits for its certificate, and for a new address
 // (fresh) as long as the first one takes.
 func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address, fresh bool) (up addressUp, err error) {
-	if up.err = a.addressShut(ctx, m, at != nil); up.err != nil && at == nil {
-		fmt.Fprintf(a.Err, "! %s.\n", upper(up.err.Error()))
+	if at == nil { // one that did not go all the way goes now
+		if err := a.addressEnd(ctx); err != nil {
+			fmt.Fprintf(a.Err, "! %s.\n", upper(err.Error()))
+		}
 	}
 	if err = m.SearchUp(ctx, a.Places.SearchAccess(), searchDoor{a: a}); err == nil && at != nil {
 		if fresh {
@@ -728,12 +732,9 @@ func (a *App) dismiss(ctx context.Context, dirs, names []string) error {
 		return err
 	}
 	if !s.On && len(s.People) == 0 {
-		err = a.serveEnd(ctx)
-	} else {
-		err = a.syncSearch(ctx)
-	}
-	if err != nil {
-		return err
+		if err := a.serveEnd(ctx); err != nil {
+			return err
+		}
 	}
 	a.sayDismissed(ctx, s, dirs, names, gone)
 	return nil
@@ -1003,7 +1004,7 @@ func (a *App) serveMenu(ctx context.Context, m *apps.Manager, s *serve.List, fol
 	}
 	switch picked {
 	case "on", "address": // without an address, it asks for one
-		return a.serveOn(ctx, "", nil)
+		return a.serveOn(ctx, "", nil, s)
 	case "+":
 		return a.serveAdd(ctx, nil)
 	case "people":
@@ -1056,9 +1057,6 @@ func (a *App) newPersonKey(ctx context.Context, name string) error {
 		p.ID = project.NewID() // which the key is made of
 		return nil
 	}); err != nil {
-		return err
-	}
-	if err := a.syncSearch(ctx); err != nil {
 		return err
 	}
 	fmt.Fprintf(a.Out, "✓ The old search key of %s opens nothing any more.\n", name)
@@ -1124,15 +1122,19 @@ func (a *App) serveKeep(ctx context.Context) error {
 const serveSilent = 3
 
 // serveLook starts the search unless it runs as it should, is open, and
-// answers, and then the same for its address, when it has one (addressShut).
-// silent counts the looks before this one without an answer.
+// answers, and then the same for its address. With none, it ends what is left
+// of one (addressEnd), also when the search did not start. silent counts the
+// looks before this one without an answer.
 func (a *App) serveLook(ctx context.Context, address bool, silent *int) error {
 	m, err := a.manager("")
 	if err != nil {
 		return err
 	}
-	shut := a.addressShut(ctx, m, address)
-	if err = cmp.Or(a.searchLookAgain(ctx, m, silent), shut); err != nil || !address {
+	err = a.searchLookAgain(ctx, m, silent)
+	switch {
+	case !address:
+		return cmp.Or(err, a.addressEnd(ctx))
+	case err != nil:
 		return err
 	}
 	return a.addressLook(ctx, m)
