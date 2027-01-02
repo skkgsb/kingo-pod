@@ -12,7 +12,8 @@ passage, the file and the page.
 | `/folders/<id>`, only to read | a folder with documents; the id is of small letters and digits |
 | `/access/access.json`, only to read | who may search what (below). Mount the folder, not the file: kp writes a new file and renames it |
 | `/data`, a volume | the indexes, one SQLite file for each folder. They can be made again from the documents, so nobody backs them up |
-| port 8080 | `/mcp` for the agents, `/folders` for kp on another computer, `/health` for kp on this one and for a web server before the search: it has the search's name |
+| port 8080 | for the programs of this computer: `/mcp` for the agents, `/folders` for kp, `/health` |
+| `/line`, where other computers can ask too | the same for them: the search makes the Unix socket `/line/search.sock` in it, for kp's web server |
 
 ```json
 {"tokens": {"<sha256 of a project's token>": {"Chair": "k3x9", "Course": "p2m7"}}}
@@ -28,18 +29,20 @@ far each folder is read:
 {"folders": [{"name": "Chair", "looked": true, "closed": false, "read": 412, "waiting": 3}]}
 ```
 
-Other computers ask through a web server, which adds the header
-`Kingo-Pod-Client` with the address of the computer that asks, and takes away
-one that came with the request. When the list has `from`, only the computers
-of its networks get an answer, and the others get HTTP 403. An empty `from`
-lets in none of them, and without `from` every computer may ask. Programs on
-this computer, which ask without the web server, always may:
+Other computers ask through a web server, which passes their requests on to
+the socket. A port would not do: while the container is away, another program
+could take the port, and the search keys with it. The web server adds the
+header `Kingo-Pod-Client` with the IP address of the computer that asks, in
+place of one that came with the request. They get an answer only at the
+address that the list names, and with `from` only the computers of these
+networks do, and this one; everybody else gets HTTP 403. Without `outside` in
+the list, no other computer gets in:
 
 ```json
-{"tokens": {…}, "from": ["192.0.2.0/24"]}
+{"tokens": {…}, "outside": {"address": "search.example.org", "from": ["192.0.2.0/24"]}}
 ```
 
-The server looks at the list at every question, so a change counts within
+The server looks at the list at every request, so a change counts within
 seconds (a Mac hands it on after about one). For each project it has the names
 under which its agent knows the folders, and their ids. A folder that a token
 does not open is, for its agent, one that does not exist. An index whose folder

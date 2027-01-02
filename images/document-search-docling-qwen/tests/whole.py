@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 
 IMAGE, CHAIR, COURSE = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 NAME, PORT = "document-search-test", int(os.environ.get("PORT", 3391))
+SERVES = sys.platform == "linux"  # where other computers can ask too (kp search serve)
 bad = []
 
 
@@ -38,11 +40,8 @@ def ok(what, right, more=""):
         bad.append(what)
 
 
-def post(token, method, params=None, computer=None):
-    """computer: the address of who asks, as a web server before it says it."""
+def post(token, method, params=None):
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
-    if computer:
-        headers["Kingo-Pod-Client"] = computer
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
@@ -62,6 +61,21 @@ def folders(token):
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code
+
+
+def outside(computer, at="search.example.org"):
+    """The status that another computer gets, whose request kp's web server
+    passes on over the line."""
+    c = http.client.HTTPConnection(at, timeout=20)
+    c.sock = socket.socket(socket.AF_UNIX)
+    try:
+        c.sock.connect(str(line / "search.sock"))
+        c.request("GET", "/folders", headers={"Authorization": "Bearer chair-token", "Kingo-Pod-Client": computer})
+        return c.getresponse().status
+    except (OSError, http.client.HTTPException):  # it is starting
+        return 0
+    finally:
+        c.close()
 
 
 def call(token, tool, **arguments):
@@ -91,17 +105,19 @@ def idle():
 
 
 tmp = Path(tempfile.mkdtemp(prefix="document-search-", dir=os.environ.get("TMP_IN")))
-access, chair, course = tmp / "access", tmp / "chair", tmp / "course"
+access, line, chair, course = tmp / "access", tmp / "line", tmp / "chair", tmp / "course"
 access.mkdir()
+line.mkdir()
 shutil.copytree(CHAIR, chair)
 course.mkdir()
 shutil.copy(COURSE / "Course.pptx", course)
 
 
-def allow(networks=None, **tokens):
+def allow(others=None, **tokens):
+    """others: the address for other computers, and their networks."""
     listed = {"tokens": {hashlib.sha256(f"{t}-token".encode()).hexdigest(): folders for t, folders in tokens.items()}}
-    if networks is not None:
-        listed["from"] = networks
+    if others:
+        listed["outside"] = others
     (access / "new").write_text(json.dumps(listed))
     os.replace(access / "new", access / "access.json")
 
@@ -109,11 +125,12 @@ def allow(networks=None, **tokens):
 def start():
     podman("run", "-d", "--name", NAME, "--network", NAME, "-p", f"127.0.0.1:{PORT}:8080", "--memory", "4g", "--memory-swap", "4g",
         "--cap-drop", "all", "--security-opt", "no-new-privileges", "--read-only", "--stop-timeout", "10",
-        "-v", f"{NAME}:/data", "-v", f"{access}:/access:ro", "-v", f"{chair}:/folders/c1:ro", "-v", f"{course}:/folders/c2:ro", IMAGE)
+        "-v", f"{NAME}:/data", "-v", f"{access}:/access:ro", "-v", f"{chair}:/folders/c1:ro", "-v", f"{course}:/folders/c2:ro",
+        *(("-v", f"{line}:/line") if SERVES else ()), IMAGE)
 
     def healthy():
         try:
-            return json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)) == {"status": "ok", "name": "kingo-pod-document-search"}
+            return urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2).status == 200
         except OSError:
             return False
 
@@ -243,11 +260,20 @@ asyncio.run(main())"""
     ok("its documents stay in the index", "rules/Travel rules 2026.pdf, page 2" in call("chair-token", "search", query="a night in Busan"))
     wait("  and it is open again", lambda: "is missing" not in call("chair-token", "search", query="anything"), 40)
 
-    # ---- the networks, for a web server before it (a Mac hands the list on after a second)
-    allow(["192.0.2.0/24"], chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
-    wait("only the networks of the list", lambda: [post("chair-token", "tools/list", computer=c)[0] for c in (None, "127.0.0.1", "192.0.2.7", "198.51.100.7")] == [200, 200, 200, 403], 5)
-    allow(chair={"Chair": "c1"}, course={"Course": "c2"}, both={"Chair": "c1", "Course": "c2"})
-    wait("  and every one again", lambda: post("chair-token", "tools/list", computer="198.51.100.7")[0] == 200, 5)
+    # ---- other computers, over the line of kp's web server
+    if SERVES:
+        every = {"chair": {"Chair": "c1"}, "course": {"Course": "c2"}, "both": {"Chair": "c1", "Course": "c2"}}
+        ok("no other computer gets in", outside("192.0.2.7") == outside("127.0.0.1") == 403)
+        allow({"address": "search.example.org", "from": ["192.0.2.0/24"]}, **every)
+        wait("those of the networks do", lambda: [outside(c) for c in ("127.0.0.1", "192.0.2.7", "198.51.100.7")] == [200, 200, 403], 5)
+        ok("  at the address", outside("192.0.2.7", at="old.example.org") == 403)
+        allow({"address": "search.example.org"}, **every)
+        wait("  or every one", lambda: outside("198.51.100.7") == 200, 5)
+        podman("kill", NAME)
+        podman("start", NAME)
+        wait("  after a hard stop too", lambda: post("chair-token", "tools/list")[0] == 200 and outside("192.0.2.7") == 200, 60)
+        allow(**every)
+        wait("  and none again", lambda: outside("192.0.2.7") == 403, 5)
 
     # ---- a folder taken away from a project
     allow(chair={"Chair": "c1"}, both={"Chair": "c1"})
