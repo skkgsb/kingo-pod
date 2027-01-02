@@ -302,6 +302,24 @@ says more.
 | `tableformer_accurate.safetensors`, `tm_config.json` | the commit `fc0f2d45e221` | `huggingface.co/docling-project/docling-models`, by its checksum |
 | `ch_PP-OCRv5_det_mobile.onnx`, `korean_PP-OCRv5_rec_mobile.onnx`, `ch_ppocr_mobile_v2.0_cls_mobile.onnx` | `v3.10.0` | `modelscope.cn/models/RapidAI/RapidOCR`, by its checksum |
 
+### The address of a team's document search
+
+**A computer that searches documents for other people gets its address with
+this image,** such as `https://search.example.org`. In it is
+[Caddy](https://caddyserver.com/), a web server. It gets the certificate for
+the address from Let's Encrypt and passes each request on to the search. For
+the certificate, Caddy has to show that the domain is yours, with an entry in
+the domain's DNS. Caddy's own image cannot write one, so kingo-pod builds
+Caddy with the module for Cloudflare's DNS. kingo-pod does not use this image
+yet.
+
+| What | Version | Where it comes from |
+|---|---|---|
+| this image | `2.11.9-kingo1` | kingo-pod builds it from its [`Dockerfile`](https://github.com/skkgsb/kingo-pod/blob/main/images/address-caddy-cloudflare/Dockerfile); [its page on GitHub](https://github.com/skkgsb/kingo-pod/pkgs/container/kingo-pod-address-caddy-cloudflare) |
+| the image `caddy`, which this one starts from | `2.11.9` | Docker Hub, by its digest |
+| the image `caddy`, for a step of the build | `2.11.9-builder` | Docker Hub, by its digest |
+| the module `github.com/caddy-dns/cloudflare`, built into Caddy | `v0.2.4` | its source, with Go, which checks it with Go's database of checksums |
+
 ## How an image is built
 
 **GitHub builds every image of kingo-pod's from the files of its public

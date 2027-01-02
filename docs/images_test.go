@@ -75,6 +75,7 @@ var builtImages = []struct{ folder, heading string }{
 	{"mailbox-postgres-sync", "The mail service"},
 	{"libreoffice-gotenberg-recalc", "LibreOffice for the agents"},
 	{"document-search-docling-qwen", "The document search"},
+	{"address-caddy-cloudflare", "The address of a team's document search"},
 }
 
 // said are words of the guide's text that a build file decides: when the
@@ -102,7 +103,7 @@ var systems = []system{
 // build. A command of one of them that this test does not know stops it
 // (install): what the command brings would be missing from the guide
 // without a word.
-var installers = strings.Fields("apt apt-get apk dnf microdnf yum pip pip3 pipx uv uvx conda mamba npm npx pnpm yarn go cargo gem curl wget git")
+var installers = strings.Fields("apt apt-get apk dnf microdnf yum pip pip3 pipx uv uvx conda mamba npm npx pnpm yarn go xcaddy cargo gem curl wget git")
 
 // beforeCommand are the shell's words that stand in front of a command.
 var beforeCommand = strings.Fields("! if then elif else do while until time exec env sudo")
@@ -124,6 +125,8 @@ var (
 	checksum      = regexp.MustCompile(` --checksum=sha256:[0-9a-f]{64} `)
 	sourceOnPyPI  = regexp.MustCompile(`^files\.pythonhosted\.org/.*/([^/]+)-([^/-]+)\.tar\.gz$`)
 	commit        = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	// a module that xcaddy builds into Caddy, in one version
+	caddyModule = regexp.MustCompile(`^([\w./-]+)@(v\d+\.\d+\.\d+)$`)
 	// a line of requirements.txt ("numpy==2.4.1"), of requirements.in
 	// ("lfx-bundles[qdrant]==1.2.0"), and what a lock writes as "-" in a name
 	pin         = regexp.MustCompile(`(?m)^([A-Za-z0-9._-]+)==(\S+)`)
@@ -428,7 +431,7 @@ func partsTable(t *testing.T, folder string) string {
 		if arrives[i] {
 			to = &image
 		}
-		to.locks, to.julia = append(to.locks, in.locks...), to.julia || in.julia
+		to.locks, to.julia, to.caddy = append(to.locks, in.locks...), to.julia || in.julia, append(to.caddy, in.caddy...)
 	}
 	rows = append(rows, b.fromRows(steps)...)
 	rows = append(rows, systemRows(image.system, "")...)
@@ -440,6 +443,9 @@ func partsTable(t *testing.T, folder string) string {
 		rows = append(rows, b.pythonRows(lock, forBuild)...)
 	}
 	rows = append(rows, b.downloadRows(steps)...)
+	for _, m := range append(image.caddy, build.caddy...) {
+		rows = append(rows, []string{"the module `" + m[0] + "`, built into Caddy", "`" + m[1] + "`", "its source, with Go, which checks it with Go's database of checksums"})
+	}
 	if build.julia {
 		b.errorf("installs Julia's packages in a step whose files do not go into the image: say here what for")
 	}
@@ -620,11 +626,13 @@ func (b built) fromRows(steps []stage) [][]string {
 // installs are what the RUN lines of a step install: packages of the
 // system, each with the command that installs it (systems); Python
 // packages, by the lock that names them ("uv.lock", "requirements.txt");
-// and Julia's packages, which Manifest.toml names.
+// Julia's packages, which Manifest.toml names; and Caddy's modules, each
+// with its version.
 type installs struct {
 	system [][2]string
 	locks  []string
 	julia  bool
+	caddy  [][2]string
 }
 
 // installs reads what a step installs from its RUN lines, command by
@@ -710,6 +718,18 @@ func (b built) install(w []string, in *installs) bool {
 	case slices.Contains([]string{"go vet", "go test", "go build"}, command):
 		// without a go.sum, Go takes no module from outside
 		return !b.has("go.sum") && !b.has("*/go.sum")
+	case command == "xcaddy build": // the Caddy of its image, with modules
+		for i, flag := range w {
+			if flag != "--with" {
+				continue
+			}
+			m := caddyModule.FindStringSubmatch(strings.Join(w[i+1:min(i+2, len(w))], ""))
+			if m == nil {
+				return false // the newest of the day
+			}
+			in.caddy = append(in.caddy, [2]string{m[1], m[2]})
+		}
+		return true
 	}
 	return false
 }

@@ -48,6 +48,7 @@ downloads after `kp update`.
 | `mailbox-postgres-sync` | `mail` | [The mail service](../docs/IMAGES-GUIDE.md#the-mail-service) |
 | `libreoffice-gotenberg-recalc` | none: `kp projects libreoffice on`, or a course's `[agents] libreoffice = true` | [LibreOffice for the agents](../docs/IMAGES-GUIDE.md#libreoffice-for-the-agents) |
 | `document-search-docling-qwen` | none: `kp projects search on`, or a course's `[agents] search = true` | [The document search](../docs/IMAGES-GUIDE.md#the-document-search) |
+| `address-caddy-cloudflare` | none, and nothing uses it yet: it is for the address of a document search that other people use too | [The address of a team's document search](../docs/IMAGES-GUIDE.md#the-address-of-a-teams-document-search) |
 
 
 ## Licences
@@ -118,6 +119,12 @@ gives them on free of charge, for teaching.
   (<https://www.modelscope.cn/models/RapidAI/RapidOCR>): Apache-2.0; Docling's
   TableFormer (<https://huggingface.co/docling-project/docling-models>):
   CDLA-Permissive-2.0.
+- `address-caddy-cloudflare`: Caddy and its module for Cloudflare are under
+  the Apache License 2.0 (<https://github.com/caddyserver/caddy/blob/master/LICENSE>,
+  <https://github.com/caddy-dns/cloudflare/blob/master/LICENSE>), what the
+  module needs for Cloudflare (libdns) under the MIT License, and Alpine's
+  packages under their own free licences
+  (<https://gitlab.alpinelinux.org/alpine/aports>).
 - `mailbox-postgres-sync`: see `mailbox-postgres-sync/README.md`: GPL-3.0-or-later programs (isync, notmuch,
   goimapnotify), whose sources are Alpine's recipes at
   <https://gitlab.alpinelinux.org/alpine/aports>.
