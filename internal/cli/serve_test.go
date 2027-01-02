@@ -57,6 +57,12 @@ func (s searchLaptop) serve(args ...string) result {
 // kept are the folders whose indexes the search keeps, for nobody now.
 func (s searchLaptop) kept() []string { return slices.Sorted(maps.Values(s.access()["kept"])) }
 
+// serving is kp search serve in a terminal, with what the student answers.
+func (s searchLaptop) serving(answers ...string) (result, []string) {
+	s.t.Helper()
+	return s.answering(s.places.Home, answers, "search", "serve")
+}
+
 // often is how often kp search serve keep looks in most tests.
 const often = 20 * time.Millisecond
 
@@ -106,6 +112,16 @@ func (l *laptop) ran(words ...string) int {
 		}
 	}
 	return n
+}
+
+// refuse has the commands of the system that begin with words fail.
+func (l *laptop) refuse(words ...string) {
+	l.refuses = func(c []string) error {
+		if begins(c, words) {
+			return errors.New("exit status 1")
+		}
+		return nil
+	}
 }
 
 // kp search serve (Frank, 31 Dec 2026; 2 Jan 2027: a list of folders): each
@@ -291,6 +307,7 @@ func TestServeWords(t *testing.T) {
 	refused(`"papers" would be a person here, but there is a folder of that name too. For the folder, type: ./papers. Nothing changed`, "add", "papers", "kim")
 	refused(`kp search serve takes add, remove, on or off, not "maybe". Alone, it shows your list`, "maybe")
 	refused(`kp search serve takes add, remove, on or off, not "kim"`, "kim", "~/papers")
+	refused(`kp search serve takes add, remove, on or off, not "search.example.org"`, "search.example.org") // its address, without on
 	refused("kp search serve add needs a folder, for example: kp search serve add ~/reports kim", "add")
 	refused("kp search serve add needs a folder, for example: kp search serve add ~/reports kim", "add", "kim")
 	refused("kp search serve add needs a person too, for example: kp search serve add ~/reports kim", "add", "~/papers")
@@ -345,12 +362,8 @@ func TestServeWords(t *testing.T) {
 // people with their search keys.
 func TestServeMenus(t *testing.T) {
 	s, f, papers, rules := servingLaptop(t)
-	serving := func(answers ...string) (result, []string) {
-		t.Helper()
-		return s.answering(s.places.Home, answers, "search", "serve")
-	}
 	// nothing yet: kp asks for all of it, here without an address
-	r, saw := serving("~/papers", "kim, lee", "")
+	r, saw := s.serving("~/papers", "kim, lee", "")
 	if r.code != 0 || !strings.HasPrefix(r.out, "Nobody else can search here yet. kingo-pod asks for a folder, the people, an address in a domain of yours, and the API token of Cloudflare for it.\n✓ kim and lee can search ~/papers.\n") {
 		t.Fatalf("the first time: %d %q %q", r.code, r.out, r.err)
 	}
@@ -362,7 +375,7 @@ func TestServeMenus(t *testing.T) {
 	keys := searchKey.FindAllString(r.out, -1)
 	f.docs = `{"` + search.ID(papers) + `": {"looked": true, "read": 12}}`
 	// Esc changes nothing
-	r, saw = serving("esc")
+	r, saw = s.serving("esc")
 	for _, line := range []string{"Others search here, on this computer only", "~/papers   12 documents   kim, lee", "+ Add another folder", "People and their search keys", "Give this computer an address for the others", "Stop for now"} {
 		if !strings.Contains(saw[0], line) {
 			t.Errorf("the menu lacks %q:\n%s", line, saw[0])
@@ -372,7 +385,7 @@ func TestServeMenus(t *testing.T) {
 		t.Errorf("Esc: %d %q", r.code, r.err)
 	}
 	// another folder, for one of them and for somebody new
-	r, saw = serving("+ Add another folder", "~/rules", "kim,somebody new", "choi")
+	r, saw = s.serving("+ Add another folder", "~/rules", "kim,somebody new", "choi")
 	if r.code != 0 || !strings.Contains(r.out, "✓ kim and choi can search ~/rules.\n") || !strings.Contains(r.out, "The search key of kim stays the same.") || len(searchKey.FindAllString(r.out, -1)) != 1 || !strings.Contains(saw[2], "Who may search ~/rules?") {
 		t.Errorf("another folder: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
@@ -380,34 +393,34 @@ func TestServeMenus(t *testing.T) {
 		t.Errorf("kim opens %v, lee %v", s.opens(keys[0]), s.opens(keys[1]))
 	}
 	// the list of who may search one: untick and tick
-	r, saw = serving("~/papers", "kim,choi")
+	r, saw = s.serving("~/papers", "kim,choi")
 	if r.code != 0 || !strings.HasPrefix(r.out, "✓ kim can no longer search ~/papers.\n✓ choi can search ~/papers.\n") || !opensOnly(s.opens(keys[0]), "rules", search.ID(rules)) {
 		t.Errorf("tick: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
-	if r, _ := serving("~/papers", ""); r.code != 0 || r.out != "Nothing changed.\n" {
+	if r, _ := s.serving("~/papers", ""); r.code != 0 || r.out != "Nothing changed.\n" {
 		t.Errorf("Enter alone: %d %q %q", r.code, r.out, r.err)
 	}
 	// the people
-	if r, saw := serving("People and their search keys", "lee", "Show the message for lee again"); r.code != 0 || keyIn(r.out) != keys[1] || !strings.Contains(saw[1], "choi   ~/rules and ~/papers") {
+	if r, saw := s.serving("People and their search keys", "lee", "Show the message for lee again"); r.code != 0 || keyIn(r.out) != keys[1] || !strings.Contains(saw[1], "choi   ~/rules and ~/papers") {
 		t.Errorf("show: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
-	r, _ = serving("People and their search keys", "lee", "Give lee a new search key")
+	r, _ = s.serving("People and their search keys", "lee", "Give lee a new search key")
 	if again := keyIn(r.out); r.code != 0 || !strings.HasPrefix(r.out, "✓ The old search key of lee opens nothing any more.\n") || again == keys[1] || s.opens(keys[1]) != nil || !opensOnly(s.opens(again), "papers", search.ID(papers)) {
 		t.Errorf("a new key: %d %q %q", r.code, r.out, r.err)
 	}
-	if r, _ := serving("People and their search keys", "kim", "Take kim off the list"); r.code != 0 || s.opens(keys[0]) != nil {
+	if r, _ := s.serving("People and their search keys", "kim", "Take kim off the list"); r.code != 0 || s.opens(keys[0]) != nil {
 		t.Errorf("off the list: %d %q %q", r.code, r.out, r.err)
 	}
 	// nobody ticked any more: the folder leaves the list, and who has no
 	// other one
-	if r, _ := serving("~/papers", "lee,choi"); r.code != 0 || !strings.Contains(r.out, "✓ lee and choi can no longer search ~/papers.\n  lee is off your list") {
+	if r, _ := s.serving("~/papers", "lee,choi"); r.code != 0 || !strings.Contains(r.out, "✓ lee and choi can no longer search ~/papers.\n  lee is off your list") {
 		t.Errorf("nobody: %d %q %q", r.code, r.out, r.err)
 	}
 	// a pause, and on again
-	if r, _ := serving("Stop for now"); r.code != 0 || exists(s.places.UserUnit(serve.Service)) {
+	if r, _ := s.serving("Stop for now"); r.code != 0 || exists(s.places.UserUnit(serve.Service)) {
 		t.Errorf("stop: %d %q %q", r.code, r.out, r.err)
 	}
-	r, saw = serving("Go on", "")
+	r, saw = s.serving("Go on", "")
 	if r.code != 0 || !strings.Contains(r.out, "✓ choi can search here again, on this computer only.\n") || !strings.Contains(saw[0], "Nobody else can search here now. Your list is still there") || strings.Contains(saw[0], "Stop for now") {
 		t.Errorf("go on: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
@@ -428,7 +441,7 @@ func TestServeSomebodyElse(t *testing.T) {
 	s.serve("add", "~/papers", "kim")
 	swap := func(off, in string) result {
 		t.Helper()
-		r, _ := s.answering(s.places.Home, []string{"~/papers", off + ",somebody new", in}, "search", "serve")
+		r, _ := s.serving("~/papers", off+",somebody new", in)
 		return r
 	}
 	list := func() string { return read(t, s.places.ServeFile()) }
@@ -491,8 +504,8 @@ func TestServeBesideAProject(t *testing.T) {
 	if len(mounts(f)) != 2 || !opensOnly(s.opens(kim), "papers", search.ID(papers)) || !opensOnly(s.opens(agent), "documents", search.ID(filepath.Join(dir, "documents"))) {
 		t.Errorf("both: mounted %v, kim opens %v, the agent %v", mounts(f), s.opens(kim), s.opens(agent))
 	}
-	made := f.called("run", "-d", "--name", apps.SearchContainer)
-	if r := s.run("", "kpc", dir); r.code != 0 || f.called("run", "-d", "--name", apps.SearchContainer) != made || s.token() != agent {
+	made := searches(f)
+	if r := s.run("", "kpc", dir); r.code != 0 || searches(f) != made || s.token() != agent {
 		t.Errorf("a start of the agent made the search anew: %d %q", r.code, r.err)
 	}
 	if r := s.in(dir, "search", "remove", "documents"); r.code != 0 || s.opens(agent) != nil || s.opens(kim) == nil || f.called("volume", "rm", apps.SearchContainer) != 0 ||
@@ -598,20 +611,12 @@ func TestServeAProject(t *testing.T) {
 func TestServeFails(t *testing.T) {
 	s, f, papers, _ := servingLaptop(t)
 	unit := s.places.UserUnit(serve.Service)
-	refuse := func(words ...string) {
-		s.refuses = func(c []string) error {
-			if begins(c, words) {
-				return errors.New("exit status 1")
-			}
-			return nil
-		}
-	}
-	refuse("systemctl", "--user", "enable")
+	s.refuse("systemctl", "--user", "enable")
 	if r := s.serve("add", "kim", "~/papers"); r.code == 0 || !strings.Contains(r.err, "systemd did not take it (systemctl --user enable "+serve.Service+"): exit status 1. Nothing changed") ||
 		exists(s.places.ServeFile()) || exists(unit) || len(mounts(f)) != 0 {
 		t.Errorf("without systemd: %d %q", r.code, r.err)
 	}
-	refuse("loginctl", "enable-linger")
+	s.refuse("loginctl", "enable-linger")
 	r := s.serve("add", "kim", "~/papers")
 	kim := keyIn(r.out)
 	if r.code != 0 || kim == "" || !strings.Contains(r.err, "! The search ends when you log out: exit status 1. To let it run on, type: sudo loginctl enable-linger $USER") {
@@ -620,12 +625,12 @@ func TestServeFails(t *testing.T) {
 	// without systemd now, the service of before stays: it starts the
 	// search after a restart
 	service := read(t, unit)
-	refuse("systemctl", "--user", "daemon-reload")
+	s.refuse("systemctl", "--user", "daemon-reload")
 	s.env["PATH"] = "/opt/other/bin" // which the new service would have
 	if r := s.serve("add", "park", "~/papers"); r.code == 0 || !strings.Contains(r.err, "Nothing changed") || read(t, unit) != service {
 		t.Errorf("a second person without systemd: %d %q, the service:\n%s", r.code, r.err, read(t, unit))
 	}
-	refuse("systemctl", "--user", "stop")
+	s.refuse("systemctl", "--user", "stop")
 	if r := s.run("", "down", "--all"); r.code != 0 || !strings.Contains(r.err, "So the search starts again within a minute. To stop it: kp search serve off") || !strings.Contains(r.out, "✓ The apps are stopped now.") || f.called("stop", "-t", "10", apps.SearchContainer) != 1 {
 		t.Errorf("down --all: %d %q %q", r.code, r.out, r.err)
 	}
@@ -634,7 +639,7 @@ func TestServeFails(t *testing.T) {
 	// done again
 	s.refuses = nil
 	s.serve("on")
-	refuse("systemctl", "--user", "disable")
+	s.refuse("systemctl", "--user", "disable")
 	if r := s.serve("off"); r.code == 0 || s.opens(kim) != nil {
 		t.Errorf("off without systemd: %d %q", r.code, r.err)
 	}
@@ -696,10 +701,9 @@ func TestServePortTaken(t *testing.T) {
 // at the next start.
 func TestServeFolderGoes(t *testing.T) {
 	s, f, papers, rules := servingLaptop(t)
-	made := func() int { return f.called("run", "-d", "--name", apps.SearchContainer) }
 	s.serve("add", "kim", "~/papers", "~/rules")
-	if r := s.serve("on"); r.code != 0 || made() != 1 {
-		t.Fatalf("on with the same folders: %d %q, made %d times", r.code, r.err, made())
+	if r := s.serve("on"); r.code != 0 || searches(f) != 1 {
+		t.Fatalf("on with the same folders: %d %q, made %d times", r.code, r.err, searches(f))
 	}
 	if err := os.Rename(papers, papers+"-old"); err != nil {
 		t.Fatal(err)
@@ -714,15 +718,15 @@ func TestServeFolderGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkdirs(t, papers, rules)
-	if s.serve("on"); made() != 3 || len(mounts(f)) != 2 {
-		t.Errorf("both are there again: made %d times, mounted %v", made(), mounts(f))
+	if s.serve("on"); searches(f) != 3 || len(mounts(f)) != 2 {
+		t.Errorf("both are there again: made %d times, mounted %v", searches(f), mounts(f))
 	}
 	if err := os.Rename(rules, rules+"-older"); err != nil {
 		t.Fatal(err)
 	}
 	mkdirs(t, rules)
-	if s.serve("on"); made() != 4 {
-		t.Errorf("another folder in the place of one: made %d times", made())
+	if s.serve("on"); searches(f) != 4 {
+		t.Errorf("another folder in the place of one: made %d times", searches(f))
 	}
 }
 
@@ -772,7 +776,6 @@ func TestServeKeeps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	made := func() int { return f.called("run", "-d", "--name", apps.SearchContainer) }
 	// also past a start, which waits until the search answers
 	moreLooks := func() {
 		t.Helper()
@@ -787,14 +790,14 @@ func TestServeKeeps(t *testing.T) {
 	}
 	until(t, "the search with the folder that is back", func() bool { return len(mounts(f)) == 2 && s.opens(kim) != nil })
 	moreLooks()
-	n := made()
+	n := searches(f)
 	moreLooks()
-	if made() != n {
+	if searches(f) != n {
 		t.Error("it made a search that runs anew")
 	}
 	// as a crash, or podman rm by hand
 	f.Run(t.Context(), nil, nil, nil, "rm", "-f", apps.SearchContainer)
-	until(t, "the search after a crash", func() bool { return made() == n+1 && s.opens(kim) != nil })
+	until(t, "the search after a crash", func() bool { return searches(f) == n+1 && s.opens(kim) != nil })
 	moreLooks()
 	// it runs, and its port is dead
 	f.onStop(apps.SearchContainer)
@@ -844,7 +847,7 @@ func TestServeKeepsAFolderInAProject(t *testing.T) {
 	}
 	mkdirs(t, served)
 	until(t, "the search with the new folder", func() bool {
-		return f.called("run", "-d", "--name", apps.SearchContainer) == 2 && f.runs(apps.SearchContainer)
+		return searches(f) == 2 && f.runs(apps.SearchContainer)
 	})
 	systemctlStop(t)
 	if code := ended(); code != 0 {

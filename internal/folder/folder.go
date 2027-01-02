@@ -120,12 +120,14 @@ func check(want string, env Env, write bool) (Result, error) {
 			return Result{}, fmt.Errorf("%s holds %s, where kingo-pod or another program keeps its keys and settings. Choose a folder for your work, or copy the files into one", dir, p.name)
 		}
 	}
-	if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in && write {
-		return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
-	}
-	for _, p := range commandPlaces(env) {
-		if _, holds := seen.below(p, dir); holds && write {
-			return Result{}, fmt.Errorf("%s is or holds %s, a folder where your terminal finds its commands. A program that the agent put there would run outside the sandbox. Choose a folder without commands in it. Is a Python environment on in this terminal? Type deactivate, then start again", dir, p)
+	if write { // commandPlaces looks at each folder of PATH: not at every start for a folder to read
+		if _, in := seen.below(dir, filepath.Join(home, "Library", "LaunchAgents")); in {
+			return Result{}, fmt.Errorf("%s is in ~/Library/LaunchAgents, where your Mac keeps programs it starts by itself at login. A program that the agent put there would run outside the sandbox. Choose another folder", dir)
+		}
+		for _, p := range commandPlaces(env) {
+			if _, holds := seen.below(p, dir); holds {
+				return Result{}, fmt.Errorf("%s is or holds %s, a folder where your terminal finds its commands. A program that the agent put there would run outside the sandbox. Choose a folder without commands in it. Is a Python environment on in this terminal? Type deactivate, then start again", dir, p)
+			}
 		}
 	}
 	res := Result{Dir: dir}

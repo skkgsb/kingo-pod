@@ -270,12 +270,9 @@ func (a *App) projectFolders(l *project.List, p *project.Project) error {
 		fmt.Fprintf(a.Out, "✓ The agents of %s no longer get %s.\n", p.Name, a.short(picked))
 		return nil
 	}
-	want, err := a.askText("The folder", "~/projects/notes", nil)
+	want, err := a.askFolder("The folder", "~/projects/notes")
 	if err != nil {
 		return err
-	}
-	if want == "" {
-		return errors.New("you gave no folder. Nothing changed")
 	}
 	how, err := a.choose("May the agents change it?", []choice{
 		{"Read only", "read"},

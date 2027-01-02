@@ -27,7 +27,6 @@
 package sandbox
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -150,12 +149,8 @@ func TestSearchInTheSandbox(t *testing.T) {
 	t.Logf("the search's indexes: %s", searchRead(t, podman))
 
 	// kp status in the project: what the search read
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	cmd := w.command(ctx, env, "status")
-	cmd.Dir = w.project
-	st, _ := cmd.CombinedOutput()
-	if !strings.Contains(string(st), "~/projects/practice/documents   1 document\n") {
+	st, _ := w.kingoIn(w.project, env, "", 2*time.Minute, "status")
+	if !strings.Contains(st, "~/projects/practice/documents   1 document\n") {
 		t.Errorf("kp status does not say what the search read:\n%s", st)
 	}
 

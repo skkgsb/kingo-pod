@@ -511,6 +511,15 @@ func (a *App) selWords(b backup.About, sel undoSel) string {
 // andList joins words: "a", "a and b", "a, b and c".
 func andList(words []string) string { return joinList(words, " and ") }
 
+// each lists what of gives for each element of list.
+func each[T any](list []T, of func(T) string) []string {
+	var out []string
+	for _, v := range list {
+		out = append(out, of(v))
+	}
+	return out
+}
+
 // orList joins words with or: "a, b or c".
 func orList(words []string) string { return joinList(words, " or ") }
 

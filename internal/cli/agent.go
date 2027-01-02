@@ -358,10 +358,7 @@ func (a *App) startAgent(ctx context.Context, name string, args []string, again 
 		sessEnv = sess.Env()
 	}
 	elsewhere.wait(a)
-	opens := func(dir string) bool { // the agent may open the files there
-		return slices.ContainsFunc(slices.Concat([]string{p.Dir}, req.Read, req.Write), func(d string) bool { return folder.Within(dir, d) })
-	}
-	req.Search, req.SearchAt = docs.forAgent(opens), elsewhere.forAgent(p, opens)
+	req.Search, req.SearchAt = docs.forAgent(), elsewhere.forAgent(p)
 	appPorts := appPorts(onLaptop, l)
 	up, upCA := modelUpstream(a.Getenv)
 	cache, _ := strconv.Atoi(a.Getenv("KINGO_TEST_KEY_CACHE")) // the CI's short cache of the key; 0: nono's

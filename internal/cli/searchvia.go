@@ -115,10 +115,7 @@ func (a *App) viaFor(ctx context.Context, l *project.List, p *project.Project, w
 // folder here, or the only one; else the student picks.
 func (a *App) foldersAt(w viaWanted, here string, opens []search.Opened) ([]string, error) {
 	at := search.Show(w.place.At)
-	var names []string
-	for _, o := range opens {
-		names = append(names, o.Name)
-	}
+	names := openedNames(opens)
 	if want := w.place.Folder; want != "" {
 		if o, ok := search.Find(opens, want); ok {
 			return []string{o.Name}, nil
@@ -151,6 +148,14 @@ func (a *App) foldersAt(w viaWanted, here string, opens []search.Opened) ([]stri
 		err = errors.New("you ticked no folder. Nothing changed")
 	}
 	return picked, err
+}
+
+func openedNames(opens []search.Opened) []string {
+	return each(opens, func(o search.Opened) string { return o.Name })
+}
+
+func viaFolders(list []project.Via) []string {
+	return each(list, func(v project.Via) string { return v.Folder })
 }
 
 // openedLines are the folders at another computer as lines of a menu, with
@@ -323,11 +328,9 @@ type searchVia struct {
 	err     error           // why kp does not know that: search.ErrKey, errNoSearchKey …
 }
 
-// askSearchesVia asks the other computers on p's list, at the same time and
-// beside the caller's work, which folders the key for each in f opens, which
-// open opens; wait as for search.Ask.
-func (a *App) askSearchesVia(ctx context.Context, f *keys.File, p *project.Project, wait time.Duration, open func(keys.Key) (string, error)) *searchesVia {
-	s := &searchesVia{at: make([]searchVia, 0, len(p.SearchVia))}
+// searchesOf are the other computers on p's list, which kp has not asked yet.
+func searchesOf(p *project.Project) *searchesVia {
+	s := &searchesVia{}
 	var addresses []string
 	for _, v := range p.SearchVia {
 		i := slices.Index(addresses, v.At)
@@ -338,8 +341,18 @@ func (a *App) askSearchesVia(ctx context.Context, f *keys.File, p *project.Proje
 		s.at[i].folders = append(s.at[i].folders, v)
 	}
 	for i, server := range search.Servers(addresses) {
+		s.at[i].server = server
+	}
+	return s
+}
+
+// askSearchesVia asks the other computers on p's list, at the same time and
+// beside the caller's work, which folders the key for each in f opens, which
+// open opens; wait as for search.Ask.
+func (a *App) askSearchesVia(ctx context.Context, f *keys.File, p *project.Project, wait time.Duration, open func(keys.Key) (string, error)) *searchesVia {
+	s := searchesOf(p)
+	for i := range s.at {
 		one := &s.at[i]
-		one.server = server
 		k, ok := f.ForSearch(one.address)
 		if !ok {
 			one.err = errNoSearchKey
@@ -400,11 +413,7 @@ func (one *searchVia) closed() string {
 	if one.err != nil || len(shut) == 0 {
 		return ""
 	}
-	var names []string
-	for _, v := range shut {
-		names = append(names, v.Folder)
-	}
-	return fmt.Sprintf("The search at %s does not let you search %s any more", search.Show(one.address), andList(names))
+	return fmt.Sprintf("The search at %s does not let you search %s any more", search.Show(one.address), andList(viaFolders(shut)))
 }
 
 // findings are what the answers mean for the student, one for each computer,
@@ -490,24 +499,13 @@ func (s *searchesVia) wait(a *App) {
 
 // forAgent is what the agent learns of the other computers on p's list, and
 // of its folders there: those it can search, and those it cannot this time.
-// It may open the files in those that are on this laptop too (may).
-func (s *searchesVia) forAgent(p *project.Project, may func(dir string) bool) []agent.SearchedAt {
-	named := func(list []project.Via) []agent.Searched {
-		var out []agent.Searched
-		for _, v := range list {
-			out = append(out, searchedIn(v.Folder, v.Here, may))
-		}
-		return out
-	}
+func (s *searchesVia) forAgent(p *project.Project) []agent.SearchedAt {
 	if s == nil { // not asked: a dry run
-		var out []agent.SearchedAt
-		for _, v := range p.SearchVia {
-			at := search.Show(v.At)
-			i := slices.IndexFunc(out, func(o agent.SearchedAt) bool { return o.At == at })
-			if i < 0 {
-				i, out = len(out), append(out, agent.SearchedAt{At: at})
-			}
-			out[i].Shut = append(out[i].Shut, named([]project.Via{v})...)
+		s = searchesOf(p)
+	}
+	named := func(list []project.Via) (out []agent.Searched) {
+		for _, v := range list {
+			out = append(out, agent.Searched{Name: v.Folder, Dir: v.Here})
 		}
 		return out
 	}
@@ -531,14 +529,10 @@ func (s *searchesVia) agentSearch(out *agent.Apps) {
 		if len(open) == 0 {
 			continue // without a name, it would search all that the key opens
 		}
-		var names []string
-		for _, v := range open {
-			names = append(names, v.Folder)
-		}
 		if out.MCP == nil {
 			out.MCP = map[string]agent.MCP{}
 		}
-		out.MCP[s.at[i].server] = agent.MCP{URL: search.MCP(s.at[i].address, names...), TokenVar: search.TokenVarAt(i), OnlyReads: true, Direct: true}
+		out.MCP[s.at[i].server] = agent.MCP{URL: search.MCP(s.at[i].address, viaFolders(open)...), TokenVar: search.TokenVarAt(i), OnlyReads: true, Direct: true}
 		out.Env[search.TokenVarAt(i)] = s.at[i].key
 	}
 }
@@ -569,11 +563,7 @@ func (a *App) checkSearchKey(ctx context.Context, f *keys.File, k keys.Key) bool
 	one.opens, one.err = a.askSearchAt(ctx, k.Search(), key, searchViaAsked)
 	said := one.said()
 	if one.err == nil {
-		var names []string
-		for _, o := range one.opens {
-			names = append(names, o.Name)
-		}
-		said.text += ", which opens " + cmp.Or(andList(names), "no folder now")
+		said.text += ", which opens " + cmp.Or(andList(openedNames(one.opens)), "no folder now")
 	}
 	fmt.Fprintf(a.Out, "%s %s\n", said.sign, sentence(errors.New(said.text)))
 	return said.sign != bad

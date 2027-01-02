@@ -153,7 +153,7 @@ func TestTheDocumentSearch(t *testing.T) {
 	buildAt := func(agent string, e Env) Plan {
 		t.Helper()
 		p, err := Build(Request{Agent: agent, KeyID: "course-key", Provider: provider.OpenRouter, ID: "abcdefghij", Dir: dir, Search: []Searched{{Name: "documents", Dir: dir + "/documents"}},
-			SearchAt: elsewhere(e)}, e)
+			SearchAt: elsewhere(e), Read: []string{"/home/kim/OneDrive/reports"}}, e)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -74,7 +74,7 @@ func (a *App) searchCmd() *cobra.Command {
 			switch {
 			case len(args)+len(via) == 0:
 				return a.searchShow(c.Context())
-			case len(args) > 0 && !likeFolder(args[0]):
+			case len(args) > 0 && !isPath(args[0]) && !search.IsAddress(args[0]):
 				return fmt.Errorf("kp search takes add, remove or serve, not %q. To find something in your documents, ask your agent", args[0])
 			}
 			return a.searchAdd(c.Context(), args, via)
@@ -127,10 +127,11 @@ func formerSearchCmd() *cobra.Command {
 	}
 }
 
-// likeFolder reports whether the word w, typed without add, can only be a
-// folder or an address: reports alone may be a question for the search.
-func likeFolder(w string) bool {
-	return strings.Contains(w, "/") || strings.HasPrefix(w, "~") || strings.HasPrefix(w, ".") || search.IsAddress(w)
+// isPath reports whether the word w is written as a path. Only that is a
+// folder without add: reports alone may be a question for the search, or a
+// person.
+func isPath(w string) bool {
+	return strings.Contains(w, "/") || strings.HasPrefix(w, "~") || strings.HasPrefix(w, ".")
 }
 
 // searchProject is the project whose list kp search shows and changes.
@@ -158,16 +159,6 @@ func searchFolders(p *project.Project) []search.Folder {
 		return search.Folders(p.Dir, []string{search.Default})
 	}
 	return search.Folders(p.Dir, p.SearchFolders)
-}
-
-// searchNames are the folders as the student reads them: "~/p/documents
-// and ~/papers".
-func (a *App) searchNames(folders []search.Folder) string {
-	var out []string
-	for _, f := range folders {
-		out = append(out, a.short(f.Dir))
-	}
-	return andList(out)
 }
 
 // searchRow is a folder on a project's list.
@@ -219,11 +210,7 @@ func (a *App) viaRow(v project.Via) searchRow {
 
 // rowNames are the names of rows in a sentence: "~/papers and ~/reports".
 func rowNames(rows []searchRow) string {
-	var out []string
-	for _, r := range rows {
-		out = append(out, r.name)
-	}
-	return andList(out)
+	return andList(each(rows, func(r searchRow) string { return r.name }))
 }
 
 // lookAtSearched is searched with the state of each folder, from what the
@@ -560,18 +547,12 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 	if err != nil {
 		return err
 	}
-	had := a.searchOn(p)
-	var kept []string
-	if had {
-		for _, f := range searchFolders(p) {
-			kept = append(kept, f.Kept)
-		}
-	}
-	var already, added []searchRow
+	had, rows := a.searchOn(p), a.searched(p)
+	var already, added, before []searchRow // before: what the added take the place of
 	made := false
 	for _, f := range near {
 		r := searchRow{name: a.short(f.Dir), dir: f.Dir, near: &f}
-		if slices.Contains(kept, f.Kept) || slices.ContainsFunc(p.SearchVia, func(v project.Via) bool { return v.Here == f.Dir }) {
+		if slices.ContainsFunc(rows, func(o searchRow) bool { return o.dir == r.dir }) {
 			already = append(already, r)
 			continue
 		}
@@ -580,22 +561,26 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 			return fmt.Errorf("the agents cannot search %s: %w", r.name, err)
 		}
 		made = made || missing
-		kept, added = append(kept, f.Kept), append(added, r)
+		rows, added = append(rows, r), append(added, r)
 	}
-	first := len(added) > 0 && !had
 	for _, v := range far {
-		i := slices.IndexFunc(p.SearchVia, func(o project.Via) bool { return o.At == v.At && o.Folder == v.Folder })
-		switch {
+		r := a.viaRow(v)
+		switch i := slices.IndexFunc(rows, r.same); {
 		case i < 0:
-			p.SearchVia = append(p.SearchVia, v)
-			i = len(p.SearchVia) - 1
-		case v.Here == "" || v.Here == p.SearchVia[i].Here:
-			already = append(already, a.viaRow(p.SearchVia[i]))
+			rows = append(rows, r)
+		case r.dir == "" || r.dir == rows[i].dir:
+			already = append(already, rows[i])
 			continue
 		default:
-			p.SearchVia[i].Here = v.Here
+			rows[i] = r
 		}
-		added = append(added, a.viaRow(p.SearchVia[i]))
+		other := func(o searchRow) bool { return r.dir != "" && o.dir == r.dir && !r.same(o) }
+		for _, o := range rows {
+			if other(o) {
+				before = append(before, o)
+			}
+		}
+		rows, added = slices.DeleteFunc(rows, other), append(slices.DeleteFunc(added, other), r)
 	}
 	for _, r := range already {
 		fmt.Fprintf(a.Out, "The agents of %s search %s already.\n", p.Name, r.name)
@@ -603,31 +588,7 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 	if len(added) == 0 {
 		return nil
 	}
-	var before []searchRow // what the added take the place of
-	for _, r := range added {
-		if r.far == nil || r.dir == "" {
-			continue
-		}
-		kept = slices.DeleteFunc(kept, func(k string) bool {
-			f := search.Folders(p.Dir, []string{k})[0]
-			if f.Dir == r.dir {
-				before = append(before, searchRow{name: r.name, near: &f})
-			}
-			return f.Dir == r.dir
-		})
-		p.SearchVia = slices.DeleteFunc(p.SearchVia, func(v project.Via) bool {
-			other := v.Here == r.dir && !r.same(a.viaRow(v))
-			if other {
-				before = append(before, a.viaRow(v))
-			}
-			return other
-		})
-	}
-	isNear := func(r searchRow) bool { return r.near != nil }
-	changed := slices.ContainsFunc(added, isNear) || slices.ContainsFunc(before, isNear)
-	if changed {
-		keepFolders(p, kept, had)
-	}
+	changed := a.setSearched(p, rows)
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
@@ -639,20 +600,37 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 	if made {
 		fmt.Fprintf(a.Out, "✓ kingo-pod made the folder %s in %s.\n", search.Default, p.Name)
 	}
-	a.sayAdded(p, added, before, first)
+	a.sayAdded(p, added, before, !had && a.searchOn(p))
 	a.sayKeysStay(l, before)
 	return nil
 }
 
-// keepFolders makes kept the folders this laptop searches for p's agents;
-// none turns its search off, which counts over the course's too. had: it
-// searched before. Each time it begins anew, the project gets another token
-// (project.SearchRound).
-func keepFolders(p *project.Project, kept []string, had bool) {
+// setSearched makes rows p's list, as searched gives it. changed: this
+// laptop searches other folders now. With none left, its search is off,
+// which counts over the course's too. Each time it begins anew, the project
+// gets another token (project.SearchRound).
+func (a *App) setSearched(p *project.Project, rows []searchRow) (changed bool) {
+	had := a.searchOn(p)
+	var was, kept []string
+	if had {
+		was = each(searchFolders(p), func(f search.Folder) string { return f.Kept })
+	}
+	p.SearchVia = nil
+	for _, r := range rows {
+		if r.near != nil {
+			kept = append(kept, r.near.Kept)
+		} else {
+			p.SearchVia = append(p.SearchVia, *r.far)
+		}
+	}
+	if slices.Equal(was, kept) {
+		return false
+	}
 	p.Search, p.SearchFolders = onOff(len(kept) > 0), kept
 	if len(kept) > 0 && !had {
 		p.SearchRound++
 	}
+	return true
 }
 
 // sayAdded says what the agents of p search from now on, what that takes the
@@ -787,22 +765,7 @@ func (a *App) dropSearched(ctx context.Context, p *project.Project, gone []searc
 	if err != nil {
 		return err
 	}
-	changed := false // what this laptop searches
-	var kept []string
-	var via []project.Via
-	for _, r := range a.searched(p) {
-		switch out := slices.ContainsFunc(gone, r.same); {
-		case out:
-			changed = changed || r.near != nil
-		case r.near != nil:
-			kept = append(kept, r.near.Kept)
-		default:
-			via = append(via, *r.far)
-		}
-	}
-	if p.SearchVia = via; changed {
-		keepFolders(p, kept, true)
-	}
+	changed := a.setSearched(p, slices.DeleteFunc(a.searched(p), func(r searchRow) bool { return slices.ContainsFunc(gone, r.same) }))
 	if err := a.saveProjects(l); err != nil {
 		return err
 	}
@@ -1292,26 +1255,16 @@ type documentSearch struct {
 }
 
 // forAgent are the folders as the agent learns of them: by the names that
-// the search has for them, each with its place on this laptop, when the
-// agent may open it there (may).
-func (d *documentSearch) forAgent(may func(dir string) bool) []agent.Searched {
+// the search has for them, each with its place on this laptop.
+func (d *documentSearch) forAgent() []agent.Searched {
 	if d == nil {
 		return nil
 	}
 	var out []agent.Searched
 	for _, f := range d.folders {
-		out = append(out, searchedIn(f.Name, f.Dir, may))
+		out = append(out, agent.Searched{Name: f.Name, Dir: f.Dir})
 	}
 	return out
-}
-
-// searchedIn is a folder the agent searches by the name name, and where its
-// files are on this laptop: dir, when the agent may open it there.
-func searchedIn(name, dir string, may func(string) bool) agent.Searched {
-	if dir == "" || !may(dir) {
-		dir = ""
-	}
-	return agent.Searched{Name: name, Dir: dir}
 }
 
 // start is the side container to start; nil for none.
@@ -1389,7 +1342,6 @@ func (d *documentSearch) agentSearch(out *agent.Apps) {
 
 // searchLook is what status knows of the document search of a project.
 type searchLook struct {
-	folders []search.Folder
 	running bool
 	indexes map[string]apps.SearchIndex
 	err     error         // apps.ErrNoPodman, or what Podman said
@@ -1410,7 +1362,7 @@ func (a *App) lookAtSearch(ctx context.Context, p *project.Project, wait time.Du
 
 // lookAtFolders is lookAtSearch for folders of p, or of people (nil).
 func (a *App) lookAtFolders(ctx context.Context, p *project.Project, folders []search.Folder, wait time.Duration) *searchLook {
-	sl := &searchLook{folders: folders}
+	sl := &searchLook{}
 	for _, f := range folders {
 		// a folder in the project that is missing is made at the next start
 		if err := a.searchReal(p, f, false); err != nil && !(f.Inside() && errors.Is(err, search.ErrGone)) {

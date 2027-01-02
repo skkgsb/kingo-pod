@@ -53,7 +53,7 @@ func (a *App) serveCmd() *cobra.Command {
 			if len(args) == 0 {
 				return a.serveShow(c.Context())
 			}
-			if w := args[0]; !likeFolder(w) && a.serving().Called(w) == "" {
+			if w := args[0]; !isPath(w) && a.serving().Called(w) == "" {
 				return fmt.Errorf("kp search serve takes add, remove, on or off, not %q. Alone, it shows your list", w)
 			}
 			return a.serveAdd(c.Context(), args)
@@ -143,13 +143,7 @@ func foldersOf(people ...serve.Person) []search.Folder {
 }
 
 // shortDirs are the folders dirs in a sentence: "~/reports and ~/papers".
-func (a *App) shortDirs(dirs []string) string {
-	var out []string
-	for _, d := range dirs {
-		out = append(out, a.short(d))
-	}
-	return andList(out)
-}
+func (a *App) shortDirs(dirs []string) string { return andList(each(dirs, a.short)) }
 
 // personNames names people: "kim and park", or "5 people"; "" for none.
 func personNames(people []serve.Person) string {
@@ -160,11 +154,7 @@ func personNames(people []serve.Person) string {
 }
 
 func namesOf(people []serve.Person) []string {
-	var names []string
-	for _, p := range people {
-		names = append(names, p.Name)
-	}
-	return names
+	return each(people, func(p serve.Person) string { return p.Name })
 }
 
 // servedFolder is the folder want, as the student typed it, for others to
@@ -209,7 +199,7 @@ func (a *App) wordsFor(s *serve.List, words []string, adds bool, folderAt func(s
 	for _, w := range words {
 		listed, person := s.Called(w), s.Find(w) != nil
 		switch {
-		case strings.Contains(w, "/") || strings.HasPrefix(w, "~") || strings.HasPrefix(w, "."):
+		case isPath(w):
 			dir, err := folderAt(w)
 			if err != nil {
 				return nil, nil, err
@@ -273,11 +263,7 @@ func (a *App) serveAdd(ctx context.Context, words []string) error {
 		return usageError{"kp search serve add needs a person too, " + example}
 	}
 	if len(dirs) == 0 {
-		who := "others"
-		if len(names) > 0 {
-			who = andList(names)
-		}
-		want, err := a.askFolder("Which folder may "+who+" search?", "~/reports")
+		want, err := a.askFolder("Which folder may "+cmp.Or(andList(names), "others")+" search?", "~/reports")
 		if err != nil {
 			return err
 		}
@@ -587,10 +573,7 @@ func (a *App) sayMessage(p serve.Person, at *serve.Address) error {
 		fmt.Fprintf(a.Out, "\nThe search key of %s: %s\n", p.Name, key)
 		return nil
 	}
-	var names []string
-	for _, f := range foldersOf(p) {
-		names = append(names, f.Name)
-	}
+	names := each(foldersOf(p), func(f search.Folder) string { return f.Name })
 	ours := "folder "
 	if len(names) > 1 {
 		ours = "folders "

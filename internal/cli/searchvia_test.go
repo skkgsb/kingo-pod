@@ -81,6 +81,27 @@ func (s searchLaptop) keys() *keys.File {
 	return k
 }
 
+// changeProjects changes the list of the projects, as by hand or in another
+// terminal.
+func (l *laptop) changeProjects(change func(*project.List)) {
+	l.t.Helper()
+	list := projects(l.t, l)
+	change(list)
+	if err := list.Save(l.places.ProjectsFile()); err != nil {
+		l.t.Error(err)
+	}
+}
+
+// keepKey puts k into the file with the student's keys, as by hand.
+func (s searchLaptop) keepKey(k keys.Key) {
+	s.t.Helper()
+	f := s.keys()
+	f.Keys = append(f.Keys, k)
+	if err := f.Save(s.places.KeysFile()); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
 // A folder that another computer searches (Frank, 31 Dec 2026; 2 Jan 2027:
 // named with its folder, and where that is on this laptop): the project's
 // agents ask the search there, with a key that lies with the student's
@@ -335,9 +356,7 @@ func TestSearchVia(t *testing.T) {
 	}
 	// with the last project that asks there goes what needs the key
 	teamSearch(l, teamKey)
-	if r := l.typed(teamKey, other, "search", "add", reports); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, other, "search", "add", reports)
 	if r := l.must(other, "search", "remove", reports); !strings.Contains(r.out, "  Your search key for "+teamName+" stays with your keys. To remove it too: kp keys remove \"search at search\"\n") {
 		t.Errorf("the key that nobody needs: %q", r.out)
 	}
@@ -427,6 +446,28 @@ func TestSearchViaInstead(t *testing.T) {
 	}
 }
 
+// One line names two folders there, and the student says that both are the
+// same one here: the last one counts, as it does in two lines one after the
+// other. (Both went, and kp said that it searches them: found 2 Jan 2027.)
+func TestSearchViaTheSameTwice(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	s := searchLaptop{l, t}
+	dir := practice(t, l)
+	teamSearch(l, teamKey)
+	drive := filepath.Join(l.places.Home, "OneDrive")
+	mkdirs(t, filepath.Join(drive, "reports"), filepath.Join(drive, "행정 2026"))
+	r, _ := l.answering(dir, []string{teamKey, "Yes, in ~/OneDrive/reports", "another folder", "~/OneDrive/reports"},
+		"search", "add", teamName+"/reports", teamName+"/행정 2026")
+	if want := []string{teamName + "/행정 2026=" + filepath.Join(drive, "reports")}; r.code != 0 || !slices.Equal(s.via(0), want) {
+		t.Errorf("the list: %q, want %q: %d %q", s.via(0), want, r.code, r.err)
+	}
+	if strings.Count(r.out, "does the searching") != 1 || !strings.Contains(r.out, "✓ The agents of practice search ~/OneDrive/reports from their next start. "+teamName+" does the searching.\n") ||
+		!strings.Contains(r.out, "  Before, ~/OneDrive/reports was on the list as "+teamName+"/reports.\n") {
+		t.Errorf("says: %q", r.out)
+	}
+}
+
 // On a Mac, Podman opens no cloud folder, so this laptop cannot search one
 // itself. Another computer can, and the agent reads its files.
 func TestSearchViaOfACloudFolder(t *testing.T) {
@@ -494,21 +535,12 @@ func TestSearchKeyGoesToItsSearchOnly(t *testing.T) {
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
 	teamSearch(l, teamKey)
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
 	if r := l.run("", "keys", "remove", "search at search", "--yes"); r.code != 0 {
 		t.Fatal(r.err)
 	}
-	f, err := keys.Load(l.places.KeysFile())
-	if err != nil {
-		t.Fatal(err)
-	}
 	const other = "other-0123456789abcdef0123456789abcdef"
-	f.Keys = append(f.Keys, keys.Key{Name: "search at search", Kind: keys.SearchKind("https://search.example.com"), Value: other})
-	if err := f.Save(l.places.KeysFile()); err != nil {
-		t.Fatal(err)
-	}
+	searchLaptop{l, t}.keepKey(keys.Key{Name: "search at search", Kind: keys.SearchKind("https://search.example.com"), Value: other})
 	var asked atomic.Int32
 	l.teamIs(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
@@ -533,25 +565,17 @@ func TestSearchAddedWhileAnotherGoes(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
-	list := projects(t, l)
-	list.Projects[0].SearchVia = []project.Via{{At: "https://old.example.org", Folder: "old"}}
-	if err := list.Save(l.places.ProjectsFile()); err != nil {
-		t.Fatal(err)
-	}
+	l.changeProjects(func(now *project.List) {
+		now.Projects[0].SearchVia = []project.Via{{At: "https://old.example.org", Folder: "old"}}
+	})
 	open := teamSearch(l, teamKey)
 	l.teamIs(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "Bearer "+teamKey { // the key is here: the other terminal was first
-			now := projects(t, l)
-			now.Projects[0].SearchVia = nil
-			if err := now.Save(l.places.ProjectsFile()); err != nil {
-				t.Error(err)
-			}
+			l.changeProjects(func(now *project.List) { now.Projects[0].SearchVia = nil })
 		}
 		open(w, r)
 	})
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
 	if got := (searchLaptop{l, t}).via(0); !slices.Equal(got, []string{teamName + "/reports="}) {
 		t.Errorf("the list of the project: %q", got)
 	}
@@ -574,18 +598,14 @@ func TestSearchDroppedWhileAnotherAdds(t *testing.T) {
 		rules := filepath.Join(l.places.Home, "rules")
 		mkdirs(t, filepath.Join(l.places.Home, "papers"), rules)
 		l.must(dir, "search", "add", "documents", "~/papers")
-		if r := l.typed(teamKey, dir, "search", "add", reports); r.code != 0 {
-			t.Fatal(r.err)
-		}
+		l.mustType(teamKey, dir, "search", "add", reports)
 		menu := &student{t: t, answers: []string{row, "Stop searching it"}}
 		l.form = func(f *huh.Form) error {
 			if len(menu.answers) == 1 { // the folder's own menu is open
-				now := projects(t, l)
-				p := &now.Projects[0]
-				p.SearchFolders, p.SearchVia = append(p.SearchFolders, rules), append(p.SearchVia, project.Via{At: teamAddress, Folder: "행정 2026"})
-				if err := now.Save(l.places.ProjectsFile()); err != nil {
-					t.Error(err)
-				}
+				l.changeProjects(func(now *project.List) {
+					p := &now.Projects[0]
+					p.SearchFolders, p.SearchVia = append(p.SearchFolders, rules), append(p.SearchVia, project.Via{At: teamAddress, Folder: "행정 2026"})
+				})
 			}
 			return menu.form(f)
 		}
@@ -612,9 +632,7 @@ func TestSearchKeyOpensNoModel(t *testing.T) {
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
 	teamSearch(l, teamKey)
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
 	const says = `your key "search at search" opens the document search at ` + teamName + `, and no model`
 	own := filepath.Join(l.places.Home, "projects", "own")
 	if r := l.run("", "projects", "new", own, "--key", "search at search"); r.code == 0 || !strings.Contains(r.err, says) || len(projects(t, l).Projects) != 1 {
@@ -626,10 +644,7 @@ func TestSearchKeyOpensNoModel(t *testing.T) {
 	if r := l.run("", "status", "--all"); !strings.Contains(r.out, "search at search (the document search at "+teamName+")") {
 		t.Errorf("kp status --all: %q", r.out)
 	}
-	f, err := keys.Load(l.places.KeysFile())
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := searchLaptop{l, t}.keys()
 	if mine := f.ForModels(); len(mine) != len(f.Keys)-1 || slices.ContainsFunc(mine, func(k keys.Key) bool { return k.Search() != "" }) {
 		t.Errorf("the keys for a model: %v", mine)
 	}
@@ -655,15 +670,8 @@ func TestSearchTakesNoOtherKey(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
-	f, err := keys.Load(l.places.KeysFile())
-	if err != nil {
-		t.Fatal(err)
-	}
 	const model = "0123456789abcdef-of-the-model"
-	f.Keys = append(f.Keys, keys.Key{Name: "team model", Kind: "team", Value: model})
-	if err := f.Save(l.places.KeysFile()); err != nil {
-		t.Fatal(err)
-	}
+	searchLaptop{l, t}.keepKey(keys.Key{Name: "team model", Kind: "team", Value: model})
 	l.teamIs(func(w http.ResponseWriter, r *http.Request) {
 		if auth := r.Header.Get("Authorization"); auth != "" {
 			t.Errorf("the search got %q", auth)
@@ -681,14 +689,7 @@ func TestSearchMoves(t *testing.T) {
 	l := newLaptop(t)
 	l.goos = "linux"
 	dir := practice(t, l)
-	f, err := keys.Load(l.places.KeysFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.Keys = append(f.Keys, keys.Key{Name: "search at old", Kind: keys.SearchKind("https://old.example.org"), Value: teamKey})
-	if err := f.Save(l.places.KeysFile()); err != nil {
-		t.Fatal(err)
-	}
+	searchLaptop{l, t}.keepKey(keys.Key{Name: "search at old", Kind: keys.SearchKind("https://old.example.org"), Value: teamKey})
 	teamSearch(l, teamKey)
 	add := func() result { return l.typed(teamKey, dir, "search", "add", teamName+"/reports") }
 	if r := add(); r.code == 0 || !strings.Contains(r.err, `If that search moved here, remove the key first: kp keys remove "search at old"`) {
@@ -710,19 +711,8 @@ func TestSearchKeyWithoutValue(t *testing.T) {
 	dir := practice(t, l)
 	installed(t, l, "nono", "claude")
 	teamSearch(l, teamKey)
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
-	data, err := os.ReadFile(l.places.KeysFile())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var kept []string
-	for _, line := range strings.Split(string(data), "\n") {
-		if !strings.Contains(line, teamKey) {
-			kept = append(kept, line)
-		}
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
+	kept := slices.DeleteFunc(strings.Split(read(t, l.places.KeysFile()), "\n"), func(line string) bool { return strings.Contains(line, teamKey) })
 	if err := os.WriteFile(l.places.KeysFile(), []byte(strings.Join(kept, "\n")), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -744,19 +734,8 @@ func TestSearchAddressChangedByHand(t *testing.T) {
 		l.goos = "linux"
 		dir := practice(t, l)
 		installed(t, l, "nono", "claude")
-		f, err := keys.Load(l.places.KeysFile())
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.Keys = append(f.Keys, keys.Key{Name: "by hand", Kind: keys.SearchKind(at), Value: teamKey})
-		if err := f.Save(l.places.KeysFile()); err != nil {
-			t.Fatal(err)
-		}
-		list := projects(t, l)
-		list.Projects[0].SearchVia = []project.Via{{At: at, Folder: "reports"}}
-		if err := list.Save(l.places.ProjectsFile()); err != nil {
-			t.Fatal(err)
-		}
+		searchLaptop{l, t}.keepKey(keys.Key{Name: "by hand", Kind: keys.SearchKind(at), Value: teamKey})
+		l.changeProjects(func(now *project.List) { now.Projects[0].SearchVia = []project.Via{{At: at, Folder: "reports"}} })
 		a, _ := l.app()
 		a.HTTP = &http.Client{Transport: noRequests{t}}
 		if _, err := a.askSearchAt(t.Context(), at, teamKey, time.Second); err == nil || !strings.Contains(err.Error(), "gets no key") {
@@ -790,9 +769,7 @@ func (n noRequests) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestSearchKeyBehindTouchID(t *testing.T) {
 	l, _, dir := touchLaptop(t)
 	teamSearch(l, teamKey)
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
 	if l.keysFileHolds(teamKey) {
 		t.Error("the key lies open in keys.toml")
 	}
@@ -815,9 +792,7 @@ func TestSearchKeyStays(t *testing.T) {
 	l.goos = "linux"
 	dir := practice(t, l)
 	open := teamSearch(l, teamKey, "kim-new-0123456789abcdef")
-	if r := l.typed(teamKey, dir, "search", "add", teamName+"/reports"); r.code != 0 {
-		t.Fatal(r.err)
-	}
+	l.mustType(teamKey, dir, "search", "add", teamName+"/reports")
 	if r := l.run("kim-new-0123456789abcdef", "keys", "add", "search at search"); r.code == 0 || !strings.Contains(r.err, `kp keys add "search at search" --replace`) {
 		t.Errorf("without --replace: %d %q", r.code, r.err)
 	}
@@ -828,11 +803,7 @@ func TestSearchKeyStays(t *testing.T) {
 		t.Error("another key took its place")
 	}
 	l.teamIs(func(w http.ResponseWriter, r *http.Request) {
-		now := projects(t, l)
-		now.Projects = nil
-		if err := now.Save(l.places.ProjectsFile()); err != nil {
-			t.Error(err)
-		}
+		l.changeProjects(func(now *project.List) { now.Projects = nil })
 		open(w, r)
 	})
 	if r := l.in(dir, "search", "add", teamName+"/reports"); r.code == 0 || !strings.Contains(r.err, "another kingo-pod removed the project meanwhile") || len(projects(t, l).Projects) != 0 {

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/skkgsb/kingo-pod/v2/internal/folder"
 	"github.com/skkgsb/kingo-pod/v2/internal/fsx"
 	"github.com/skkgsb/kingo-pod/v2/internal/keys"
 	"github.com/skkgsb/kingo-pod/v2/internal/places"
@@ -95,8 +96,7 @@ type Request struct {
 }
 
 // Searched is a folder with documents that the agent can search: its name
-// there, and Dir, where its files are on this laptop, when the agent may
-// open them there; else "".
+// there, and Dir, where its files are on this laptop; "" when they are not.
 type Searched struct{ Name, Dir string }
 
 // SearchedAt is another computer that searches folders for the project's
@@ -196,18 +196,18 @@ func (r Request) searchNotes(e Env) []string {
 	if len(r.Search) > 0 {
 		if _, up := e.mcp()[search.Server]; up {
 			answered = true
-			notes = append(notes, fmt.Sprintf(searchNote, searchedList(r.Search)))
+			notes = append(notes, fmt.Sprintf(searchNote, r.searchedList(r.Search)))
 		} else {
-			notes = append(notes, fmt.Sprintf(searchDownNote, searchedList(r.Search)))
+			notes = append(notes, fmt.Sprintf(searchDownNote, r.searchedList(r.Search)))
 		}
 	}
 	for _, at := range r.SearchAt {
 		if len(at.Folders) > 0 {
 			answered = true
-			notes = append(notes, fmt.Sprintf(searchAtNote, at.At, at.Server, searchedList(at.Folders)))
+			notes = append(notes, fmt.Sprintf(searchAtNote, at.At, at.Server, r.searchedList(at.Folders)))
 		}
 		if len(at.Shut) > 0 {
-			notes = append(notes, fmt.Sprintf(searchAtDownNote, at.At, searchedList(at.Shut)))
+			notes = append(notes, fmt.Sprintf(searchAtDownNote, at.At, r.searchedList(at.Shut)))
 		}
 	}
 	if len(notes) > 0 {
@@ -219,11 +219,17 @@ func (r Request) searchNotes(e Env) []string {
 	return notes
 }
 
-// searchedList are folders in a sentence, each with the place of its files.
-func searchedList(folders []Searched) string {
+// mayOpen reports whether the agent may open the files in dir at this start.
+func (r Request) mayOpen(dir string) bool {
+	return dir != "" && slices.ContainsFunc(slices.Concat([]string{r.Dir}, r.Read, r.Write), func(d string) bool { return folder.Within(dir, d) })
+}
+
+// searchedList are folders in a sentence, each with the place of its files,
+// when the agent may open them there.
+func (r Request) searchedList(folders []Searched) string {
 	var out []string
 	for _, f := range folders {
-		if f.Dir == "" {
+		if !r.mayOpen(f.Dir) {
 			out = append(out, f.Name+" (you cannot open its files)")
 		} else {
 			out = append(out, f.Name+" (its files: "+f.Dir+")")

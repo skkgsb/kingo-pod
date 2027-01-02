@@ -79,6 +79,9 @@ func (s searchLaptop) on(key string, args ...string) result {
 	return s.run(key+"\n", append([]string{"search", "serve", "on"}, args...)...)
 }
 
+// searches counts the containers made for the search.
+func searches(f *fakePodman) int { return f.called("run", "-d", "--name", apps.SearchContainer) }
+
 // servers counts the containers made for the address.
 func servers(f *fakePodman) int { return f.called("run", "-d", "--name", apps.AddressContainer) }
 
@@ -353,10 +356,6 @@ func TestServeAddressFirst(t *testing.T) {
 // before anything changes, and the menu does all that the lines do.
 func TestServeAddressMenus(t *testing.T) {
 	s, f := noAddress(t)
-	serving := func(answers ...string) (result, []string) {
-		t.Helper()
-		return s.answering(s.places.Home, answers, "search", "serve")
-	}
 	for _, answers := range [][]string{{"search.example.org", "esc"}, {"search.example.org", ""}, {"192.0.2.1"}, {"esc"}} {
 		if r, _ := s.answering(s.places.Home, answers, "search", "serve", "add", "~/papers", "kim"); r.code == 0 || exists(s.places.ServeFile()) || servers(f) != 0 {
 			t.Errorf("%q: %d %q %q", answers, r.code, r.out, r.err)
@@ -367,25 +366,25 @@ func TestServeAddressMenus(t *testing.T) {
 		!strings.Contains(saw[1], "Paste the API token of Cloudflare for the domain of search.example.org (Zone: Read, DNS: Edit), then press Enter. It stays hidden on the screen.") || strings.Contains(saw[1], "Enter alone") {
 		t.Fatalf("add: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
-	r, saw = serving("Stop for now")
+	r, saw = s.serving("Stop for now")
 	if r.code != 0 || strings.Contains(saw[0], "Give this computer an address") || strings.Contains(saw[0], "Delete the address") || !strings.Contains(saw[0], "Others search here, at search.example.org") {
 		t.Errorf("stop: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
 	// with the address there is, going on asks for nothing
-	if r, _ := serving("Go on, at search.example.org"); r.code != 0 || !f.runs(apps.AddressContainer) {
+	if r, _ := s.serving("Go on, at search.example.org"); r.code != 0 || !f.runs(apps.AddressContainer) {
 		t.Errorf("go on: %d %q %q", r.code, r.out, r.err)
 	}
-	serving("Stop for now")
-	if r, _ := serving("Delete the address and its API token"); r.code != 0 || exists(s.places.ServeAddress()) || exists(s.places.UserUnit(serve.Service)) {
+	s.serving("Stop for now")
+	if r, _ := s.serving("Delete the address and its API token"); r.code != 0 || exists(s.places.ServeAddress()) || exists(s.places.UserUnit(serve.Service)) {
 		t.Errorf("delete the address: %d %q %q", r.code, r.out, r.err)
 	}
 	// the people stayed; the address comes again from the menu
-	if r, saw := serving("Give this computer an address for the others", "docs.example.org", cloudflareKey); r.code != 0 || !strings.Contains(r.out, "✓ This computer answers at docs.example.org now") || !strings.Contains(saw[0], "Go on") || !f.runs(apps.SearchContainer) {
+	if r, saw := s.serving("Give this computer an address for the others", "docs.example.org", cloudflareKey); r.code != 0 || !strings.Contains(r.out, "✓ This computer answers at docs.example.org now") || !strings.Contains(saw[0], "Go on") || !f.runs(apps.SearchContainer) {
 		t.Errorf("the address again: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
 	// nobody on the list: the menu has the folder to add
 	s.serve("remove", "kim")
-	if r, saw := serving("+ Add a folder", "~/rules", "choi"); r.code != 0 || !strings.Contains(saw[0], "This computer answers at docs.example.org, but nobody may search yet") || strings.Contains(saw[0], "People and their search keys") || !strings.Contains(r.out, "✓ choi can search ~/rules.\n") {
+	if r, saw := s.serving("+ Add a folder", "~/rules", "choi"); r.code != 0 || !strings.Contains(saw[0], "This computer answers at docs.example.org, but nobody may search yet") || strings.Contains(saw[0], "People and their search keys") || !strings.Contains(r.out, "✓ choi can search ~/rules.\n") {
 		t.Errorf("with nobody: %d %q %q %q", r.code, r.out, r.err, saw)
 	}
 }
@@ -418,12 +417,7 @@ func TestServeAddressRefuses(t *testing.T) {
 	} else if !errors.Is(err, syscall.EACCES) {
 		t.Error(err)
 	}
-	s.refuses = func(c []string) error {
-		if begins(c, []string{"systemctl", "--user", "enable"}) {
-			return errors.New("exit status 1")
-		}
-		return nil
-	}
+	s.refuse("systemctl", "--user", "enable")
 	refuses("systemd", key, "systemd did not take it (systemctl --user enable "+serve.Service+"): exit status 1. Nothing changed", name)
 	s.refuses = nil
 	s.goos = "darwin"

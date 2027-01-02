@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 
 	"github.com/skkgsb/kingo-pod/v2/internal/ui"
@@ -130,26 +129,14 @@ const (
 )
 
 // chooseSome shows a list to tick, with the values in ticked ticked
-// already; nothing ticked is an answer too.
+// already; nothing ticked is an answer too. Value after Options, here and in
+// menu: the other way round, and with Option.Selected, huh scrolls the lines
+// above the first chosen one out of sight (found 2 Jan 2027).
 func (a *App) chooseSome(title string, choices []choice, ticked []string) ([]string, error) {
-	var v []string
-	list := huh.NewMultiSelect[string]().Title(title + tickHint).Options(options(choices)...).Value(&v)
-	f := newForm(false, list)
-	for _, c := range choices {
-		if slices.Contains(ticked, c.value) {
-			press(list, tea.KeySpace)
-		}
-		press(list, tea.KeyDown)
-	}
-	press(list, tea.KeyHome)
-	err := a.run(f)
+	v := slices.Clone(ticked)
+	err := a.runForm(huh.NewMultiSelect[string]().Title(title + tickHint).Options(options(choices)...).Value(&v))
 	return v, err
 }
-
-// press presses a key in a menu before the student sees it. That is how a
-// menu gets its ticks and the line it starts at: one that huh gets a value
-// for scrolls all lines above that one out of sight (found 2 Jan 2027).
-func press(f huh.Field, k tea.KeyType) { f.Update(tea.KeyMsg{Type: k}) }
 
 // choice is one entry of a menu.
 type choice struct{ label, value string }
@@ -161,13 +148,8 @@ func (a *App) choose(title string, choices []choice) (string, error) {
 
 // chooseAt is choose with the cursor at the choice whose value is at.
 func (a *App) chooseAt(title string, choices []choice, at string) (string, error) {
-	var v string
-	m := menu(title+menuHint, choices, &v)
-	f := newForm(false, m)
-	for range slices.IndexFunc(choices, func(c choice) bool { return c.value == at }) {
-		press(m, tea.KeyDown)
-	}
-	err := a.run(f)
+	v := at // huh's Select starts at the option with its value
+	err := a.runForm(menu(title+menuHint, choices, &v))
 	return v, err
 }
 
