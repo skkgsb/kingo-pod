@@ -552,7 +552,7 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 	made := false
 	for _, f := range near {
 		r := searchRow{name: a.short(f.Dir), dir: f.Dir, near: &f}
-		if slices.ContainsFunc(rows, func(o searchRow) bool { return o.dir == r.dir }) {
+		if slices.ContainsFunc(rows, func(o searchRow) bool { return sameDir(o.dir, r.dir) }) {
 			already = append(already, r)
 			continue
 		}
@@ -568,13 +568,13 @@ func (a *App) keepSearched(ctx context.Context, p *project.Project, near []searc
 		switch i := slices.IndexFunc(rows, r.same); {
 		case i < 0:
 			rows = append(rows, r)
-		case r.dir == "" || r.dir == rows[i].dir:
+		case r.dir == "" || sameDir(rows[i].dir, r.dir):
 			already = append(already, rows[i])
 			continue
 		default:
 			rows[i] = r
 		}
-		other := func(o searchRow) bool { return r.dir != "" && o.dir == r.dir && !r.same(o) }
+		other := func(o searchRow) bool { return sameDir(o.dir, r.dir) && !r.same(o) }
 		for _, o := range rows {
 			if other(o) {
 				before = append(before, o)
@@ -752,7 +752,7 @@ func (a *App) findSearched(l *project.List, rows []searchRow, w string) []search
 		})
 	}
 	if real, err := folder.CheckRead(w, a.folderEnv(l)); len(found) == 0 && err == nil {
-		found = by(func(r searchRow) bool { return r.dir == real.Dir })
+		found = by(func(r searchRow) bool { return sameDir(r.dir, real.Dir) })
 	}
 	return found
 }
@@ -826,6 +826,10 @@ func (a *App) sayDropped(p *project.Project, gone, left []searchRow) {
 func holds(outer, dir string) bool {
 	return outer != "" && dir != "" && folder.Within(dir, outer) && !errors.Is(folder.Still(dir), folder.ErrLink)
 }
+
+// sameDir reports whether a and b are one folder: a Mac takes ~/papers for
+// ~/Papers. A link is not the folder that it leads to, and "" is none.
+func sameDir(a, b string) bool { return a != "" && a == b || holds(a, b) && holds(b, a) }
 
 // searchEnd deletes the search's container and the volume with its
 // indexes, and then kingo-pod's folder for its list: no project searches

@@ -468,6 +468,45 @@ func TestSearchViaTheSameTwice(t *testing.T) {
 	}
 }
 
+// On a Mac, ~/papers and ~/Papers are one folder: it is on the list once, and
+// goes by either name. A folder that became a link since is not the one that
+// it leads to.
+func TestSearchFolderWrittenTwoWays(t *testing.T) {
+	l := newLaptop(t)
+	l.goos = "linux"
+	s := searchLaptop{l, t}
+	dir := practice(t, l)
+	teamSearch(l, teamKey)
+	l.podman = serveSearch(t)
+	papers, rules := filepath.Join(l.places.Home, "papers"), filepath.Join(l.places.Home, "rules")
+	mkdirs(t, papers, rules)
+	l.must(dir, "search", "add", "~/papers")
+	here := func() []string { return projects(t, l).Projects[0].SearchFolders }
+	if isDir(strings.ToUpper(papers)) { // the disk of a Mac
+		if r := l.must(dir, "search", "add", "~/Papers"); r.out != "The agents of practice search ~/Papers already.\n" || !slices.Equal(here(), []string{papers}) {
+			t.Errorf("added twice: %q, %q", r.out, here())
+		}
+		r := l.mustType(teamKey, dir, "search", "add", "~/Papers", "--via", teamName+"/reports")
+		if !strings.Contains(r.out, "  Before, this laptop searched ~/papers itself.\n") || len(here()) != 0 || len(s.via(0)) != 1 {
+			t.Errorf("another computer searches it: %q, %q and %q", r.out, here(), s.via(0))
+		}
+		if r := l.must(dir, "search", "add", "~/papers", "--via", teamName+"/reports"); r.out != "The agents of practice search ~/Papers already.\n" {
+			t.Errorf("and again: %q", r.out)
+		}
+		if r := l.must(dir, "search", "remove", "~/PAPERS"); len(s.via(0)) != 0 {
+			t.Errorf("remove: %q, %q", r.out, s.via(0))
+		}
+		l.must(dir, "search", "add", "~/papers")
+	}
+	if err := os.Rename(papers, papers+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	link(t, rules, papers)
+	if r := l.must(dir, "search", "add", "~/rules"); !strings.Contains(r.out, "✓ The agents of practice search ~/rules from their next start.\n") || !slices.Equal(here(), []string{papers, rules}) {
+		t.Errorf("the folder a link leads to: %q, %q", r.out, here())
+	}
+}
+
 // On a Mac, Podman opens no cloud folder, so this laptop cannot search one
 // itself. Another computer can, and the agent reads its files.
 func TestSearchViaOfACloudFolder(t *testing.T) {
