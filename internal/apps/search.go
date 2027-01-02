@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,6 +73,14 @@ var searchSide = side{app: Search, name: SearchContainer, label: labelSearch, po
 // SearchMCP is where the agents reach it, with their project's token.
 func SearchMCP() string { return fmt.Sprintf("http://127.0.0.1:%d/mcp", SearchPort) }
 
+// searchLine is the folder m.SearchLine in the containers of the search and
+// of its address: the search (search/server.py in the image) listens at a
+// socket in it for other computers, and the web server passes their
+// requests on there (serve.Address). Not at SearchPort: while the search's
+// container is away, as when it is made anew, another program could take
+// that port, and the search keys of the others with it.
+const searchLine = "/line"
+
 // SearchFolder is a folder with documents: Dir on the laptop, the full
 // path with links resolved, and ID, its name in the container
 // (/folders/<ID>) and of its index, of small letters and digits. Is is the
@@ -89,12 +98,16 @@ type SearchFolder struct{ Dir, ID, Root, Path, Is string }
 // capabilities, no new privileges, a file system it can only read (Podman
 // puts a folder in memory on /tmp); the volume with the indexes; the
 // folder access with kp's list, as a folder, because kp writes a new file
-// and renames it; and each of folders, only to read, but those of the IDs
-// left (labelSearchLeft).
-func searchRun(access string, folders []SearchFolder, left []string) []string {
+// and renames it; the line (searchLine), also while this computer has no
+// address, so that an address does not make the search anew; and each of
+// folders, only to read, but those of the IDs left (labelSearchLeft).
+func (m *Manager) searchRun(access string, folders []SearchFolder, left []string) []string {
 	args := searchSide.runLine("--memory", "4g", "--memory-swap", "4g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Search.wait(),
 		"-v", SearchContainer+":/data", "-v", access+":/access:ro")
+	if m.SearchLine != "" {
+		args = append(args, "-v", m.SearchLine+":"+searchLine)
+	}
 	var is []string
 	for _, f := range folders {
 		if !slices.Contains(left, f.ID) {
@@ -214,6 +227,11 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 		if err := shut(); err != nil {
 			return is, left, err
 		}
+		if m.SearchLine != "" {
+			if err := os.MkdirAll(m.SearchLine, 0o700); err != nil {
+				return is, left, err
+			}
+		}
 		failed := m.sideStart(ctx, searchSide, is)
 		if failed == nil {
 			return is, left, nil
@@ -232,7 +250,7 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 		if len(left) == len(folders) {
 			return is, left, failed
 		}
-		if is, err = m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil); err != nil {
+		if is, err = m.sideLook(ctx, searchSide, m.searchRun(access, folders, left), nil); err != nil {
 			return is, left, err
 		}
 	}
@@ -242,12 +260,12 @@ func (m *Manager) searchStart(ctx context.Context, access string, folders []Sear
 // that runs without some of them, as Podman may not open those, runs as
 // it should: left has their IDs.
 func (m *Manager) searchLook(ctx context.Context, access string, folders []SearchFolder) (is sideIs, left []string, err error) {
-	is, err = m.sideLook(ctx, searchSide, searchRun(access, folders, nil), nil)
+	is, err = m.sideLook(ctx, searchSide, m.searchRun(access, folders, nil), nil)
 	if err != nil || is.runs || is.now == nil || is.now.State != "running" || is.now.Labels[labelSearchLeft] == "" {
 		return is, nil, err
 	}
 	left = strings.Split(is.now.Labels[labelSearchLeft], ",")
-	if without, err := m.sideLook(ctx, searchSide, searchRun(access, folders, left), nil); err != nil || without.runs {
+	if without, err := m.sideLook(ctx, searchSide, m.searchRun(access, folders, left), nil); err != nil || without.runs {
 		return without, left, err
 	}
 	return is, nil, nil

@@ -203,21 +203,21 @@ $kp search serve on --from all
 [ "$(ask "$kim" x)" = 200 ] || fail "not every computer gets in"
 [ "$(podman inspect -f '{{.Id}} {{.State.StartedAt}}' $web)" = "$before" ] || fail "other networks took another web server"
 
-step "another program takes the port of the search: the web server passes nothing on to it"
+step "another program takes the port of the search: the web server asks it nothing"
+line=~/.local/state/kingo-pod/search/line # where the web server asks the search
+[ "$(stat -c %a $line)" = 700 ] && [ -S $line/search.sock ] || fail "not only this user can reach the search there: $(ls -la $line)"
 systemctl --user stop $service # which would start the search again in between
 podman kill $name >/dev/null
 for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . || break; sleep 0.1; done
 mkdir /tmp/other
-echo ok >/tmp/other/health # it is well too, and is not the search
 python3 -u -m http.server 3301 --bind 127.0.0.1 --directory /tmp/other >/tmp/other.log 2>&1 &
 other=$!
 for _ in $(seq 50); do ss -ltnH 'sport = :3301' | grep -q . && break; sleep 0.1; done
 if $kp search serve on >/tmp/address 2>&1; then fail "the search starts at a port that another program holds"; fi
 grep -q "port 3301, which the document search needs, is taken by another program" /tmp/address || fail "kp does not say that port 3301 is taken: $(cat /tmp/address)"
-for _ in $(seq 20); do grep -q "GET /health" /tmp/other.log && break; sleep 0.5; done
-[ "$(ask "$kim" x)" = 503 ] || fail "with another program behind it, the web server does not answer 503"
-grep -q "GET /health" /tmp/other.log && ! grep -q "/mcp" /tmp/other.log || fail "the web server passes on to another program: $(cat /tmp/other.log)"
-podman logs $web 2>&1 | grep -q health_checker && fail "the web server logs each look at the search" || true
+[ "$(ask "$kim" x)" = 502 ] || fail "without the search, the web server does not answer 502"
+! grep HTTP/1 /tmp/other.log || fail "another program got a request"
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3301/)" = 200 ] && grep -q HTTP/1 /tmp/other.log || fail "the other program does not log its requests"
 podman logs $web 2>&1 | grep -q "$kim" && fail "the web server logs a search key" || true
 kill $other
 $kp search serve on || fail "no start with the port free again"

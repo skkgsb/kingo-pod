@@ -256,7 +256,7 @@ func TestSearch(t *testing.T) {
 		f.called("run", "-d", "--name", apps.SearchContainer, "--label", "io.kp.search=1", "--network", apps.SearchContainer,
 			"-p", "127.0.0.1:3301:8080", "--memory", "4g", "--memory-swap", "4g", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 			"--read-only", "--stop-timeout", "10", "-v", apps.SearchContainer+":/data", "-v", l.places.SearchAccess()+":/access:ro",
-			"-v", docs+":/folders/"+id+":ro", "--label") != 1 {
+			"-v", l.places.SearchLine()+":/line", "-v", docs+":/folders/"+id+":ro", "--label") != 1 {
 		t.Errorf("its network and container: %v", f.calls)
 	}
 	// then kp asks the container which folder it got, and a container for

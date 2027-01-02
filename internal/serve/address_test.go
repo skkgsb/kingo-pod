@@ -40,7 +40,7 @@ func TestCheckNetworks(t *testing.T) {
 	if got, err := CheckNetworks([]string{"all"}); err != nil || got == nil || len(got) != 0 {
 		t.Errorf("all: %v %v", got, err)
 	}
-	for _, want := range []string{"", "192.0.2", "192.0.2.0/33", "example.org", "all", "fe80::1%en0", "192.0.2.0/24 ::/0"} {
+	for _, want := range []string{"", "192.0.2", "192.0.2.0/33", "example.org", "all", "fe80::1%en0", "192.0.2.0/24 ::/0", "::ffff:192.0.2.0/120", "::ffff:192.0.2.7"} {
 		if got, err := CheckNetworks([]string{"192.0.2.0/24", want}); err == nil {
 			t.Errorf("%q is a network: %v", want, got)
 		}
@@ -70,7 +70,7 @@ func TestKeepKey(t *testing.T) {
 func TestAddressWrite(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "address")
 	at := Address{Name: "search.example.org"}
-	if _, err := at.Write(dir, 3301); err == nil || !strings.Contains(err.Error(), "kp search serve on search.example.org") {
+	if _, err := at.Write(dir); err == nil || !strings.Contains(err.Error(), "kp search serve on search.example.org") {
 		t.Errorf("without a key: %v", err)
 	}
 	if err := KeepKey(dir, oneKey); err != nil {
@@ -81,7 +81,7 @@ func TestAddressWrite(t *testing.T) {
 	}
 	write := func(at Address) (text, sum string) {
 		t.Helper()
-		sum, err := at.Write(dir, 3301)
+		sum, err := at.Write(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,12 +99,8 @@ func TestAddressWrite(t *testing.T) {
 	tls {
 		dns cloudflare {file./etc/caddy/cloudflare-key}
 	}
-	reverse_proxy 127.0.0.1:3301 {
+	reverse_proxy unix//line/search.sock {
 		header_up Kingo-Pod-Client {remote_host}
-		health_uri /health
-		health_body kingo-pod-document-search
-		health_interval 2s
-		health_timeout 30s
 		lb_try_duration 3s
 	}
 	header -Server
@@ -112,11 +108,10 @@ func TestAddressWrite(t *testing.T) {
 `; !strings.HasSuffix(text, "\n\n"+want) || !strings.Contains(text, "\tadmin off\n") || strings.Contains(text, oneKey) {
 		t.Errorf("Caddy's file:\n%s", text)
 	}
-	// what that file says to the search, and of it, is what the search takes
-	// and says
+	// the search listens there, and reads that header
 	server, err := os.ReadFile("../../images/document-search-docling-qwen/search/server.py")
-	if err != nil || !strings.Contains(string(server), `"kingo-pod-client"`) || !strings.Contains(string(server), `"kingo-pod-document-search"`) {
-		t.Errorf("the search knows another header, or has another name: %v", err)
+	if err != nil || !strings.Contains(string(server), `Path("/line/search.sock")`) || !strings.Contains(string(server), `"kingo-pod-client"`) {
+		t.Errorf("the search listens elsewhere, or knows another header: %v", err)
 	}
 	was, _ := os.Stat(filepath.Join(dir, caddyFile))
 	_, again := write(at)
@@ -135,12 +130,6 @@ func TestAddressWrite(t *testing.T) {
 	}
 	if text, _ := write(Address{Name: at.Name, Issuer: "internal"}); !strings.Contains(text, "\ttls internal\n") {
 		t.Errorf("for the test:\n%s", text)
-	}
-	// search-serve.toml changed by hand
-	for _, at := range []Address{{Name: "search.example.org {\n"}, {Name: at.Name, From: []string{"192.0.2.0/24\n"}}} {
-		if _, err := at.Write(dir, 3301); err == nil {
-			t.Errorf("%+v is written", at)
-		}
 	}
 }
 

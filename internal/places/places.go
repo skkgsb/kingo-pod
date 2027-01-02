@@ -193,6 +193,10 @@ func (p Places) UserUnit(name string) string {
 // project holds it.
 func (p Places) SearchAccess() string { return filepath.Join(p.State, "search", "access") }
 
+// SearchLine is the folder in which the document search listens for the web
+// server of its address (apps.Manager.SearchLine).
+func (p Places) SearchLine() string { return filepath.Join(p.State, "search", "line") }
+
 // AppsSecretsDir holds the secrets of every course's apps.
 func (p Places) AppsSecretsDir() string { return filepath.Join(p.Config, "apps") }
 

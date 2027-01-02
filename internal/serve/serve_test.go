@@ -3,9 +3,12 @@ package serve
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/skkgsb/kingo-pod/v2/internal/search"
 )
 
 func TestCheckName(t *testing.T) {
@@ -47,11 +50,26 @@ func TestListComesBack(t *testing.T) {
 	if got.On = false; got.Now() != nil || got.Serves() {
 		t.Error("somebody may search while it is off")
 	}
-	if err := os.WriteFile(file, []byte("on = maybe"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(file); err == nil {
-		t.Error("a broken list counts as an empty one")
+	// typed by hand: as kp search serve on takes it, or the list cannot be
+	// read. Nothing in the name may end a line of Caddy's file
+	const at = "[address]\nname = "
+	for text, want := range map[string]*Address{
+		"on = maybe":                       nil,
+		at + `"search.example.org {\n\tx"`: nil,
+		at + `""`:                          nil,
+		at + `"search.example.org"` + "\nfrom = [\"192.0.2.0/24\", \"office\"]":       nil,
+		at + `"HTTPS://Search.example.org/"` + "\nfrom = [\"192.0.2.9/24\", \"::1\"]": {Name: "search.example.org", From: []string{"192.0.2.0/24", "::1/128"}},
+		at + `"search.example.org"` + "\nfrom = []":                                   {Name: "search.example.org"},
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		switch got, err := Load(file); {
+		case want == nil && (err == nil || !strings.HasPrefix(err.Error(), "kingo-pod cannot read "+file+": ")):
+			t.Errorf("%q counts as %+v, %v", text, got, err)
+		case want != nil && (err != nil || !reflect.DeepEqual(got.Address, want)):
+			t.Errorf("%q: %+v %v, want %+v", text, got, err, want)
+		}
 	}
 }
 
@@ -95,25 +113,16 @@ func TestServes(t *testing.T) {
 	}
 }
 
-// The networks that get in at the address: all without --from, and none as
-// long as the list does not say that the address answers.
-func TestNetworks(t *testing.T) {
-	two := []string{"192.0.2.0/24", "2001:db8::/32"}
-	for _, c := range []struct {
-		name string
-		l    List
-		want []string
-	}{
-		{"without --from", List{On: true, Address: &Address{Name: "search.example.org"}}, nil},
-		{"with two networks", List{On: true, Address: &Address{Name: "search.example.org", From: two}}, two},
-		{"typed by hand", List{On: true, Address: &Address{Name: "search.example.org", From: []string{"192.0.2.9/24"}}}, two[:1]},
-		{"one that is none", List{On: true, Address: &Address{Name: "search.example.org", From: []string{"192.0.2.0/24", "office"}}}, []string{}},
-		{"off", List{Address: &Address{Name: "search.example.org"}}, []string{}},
-		{"without an address", List{On: true}, []string{}},
-		{"a list that cannot be read", List{Broken: true}, []string{}},
-	} {
-		if got := c.l.Networks(); (got == nil) != (c.want == nil) || !slices.Equal(got, c.want) {
-			t.Errorf("%s: %#v, want %#v", c.name, got, c.want)
+// Other computers get in at the address of the list while it is on, and
+// nowhere without one.
+func TestOutside(t *testing.T) {
+	at := &Address{Name: "search.example.org", From: []string{"192.0.2.0/24"}, Issuer: "internal"}
+	if got, want := (&List{On: true, Address: at}).Outside(), (&search.Outside{Address: at.Name, From: at.From}); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	for name, l := range map[string]List{"off": {Address: at}, "without an address": {On: true}, "a list that cannot be read": {Broken: true}} {
+		if got := l.Outside(); got != nil {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

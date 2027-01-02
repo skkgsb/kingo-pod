@@ -105,25 +105,46 @@ func (a *App) serveCmd() *cobra.Command {
 
 // changeServing changes the list, and hands the change on to the search under
 // the same lock (searchListNow): whom it shuts out gets no answer from then
-// on, whatever the command still has to wait for.
+// on, whatever the command still has to wait for. Or nothing changes: what
+// the search's list takes beside this one (the projects, the secret), kp
+// reads first, and when it cannot write that list, the one of before is back
+// here. The files of an address that is not on it then go at the next look
+// (addressEnd).
 func (a *App) changeServing(change func(*serve.List) error) (*serve.List, error) {
 	unlock, err := fsx.Lock(a.Places.ProjectsLock())
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	s, err := serve.Load(a.Places.ServeFile())
+	file := a.Places.ServeFile()
+	s, err := serve.Load(file)
 	if err != nil {
 		return nil, err
+	}
+	l, err := a.loadProjects()
+	if err == nil {
+		_, err = search.Secret(a.Places.SearchSecret())
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w. Nothing changed", err)
 	}
 	if err := change(s); err != nil {
 		return nil, err
 	}
-	if err := s.Save(a.Places.ServeFile()); err != nil {
+	was, err := serve.Load(file)
+	if err == nil {
+		err = s.Save(file)
+	}
+	if err != nil {
 		return nil, err
 	}
-	_, err = a.searchListNow(false)
-	return s, err
+	if _, err := a.searchListNow(l, s, false); err != nil {
+		if was.Save(file) == nil {
+			err = fmt.Errorf("%w. Nothing changed", err)
+		}
+		return nil, err
+	}
+	return s, nil
 }
 
 // errMeanwhile: what kp asked for no longer fits the list.
@@ -183,10 +204,14 @@ func (a *App) servedFolder(l *project.List, want string) (string, error) {
 	return res.Dir, nil
 }
 
-// canServe is nil where the search can run all the time: under Linux on the
-// computer itself (WSL ends with its last window), with Podman.
+// othersCould reports whether other people could search on this computer:
+// under Linux on the computer itself, where the search can run all the time
+// (WSL ends with its last window).
+func (a *App) othersCould() bool { return a.GOOS == "linux" && !a.WSL }
+
+// canServe is nil where others could search, with Podman.
 func (a *App) canServe() (*apps.Manager, error) {
-	if a.GOOS != "linux" || a.WSL {
+	if !a.othersCould() {
 		return nil, errors.New("kp search serve needs a computer that runs Linux itself and is always on, such as an office PC. Nothing changed")
 	}
 	m, err := a.manager("")
@@ -414,7 +439,7 @@ func (a *App) admit(ctx context.Context, m *apps.Manager, dirs, names, off []str
 	if s.On {
 		up, err := a.serveStart(ctx, m, s.Address, given.name != "")
 		if err != nil {
-			return fmt.Errorf("%s from now on, but the search did not start: %w. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person", can, err)
+			return fmt.Errorf("%s from now on, but %w. The message for each person: kp search serve, then People and their search keys", can, err)
 		}
 		a.sayAddressUp(ctx, s.Address, up, given.name != "")
 	}
@@ -479,9 +504,9 @@ func (a *App) serveReady() error {
 // of its address at (nil: none), and then the service that keeps both
 // running: kp does the start itself, so that the downloads and what goes
 // wrong show here, not in the service's log. After one that failed, the
-// service tries again. An address that does not answer is no error of the
-// search: up says so. kp waits for its certificate, and for a new address
-// (fresh) as long as the first one takes.
+// service tries again; err says so, or what to type. An address that does
+// not answer is no error of the search: up says so. kp waits for its
+// certificate, and for a new address (fresh) as long as the first one takes.
 func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address, fresh bool) (up addressUp, err error) {
 	if at == nil { // one that did not go all the way goes now
 		if err := a.addressEnd(ctx); err != nil {
@@ -502,8 +527,15 @@ func (a *App) serveStart(ctx context.Context, m *apps.Manager, at *serve.Address
 	}
 	service := a.serveService("restart")
 	a.serveLinger(ctx)
-	if err = cmp.Or(err, service); err != nil || at == nil || up.err != nil {
-		return up, err
+	switch {
+	case service != nil && err != nil:
+		return up, fmt.Errorf("the search did not start: %w. To try again: kp search serve on", err)
+	case service != nil:
+		return up, fmt.Errorf("nothing keeps the search running: %w. To try again: kp search serve on", service)
+	case err != nil:
+		return up, fmt.Errorf("the search did not start: %w. kingo-pod tries again every minute, and kp search serve says how it is", err)
+	case at == nil || up.err != nil:
+		return up, nil
 	}
 	limit := 15 * time.Second
 	if fresh {
@@ -829,15 +861,18 @@ func (a *App) serveOff(ctx context.Context) error {
 
 // serveEnd ends the serving: nobody on the list can search any more, the
 // search stops when no project uses it (syncSearch), its address does not
-// answer any more, and the service goes.
-// What goes wrong at one step does not hold up the next, and each can be
-// done again.
+// answer any more, and the service goes. With a list that cannot be read,
+// too: nobody on it searches then.
+// What goes wrong at one of these steps does not hold up the next, and each
+// can be done again.
 func (a *App) serveEnd(ctx context.Context) error {
-	var off error
-	if s, err := serve.Load(a.Places.ServeFile()); err != nil || s.On {
-		_, off = a.changeServing(func(s *serve.List) error { s.On = false; return nil })
+	s, broken := serve.Load(a.Places.ServeFile())
+	if broken == nil && s.On {
+		if _, err := a.changeServing(func(s *serve.List) error { s.On = false; return nil }); err != nil {
+			return err
+		}
 	}
-	return cmp.Or(off, a.syncSearch(ctx), a.addressEnd(ctx), a.removeServeService())
+	return cmp.Or(broken, a.syncSearch(ctx), a.addressEnd(ctx), a.removeServeService())
 }
 
 // removeServeService takes the service away.
@@ -871,7 +906,7 @@ func (a *App) uninstallServe(ctx context.Context) {
 		return // nobody else ever searched here
 	}
 	was := a.serving()
-	if err := a.serveEnd(ctx); err != nil {
+	if err := cmp.Or(a.serveEnd(ctx), a.removeServeService()); err != nil { // the service in any case
 		fmt.Fprintf(a.Err, "! %v\n", err)
 	}
 	if was.On {

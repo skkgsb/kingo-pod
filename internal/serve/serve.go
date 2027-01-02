@@ -47,7 +47,9 @@ type List struct {
 
 const header = "# Who else may search which folder on this computer. kingo-pod writes this file; change it with: kp search serve\n\n"
 
-// Load reads the list; a missing file is an empty list.
+// Load reads the list; a missing file is an empty list. One with an address
+// that is none, or a network, as after a change by hand, cannot be read:
+// then nobody on it gets in, and every command says so.
 func Load(file string) (*List, error) {
 	l := &List{}
 	data, err := os.ReadFile(file)
@@ -56,6 +58,11 @@ func Load(file string) (*List, error) {
 	}
 	if err == nil {
 		err = toml.Unmarshal(data, l)
+	}
+	if at := l.Address; err == nil && at != nil {
+		if at.Name, err = CheckAddress(at.Name); err == nil {
+			at.From, err = CheckNetworks(at.From)
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("kingo-pod cannot read %s: %w", file, err)
@@ -85,23 +92,14 @@ func (l *List) Now() []Person {
 // the list, or at its address, for those who come on it.
 func (l *List) Serves() bool { return l.On && (len(l.People) > 0 || l.Address != nil) }
 
-// Networks are those whose computers get in at the address
-// (search.WriteAccess): nil, without --from, for every computer. It is empty,
-// for none, when the list has no address or is off, also while the web
-// server is still about to end; and with something that is no network, in a
-// list that was changed by hand: Address.Write names that.
-func (l *List) Networks() []string {
+// Outside is what the search's own list says of other computers: nil, for
+// none of them, when this list has no address or is off, also while the web
+// server is still about to end.
+func (l *List) Outside() *search.Outside {
 	if !l.On || l.Address == nil {
-		return []string{}
-	}
-	from, err := CheckNetworks(l.Address.From)
-	switch {
-	case err != nil:
-		return []string{}
-	case len(from) == 0:
 		return nil
 	}
-	return from
+	return &search.Outside{Address: l.Address.Name, From: l.Address.From}
 }
 
 // Find is the person called name, as typed, or nil.

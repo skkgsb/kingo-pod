@@ -24,10 +24,10 @@ import (
 // Address is the name under which other computers reach the search, by
 // https (kp search serve on; Frank, 1 Jan 2027: all of it in kp). Caddy, in
 // a container of its own (apps.AddressUp), answers there with a
-// certificate for the name, and passes each request on to the search,
-// which listens on this computer only. Whom the address lets in is in the
-// search's own list, the networks too (List.Networks): a change counts for
-// the next request, and the web server goes on.
+// certificate for the name, and passes each request on to the search. Whom
+// it lets in is in the search's own list: the name, the networks, the search
+// keys and their folders (List.Outside). So a change counts for the next
+// request, whatever the web server still does.
 type Address struct {
 	Name string `toml:"name"`
 	// From are the networks it lets in, such as "192.0.2.0/24"; none:
@@ -57,7 +57,8 @@ func CheckAddress(want string) (string, error) {
 
 // CheckNetworks are the networks wants, each such as 192.0.2.0/24 or one
 // address: nil for no wants, and an empty list, which lets everybody in, for
-// "all" alone.
+// "all" alone. One such as ::ffff:192.0.2.0/120 is refused: the web server
+// names the computers in it by their short addresses, as 192.0.2.7.
 func CheckNetworks(wants []string) ([]string, error) {
 	if slices.Equal(wants, []string{"all"}) {
 		return []string{}, nil
@@ -68,7 +69,7 @@ func CheckNetworks(wants []string) ([]string, error) {
 		if one, oerr := netip.ParseAddr(want); oerr == nil && one.Zone() == "" {
 			n, err = netip.PrefixFrom(one, one.BitLen()), nil
 		}
-		if err != nil {
+		if err != nil || n.Addr().Is4In6() {
 			return nil, fmt.Errorf("%q is no network. Take one such as 192.0.2.0/24, or one address such as 192.0.2.7", want)
 		}
 		if s := n.Masked().String(); !slices.Contains(out, s) {
@@ -87,27 +88,20 @@ const (
 )
 
 // Write writes Caddy's file for the address into the folder dir, unless it
-// is there, for a search at port of this computer, and returns the sum of
-// what is in the folder now. It checks again what goes into that file:
-// search-serve.toml may be changed by hand.
-func (a Address) Write(dir string, port int) (sum string, err error) {
-	name, err := CheckAddress(a.Name)
-	if err != nil {
-		return "", err
-	}
-	if _, err := CheckNetworks(a.From); err != nil {
-		return "", err // nobody gets in with it (List.Networks)
-	}
+// is there, and returns the sum of what is in the folder now. The name went
+// through CheckAddress, as each one that the student types and each one on
+// the list (Load): nothing in it ends a line of that file.
+func (a Address) Write(dir string) (sum string, err error) {
 	key, _ := os.ReadFile(filepath.Join(dir, cloudflareKey)) // none with an issuer of its own
 	cert := "internal"
 	if a.Issuer != cert {
 		if !cloudflareKeys.Match(key) {
-			return "", &NoKeyError{Name: name}
+			return "", &NoKeyError{Name: a.Name}
 		}
 		cert = "{\n\t\tdns cloudflare {file./etc/caddy/" + cloudflareKey + "}\n\t}"
 	}
 	file := filepath.Join(dir, caddyFile)
-	text := fmt.Sprintf(caddyText, name, cert, port)
+	text := fmt.Sprintf(caddyText, a.Name, cert)
 	if err := fsx.WriteChanged(file, []byte(text), 0o600, 0o700); err != nil {
 		return "", err
 	}
@@ -137,15 +131,11 @@ func NameIn(dir string) string {
 }
 
 // caddyText is Caddy's file. It opens port 443 alone: no port to change
-// Caddy by (admin), none for http, and none for HTTP/3.
-//
-//   - It tells the search which computer asks (header_up): the search lets it
-//     in, or not. It puts that in the place of whatever the computer sent.
-//   - It asks every 2 seconds whether the search itself is behind the port
-//     (health_…), and passes nothing on to another program there. A search that
-//     has much to do may take 30 seconds for its answer. While it starts anew, a
-//     request waits for it for 3 seconds (lb_try_duration). These looks stay out
-//     of the log, in which kp finds what is wrong with the certificate.
+// Caddy by (admin), none for http, and none for HTTP/3. It asks the search at
+// its socket (apps.Manager.SearchLine), which no other program can take, and
+// tells it which computer asks (header_up), in the place of whatever that
+// computer sent: the search lets it in, or not. While the search starts anew,
+// a request waits for it for 3 seconds.
 const caddyText = `# kingo-pod writes this file: kp search serve on
 {
 	admin off
@@ -154,19 +144,12 @@ const caddyText = `# kingo-pod writes this file: kp search serve on
 	servers {
 		protocols h1 h2
 	}
-	log {
-		exclude http.handlers.reverse_proxy.health_checker.active
-	}
 }
 
 https://%s {
 	tls %s
-	reverse_proxy 127.0.0.1:%d {
+	reverse_proxy unix//line/search.sock {
 		header_up Kingo-Pod-Client {remote_host}
-		health_uri /health
-		health_body kingo-pod-document-search
-		health_interval 2s
-		health_timeout 30s
 		lb_try_duration 3s
 	}
 	header -Server

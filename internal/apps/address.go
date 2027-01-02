@@ -12,14 +12,14 @@ import (
 // container of its own (side.go), from kingo-pod's own image with the
 // module for Cloudflare's DNS (images/address-caddy-cloudflare). It answers
 // by https under the name the student gave it, gets the certificate for it
-// by itself, and passes each request on to the search, which decides who
-// gets in (serve.Address).
+// by itself, and passes each request on to the search (searchLine), which
+// decides who gets in (serve.Address).
 //
 // What keeps it apart: no capability, no new privileges, a file system it
 // can only read, but its volume with the certificate. Unlike the other two
-// it is in this computer's own network (--network host): the search
-// listens on 127.0.0.1 only, and behind a port that Podman forwards without
-// root, Caddy would not see which computer asks. It opens port 443 alone.
+// it is in this computer's own network (--network host): behind a port that
+// Podman forwards without root, Caddy would not see which computer asks. It
+// opens port 443 alone.
 
 // Address is its container as an app. Its image takes 90 MB on the disk.
 var Address = App{Name: "address", Label: "an https address", Port: 443, Disk: 200}
@@ -57,7 +57,7 @@ func (m *Manager) addressLook(ctx context.Context, files AddressFiles) (sideIs, 
 	}
 	run := addressSide.runLine("--memory", "512m", "--cap-drop", "all", "--security-opt", "no-new-privileges",
 		"--read-only", "--stop-timeout", Address.wait(), "-v", dir+":/etc/caddy:ro", "-v", AddressContainer+":/data",
-		"--label", labelAddressFiles+"="+sum)
+		"-v", m.SearchLine+":"+searchLine+":ro", "--label", labelAddressFiles+"="+sum)
 	return m.sideLook(ctx, addressSide, run, nil)
 }
 

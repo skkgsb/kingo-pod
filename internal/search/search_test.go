@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -246,15 +247,18 @@ func TestWriteAccess(t *testing.T) {
 	if ids := Listed(dir); len(ids) != 1+len(thesis) || !slices.ContainsFunc(ids, func(f Folder) bool { return f.ID == thesis[1].ID }) {
 		t.Errorf("the folders listed: %+v", ids)
 	}
-	// the networks that get in: these, none, or all
-	for _, from := range [][]string{{"192.0.2.0/24", "2001:db8::/32"}, {}, nil} {
-		if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}}, from); err != nil {
+	// other computers: these at an address, all there, or none
+	for want, others := range map[string]*Outside{
+		`"outside":{"address":"search.example.org","from":["192.0.2.0/24","2001:db8::/32"]}`: {"search.example.org", []string{"192.0.2.0/24", "2001:db8::/32"}},
+		`"outside":{"address":"search.example.org"}`:                                         {"search.example.org", []string{}},
+		"": nil,
+	} {
+		if err := WriteAccess(dir, []Row{{Token: "token-of-thesis", Folders: thesis}}, others); err != nil {
 			t.Fatal(err)
 		}
-		var list struct{ From *[]string }
-		if data, err = os.ReadFile(filepath.Join(dir, "access.json")); err != nil || json.Unmarshal(data, &list) != nil ||
-			(list.From == nil) != (from == nil) || from != nil && !slices.Equal(*list.From, from) {
-			t.Errorf("for the networks %q: %s", from, data)
+		data, _ = os.ReadFile(filepath.Join(dir, "access.json"))
+		if all := strings.Join(strings.Fields(string(data)), ""); !strings.HasSuffix(all, cmp.Or(want, "}")+"}") || strings.Contains(all, "outside") != (want != "") {
+			t.Errorf("for %+v: %s", others, data)
 		}
 	}
 	// nobody: the search then deletes every index

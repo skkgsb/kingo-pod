@@ -353,6 +353,9 @@ func (a *App) manager(name string) (*apps.Manager, error) {
 	m.Beside = a.beside
 	m.YoursLogins = a.yoursLogins
 	m.Shown = a.appsShown
+	if a.othersCould() {
+		m.SearchLine = a.Places.SearchLine()
+	}
 	return m, nil
 }
 
@@ -982,7 +985,12 @@ func (a *App) appsDown(ctx context.Context, all bool) error {
 		if docs, err = m.SearchStop(ctx); err != nil { // and the document search's (plan 3, part B)
 			return err
 		}
-		if err := a.addressEnd(ctx); err != nil {
+		if s.Serves() { // its address stays on the list
+			_, err = m.AddressStop(ctx)
+		} else {
+			err = a.addressEnd(ctx)
+		}
+		if err != nil {
 			return err
 		}
 	}

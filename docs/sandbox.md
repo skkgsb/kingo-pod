@@ -878,9 +878,9 @@ document search holds for it too, and this comes with it:
   container before each start as described above. The search reads nothing
   hidden and follows no link, so a person finds no agent's login and nothing
   of git there.
-- The search answers on 127.0.0.1 only, and kp opens no port to the network
-  unless the student gives this computer an address (`kp search serve on
-  <address>`, below).
+- The search answers on 127.0.0.1 only, and for the web server of its address
+  at a Unix socket (below). kp opens no port to the network unless the student
+  gives this computer an address (`kp search serve on <address>`).
 - `kingo-pod.service`, a service of the user's own systemd
   (`~/.config/systemd/user`), runs `kp search serve keep` from the start of
   the computer on. It looks each minute, sooner after a look that failed, and
@@ -893,6 +893,10 @@ document search holds for it too, and this comes with it:
   The list and what the search noted of the documents stay for `kp search
   serve on`. With a folder off the list, what the search noted of it goes
   too, unless a project searches the folder.
+- **With a web server of the student's own** in place of an address, which
+  passes requests on to port 3301, that web server alone decides which
+  computers get in. And while the search is away, another program on this
+  computer could take the port, and would get the search keys.
 - **What kp cannot see:** which model a person's agent uses. The passages it
   finds go to that model's provider. Whoever has the search key searches
   these folders, so it is a password. And the rights that a cloud folder gives its
@@ -907,11 +911,14 @@ others reach the search (`internal/serve/address.go`,
 
 - Caddy, a web server, runs in a container of its own, `kingo-pod-address`. It
   alone listens in the network, on port 443, and passes each request on to
-  the search on 127.0.0.1:3301. Nothing else of this computer is behind it:
-  its file has one name and one place to pass on to, no port for changing it
-  (`admin off`), none for http and none for HTTP/3. It asks that port every 2
-  seconds for the search's name. While another program is there, or none, it
-  passes nothing on and answers 503.
+  the search. Nothing else of this computer is behind it: its file has one
+  name and one place to pass on to, no port for changing it (`admin off`),
+  none for http and none for HTTP/3.
+- That place is a Unix socket of the search, in the folder
+  `~/.local/state/kingo-pod/search/line`, which only the student's own programs
+  can open, and no sandbox. It is not port 3301: while the search starts anew,
+  another program could take that port, also one of an agent's, and would get
+  the search keys of the others. Without the search, Caddy answers 502.
 - The container is in the computer's own network (`--network host`). In a
   network of its own, rootless Podman would hide from which computer a
   request comes, and `--from` could not work. So Caddy could reach every port
@@ -925,12 +932,14 @@ others reach the search (`internal/serve/address.go`,
 - Every computer that reaches this one gets an answer there: 401 without a
   search key. `--from <network>` lets in only the computers of that network
   and this one; others get 403.
-- The search itself decides who gets in, anew for each request. Caddy only adds
-  the address of the computer that asks (`Kingo-Pod-Client`), in the place of
-  one that came with the request. The networks, the search keys and the
-  folders are in one list, which kp writes, so a change to any of them counts
-  for the next request. Without an address in `search-serve.toml`, and after
-  `kp search serve off`, that list lets nobody in through Caddy.
+- The search itself decides who gets in, anew for each request at the socket.
+  Caddy only adds which computer asks (`Kingo-Pod-Client`), in the place of
+  what came with the request. The address, the networks, the search keys and
+  the folders are in one list, which kp writes, so a change to any of them
+  counts for the next request: with another address, nobody gets in at the old
+  one any more, also while Caddy still answers there. Without an address in
+  `search-serve.toml`, and after `kp search serve off`, nobody gets in. kp
+  changes `search-serve.toml` only together with that list.
 - The certificate is from Let's Encrypt. Caddy proves that the name is the
   student's with a record in the domain's DNS at Cloudflare (DNS-01), so
   nothing on the internet has to reach this computer. The name stands in the

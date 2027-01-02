@@ -81,6 +81,11 @@ type Manager struct {
 	// Shown is what the student reads for the name of a course or of a
 	// project's own apps (Course.Shown). nil: the name.
 	Shown func(name string) string
+	// SearchLine is the folder where the document search makes a Unix
+	// socket, at which the web server of its address asks (searchLine): one
+	// that only this user's programs can open. "" where no other computer
+	// can search.
+	SearchLine string
 	// PackagesLater: Up does not wait for Jupyter's packages
 	// (projectPackages): kpc opens the agent, which does not need them.
 	PackagesLater bool

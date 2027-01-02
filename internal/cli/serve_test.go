@@ -758,6 +758,17 @@ func TestServeFails(t *testing.T) {
 	if r.code != 0 || kim == "" || !strings.Contains(r.err, "! The search ends when you log out: exit status 1. To let it run on, type: sudo loginctl enable-linger $USER") {
 		t.Errorf("without lingering: %d %q %q", r.code, r.out, r.err)
 	}
+	// systemd takes it, and does not start it: the search runs, and nothing
+	// starts it again
+	s.refuse("systemctl", "--user", "restart")
+	const again = " (systemctl --user restart " + serve.Service + "): exit status 1. To try again: kp search serve on"
+	if r := s.serve("on"); r.code == 0 || r.err != "kp: others may search here now, but nothing keeps the search running: systemd did not take it"+again+"\n" || !f.runs(apps.SearchContainer) {
+		t.Errorf("on without a start of the service: %d %q %q", r.code, r.out, r.err)
+	}
+	if r := s.serve("add", "lee", "~/papers"); r.code == 0 || !strings.Contains(r.err, "kp: lee can search ~/papers from now on, but nothing keeps the search running: systemd did not take it"+again+". The message for each person: kp search serve, then People and their search keys\n") {
+		t.Errorf("add without a start of the service: %d %q %q", r.code, r.out, r.err)
+	}
+	s.serve("remove", "lee")
 	// without systemd now, the service of before stays: it starts the
 	// search after a restart
 	service := read(t, unit)
@@ -824,7 +835,7 @@ func TestServePortTaken(t *testing.T) {
 	r := s.serve("add", "kim", "~/papers")
 	l.Close()
 	if r.code == 0 || f.runs(apps.SearchContainer) ||
-		!strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute, and kp search serve says how it is, and has the message for each person") {
+		!strings.Contains(r.err, "kim can search ~/papers from now on, but the search did not start: port 3301, which the document search needs, is taken by another program on this computer. Stop that program first. kingo-pod tries again every minute, and kp search serve says how it is. The message for each person: kp search serve, then People and their search keys\n") {
 		t.Errorf("add: %d %q %q", r.code, r.out, r.err)
 	}
 	if r := s.serve("on"); r.code != 0 || !f.runs(apps.SearchContainer) {
@@ -1033,5 +1044,15 @@ func TestServeUninstall(t *testing.T) {
 		if l, err := serve.Load(s.places.ServeFile()); err != nil || len(l.Now()) != 0 || (len(l.People) == 1) == all {
 			t.Errorf("%v: the list after it: %+v %v", args, l, err)
 		}
+	}
+	// also when the list cannot change, as kp cannot read the projects
+	s, f, _, _ := servingLaptop(t)
+	s.serve("add", "kim", "~/papers")
+	mkdirs(t, filepath.Dir(s.places.ProjectsFile()))
+	if err := os.WriteFile(s.places.ProjectsFile(), []byte("projects = maybe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.run("", "uninstall", "--yes"); r.code != 0 || !strings.Contains(r.err, "! kingo-pod cannot read "+s.places.ProjectsFile()) || exists(s.places.UserUnit(serve.Service)) || f.runs(apps.SearchContainer) {
+		t.Errorf("with projects that kp cannot read: %d %q %q, the search runs: %v", r.code, r.out, r.err, f.runs(apps.SearchContainer))
 	}
 }

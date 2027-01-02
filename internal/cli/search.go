@@ -879,7 +879,7 @@ func (a *App) searchEnd(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	list, err := a.searchTokens(l)
+	list, err := a.searchTokens(l, a.serving())
 	if err != nil || a.searchUsed(list) {
 		return err
 	}
@@ -1070,11 +1070,10 @@ func (a *App) searchUsed(list []search.Row) bool {
 }
 
 // searchTokens are the projects of l whose agents search, and the people
-// on the list of kp search serve. A folder that cannot be mounted now stays
-// with its token: the search keeps its index, and tells the agent that it
-// cannot be opened.
-func (a *App) searchTokens(l *project.List) (out []search.Row, err error) {
-	serving := a.serving()
+// on serving, the list of kp search serve. A folder that cannot be mounted
+// now stays with its token: the search keeps its index, and tells the agent
+// that it cannot be opened.
+func (a *App) searchTokens(l *project.List, serving *serve.List) (out []search.Row, err error) {
 	if serving.Broken { // it does not say whose folders they are: the search keeps what it noted of all
 		out = append(out, search.Row{Folders: search.Listed(a.Places.SearchAccess())})
 	}
@@ -1166,18 +1165,19 @@ func (a *App) writeSearchList(open bool) ([]search.Row, error) {
 		return nil, err
 	}
 	defer unlock()
-	return a.searchListNow(open)
+	l, err := a.loadProjects()
+	if err != nil {
+		return nil, err
+	}
+	return a.searchListNow(l, a.serving(), open)
 }
 
 // searchListNow is writeSearchList for who holds the lock of the list of
-// projects already.
-func (a *App) searchListNow(open bool) (list []search.Row, err error) {
-	l, err := a.loadProjects()
-	if err == nil {
-		list, err = a.searchTokens(l)
-	}
+// projects already, and has read it (l) and that of kp search serve.
+func (a *App) searchListNow(l *project.List, serving *serve.List, open bool) ([]search.Row, error) {
+	list, err := a.searchTokens(l, serving)
 	if err == nil && (open || search.IsOpen(a.Places.SearchAccess())) {
-		err = search.WriteAccess(a.Places.SearchAccess(), list, a.serving().Networks())
+		err = search.WriteAccess(a.Places.SearchAccess(), list, serving.Outside())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("kingo-pod could not write its list for the document search: %w", err)
@@ -1200,14 +1200,15 @@ type searchDoor struct {
 // of kp search serve, none begins either: a start makes the search's list
 // anew, and the search would delete what it noted for the people.
 func (d searchDoor) Folders() ([]apps.SearchFolder, error) {
-	if _, err := serve.Load(d.a.Places.ServeFile()); err != nil {
+	serving, err := serve.Load(d.a.Places.ServeFile())
+	if err != nil {
 		return nil, err
 	}
 	l, err := d.a.loadProjects()
 	if err != nil {
 		return nil, err
 	}
-	list, err := d.a.searchTokens(l)
+	list, err := d.a.searchTokens(l, serving)
 	if err != nil {
 		return nil, err
 	}
